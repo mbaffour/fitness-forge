@@ -124,6 +124,17 @@ that exercise falls back to a "Watch a tutorial" search link. Video ids are
 facts about public URLs, not creative content — no licence is claimed over them,
 and playback happens on YouTube's own player under YouTube's terms.
 
+## Map tiles — OpenStreetMap
+
+Route maps in the Activity Tracker are drawn on raster tiles from
+`https://tile.openstreetmap.org`, © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright)
+(map data under the Open Database License). The attribution is shown on every
+map, bottom-right, as the [tile usage policy](https://operations.osmfoundation.org/policies/tiles/)
+asks. The map is opt-in. Tiles are fetched only for the area in view and are
+never prefetched or cached for offline use: the service worker deliberately
+ignores the tile host. Routes are drawn by the app itself, as SVG, and are
+never sent anywhere.
+
 ## Feature inspiration — openGym (AGPL-3.0)
 
 Several features were **inspired by** the AGPL-3.0 project

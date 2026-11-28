@@ -26,7 +26,29 @@ export const DISTANCES = [
   { id: '10k',  m: 10000,    label: '10K' },
   { id: 'half', m: 21097.5,  label: 'Half marathon' },
 ];
+export const RIDE_DISTANCES = [
+  { id: 'r5mi',  m: 5 * M_PER_MI,  label: '5 miles' },
+  { id: 'r10mi', m: 10 * M_PER_MI, label: '10 miles' },
+  { id: 'r20k',  m: 20000,         label: '20 km' },
+  { id: 'r25mi', m: 25 * M_PER_MI, label: '25 miles' },
+  { id: 'r50k',  m: 50000,         label: '50 km' },
+  { id: 'r100k', m: 100000,        label: '100 km' },
+];
 export const TIMES = [600, 1200, 1800, 2700, 3600];   // 10 / 20 / 30 / 45 / 60 min
+
+// What is being tracked. Each kind sets how the GPS filter behaves (a bike
+// goes faster and turns harder than a walker), whether pace or speed is the
+// natural read-out, which ways of measuring make sense, and how it is filed:
+// `type` is the Cardio-log type, `gpx`/`tcx` the export labels.
+export const ACTIVITIES = [
+  { id: 'run',  label: 'Run',  icon: '🏃', type: 'run',  maxMps: 11, accel: 0.8, sources: ['gps', 'track', 'treadmill'], show: 'pace',  gpx: 'running', tcx: 'Running' },
+  { id: 'walk', label: 'Walk', icon: '🚶', type: 'walk', maxMps: 11, accel: 0.8, sources: ['gps', 'track', 'treadmill'], show: 'pace',  gpx: 'walking', tcx: 'Other' },
+  { id: 'hike', label: 'Hike', icon: '🥾', type: 'hike', maxMps: 11, accel: 0.8, sources: ['gps'],                       show: 'pace',  gpx: 'hiking',  tcx: 'Other' },
+  { id: 'ride', label: 'Ride', icon: '🚴', type: 'bike', maxMps: 25, accel: 1.5, sources: ['gps'],                       show: 'speed', gpx: 'cycling', tcx: 'Biking' },
+];
+export const activityOf = (id) => ACTIVITIES.find((a) => a.id === id) || ACTIVITIES[0];
+export const distancesFor = (act) => (act === 'ride' ? RIDE_DISTANCES : DISTANCES);
+export const ALL_DISTANCES = [...DISTANCES, ...RIDE_DISTANCES];
 
 // ── GEOMETRY ─────────────────────────────────────────────────────────────────
 const R_EARTH = 6371008.8;
@@ -40,16 +62,20 @@ export function haversine(a, b) {
 // ── RUN STATE ────────────────────────────────────────────────────────────────
 // goal: { kind: 'distance', m, id? } | { kind: 'time', sec } | { kind: 'open' }
 // source: 'gps' | 'track' | 'treadmill'
-export function createRun({ source = 'gps', goal = { kind: 'open' }, splitM = M_PER_MI, lapM = 400, speedMps = 0, autoFinish = true, now }) {
+export function createRun({ source = 'gps', activity = 'run', goal = { kind: 'open' }, splitM = M_PER_MI, lapM = 400, speedMps = 0, incline = 0, autoFinish = true, now }) {
+  const act = activityOf(activity);
   return {
-    v: 1, source, goal, splitM: splitM > 0 ? splitM : M_PER_MI, lapM: lapM > 0 ? lapM : 400, autoFinish,
+    v: 1, source, activity: act.id, maxMps: act.maxMps, accel: act.accel, goal, splitM: splitM > 0 ? splitM : M_PER_MI, lapM: lapM > 0 ? lapM : 400, autoFinish,
     t0: now, pausedMs: 0, pausedAt: null, dist: 0,
     last: null, kf: null, origin: null,   // GPS: last counted point + Kalman state + local-plane origin
     hist: [],                   // recent { e, d } for pace, ~60 s
-    route: [],                  // [[lat, lon], …] — a point every ~8 m
+    route: [],                  // [[lat, lon, e, d, alt?], …] — a point every ~8 m: elapsed s, distance m, altitude m
     splits: [],                 // [{ n, d, e }] elapsed seconds at each split boundary
     laps: [],                   // track: elapsed seconds at each lap tap
-    speed: { mps: speedMps, since: 0, base: 0 },  // treadmill segment
+    speed: { mps: speedMps },   // treadmill: current belt speed
+    incline: clampIncline(incline),
+    belt: source === 'treadmill' ? [[0, clampSpeed(speedMps), clampIncline(incline)]] : [],  // [[e, m/s, incline %], …] every change
+    cal: null,                  // treadmill calibration { k, m, raw }
     fixes: { used: 0, poor: 0, jitter: 0, jump: 0 }, maxAcc: 25, lastGood: null, gaps: 0,
     finish: null,               // { e, d, auto }
   };
@@ -64,7 +90,6 @@ export function resume(run, now) {
   run.pausedMs += now - run.pausedAt;
   run.pausedAt = null;
   if (run.source === 'gps') run.kf = null;             // re-seed: no distance for what happened while paused
-  if (run.source === 'treadmill') { run.speed.since = elapsed(run, now); run.speed.base = run.dist; }
 }
 
 // Crossing events between two (elapsed, distance) points: every split boundary
@@ -102,8 +127,8 @@ function toLocal(run, lat, lon) {
   return [(lon - run.origin.lon) * M_PER_DEG * run.origin.cos, (lat - run.origin.lat) * M_PER_DEG];
 }
 function kfInit(z, acc) { return { p: z, v: 0, P00: acc * acc, P01: 0, P11: 4 }; }
-function kfPredict(k, dt) {
-  const q = ACCEL * ACCEL, dt2 = dt * dt;
+function kfPredict(k, dt, accel = ACCEL) {
+  const q = accel * accel, dt2 = dt * dt;
   const P00 = k.P00 + dt * (2 * k.P01 + dt * k.P11) + q * dt2 * dt2 / 4;
   const P01 = k.P01 + dt * k.P11 + q * dt2 * dt / 2;
   const P11 = k.P11 + q * dt2;
@@ -114,7 +139,16 @@ function kfUpdate(k, z, r) {
   return { p: k.p + K0 * y, v: k.v + K1 * y, P00: (1 - K0) * k.P00, P01: (1 - K0) * k.P01, P11: k.P11 - K1 * k.P01 };
 }
 
-// One GPS fix: { lat, lon, acc (m), t (epoch ms) }. Returns events.
+// A stored route point: position, when (elapsed running seconds), how far
+// (metres along the smoothed track) and, when the phone reports it, altitude.
+// Time is what makes a GPX file uploadable; distance lets the map mark miles.
+function routePoint(lat, lon, e, d, alt) {
+  const p = [Math.round(lat * 1e6) / 1e6, Math.round(lon * 1e6) / 1e6, Math.round(e * 10) / 10, Math.round(d)];
+  if (Number.isFinite(alt) && Math.abs(alt) < 9000) p.push(Math.round(alt * 10) / 10);
+  return p;
+}
+
+// One GPS fix: { lat, lon, acc (m), t (epoch ms), alt? (m) }. Returns events.
 export function addFix(run, fix, now = fix.t) {
   if (run.finish || run.source !== 'gps') return [];
   if (!Number.isFinite(fix?.lat) || !Number.isFinite(fix?.lon) || Math.abs(fix.lat) > 90 || Math.abs(fix.lon) > 180) return [];
@@ -132,15 +166,15 @@ export function addFix(run, fix, now = fix.t) {
     run.kf = { e, x: kfInit(zx, acc), y: kfInit(zy, acc) };
     run.lastGood = e;
     run.last = { x: zx, y: zy, e, lat: fix.lat, lon: fix.lon };
-    if (!run.route.length) run.route.push([fix.lat, fix.lon]);
+    if (!run.route.length) run.route.push(routePoint(fix.lat, fix.lon, e, run.dist, fix.alt));
     return [];
   }
   const dt = Math.max(0.05, e - run.kf.e);
-  const px = kfPredict(run.kf.x, dt), py = kfPredict(run.kf.y, dt);
+  const px = kfPredict(run.kf.x, dt, run.accel || ACCEL), py = kfPredict(run.kf.y, dt, run.accel || ACCEL);
   // Gate impossible jumps: farther from the prediction than a runner could
   // have gone, beyond the fixes' own error.
   const inno = Math.hypot(zx - px.p, zy - py.p);
-  if (inno > JUMP_MPS * dt + 3 * Math.sqrt(px.P00 + r)) { run.fixes.jump++; return []; }
+  if (inno > (run.maxMps || JUMP_MPS) * dt + 3 * Math.sqrt(px.P00 + r)) { run.fixes.jump++; return []; }
   run.lastGood = e;
   if (acc <= 20) run.maxAcc = 25;
   run.kf = { e, x: kfUpdate(px, zx, r), y: kfUpdate(py, zy, r) };
@@ -159,7 +193,7 @@ export function addFix(run, fix, now = fix.t) {
   run.hist.push({ e, d: run.dist });
   while (run.hist.length > 2 && run.hist[0].e < e - 60) run.hist.shift();
   const lr = run.route[run.route.length - 1];
-  if (!lr || haversine({ lat: lr[0], lon: lr[1] }, { lat, lon }) >= 8) { if (run.route.length < 5000) run.route.push([Math.round(lat * 1e6) / 1e6, Math.round(lon * 1e6) / 1e6]); }
+  if (!lr || haversine({ lat: lr[0], lon: lr[1] }, { lat, lon }) >= 8) { if (run.route.length < 5000) run.route.push(routePoint(lat, lon, e, run.dist, fix.alt)); }
   return crossings(run, e1, d1, e, run.dist);
 }
 
@@ -187,22 +221,111 @@ export function trackPlan(goalM, lapM) {
   return { laps, extra };
 }
 
-// Treadmill: distance is the belt speed integrated over running time.
+// Treadmill: distance is the belt speed integrated over running time. Every
+// change of speed or incline is logged, and distance (and climb) are always
+// replayed from that log, so a calibration afterwards can rescale the whole
+// run exactly — splits included — rather than just the final number.
+const clampSpeed = (v) => Math.max(0, Math.min(12, Number(v) || 0));
+const clampIncline = (v) => Math.max(-3, Math.min(40, Math.round((Number(v) || 0) * 2) / 2));
+function ensureBelt(run) {
+  if (Array.isArray(run.belt) && run.belt.length) return;
+  // A run drafted before the belt log existed: one segment that lands on the
+  // distance it had, then the current speed.
+  const since = Number(run.speed?.since) || 0, base = Number(run.speed?.base) || 0, mps = clampSpeed(run.speed?.mps);
+  run.belt = since > 0 ? [[0, base / since, 0], [since, mps, 0]] : [[0, mps, 0]];
+}
+// Distance and climb at elapsed `e`, with every belt speed scaled by `k`.
+export function beltAt(run, e, k = run.cal?.k || 1) {
+  ensureBelt(run);
+  let d = 0, climb = 0;
+  const b = run.belt;
+  for (let i = 0; i < b.length; i++) {
+    const s = b[i][0];
+    if (e <= s) break;
+    const end = i + 1 < b.length ? Math.min(e, b[i + 1][0]) : e;
+    const dd = b[i][1] * k * (end - s);
+    const g = Math.max(0, b[i][2] || 0) / 100;          // only uphill counts as climb
+    d += dd; climb += dd * g / Math.sqrt(1 + g * g);    // belt distance is along the slope
+  }
+  return { d, climb };
+}
+// The elapsed moment the belt reached `target` metres, or null if it never did.
+function beltTimeFor(run, target, k) {
+  ensureBelt(run);
+  let d = 0;
+  const b = run.belt;
+  for (let i = 0; i < b.length; i++) {
+    const s = b[i][0], v = b[i][1] * k, end = i + 1 < b.length ? b[i + 1][0] : Infinity;
+    const seg = v * (end - s);
+    if (v > 0 && d + seg >= target - 1e-9) return s + (target - d) / v;
+    d += seg;
+  }
+  return null;
+}
+function beltPush(run, e) {
+  ensureBelt(run);
+  const row = [Math.round(e * 100) / 100, run.speed.mps, run.incline || 0];
+  const last = run.belt[run.belt.length - 1];
+  if (Math.abs(last[0] - row[0]) < 0.01 || run.belt.length >= 5000) { last[1] = row[1]; last[2] = row[2]; }
+  else run.belt.push(row);
+}
 export function setSpeed(run, mps, now) {
-  const e = elapsed(run, now);
   treadmillTick(run, now);
-  run.speed = { mps: Math.max(0, Math.min(12, mps)), since: e, base: run.dist };
+  run.speed = { mps: clampSpeed(mps) };
+  if (run.source === 'treadmill' && !run.finish) beltPush(run, elapsed(run, now));
+}
+export function setIncline(run, pct, now) {
+  treadmillTick(run, now);
+  run.incline = clampIncline(pct);
+  if (run.source === 'treadmill' && !run.finish) beltPush(run, elapsed(run, now));
 }
 export function treadmillTick(run, now) {
   if (run.source !== 'treadmill' || run.finish || run.pausedAt != null) return [];
   const e = elapsed(run, now);
-  const d1 = run.dist, e1 = run.hist.length ? run.hist[run.hist.length - 1].e : run.speed.since;
-  const d2 = run.speed.base + run.speed.mps * (e - run.speed.since);
+  const d1 = run.dist, e1 = run.hist.length ? run.hist[run.hist.length - 1].e : 0;
+  const d2 = beltAt(run, e).d;
   if (d2 <= d1) return [];
   run.dist = d2;
   run.hist.push({ e, d: d2 });
   while (run.hist.length > 2 && run.hist[0].e < e - 60) run.hist.shift();
   return crossings(run, e1, d1, e, d2);
+}
+// Metres climbed on the treadmill over the credited part of the run.
+export function climbM(run) {
+  if (run.source !== 'treadmill') return 0;
+  const e = run.finish ? run.finish.e : 0;
+  return Math.round(beltAt(run, e).climb * 10) / 10;
+}
+
+// Treadmills drift: belts slip, decks are mis-set, and the speed the console
+// shows is not always the speed of the belt. After a run, the person types the
+// distance the machine displayed for the same stretch and every belt speed is
+// scaled to match — distance, splits, the time a goal distance was reached,
+// and climb all follow. Re-calibrating replaces the factor; entering the
+// original reading undoes it. Readings more than 2× off are refused as typos.
+export function calibrate(run, actualM) {
+  if (run.source !== 'treadmill' || !run.finish) return null;
+  const a = Number(actualM);
+  const end = run.finish.e0 ?? run.finish.e;
+  const raw = beltAt(run, end, 1).d;
+  if (!(raw > 0) || !(a > 0) || a / raw < 0.5 || a / raw > 2) return null;
+  const k = a / raw;
+  run.finish.e0 = end;
+  run.cal = Math.abs(k - 1) < 1e-9 ? null : { k, m: a, raw };
+  const kk = run.cal ? k : 1;
+  let fin;
+  if (run.goal.kind === 'distance' && run.finish.auto && a >= run.goal.m - 0.5) {
+    fin = { e: Math.min(end, beltTimeFor(run, run.goal.m, kk) ?? end), d: run.goal.m };
+  } else fin = { e: end, d: a };
+  run.finish = { ...run.finish, ...fin };
+  run.splits = [];
+  for (let n = 1; n * run.splitM <= fin.d + 1e-6; n++) {
+    const t = beltTimeFor(run, n * run.splitM, kk);
+    if (t == null || t > fin.e + 1e-6) break;
+    run.splits.push({ n, d: n * run.splitM, e: t });
+  }
+  run.dist = a;
+  return run.cal || { k: 1, m: a, raw };
 }
 
 // Time goals end on the clock.
@@ -251,7 +374,7 @@ export function splitTimes(run) {
 export function result(run) {
   const f = run.finish || { e: 0, d: run.dist };
   return { distM: Math.round(f.d * 10) / 10, sec: Math.round(f.e * 10) / 10, paceSecPerM: f.d > 0 ? f.e / f.d : null,
-           splits: splitTimes(run), goalDone: run.goal.kind === 'distance' ? f.d >= run.goal.m - 0.5 : run.goal.kind === 'time' ? f.e >= run.goal.sec - 0.5 : null };
+           splits: splitTimes(run), climbM: climbM(run), goalDone: run.goal.kind === 'distance' ? f.d >= run.goal.m - 0.5 : run.goal.kind === 'time' ? f.e >= run.goal.sec - 0.5 : null };
 }
 
 // ── ROUTE ────────────────────────────────────────────────────────────────────
@@ -280,7 +403,8 @@ export function simplify(points, tol = 5, max = 250) {
   }
   let out = points.filter((_, i) => keep[i]);
   if (out.length > max) return simplify(points, tol * 2, max);
-  return out.map(([a, b]) => [Math.round(a * 1e5) / 1e5, Math.round(b * 1e5) / 1e5]);
+  // Position to 1e-5° (~1 m); time, distance and altitude ride along as-is.
+  return out.map((p) => [Math.round(p[0] * 1e5) / 1e5, Math.round(p[1] * 1e5) / 1e5, ...p.slice(2)]);
 }
 // SVG path for a route, fitted into w×h with padding; north up.
 export function routePath(points, w = 300, h = 180, pad = 10) {
@@ -299,22 +423,267 @@ export function routePath(points, w = 300, h = 180, pad = 10) {
 // Fastest completed run per standard distance, from tracked Cardio entries.
 // GPS, track and treadmill are kept apart: a treadmill mile and a GPS mile are
 // not the same measurement.
+// Runs keep the key they always had; other activities add theirs, so a walk
+// never becomes a "best mile" and a ride is only compared with rides.
+export const bestKey = (goalId, source, activity = 'run') => `${goalId}:${source || 'gps'}${activity && activity !== 'run' ? `:${activity}` : ''}`;
 export function bests(entries) {
   const out = {};
   for (const e of entries || []) {
-    if (!e || !e.goalDone || e.goal?.kind !== 'distance' || !DISTANCES.some((d) => d.id === e.goal.id)) continue;
+    if (!e || !e.goalDone || e.goal?.kind !== 'distance' || !ALL_DISTANCES.some((d) => d.id === e.goal.id)) continue;
     const sec = Number(e.timeSec);
     if (!(sec > 0)) continue;
-    const key = `${e.goal.id}:${e.source || 'gps'}`;
+    const key = bestKey(e.goal.id, e.source, e.activity || 'run');
     if (!out[key] || sec < out[key].sec) out[key] = { sec, date: e.date, id: e.id };
   }
   return out;
 }
 
 // Split length that reads naturally for the goal and the person's units.
-export function splitFor(goal, imperial) {
+export function splitFor(goal, imperial, activity = 'run') {
+  if (activity === 'ride') return imperial ? M_PER_MI : 1000;
   const m = goal.kind === 'distance' ? goal.m : null;
   if (m && m <= 1000) return m / 4;
   if (imperial) return m && m <= 2 * M_PER_MI + 1 ? M_PER_MI / 4 : M_PER_MI;
   return m && m <= 3000 ? 500 : 1000;
+}
+
+// ── MAP (Web Mercator, OpenStreetMap tiles) ──────────────────────────────────
+// The same projection every web map uses: the world is a 256·2^z pixel square
+// at zoom z, cut into 256 px tiles. These functions say which tiles cover a
+// box and where the route falls on them; the page draws <img> tiles and an
+// SVG line, with no map library. Only the tiles in view are ever requested —
+// the OpenStreetMap tile policy forbids prefetching and offline copies.
+export const TILE = 256;
+export const TILE_URL = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+export const MAP_MIN_Z = 2, MAP_MAX_Z = 19;
+const validPts = (points) => (Array.isArray(points) ? points : []).filter((p) => Array.isArray(p) && Number.isFinite(+p[0]) && Number.isFinite(+p[1]) && Math.abs(+p[0]) <= 85.05 && Math.abs(+p[1]) <= 180);
+export function worldXY(lat, lon, z) {
+  const n = TILE * 2 ** z;
+  const s = Math.sin(rad(Math.max(-85.05112878, Math.min(85.05112878, lat))));
+  return [((lon + 180) / 360) * n, (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * n];
+}
+// Highest zoom (≤ maxZ) at which the whole route fits in w×h with padding.
+export function fitView(points, w, h, pad = 24, maxZ = 17) {
+  const pts = validPts(points);
+  if (!pts.length || !(w > 0) || !(h > 0)) return null;
+  const xy = pts.map((p) => worldXY(+p[0], +p[1], 0));
+  const xs = xy.map((p) => p[0]), ys = xy.map((p) => p[1]);
+  const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
+  let z = maxZ;
+  while (z > MAP_MIN_Z && ((maxX - minX) * 2 ** z > w - 2 * pad || (maxY - minY) * 2 ** z > h - 2 * pad)) z--;
+  return { z, cx: ((minX + maxX) / 2) * 2 ** z, cy: ((minY + maxY) / 2) * 2 ** z };
+}
+// Zoom one step in or out about the centre.
+export function zoomView(view, dz) {
+  const z = Math.max(MAP_MIN_Z, Math.min(MAP_MAX_Z, view.z + dz));
+  const f = 2 ** (z - view.z);
+  return { z, cx: view.cx * f, cy: view.cy * f };
+}
+// Keep the centre on the map vertically; wrap horizontally.
+export function clampView(view, h) {
+  const n = TILE * 2 ** view.z;
+  const cy = n <= h ? n / 2 : Math.max(h / 2, Math.min(n - h / 2, view.cy));
+  return { z: view.z, cx: ((view.cx % n) + n) % n, cy };
+}
+// Tiles covering a w×h box centred on the view, each with its pixel offset.
+export function tileGrid(view, w, h) {
+  const n = 2 ** view.z, x0 = view.cx - w / 2, y0 = view.cy - h / 2;
+  const out = [];
+  for (let ty = Math.floor(y0 / TILE); ty <= Math.floor((y0 + h - 1) / TILE); ty++) {
+    if (ty < 0 || ty >= n) continue;
+    for (let tx = Math.floor(x0 / TILE); tx <= Math.floor((x0 + w - 1) / TILE); tx++) {
+      out.push({ z: view.z, x: ((tx % n) + n) % n, y: ty, left: Math.round(tx * TILE - x0), top: Math.round(ty * TILE - y0) });
+    }
+  }
+  return out;
+}
+export const tileURL = (t) => TILE_URL.replace('{z}', t.z).replace('{x}', t.x).replace('{y}', t.y);
+// Pixel position of a lat/lon inside the box.
+export function toBox(view, w, h, lat, lon) {
+  const [x, y] = worldXY(lat, lon, view.z);
+  return [x - view.cx + w / 2, y - view.cy + h / 2];
+}
+export function viewPath(points, view, w, h) {
+  const pts = validPts(points);
+  if (pts.length < 2) return null;
+  const P = pts.map((p) => toBox(view, w, h, +p[0], +p[1]));
+  return { d: P.map(([x, y], i) => `${i ? 'L' : 'M'}${x.toFixed(1)} ${y.toFixed(1)}`).join(' '), start: P[0], end: P[P.length - 1] };
+}
+// Where each whole `stepM` (a mile or a kilometre) falls along the route,
+// from the distance each stored point carries. Older routes without distances
+// get no markers rather than guessed ones.
+export function distanceMarks(points, stepM, maxN = 60) {
+  const pts = validPts(points);
+  const out = [];
+  if (!(stepM > 0) || pts.length < 2 || !pts.every((p) => Number.isFinite(+p[3]))) return out;
+  let n = 1;
+  for (let i = 1; i < pts.length && out.length < maxN; i++) {
+    const a = pts[i - 1], b = pts[i], da = +a[3], db = +b[3];
+    while (n * stepM <= db && out.length < maxN) {
+      const t = db > da ? Math.max(0, Math.min(1, (n * stepM - da) / (db - da))) : 0;
+      out.push({ n, lat: +a[0] + t * (b[0] - a[0]), lon: +a[1] + t * (b[1] - a[1]) });
+      n++;
+    }
+  }
+  return out;
+}
+
+// ── EXPORT (GPX / TCX — what Strava, Garmin Connect and others import) ───────
+// A run record: { name, startMs, sec, distM, source, route?, splits? (segment
+// seconds), splitM?, notes? }. GPX is a GPS track, so it needs a route; TCX
+// also carries distance, so it works for treadmill and track runs too, with
+// one lap per split. Point times are start + elapsed running time, so pauses
+// are not shown as standing still.
+const xml = (v) => String(v ?? '').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&apos;');
+const iso = (ms) => new Date(Math.round(ms)).toISOString().replace('.000Z', 'Z');
+const num = (v, dp) => { const n = Number(v); return Number.isFinite(n) ? String(Math.round(n * 10 ** dp) / 10 ** dp) : null; };
+// Entry from the Cardio log → run record.
+export function recordFromEntry(e, name) {
+  if (!e || typeof e !== 'object') return null;
+  const startMs = Date.parse(e.date);
+  const sec = Number(e.timeSec) || (Number(e.durationMinutes) * 60) || 0;
+  const distM = Number(e.distM) > 0 ? Number(e.distM) : (Number(e.distanceMiles) || 0) * M_PER_MI;
+  if (!Number.isFinite(startMs) || !(sec > 0)) return null;
+  return { name: name || 'Run', startMs, sec, distM, source: e.source || 'gps', activity: activityOf(e.activity || (e.type === 'bike' ? 'ride' : e.type)).id, route: Array.isArray(e.route) ? e.route : [],
+           splits: Array.isArray(e.splits) ? e.splits.map(Number).filter((x) => x > 0) : [], splitM: Number(e.splitM) || 0, notes: e.notes || '' };
+}
+export function toGPX(rec) {
+  const pts = validPts(rec?.route);
+  if (pts.length < 2 || !Number.isFinite(rec.startMs)) return null;
+  const timed = pts.every((p) => Number.isFinite(+p[2]));
+  const trk = pts.map((p) => {
+    const ele = p.length > 4 ? num(p[4], 1) : null;
+    return `      <trkpt lat="${num(p[0], 6)}" lon="${num(p[1], 6)}">${ele != null ? `<ele>${ele}</ele>` : ''}${timed ? `<time>${iso(rec.startMs + +p[2] * 1000)}</time>` : ''}</trkpt>`;
+  }).join('\n');
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<gpx version="1.1" creator="Fitness Forge" xmlns="http://www.topografix.com/GPX/1/1" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.topografix.com/GPX/1/1 http://www.topografix.com/GPX/1/1/gpx.xsd">
+  <metadata><name>${xml(rec.name)}</name><time>${iso(rec.startMs)}</time></metadata>
+  <trk>
+    <name>${xml(rec.name)}</name>${rec.notes ? `\n    <desc>${xml(rec.notes)}</desc>` : ''}
+    <type>${activityOf(rec.activity).gpx}</type>
+    <trkseg>
+${trk}
+    </trkseg>
+  </trk>
+</gpx>
+`;
+}
+// Position on the route at distance d (by the distance each point carries),
+// or, for a route without distances, at elapsed time e.
+function posAt(pts, d, e) {
+  const k = pts.every((p) => Number.isFinite(+p[3])) ? 3 : 2, v = k === 3 ? d : e;
+  if (v <= +pts[0][k]) return pts[0];
+  for (let i = 1; i < pts.length; i++) {
+    const a = pts[i - 1], b = pts[i];
+    if (v <= +b[k]) {
+      const t = +b[k] > +a[k] ? (v - a[k]) / (b[k] - a[k]) : 0;
+      const out = [+a[0] + t * (b[0] - a[0]), +a[1] + t * (b[1] - a[1])];
+      if (a.length > 4 && b.length > 4) out.push(0, 0, +a[4] + t * (b[4] - a[4]));
+      return out;
+    }
+  }
+  return pts[pts.length - 1];
+}
+// Lap boundaries [{ e, d }] from the split segment times, ending at the finish.
+function lapBounds(rec) {
+  const out = [{ e: 0, d: 0 }];
+  let e = 0;
+  if (rec.splitM > 0) for (let i = 0; i < rec.splits.length; i++) {
+    e += rec.splits[i];
+    const d = (i + 1) * rec.splitM;
+    if (d > rec.distM + 0.5 || e > rec.sec + 0.5) break;
+    out.push({ e, d });
+  }
+  const last = out[out.length - 1];
+  if (rec.sec - last.e > 0.5 || rec.distM - last.d > 0.5) out.push({ e: rec.sec, d: rec.distM });
+  else { last.e = rec.sec; last.d = rec.distM; }
+  return out;
+}
+export function toTCX(rec) {
+  if (!rec || !Number.isFinite(rec.startMs) || !(rec.sec > 0)) return null;
+  // A finish is interpolated, so the fix that crossed the line can land a
+  // moment after it: keep that one point, pinned to the finish time.
+  const all = validPts(rec.route).filter((p) => Number.isFinite(+p[2]));
+  const k = all.findIndex((p) => +p[2] > rec.sec);
+  const pts = k < 0 ? all : [...all.slice(0, k), [all[k][0], all[k][1], rec.sec, rec.distM, ...all[k].slice(4)]];
+  const gps = pts.length >= 2;
+  const B = lapBounds(rec);
+  const tp = (e, d, p) => `          <Trackpoint><Time>${iso(rec.startMs + e * 1000)}</Time>${p ? `<Position><LatitudeDegrees>${num(p[0], 6)}</LatitudeDegrees><LongitudeDegrees>${num(p[1], 6)}</LongitudeDegrees></Position>${p.length > 4 && num(p[4], 1) != null ? `<AltitudeMeters>${num(p[4], 1)}</AltitudeMeters>` : ''}` : ''}<DistanceMeters>${num(Math.min(d, rec.distM), 1)}</DistanceMeters></Trackpoint>`;
+  const laps = [];
+  for (let i = 1; i < B.length; i++) {
+    const a = B[i - 1], b = B[i];
+    let points;
+    if (gps) {
+      // A simplified route keeps few points on a straight road, so each lap
+      // also starts with a point placed on the route at its own distance.
+      const inner = pts.filter((p) => +p[2] > a.e + 0.05 && (i === B.length - 1 ? true : +p[2] < b.e - 0.05));
+      const at = posAt(pts, a.d, a.e);
+      points = [tp(a.e, a.d, at), ...inner.map((p) => tp(+p[2], Number.isFinite(+p[3]) ? +p[3] : a.d, p))];
+      if (i === B.length - 1 && !inner.some((p) => Math.abs(+p[2] - b.e) < 0.05)) points.push(tp(b.e, b.d, posAt(pts, b.d, b.e)));
+    } else points = [tp(a.e, a.d), tp(b.e, b.d)];
+    laps.push(`      <Lap StartTime="${iso(rec.startMs + a.e * 1000)}">
+        <TotalTimeSeconds>${num(b.e - a.e, 1)}</TotalTimeSeconds>
+        <DistanceMeters>${num(b.d - a.d, 1)}</DistanceMeters>
+        <Calories>0</Calories>
+        <Intensity>Active</Intensity>
+        <TriggerMethod>${i < B.length - 1 ? 'Distance' : 'Manual'}</TriggerMethod>
+        <Track>
+${points.join('\n')}
+        </Track>
+      </Lap>`);
+  }
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<TrainingCenterDatabase xmlns="http://www.garmin.com/xmlschemas/TrainingCenterDatabase/v2" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.garmin.com/xmlschemas/TrainingCenterDatabase/v2 http://www.garmin.com/xmlschemas/TrainingCenterDatabasev2.xsd">
+  <Activities>
+    <Activity Sport="${activityOf(rec.activity).tcx}">
+      <Id>${iso(rec.startMs)}</Id>
+${laps.join('\n')}
+      <Notes>${xml([rec.name, rec.activity && rec.activity !== 'run' ? activityOf(rec.activity).label : '', rec.source === 'treadmill' ? 'Treadmill' : rec.source === 'track' ? 'Track' : '', rec.notes].filter(Boolean).join(' · '))}</Notes>
+    </Activity>
+  </Activities>
+</TrainingCenterDatabase>
+`;
+}
+// File name for an export, from the run's start time (local).
+export function exportName(startMs, ext, kind = 'run') {
+  const d = new Date(startMs), p = (n) => String(n).padStart(2, '0');
+  return `fitness-forge-${String(kind).replace(/[^a-z0-9-]/g, '') || 'run'}-${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}.${ext}`;
+}
+
+// ── PHOTO OVERLAY + HEATMAP GEOMETRY ─────────────────────────────────────────
+// Drop the first and last `m` metres of a route — the part that shows where
+// someone lives when they start from their door. Uses the distance each point
+// carries; a route without distances is trimmed by its share of the points.
+export function trimEnds(points, m = 200) {
+  const pts = validPts(points);
+  if (!(m > 0) || pts.length < 3) return pts;
+  if (pts.every((p) => Number.isFinite(+p[3]))) {
+    const end = +pts[pts.length - 1][3];
+    if (end <= 3 * m) return [];                       // too short to hide both ends and still show anything honest
+    return pts.filter((p) => +p[3] >= m && +p[3] <= end - m);
+  }
+  const k = Math.max(1, Math.round(pts.length * 0.08));
+  return pts.length > 3 * k ? pts.slice(k, -k) : [];
+}
+// Several routes projected together into a box (x, y, w, h) — one shared
+// scale, north up, centred — for drawing on a canvas.
+export function fitRoutes(routes, x, y, w, h) {
+  const rs = (routes || []).map(validPts).filter((r) => r.length >= 2);
+  if (!rs.length || !(w > 0) || !(h > 0)) return [];
+  const lat0 = rad(rs[0][0][0]);
+  const xy = rs.map((r) => r.map(([la, lo]) => [rad(+lo) * Math.cos(lat0) * R_EARTH, rad(+la) * R_EARTH]));
+  const all = xy.flat();
+  const xs = all.map((p) => p[0]), ys = all.map((p) => p[1]);
+  const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
+  const s = Math.min(w / Math.max(1, maxX - minX), h / Math.max(1, maxY - minY));
+  const ox = x + (w - (maxX - minX) * s) / 2, oy = y + (h - (maxY - minY) * s) / 2;
+  return xy.map((r) => r.map(([px, py]) => [ox + (px - minX) * s, oy + (maxY - py) * s]));
+}
+// Crop rectangle that covers an out-w × out-h frame with a src-w × src-h
+// photo (like CSS object-fit: cover), centred.
+export function coverCrop(sw, sh, ow, oh) {
+  if (!(sw > 0 && sh > 0 && ow > 0 && oh > 0)) return null;
+  const s = Math.max(ow / sw, oh / sh);
+  const cw = ow / s, ch = oh / s;
+  return { sx: (sw - cw) / 2, sy: (sh - ch) / 2, sw: cw, sh: ch };
 }

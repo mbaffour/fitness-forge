@@ -1,7 +1,7 @@
 // FITNESS FORGE — Service Worker
 // Cache-first strategy for full offline support
 
-const CACHE = 'forge-v71';
+const CACHE = 'forge-v72';
 
 const PRECACHE = [
   './',
@@ -117,6 +117,9 @@ self.addEventListener('activate', evt => {
 self.addEventListener('fetch', evt => {
   // Only handle GET requests
   if (evt.request.method !== 'GET') return;
+  // Map tiles are left entirely to the browser: the OpenStreetMap tile policy
+  // forbids offline copies, so this worker never caches or serves them.
+  if (new URL(evt.request.url).hostname === 'tile.openstreetmap.org') return;
 
   evt.respondWith(
     caches.match(evt.request).then(cached => {

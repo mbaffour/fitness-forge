@@ -8,6 +8,7 @@ import { toast } from './ui.js';
 
 const CARDIO_TYPES = [
   { id: 'run',      label: 'Run',        icon: '🏃' },
+  { id: 'walk',     label: 'Walk',       icon: '🚶' },
   { id: 'bike',     label: 'Bike',       icon: '🚴' },
   { id: 'swim',     label: 'Swim',       icon: '🏊' },
   { id: 'row',      label: 'Row',        icon: '🚣' },
@@ -21,7 +22,7 @@ export function renderCardioLog() {
   const { cardioLog } = state;
 
   return `
-<button class="card rt-cta" onclick="navigate('run')"><span aria-hidden="true">📍</span><span><b>Track a run live</b><span class="muted fs12">GPS, track laps or treadmill — distance, time, pace and splits as you go</span></span><span class="rt-cta-go" aria-hidden="true">›</span></button>
+<button class="card rt-cta" onclick="navigate('run')"><span aria-hidden="true">📍</span><span><b>Track an activity live</b><span class="muted fs12">Run, walk, hike or ride — GPS, track laps or treadmill, with a map and splits</span></span><span class="rt-cta-go" aria-hidden="true">›</span></button>
 
 <!-- ADD CARDIO FORM -->
 <div class="sec-head" style="margin-bottom:12px">Log Cardio Session</div>
@@ -88,6 +89,7 @@ ${cardioLog.length > 0 ? `
           ${e.notes ? `<div class="dim fs11" style="margin-top:2px">${e.notes}</div>` : ''}
         </div>
         <div class="muted fs11">${new Date(e.date).toLocaleDateString('en-US',{month:'short',day:'numeric'})}</div>
+        ${['gps', 'track', 'treadmill'].includes(e.source) && e.timeSec > 0 ? `<button class="btn btn-ghost btn-sm rt-open" onclick="rtView(${Number(e.id) || 0})" aria-label="Map, splits and export">${e.route ? '🗺 Map' : 'Splits'} · Export</button>` : ''}
         <button class="btn-remove" onclick="deleteCardioEntry(${Number(e.id) || 0})" title="Remove">✕</button>
       </div>
       `;
