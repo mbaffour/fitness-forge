@@ -21,6 +21,14 @@
   --anim-bg:     #14130f;
   --anim-label:  #6b6553;
   --anim-invert: 0;
+  /* OpenStreetMap tiles are drawn for light backgrounds; dark themes invert
+     them (and turn the hue back, so water stays blue) to sit in the panel. */
+  --map-filter:  invert(1) hue-rotate(180deg) brightness(0.95) contrast(0.88) saturate(0.45);
+  /* Photo overlay: type drawn ON a photo, so it does not follow the theme —
+     it is always light ink over a darkened band. */
+  --photo-ink:   #f2ede4;
+  --photo-ink-2: #cfc6b4;
+  --photo-bg:    #0d0d0b;
 
   --text:       #f2ede4;
   --text-2:     #a09880;
@@ -106,6 +114,7 @@ html[data-theme="day"] {
   --anim-bg:     #f3efe7;
   --anim-label:  #5a5040;
   --anim-invert: 1;
+  --map-filter:  saturate(0.85);
 }
 
 /* ── Ambient (deep space) ── */
@@ -250,7 +259,7 @@ html[data-theme="vivid"] {
   --grad:linear-gradient(92deg,#ff7a1f,#ff5a1f);
   --glow:0 6px 20px rgba(0,0,0,0.06);
   /* Light theme — invert the white artwork to ink on a clean card. */
-  --anim-bg:#f7f7f5; --anim-label:#6a6a62; --anim-invert:1;
+  --anim-bg:#f7f7f5; --anim-label:#6a6a62; --anim-invert:1; --map-filter:saturate(0.85);
 }
 html[data-theme="vivid"] .btn, html[data-theme="vivid"] .btn-fire { border-radius:999px; }
 html[data-theme="vivid"] .card, html[data-theme="vivid"] .stat { box-shadow:0 1px 2px rgba(0,0,0,0.05); }
@@ -3949,3 +3958,118 @@ html[data-theme="day"] .gm-flame.flame-blue i:nth-child(3), html[data-theme="viv
 @media (prefers-reduced-motion: reduce) {
   .p5-rung.is-here .p5-rung-ins::before { animation: none; opacity: .6; }
 }
+
+/* ══ RUN TRACKER (v3.44) ══ */
+.rt-setup { display: flex; flex-direction: column; gap: 10px; margin-bottom: 16px; }
+.rt-setup > .label { margin-top: 6px; }
+.rt-chips { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 8px; }
+.rt-chip { display: flex; flex-direction: column; gap: 2px; align-items: flex-start; padding: 10px 12px; background: var(--bg-2); border: 1px solid var(--border);
+  border-radius: var(--r-md); color: var(--text); font: inherit; text-align: left; cursor: pointer; min-height: 48px; }
+.rt-chip b { font-size: 0.85rem; font-weight: 600; }
+.rt-chip span { color: var(--text-2); }
+.rt-chip.is-on { border-color: var(--fire); background: rgba(255,107,26,0.12); }
+.rt-chip.is-on b { color: var(--fire); }
+.rt-field { display: flex; flex-direction: column; gap: 4px; font-size: 0.75rem; color: var(--text-2); max-width: 260px; }
+.rt-field.rt-wide { max-width: none; margin: 10px 0; }
+.rt-speed { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.rt-speed b { font-size: 1.1rem; min-width: 92px; text-align: center; }
+.rt-opts { display: flex; flex-wrap: wrap; gap: 8px 20px; }
+.rt-start { margin-top: 6px; align-self: stretch; }
+.rt-bests, .p5-body .rt-bests { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; margin-bottom: 16px; }
+.rt-bests > div { display: flex; flex-direction: column; gap: 3px; }
+.rt-bests b { font-weight: 500; font-size: 1.1rem; }
+.rt-recent { margin-bottom: 16px; }
+.rt-recent-row { display: grid; grid-template-columns: 1fr auto auto 36px; gap: 14px; align-items: center; width: 100%; min-height: 44px; padding: 8px 0; background: none; border: 0; border-bottom: 1px solid var(--border); color: var(--text); font: inherit; font-size: 0.85rem; text-align: left; cursor: pointer; }
+.rt-recent-row:hover span:last-child { color: var(--fire); }
+.rt-recent-row:last-child { border-bottom: 0; }
+
+.rt-run { --it-c: var(--fire); display: flex; flex-direction: column; align-items: center; gap: 14px; margin-bottom: 16px; }
+.rt-run.is-paused { --it-c: var(--text-3); }
+.rt-run[data-vs="ahead"] #rt-vs { color: var(--green); }
+.rt-run[data-vs="behind"] #rt-vs { color: var(--ember); }
+.rt-top { align-self: stretch; display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.rt-gps { color: var(--text-2); }
+.rt-dial { position: relative; width: min(300px, 78vw); aspect-ratio: 1; }
+.rt-ring { width: 100%; height: 100%; }
+.rt-arc { fill: none; stroke: var(--it-c); stroke-width: 14; stroke-linecap: round; transition: stroke-dashoffset .4s ease, stroke .3s; }
+.rt-dial-in { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; text-align: center; }
+.rt-dist { font-size: clamp(3rem, 15vw, 4.4rem); line-height: 1; font-variant-numeric: tabular-nums; }
+.rt-time { font-size: 1.5rem; margin-top: 6px; font-variant-numeric: tabular-nums; }
+.rt-state { color: var(--fire); }
+.rt-stats { align-self: stretch; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; text-align: center; }
+.rt-stats > div { display: flex; flex-direction: column; gap: 3px; padding: 10px 6px; background: var(--bg-2); border: 1px solid var(--border); border-radius: var(--r-md); }
+.rt-stats b { font-weight: 500; font-size: 1rem; font-variant-numeric: tabular-nums; }
+.rt-controls { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; align-items: center; }
+.rt-lap { min-width: 180px; min-height: 64px; font-size: 1.1rem; }
+.rt-splits { align-self: stretch; display: flex; flex-direction: column; gap: 4px; }
+.rt-splits .label { margin-bottom: 4px; }
+.rt-split { position: relative; display: grid; grid-template-columns: 32px 1fr auto; gap: 10px; padding: 6px 10px; border-radius: var(--r-sm); background: var(--bg-2); overflow: hidden; font-size: 0.85rem; }
+.rt-split > span { position: relative; z-index: 1; }
+.rt-split i { position: absolute; left: 0; top: 0; bottom: 0; background: color-mix(in srgb, var(--fire) 14%, transparent); }
+.rt-split.is-best i { background: color-mix(in srgb, var(--green) 18%, transparent); }
+
+.rt-done { display: flex; flex-direction: column; gap: 12px; align-items: center; text-align: center; margin-bottom: 16px; border-left: 3px solid var(--fire); }
+.rt-done.is-pr { border-left-color: var(--green); }
+.rt-done-time { font-size: clamp(3rem, 14vw, 4.2rem); line-height: 1; }
+.rt-pr { color: var(--green); font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; font-size: 0.8rem; }
+.rt-route { width: 100%; max-width: 360px; height: auto; background: var(--bg-2); border: 1px solid var(--border); border-radius: var(--r-md); }
+.rt-route-line { fill: none; stroke: var(--fire); stroke-width: 3; stroke-linejoin: round; stroke-linecap: round; }
+.rt-route-start { fill: var(--green); }
+.rt-route-end { fill: var(--fire); stroke: var(--bg); stroke-width: 2; }
+.rt-saved { color: var(--green); font-weight: 600; }
+.rt-done .p5-check { justify-content: center; }
+.rt-cta { display: flex; align-items: center; gap: 12px; width: 100%; margin-bottom: 16px; text-align: left; color: var(--text); font: inherit; cursor: pointer; border-left: 3px solid var(--fire); }
+.rt-cta > span:first-child { font-size: 24px; }
+.rt-cta > span:nth-child(2) { flex: 1; display: flex; flex-direction: column; gap: 2px; }
+.rt-cta b { text-transform: uppercase; letter-spacing: 0.04em; font-size: 0.85rem; }
+.rt-cta-go { font-size: 1.4rem; color: var(--fire); }
+.rt-mini { bottom: 78px; }
+@media (max-width: 768px) { .rt-mini { bottom: 132px; right: 12px; } .rt-recent-row { gap: 8px; } }
+@media (prefers-reduced-motion: reduce) { .rt-arc { transition: none; } }
+
+/* ── Run map (OpenStreetMap tiles + SVG route) — v3.45 ── */
+.rt-map { position: relative; align-self: stretch; height: 280px; overflow: hidden; background: var(--bg-2); border: 1px solid var(--border); border-radius: var(--r-md); touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none; }
+.rt-map.is-drag { cursor: grabbing; }
+.rt-map-layer { position: absolute; inset: 0; will-change: transform; }
+.rt-tiles { position: absolute; inset: 0; filter: var(--map-filter); }
+.rt-tile { position: absolute; width: 256px; height: 256px; max-width: none; pointer-events: none; }
+.rt-tile.is-gone { visibility: hidden; }
+.rt-map-svg { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
+.rt-map-case { fill: none; stroke: var(--bg); stroke-width: 7; stroke-opacity: 0.75; stroke-linejoin: round; stroke-linecap: round; }
+.rt-map-line { fill: none; stroke: var(--fire); stroke-width: 4; stroke-linejoin: round; stroke-linecap: round; }
+.rt-map-pin { stroke: var(--bg); stroke-width: 2.5; }
+.rt-map-mark circle { fill: var(--bg-3); stroke: var(--fire); stroke-width: 1.5; }
+.rt-map-mark text { fill: var(--text); font: 600 9px var(--ff-mono, 'Fira Code', monospace); text-anchor: middle; }
+.rt-map-ctl { position: absolute; top: 8px; right: 8px; display: flex; flex-direction: column; gap: 4px; }
+.rt-map-ctl button { width: 36px; height: 36px; display: grid; place-items: center; background: var(--bg-3); color: var(--text); border: 1px solid var(--border-hi); border-radius: var(--r-md); font: 600 1rem 'Fira Code', monospace; cursor: pointer; }
+.rt-map-ctl button:hover { color: var(--fire); border-color: var(--fire); }
+.rt-map-attr { position: absolute; right: 0; bottom: 0; padding: 2px 6px; background: var(--bg-3); color: var(--text-2); font-size: 0.65rem; border-top-left-radius: var(--r-sm); }
+.rt-map-attr a { color: var(--text); }
+.rt-map-ask { align-self: stretch; display: flex; flex-direction: column; gap: 6px; padding: 12px; text-align: left; background: var(--bg-2); border: 1px solid var(--border); border-radius: var(--r-md); }
+.rt-map-ask b { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.06em; }
+.rt-cal { align-self: stretch; display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 12px; text-align: left; }
+.rt-cal p { flex-basis: 100%; margin: 0; }
+.rt-export { align-self: stretch; display: flex; flex-direction: column; gap: 6px; text-align: left; padding-top: 10px; border-top: 1px solid var(--border); }
+.rt-export p { margin: 0; }
+.rt-back { margin-bottom: 8px; }
+.rt-stats:has(> div:nth-child(4)) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+@media (max-width: 420px) { .rt-stats:has(> div:nth-child(4)) { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+/* Heatmap: overlapping routes add up, so well-worn ways glow hotter. */
+.rt-heat { display: flex; flex-direction: column; gap: 10px; margin-bottom: 16px; }
+.rt-heat-foot { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; }
+.rt-heat-line { stroke-width: 2.5; stroke-opacity: 0.45; mix-blend-mode: screen; }
+.rt-map .rt-heat-line { stroke-width: 3.5; }
+.rt-heat-case { stroke-width: 5; stroke-opacity: 0.35; }
+.rt-heat-g { isolation: isolate; }
+/* Photo overlay dialog */
+.rt-ph { position: fixed; inset: 0; z-index: 400; display: flex; align-items: flex-start; justify-content: center; padding: 24px 16px; overflow-y: auto; background: rgba(0,0,0,0.72); }
+.rt-ph-card { width: min(460px, 100%); display: flex; flex-direction: column; gap: 10px; padding: 16px; background: var(--bg-4); border: 1px solid var(--border-hi); border-radius: var(--r-xl); }
+.rt-ph-head { display: flex; justify-content: space-between; align-items: center; }
+.rt-ph-head b { text-transform: uppercase; letter-spacing: 0.06em; font-size: 0.9rem; }
+.rt-ph-stage { display: flex; justify-content: center; background: var(--bg-2); border: 1px solid var(--border); border-radius: var(--r-md); padding: 8px; }
+.rt-ph-stage canvas { width: auto; height: auto; max-width: 100%; max-height: 52vh; border-radius: var(--r-sm); }
+.rt-ph-ctl { display: flex; flex-wrap: wrap; gap: 8px; }
+.rt-ph-pick { cursor: pointer; }
+.rt-ph-row { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.rt-ph-card p { margin: 0; }
+@media (max-width: 420px) { .rt-ph { padding: 12px 8px; } }

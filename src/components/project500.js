@@ -437,7 +437,7 @@ function runBlockHTML(p, pl, run, d) {
   ${run.runWalk ? `<p class="muted fs12">Run/walk option: ${esc(run.runWalk)} — swap in whenever continuous running is too much.</p>` : ''}
   ${run.alt ? `<p class="muted fs12">${esc(run.alt)}</p>` : ''}
   <p class="muted fs11">${esc(run.note || '')}</p>
-  <div class="p5-btns">${run.kind === 'intervals' ? `<button class="btn btn-ghost btn-sm" onclick="p5Timer(${run.split ? Math.max(15, Math.round(run.split / 5) * 5) : 90}, ${run.rest}, ${run.reps})">⏲ Interval timer</button>` : ''}</div>
+  <div class="p5-btns">${run.kind === 'trial' ? `<button class="btn btn-fire btn-sm" onclick="rtPreset({ goal: 'distance', dist: '2mi' })">📍 Track the 2 miles live</button>` : (run.kind === 'easy' || run.kind === 'tempo') && run.min ? `<button class="btn btn-ghost btn-sm" onclick="rtPreset({ goal: 'time', timeSec: ${run.min * 60} })">📍 Track it live</button>` : ''}${run.kind === 'intervals' ? `<button class="btn btn-ghost btn-sm" onclick="p5Timer(${run.split ? Math.max(15, Math.round(run.split / 5) * 5) : 90}, ${run.rest}, ${run.reps})">⏲ Interval timer</button>` : ''}</div>
   <details class="p5-form" ${run.kind === 'trial' ? 'open' : ''}><summary class="label">Log this run</summary>
     <div class="p5-fields">
       <label>Distance (${u})<input id="p5r-dist" class="p5-in" type="number" step="0.01" min="0" inputmode="decimal" ${run.kind === 'trial' ? `value="${toDisplayDist(2)}"` : ''}></label>
