@@ -18,6 +18,7 @@ import { renderAnalytics, scheduleAnalyticsCharts } from './components/analytics
 import { renderHIIT, scheduleHIITCharts } from './components/hiit.js';
 import { renderTimer, scheduleTimerPage } from './components/interval-timer.js';
 import { renderProject500, scheduleP500Page } from './components/project500.js';
+import { renderRunTracker, scheduleRunPage } from './components/run-tracker.js';
 import { renderOverloadMode } from './components/overload-mode.js';
 import { renderBodyMap } from './components/body-map.js';
 import { renderStations } from './components/stations.js';
@@ -179,6 +180,7 @@ const PAGE_META = {
   calisthenics: { label: 'Calisthenics', icon: '🤸' },
   hiit:         { label: 'HIIT',         icon: '🔥' },
   timer:        { label: 'Timer',        icon: '⏲' },
+  run:          { label: 'Run Tracker',  icon: '📍' },
   library:      { label: 'Library',      icon: '📚' },
   schedule:     { label: 'Schedule',     icon: '⊞' },
   nutrition:    { label: 'Nutrition',    icon: '⊕' },
@@ -197,7 +199,7 @@ const PAGE_META = {
 // sub-tabs at the top of the content, and the hubs drive the mobile tab bar.
 const HUBS = [
   { id: 'today',    label: 'Today',    icon: '◈', pages: ['dashboard'] },
-  { id: 'train',    label: 'Train',    icon: '⚡', pages: ['workout','project500','programs','overload','bodymap','stations','equipment','freestyle','calisthenics','hiit','timer','library','schedule'] },
+  { id: 'train',    label: 'Train',    icon: '⚡', pages: ['workout','project500','programs','overload','bodymap','stations','equipment','freestyle','calisthenics','hiit','timer','run','library','schedule'] },
   { id: 'log',      label: 'Log',      icon: '✎', pages: ['nutrition','fasting','sleep','activity','body','cardio'] },
   { id: 'progress', label: 'Progress', icon: '↑', pages: ['progress','analytics','achievements'] },
   { id: 'profile',  label: 'Profile',  icon: '⚙', pages: ['settings'] },
@@ -224,6 +226,7 @@ const PAGES = {
   calisthenics: { render: renderCalisthenics },
   hiit:         { render: renderHIIT         },
   timer:        { render: renderTimer        },
+  run:          { render: renderRunTracker   },
   library:      { render: renderLibrary      },
   schedule:     { render: renderSchedule     },
   nutrition:    { render: renderNutrition    },
@@ -278,6 +281,7 @@ const CHART_PAGES = {
   hiit:       scheduleHIITCharts,
   timer:      scheduleTimerPage,
   project500: scheduleP500Page,
+  run:        scheduleRunPage,
 };
 
 window.openExDetail = (exId) => {
@@ -341,6 +345,7 @@ const PAGE_LABELS = {
   equipment:    'Equipment',    freestyle:    'Freestyle',
   calisthenics: 'Calisthenics',
   hiit:         'HIIT',         timer:        'Timer',
+  run:          'Run Tracker',
   library:      'Exercise Library',
   schedule:     'Schedule',
   nutrition:    'Nutrition',    fasting:      'Fasting',

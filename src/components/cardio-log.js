@@ -21,6 +21,8 @@ export function renderCardioLog() {
   const { cardioLog } = state;
 
   return `
+<button class="card rt-cta" onclick="navigate('run')"><span aria-hidden="true">📍</span><span><b>Track a run live</b><span class="muted fs12">GPS, track laps or treadmill — distance, time, pace and splits as you go</span></span><span class="rt-cta-go" aria-hidden="true">›</span></button>
+
 <!-- ADD CARDIO FORM -->
 <div class="sec-head" style="margin-bottom:12px">Log Cardio Session</div>
 <div class="card mb24" style="margin-bottom:24px">
