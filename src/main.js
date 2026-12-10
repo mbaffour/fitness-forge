@@ -7,7 +7,7 @@ import { renderFreestyle } from './components/freestyle.js';
 import { renderCalisthenics } from './components/calisthenics.js';
 import { renderNutrition, scheduleNutritionCharts } from './components/nutrition.js';
 import { renderBodyStats, scheduleBodyCharts } from './components/body-stats.js';
-import { renderAchievements, initGamifyCelebrations } from './components/achievements.js';
+import { renderAchievements, initGamifyCelebrations, bindWorkoutHeatmap } from './components/achievements.js';
 import { summary as gamifySummary, enabled as gamifyEnabled } from './engine/gamify.js';
 import { showExerciseModal, closeExModal, loadVideo } from './components/modal.js';
 import { renderFasting, scheduleFastingTimer } from './components/fasting.js';
@@ -827,6 +827,7 @@ function _startStripTimer() { if (!_stripTimer) _stripTimer = setInterval(_updat
 
 function boot() {
   initGamifyCelebrations();
+bindWorkoutHeatmap();
   if (!state.onboarded || !state.program) {
     renderOnboarding(() => {
       currentPage = 'dashboard';

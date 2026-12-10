@@ -1,0 +1,18 @@
+/* Forge Rank workout history, sized for narrow touch screens. */
+.forge-heat { margin:0 0 24px; }
+.forge-heat p { margin:6px 0; }
+.forge-heat-table { width:100%; max-width:550px; margin:10px 0; table-layout:fixed; border-collapse:separate; border-spacing:3px; text-align:center; }
+.forge-heat-table th { font-size:10px; color:var(--muted); font-weight:500; padding:0; }
+.forge-heat-table th:first-child { width:46px; text-align:left; white-space:nowrap; }
+.forge-heat-table td { padding:0; height:26px; }
+.forge-heat-cell { display:block; width:100%; min-height:26px; background:var(--bg-2); border:1px solid var(--border); border-radius:4px; padding:0; }
+button.forge-heat-cell { cursor:pointer; }
+.forge-heat-cell.is-1 { background:#a54a2d; border-color:#a54a2d; }
+.forge-heat-cell.is-2 { background:#e66738; border-color:#e66738; }
+.forge-heat-cell.is-3 { background:#ffad72; border-color:#ffad72; }
+.forge-heat-cell.is-today { border:1px dashed var(--text); }
+.forge-heat-cell[aria-pressed="true"], .forge-heat-cell:focus-visible { outline:2px solid var(--text); outline-offset:1px; }
+.forge-heat-legend, .forge-heat-legend span { display:flex; gap:5px; align-items:center; flex-wrap:wrap; }
+.forge-heat-legend { gap:10px; }
+.forge-heat-legend .forge-heat-cell { width:13px; min-height:13px; }
+.forge-heat .forge-heat-detail { margin:10px 0 6px; font-weight:600; }

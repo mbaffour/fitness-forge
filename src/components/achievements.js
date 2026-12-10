@@ -27,7 +27,7 @@ const ALL_ACHIEVEMENTS = [
 ];
 
 export function renderAchievements() {
-  const { achievements, prs, workoutLog, bodyLog, nutritionLog, cardioLog } = state;
+  const { achievements, prs, bodyLog, nutritionLog, cardioLog } = state;
   const unlockedIds = new Set(achievements.map(a => a.id));
   if (Object.keys(prs).length > 0) unlockedIds.add('first_pr');
   if (bodyLog.length > 0) unlockedIds.add('first_checkin');
@@ -59,6 +59,7 @@ export function renderAchievements() {
 ${on ? `
 ${_rankHeroHTML(G)}
 ${_weekRecapHTML(G.weekRecap)}
+${workoutHeatmapHTML(G.workoutHeatmap)}
 ${sectionHead('Rank road', `${G.rank.index + 1} of ${RANKS.length} ranks`)}
 ${_rankRoadHTML(G)}
 <div class="g2 gm-streaks">
@@ -81,10 +82,8 @@ ${_rulesHTML()}
   <button class="btn btn-fire btn-sm" onclick="setGamify(true)">Turn on Forge Rank</button>
 </div>
 ${_dailyCardHTML(G)}
+${workoutHeatmapHTML(G.workoutHeatmap)}
 `}
-
-<!-- STREAK CALENDAR -->
-${buildStreakCalendar(workoutLog)}
 
 <!-- PERSONAL RECORDS -->
 ${Object.keys(prs).length > 0 ? `
@@ -126,52 +125,64 @@ ${Object.keys(prs).length > 0 ? `
 `;
 }
 
-function buildStreakCalendar(workoutLog) {
-  // Local calendar days throughout: the cells are labelled S–S, so they are
-  // the user's days. Keys used to come from toISOString() on LOCAL midnight,
-  // which east of UTC is the previous day — today's workout lit yesterday.
-  const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-  const activeDates = new Set(
-    workoutLog.map(l => new Date(l.date)).filter(d => !isNaN(d)).map(ymd)
-  );
+function workoutHeatmapHTML({ weeks, workoutDays }) {
+  const short = new Intl.DateTimeFormat('en-US', { month:'short', day:'numeric' });
+  const full = new Intl.DateTimeFormat('en-US', { weekday:'long', month:'short', day:'numeric', year:'numeric' });
+  const date = (key) => new Date(key + 'T12:00:00');
+  const details = (c) => `${full.format(date(c.date))}${c.today ? ' (today)' : ''} · ${c.count ? `${c.count} workout${c.count === 1 ? '' : 's'}` : 'No workouts logged'}`;
+  const rows = weeks.map((week) => `<tr>
+    <th scope="row"><time datetime="${week[0].date}">${short.format(date(week[0].date))}</time></th>
+    ${week.map((c) => c.future ? '<td class="forge-heat-future" aria-label="Upcoming"></td>' : `<td>
+      <button type="button" class="forge-heat-cell is-${Math.min(c.count, 3)}${c.today ? ' is-today' : ''}"
+        data-workout-day="${c.date}" aria-label="${esc(details(c))}" title="${esc(details(c))}"
+        ${c.today ? 'tabindex="0" aria-current="date" aria-pressed="true"' : 'tabindex="-1" aria-pressed="false"'}
+      ></button></td>`).join('')}
+  </tr>`).join('');
+  const today = weeks.flat().find(c => c.today);
+  return `<section class="card forge-heat" aria-labelledby="forge-heat-title">
+    <div class="gm-recap-head"><div><div class="label">Workout history</div><h2 id="forge-heat-title">Workout heat map</h2></div>
+    <span class="gm-recap-goal">${workoutDays} workout ${workoutDays === 1 ? 'day' : 'days'}</span></div>
+    <p class="muted fs12">12 weeks including this week. Tap a day to see how many workouts you logged.</p>
+    <table class="forge-heat-table" aria-label="Workouts by day">
+      <thead><tr><th scope="col">Week of</th>${['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map(d => `<th scope="col">${d}</th>`).join('')}</tr></thead>
+      <tbody>${rows}</tbody>
+    </table>
+    <div class="forge-heat-legend muted fs11" aria-label="Workouts in a day">
+      ${['0','1','2','3+'].map((n,i) => `<span><i class="forge-heat-cell is-${i}" aria-hidden="true"></i>${n}</span>`).join('')}
+      <span>workouts</span>
+    </div>
+    <p class="forge-heat-detail fs12" role="status">${esc(details(today))}</p>
+    <p class="muted fs11">Strength, cardio, HIIT and fitness tests count. Mobility and check-ins don’t.</p>
+  </section>`;
+}
 
-  // 12 weeks × 7 days, starting on a Sunday so each column matches its S M T…
-  // header. It used to start exactly 83 days back, on whatever weekday that
-  // was, so every column sat under the wrong letter.
-  const weeks = 12;
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  const start = new Date(today);
-  start.setDate(today.getDate() - today.getDay() - (weeks - 1) * 7);
-
-  const cells = [];
-  for (let i = 0; i < weeks * 7; i++) {
-    const d = new Date(start);
-    d.setDate(start.getDate() + i);          // setDate, not +86400000: DST-safe
-    if (d > today) break;
-    const key = ymd(d);
-    cells.push({ key, active: activeDates.has(key), isToday: key === ymd(today), dow: d.getDay() });
-  }
-
-  return `
-<div class="sec-head" style="margin-bottom:12px">12-Week Activity</div>
-<div class="streak-calendar mb24" style="margin-bottom:24px">
-  <div class="cal-dow-labels">
-    ${['S','M','T','W','T','F','S'].map(d => `<span>${d}</span>`).join('')}
-  </div>
-  <div class="cal-grid">
-    ${cells.map(c => `
-      <div class="cal-cell ${c.active ? 'active' : ''} ${c.isToday ? 'today' : ''}" title="${c.key}"></div>
-    `).join('')}
-  </div>
-  <div class="muted fs11" style="margin-top:8px;display:flex;align-items:center;gap:6px">
-    <span>Less</span>
-    <span class="cal-cell" style="display:inline-block;width:12px"></span>
-    <span class="cal-cell active" style="display:inline-block;width:12px"></span>
-    <span>More</span>
-  </div>
-</div>
-`;
+// Delegate from the dynamically rendered Rank page; leave one Tab stop in the
+// calendar while supporting spatial navigation within it.
+export function bindWorkoutHeatmap() {
+  const select = (cell) => {
+    const root = cell.closest('.forge-heat');
+    const previous = root.querySelector('[aria-pressed="true"]');
+    if (previous) {
+      previous.tabIndex = -1;
+      previous.setAttribute('aria-pressed', 'false');
+    }
+    cell.tabIndex = 0;
+    cell.setAttribute('aria-pressed', 'true');
+    root.querySelector('.forge-heat-detail').textContent = cell.getAttribute('aria-label');
+  };
+  document.addEventListener('click', (event) => {
+    const cell = event.target.closest('button[data-workout-day]');
+    if (cell) select(cell);
+  });
+  document.addEventListener('keydown', (event) => {
+    const cell = event.target.closest('button[data-workout-day]');
+    const offset = {ArrowLeft:-1, ArrowRight:1, ArrowUp:-7, ArrowDown:7}[event.key];
+    if (!cell || offset == null || event.altKey || event.ctrlKey || event.metaKey) return;
+    const cells = [...cell.closest('.forge-heat').querySelectorAll('button[data-workout-day]')];
+    const next = cells[cells.indexOf(cell) + offset];
+    event.preventDefault();
+    if (next) { select(next); next.focus(); }
+  });
 }
 
 // ═══════════════════════════════════════════

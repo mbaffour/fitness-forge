@@ -15,3 +15,7 @@ December 10, 2026. Tested the local release candidate with synthetic data and a 
 | Existing regressions | Project 500: 147 checks; activity tracker: 119 checks; 64 program templates, their workload diagrams, and video-player checks. |
 
 A physical iPhone Home Screen installation, the native share sheet, notification delivery, and airplane-mode launch have not been verified. Third-party videos and live map tiles are not part of the offline guarantee. The installed-app backup migration should still be tried with a sample before moving real history.
+
+### Workout heat map follow-up
+- Rank & Awards shows twelve Monday–Sunday weeks of completed workouts, including the current partial week. Strength, cardio, HIIT and fitness tests count; mobility, check-ins and general activity are separate. The day total counts unique dates, and the shade shows number of sessions rather than effort or XP.
+- Added date, empty state, multiple sessions, local timestamp, future date, touch, keyboard, and cached/offline regression checks (`tools/test-gamify-week.mjs` and `tools/test-heatmap-browser.mjs`). Onboarding and its preference storage are unchanged by this follow-up.

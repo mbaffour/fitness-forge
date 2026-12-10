@@ -1,6 +1,6 @@
 /* Run: node tools/test-gamify-week.mjs */
 import assert from 'node:assert/strict';
-import { buildWeekRecap, summary } from '../src/engine/gamify.js';
+import { buildWeekRecap, buildWorkoutHeatmap, summary } from '../src/engine/gamify.js';
 import { localDateStr, state } from '../src/store.js';
 const day = (values = {}) => ({
   strength: 0, cardio: 0, hiit: 0, activity: 0, mobility: 0, assess: 0, aft: 0,
@@ -40,3 +40,16 @@ assert.equal(all.weekRecap.training,1);
 assert.equal(all.weekly.thisWeek,all.weekRecap.training);
 assert.equal(all.weekly.goal,all.weekRecap.goal);
 console.log('PASS: weekly recap matches log; double sessions, light/mobility/check-in, local week, and future dates handled.');
+
+const heat = buildWorkoutHeatmap(todayDone, '2026-12-10');
+const flat = heat.weeks.flat();
+assert.equal(flat.length,84);
+assert.equal(flat[0].date,'2026-09-21');
+assert.equal(heat.workoutDays,3);
+assert.equal(flat.find(c=>c.date==='2026-12-07').count,2);
+assert.equal(flat.find(c=>c.date==='2026-12-08').count,0);
+assert.equal(flat.find(c=>c.date==='2026-12-10').count,0,'general activity is not a workout session');
+assert.deepEqual(flat.find(c=>c.date==='2026-12-11'),{date:'2026-12-11',count:0,today:false,future:true});
+assert.equal(buildWorkoutHeatmap(new Map(), '2027-01-01').workoutDays,0);
+assert.equal(all.workoutHeatmap.workoutDays,1);
+console.log('PASS: 12 local calendar weeks; workouts versus other activity; double sessions; no future credit.');

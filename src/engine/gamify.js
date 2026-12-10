@@ -360,6 +360,21 @@ export function buildWeekRecap(days, today, goal) {
   return { slots, training, logged, lastWeekSoFar, goal, met: training >= goal, prs };
 }
 
+// Report completed workout sessions, not XP, exertion, or rest streaks.
+export function buildWorkoutHeatmap(days, today) {
+  const first = addDays(weekOf(today), -11 * 7);
+  const weeks = Array.from({ length: 12 }, (_, w) =>
+    Array.from({ length: 7 }, (_, i) => {
+      const date = addDays(first, w * 7 + i);
+      const d = date <= today ? days.get(date) : null;
+      const count = d ? d.strength + d.cardio + d.hiit + d.assess + d.aft : 0;
+      return { date, count, future: date > today, today: date === today };
+    })
+  );
+  const workoutDays = weeks.flat().filter(cell => cell.count > 0).length;
+  return { weeks, workoutDays };
+}
+
 function dayXP(d) {
   const c = (key, n) => Math.min(n, XP[key][1]) * XP[key][0];
   return Math.round(c('workout', d.strength) + c('set', d.sets) + c('pr', d.prs) + c('mobility', d.mobility)
@@ -502,7 +517,7 @@ export function summary() {
 
   _cache = {
     today, xp, todayXP: xpByDay.get(today) || 0, ...lv, rank: rankFor(lv.level),
-    daily: { ...daily, frozen: [...daily.frozen] }, weekly, weekRecap, quests, questsDone,
+    daily: { ...daily, frozen: [...daily.frozen] }, weekly, weekRecap, workoutHeatmap: buildWorkoutHeatmap(days, today), quests, questsDone,
     weeksXP, thisWeekXP: weeksXP[weeksXP.length - 1].xp, lastWeekSoFar,
     badges, values, xpByDay,
     titles: titlesList(rankFor(lv.level).index, badges),
