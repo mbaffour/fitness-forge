@@ -1,7 +1,7 @@
 // FITNESS FORGE — Service Worker
 // Cache-first strategy for full offline support
 
-const CACHE = 'forge-v72';
+const CACHE = 'forge-v75';
 
 const PRECACHE = [
   './',
@@ -56,6 +56,7 @@ const PRECACHE = [
   './src/engine/generator.js',
   './src/engine/overload.js',
   './src/engine/gamify.js',
+  './src/engine/training-reminder.js',
   './src/engine/bmr.js',
   './src/data/exercises.js',
   './src/data/exercises-library.js',
@@ -73,70 +74,53 @@ const PRECACHE = [
 ];
 
 self.addEventListener('install', evt => {
-  evt.waitUntil(
-    caches.open(CACHE).then(cache => {
-      // Attempt to cache each file, ignore failures (e.g. CDN).
-      //
-      // `cache: 'reload'` is essential. GitHub Pages serves every file with
-      // `Cache-Control: max-age=600`, and a plain cache.add() goes through the
-      // browser's HTTP cache — so anyone who had opened the app in the ten
-      // minutes before a deploy got the OLD files written into the NEW cache.
-      // Cache-first then served that stale copy forever: v3.38 shipped, the
-      // cache was named forge-v64, and the app still had no Forge Rank.
-      return Promise.allSettled(PRECACHE.map(url => cache.add(new Request(url, { cache: 'reload' }))));
-    }).then(() => self.skipWaiting())
-  );
+  // A missing core module makes the new version unusable offline. Keep any
+  // existing version running rather than announcing a partially cached update.
+  evt.waitUntil((async () => {
+    const cache = await caches.open(CACHE);
+    try {
+      // Bypass the origin HTTP cache so the shell and modules come from this deploy.
+      await cache.addAll(PRECACHE.map(url => new Request(url, { cache: 'reload' })));
+    } catch (error) {
+      await caches.delete(CACHE);
+      throw error;
+    }
+    // Do not skipWaiting. Updates wait until the existing Forge windows close,
+    // so another tab or a service-worker update cannot reload a live workout.
+  })());
 });
 
 self.addEventListener('activate', evt => {
-  const ready = (async () => {
+  evt.waitUntil((async () => {
     const keys = await caches.keys();
-    // An older forge-vN cache means this is an UPGRADE, not a first install.
-    const upgraded = keys.some(k => k.startsWith('forge-') && k !== CACHE);
-    await Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k)));
+    // GitHub Pages apps share an origin. Leave all other caches alone.
+    await Promise.all(keys.filter(k => /^forge-v\d+$/.test(k) && k !== CACHE).map(k => caches.delete(k)));
     await self.clients.claim();
-    return upgraded;
-  })();
-  evt.waitUntil(ready);
-  // Any page open right now is running the previous version's code — it was
-  // served before this worker existed, and nothing in that old code knows how
-  // to pick up an update. Reload it from here, the one place guaranteed to be
-  // new. Without this an update was only seen on the SECOND open. An
-  // in-progress workout survives: sessions are drafted and resume on load.
-  //
-  // Deliberately OUTSIDE waitUntil: the reload's own request is answered by
-  // this worker, which handles no fetches until activation has finished — so
-  // awaiting navigate() inside waitUntil deadlocks and freezes the page.
-  ready.then(async (upgraded) => {
-    if (!upgraded) return;
-    const wins = await self.clients.matchAll({ type: 'window' });
-    wins.forEach(w => w.navigate(w.url).catch(() => {}));
-  });
+  })());
 });
 
 self.addEventListener('fetch', evt => {
-  // Only handle GET requests
-  if (evt.request.method !== 'GET') return;
-  // Map tiles are left entirely to the browser: the OpenStreetMap tile policy
-  // forbids offline copies, so this worker never caches or serves them.
-  if (new URL(evt.request.url).hostname === 'tile.openstreetmap.org') return;
+  const url = new URL(evt.request.url);
+  // Only handle files within this app. Music/videos and map tiles can have
+  // separate providers and cache policies; leave them to the browser.
+  if (evt.request.method !== 'GET' || !url.href.startsWith(self.registration.scope)) return;
 
-  evt.respondWith(
-    caches.match(evt.request).then(cached => {
-      if (cached) return cached;
-      return fetch(evt.request).then(response => {
-        if (!response || response.status !== 200 || response.type === 'opaque') {
-          return response;
-        }
-        const clone = response.clone();
-        caches.open(CACHE).then(cache => cache.put(evt.request, clone));
-        return response;
-      }).catch(() => {
-        // Return offline fallback for navigation requests
-        if (evt.request.mode === 'navigate') {
-          return caches.match('./index.html');
-        }
-      });
-    })
-  );
+  evt.respondWith((async () => {
+    const cache = await caches.open(CACHE);
+    const cached = await cache.match(evt.request);
+    if (cached) return cached;
+    try {
+      const response = await fetch(evt.request);
+      if (response.ok && response.status === 200 && response.type !== 'opaque') {
+        try { await cache.put(evt.request, response.clone()); } catch { /* caching must not block loading */ }
+      }
+      return response;
+    } catch {
+      if (evt.request.mode === 'navigate') {
+        const shell = await cache.match('./index.html');
+        if (shell) return shell;
+      }
+      return Response.error();
+    }
+  })());
 });

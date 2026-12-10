@@ -8,7 +8,7 @@ import { EXERCISES } from '../src/data/exercises.js';
 import { programProgress, requiredItems, prescribedSession, completedProgramKey, sessionMinutes } from '../src/components/program-tools.js';
 import { programSuggestion, programProfile } from '../src/components/program-coach.js';
 
-assert.equal(PROGRAMS.length, 62);
+assert.equal(PROGRAMS.length, 64);
 assert.equal(new Set(PROGRAMS.map(p => p.id)).size, PROGRAMS.length);
 for (const p of PROGRAMS) {
   assert.equal(p.days, p.sessions.length, p.id);
@@ -75,10 +75,10 @@ const start=(weight,level='beginner')=>programSuggestion('fx_Dumbbell_Floor_Pres
 assert.ok(start(120)>0 && start(240)>start(120));
 assert.ok(start(120,'advanced')>start(120));
 assert.equal(programSuggestion('pushup','8-12',[],programProfile({weight:160}),context).weight,null);
-console.log('62-plan catalog, personalization, progression and recovery checks passed.');
+console.log('64-plan catalog, personalization, progression and recovery checks passed.');
 
-assert.equal(Object.keys(COACHED_EXERCISES).length,20);
-assert.equal(Object.keys(EXERCISES).length,1077);
+assert.equal(Object.keys(COACHED_EXERCISES).length,38);
+assert.equal(Object.keys(EXERCISES).length,1130);
 const normalize = text => text.toLowerCase().replace(/[^a-z0-9]/g,'');
 const oldNames = new Set(Object.entries(EXERCISES).filter(([id])=>!COACHED_EXERCISES[id]).map(([,e])=>normalize(e.name)));
 for(const [id,e] of Object.entries(COACHED_EXERCISES)) {
@@ -101,4 +101,4 @@ const build = PROGRAMS.find(p=>p.id==='routine_fullbody_3');
 assert.ok(plannedWorkload(build,EXERCISES,{},4).sets < plannedWorkload(build,EXERCISES,{},3).sets);
 const carryHist = [{exercises:[{exId:'ff_suitcase_march',sets:[{completed:true,seconds:20,reps:0,weight:25}]}]}];
 assert.equal(programSuggestion('ff_suitcase_march','20s',carryHist,{weight:160,level:'beginner'},{programProgression:'double',targetSets:3}).weight,25);
-console.log('20 coached exercises and all 62 workload visualizations checked.');
+console.log('38 coached exercises and all 64 workload visualizations checked.');

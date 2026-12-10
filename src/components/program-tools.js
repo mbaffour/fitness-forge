@@ -44,3 +44,66 @@ export function completedProgramKey(session, gp, prog) {
     s.completed && !s.warmup && (s.reps > 0 || s.seconds > 0)));
   return valid && worked ? key : null;
 }
+
+// Standalone templates intentionally stay separate from a user's multiweek plan.
+const work = (id, sets, reps, perSide = false) => ({ id, sets, reps, perSide });
+export const QUICK_SESSIONS = [
+  { id: 'hotel-basics', name: 'Travel basics', tag: 'No equipment · low impact', note: 'A squat, a push, a bridge, and trunk work. This session doesn’t train a loaded pull.', exercises: [
+    work('squat_bw', 2, '8–12'), work('pushup', 2, '5–10'), work('hipthrust_bw', 2, '8–12'), work('deadbug', 2, '5–8', true),
+  ] },
+  { id: 'floor-core', name: 'Core on the floor', tag: 'No equipment · trunk', note: 'Use slow reps and short holds. Take a break whenever you can’t keep the position.', exercises: [
+    work('deadbug', 2, '5–8', true), work('plank', 2, '15–25s'), work('side_plank', 2, '10–20s', true),
+  ] },
+  { id: 'legs-anywhere', name: 'Legs anywhere', tag: 'No equipment · lower body', note: 'A quiet, jump-free option. Shorten the range if balance or control starts to go.', exercises: [
+    work('squat_bw', 2, '8–12'), work('lunge_bw', 2, '5–8', true), work('hipthrust_bw', 2, '8–12'), work('calfr_bw', 2, '6–10', true),
+  ] },
+  { id: 'db-full', name: 'Dumbbell full body', tag: 'Dumbbells · full body', note: 'Squat, hinge, push, and pull with dumbbells and floor space. No bench needed.', exercises: [
+    work('squat_db', 2, '6–10'), work('rdl_db', 2, '6–10'), work('pushup', 2, '5–10'), work('wg_dumbbell_bent_over_row', 2, '6–10'),
+  ] },
+  { id: 'kb-simple', name: 'One-kettlebell basics', tag: 'Kettlebell · lower body & back', note: 'Use a weight you can control for all reps. This session needs no swings or overhead lifts.', exercises: [
+    work('kb_goblet', 2, '6–10'), work('kb_row', 2, '6–10', true), work('hipthrust_bw', 2, '8–12'), work('plank', 2, '15–25s'),
+  ] },
+  { id: 'band-basics', name: 'Band and bodyweight', tag: 'Bands · legs & upper back', note: 'Pick a light band you can control. The pull-apart is done in your hands, without an anchor.', exercises: [
+    work('band_squat', 2, '8–12'), work('band_pull_apart', 2, '8–12'), work('hipthrust_bw', 2, '8–12'), work('deadbug', 2, '5–8', true),
+  ] },
+  { id: 'machine-full', name: 'Machine full body', tag: 'Machines & cable · full body', note: 'Train legs, chest, and back with stable setups. Adjust each seat or pad before loading up.', exercises: [
+    work('legpress', 2, '8–12'), work('machine_press', 2, '8–12'), work('lat_pull', 2, '8–12'), work('legcurl', 2, '8–12'),
+  ] },
+  { id: 'db-full-plus', name: 'Dumbbell full body plus', tag: 'Dumbbells · full body + trunk', note: 'A longer option, not an automatic progression. Use it when you have time and want a little more work.', exercises: [
+    work('squat_db', 3, '6–10'), work('rdl_db', 3, '6–10'), work('wg_dumbbell_bent_over_row', 2, '6–10'), work('pushup', 2, '5–10'), work('deadbug', 2, '5–8', true),
+  ] },
+];
+
+// Estimates include a brief warm-up, both sides when applicable, and setup.
+// Treat them as planning ranges, not a pace the lifter has to meet.
+export function quickSessionTime(session) {
+  const seconds = session.exercises.reduce((sum, exercise) => {
+    const numbers = exercise.reps.match(/\d+/g).map(Number);
+    const hi = numbers.at(-1);
+    const workSecs = hi * (exercise.reps.endsWith('s') ? 1 : 3) * (exercise.perSide ? 2 : 1);
+    return sum + exercise.sets * workSecs + Math.max(0, exercise.sets - 1) * 75 + 45;
+  }, 300);
+  const high = Math.ceil(seconds / 300) * 5;
+  return [high - 5, high];
+}
+
+export function quickSessionEquipment(session, exercises, ownedItems) {
+  const owned = new Set(ownedItems);
+  const required = requiredItems({ sessions: [session] }, exercises);
+  return { required, missing: required.filter(id => !owned.has(id)) };
+}
+
+export function filterQuickSessions(sessions, exercises, ownedItems, { maxMinutes = Infinity, availableOnly = true } = {}) {
+  return sessions.filter(session => quickSessionTime(session)[1] <= maxMinutes &&
+    (!availableOnly || !quickSessionEquipment(session, exercises, ownedItems).missing.length));
+}
+
+// Public template only: never read profile, equipment setup, logs, or weights.
+export function quickSessionShareText(session, exercises) {
+  const [lo, hi] = quickSessionTime(session);
+  return [
+    'Fitness Forge · ' + session.name,
+    'About ' + lo + '–' + hi + ' min',
+    ...session.exercises.map(e => exercises[e.id].name + ' — ' + e.sets + ' × ' + e.reps + (e.perSide ? ' / side' : '')),
+  ].join('\n');
+}

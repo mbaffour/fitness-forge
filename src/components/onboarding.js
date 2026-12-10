@@ -86,7 +86,7 @@ export function renderOnboarding(onComplete, onCancel) {
         </div>
         ${onCancel
           ? `<button class="btn btn-ghost btn-sm" onclick="quizCancel()" title="Keep your current program">✕ Cancel</button>`
-          : `<button class="btn btn-ghost btn-sm" onclick="quizQuickStart()" title="Use sensible defaults and start training now">Skip setup →</button>`}
+          : `<button class="btn btn-secondary btn-sm onboard-skip-setup" onclick="quizQuickStart()" title="Skip the quiz and open the app">Skip setup</button>`}
       </div>
 
       <div class="label" style="margin-bottom:8px">Step ${currentStep + 1} of ${total}</div>

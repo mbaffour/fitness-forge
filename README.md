@@ -7,14 +7,17 @@ A personalized fitness web app for everyone — from beginners to advanced athle
 - **Onboarding Quiz** → Answer 7 questions, get a fully generated 12–16 week program (or one-tap Skip setup)
 - **Manual Builder** → Design your own weekly split and get exercises generated to match
 - **Live Workout Logger** → Set-by-set logging with edit/delete, warm-up sets, **supersets**, per-side & time-based logging, a plate calculator, a rest timer, and mid-session add/remove exercises. Screen stays awake; optional local rest-timer notifications
-- **Exercise Library** → 900+ exercises (public-domain data) with cues, mistakes and demos — searchable/filterable, plus **create your own** custom exercises
+- **Exercise Library** → 1,130 exercises (public-domain data) with cues, mistakes and demos — searchable/filterable, plus **create your own** custom exercises
+- **Quick Sessions** → Eight one-off workouts by equipment and available time; share the template without personal history
+- **Training week** → Distinct training, mobility, light activity, and check-in days against a weekly goal
+- **Calendar reminder** → Download an optional weekly training event for your calendar
 - **Progressive Overload, Equipment, Freestyle, Calisthenics & HIIT** modes
 - **Strength Analytics** → Weekly training-volume trend, estimated-1RM progression, PR timeline, and a muscle map (Balance / Fatigue / Strength)
 - **Progress** → Strength benchmarks, a GitHub-style training-consistency heatmap, and per-lift charts
 - **Recovery & nutrition** → Nutrition, fasting, sleep, activity & body-stats tracking with a weekly report card
 - **Import** → Bring your history in from **Strong, Hevy or FitNotes** (CSV)
 - **Units** → Full kg / lbs support (inputs convert correctly; data stored canonically)
-- **Installable PWA** → Add to home screen, fully offline, 8 themes
+- **Installable PWA** → Add to Home Screen; core logging and routines work offline after a successful first load; 8 themes. External demos and maps may need internet
 - **Settings** → Backup/restore JSON, per-log CSV export, reset, redo quiz, replay tour
 
 ## What gets personalized
@@ -61,7 +64,7 @@ fitness-forge/
     ├── store.js                 # State + localStorage
     ├── style.css                # Full design system
     ├── data/
-    │   └── exercises.js         # Exercise database (60+ exercises)
+    │   └── exercises.js         # Exercise database (includes the core catalogue)
     ├── engine/
     │   └── generator.js         # Program generation logic
     └── components/
@@ -71,7 +74,7 @@ fitness-forge/
 
 ## Privacy
 
-All data is stored in your browser's localStorage. Nothing is ever sent to a server.
+Your training data is stored in this browser. Forge does not upload your logs or backups. External media and maps can contact their providers when loaded. Export a backup before moving devices or clearing browser data.
 
 ## Credits
 

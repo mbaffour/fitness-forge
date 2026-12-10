@@ -880,5 +880,131 @@ export const COACHED_EXERCISES = {
       "Reaching so far that balance is lost",
       "Moving faster than you can stop"
     ]
+  },
+  ff_wall_supported_heel_walk: {
+    name: "Wall-Supported Heel Walk", muscle: "Tibialis anterior", groups: ["calves"], requires: [], equip: ["bodyweight", "dumbbells", "home_basic", "full_gym"],
+    pattern: "carry", type: "isolation", diff: "beg", timed: true, unilateral: false, coached: true, source: "fitness-forge", trainingType: "strength", imgKey: "", youtubeId: "", exrxSlug: "",
+    musclesFull: {"primary": ["Tibialis anterior"], "secondary": [], "stabilizers": []}, aliases: ["toe raise walk", "dorsiflexion walk"],
+    cues: ["Take short steps on your heels with your toes lifted.", "Stay beside a wall and use a fingertip for balance if needed.", "Stop when you can no longer keep your toes up."],
+    commonErrors: ["Taking long steps", "Rocking backward to lift the toes"]
+  },
+  ff_seated_band_dorsiflexion: {
+    name: "Seated Band Ankle Dorsiflexion", muscle: "Tibialis anterior", groups: ["calves"], requires: ["resistance_bands"], equip: ["home_basic", "full_gym"],
+    pattern: "other", type: "isolation", diff: "beg", timed: false, unilateral: true, coached: true, source: "fitness-forge", trainingType: "strength", imgKey: "", youtubeId: "", exrxSlug: "",
+    musclesFull: {"primary": ["Tibialis anterior"], "secondary": [], "stabilizers": []}, aliases: ["resisted toe raise", "band tibialis raise"],
+    cues: ["Sit with your heel supported and secure the band in front of your foot.", "Pull the top of the foot toward your shin without moving the knee.", "Lower slowly; inspect the band and anchor before starting."],
+    commonErrors: ["Moving the whole leg", "Letting the band snap back"]
+  },
+  ff_split_stance_glute_bridge: {
+    name: "Staggered-Stance Glute Bridge", muscle: "Glutes / Hamstrings", groups: ["glutes", "hamstrings"], requires: [], equip: ["bodyweight", "dumbbells", "home_basic", "full_gym"],
+    pattern: "hinge", type: "compound", diff: "beg", timed: false, unilateral: true, coached: true, source: "fitness-forge", trainingType: "strength", imgKey: "", youtubeId: "", exrxSlug: "",
+    musclesFull: {"primary": ["Glutes"], "secondary": ["Hamstrings"], "stabilizers": []}, aliases: ["b stance bridge", "kickstand glute bridge"],
+    cues: ["Lie back with one heel close and the other foot slightly farther away.", "Press mostly through the closer heel as your hips rise; keep both hips level.", "Lower with control and switch the working side."],
+    commonErrors: ["Pushing equally through both feet", "Arching your lower back at the top"]
+  },
+  ff_side_lying_hip_adduction: {
+    name: "Side-Lying Hip Adduction", muscle: "Adductors", groups: ["quads"], requires: [], equip: ["bodyweight", "dumbbells", "home_basic", "full_gym"],
+    pattern: "other", type: "isolation", diff: "beg", timed: false, unilateral: true, coached: true, source: "fitness-forge", trainingType: "strength", imgKey: "", youtubeId: "", exrxSlug: "",
+    musclesFull: {"primary": ["Adductors"], "secondary": [], "stabilizers": []}, aliases: ["inner thigh raise", "bottom leg lift"],
+    cues: ["Lie on your side with the top foot planted in front of the straight bottom leg.", "Lift the bottom leg a little without rolling your pelvis.", "Lower slowly and repeat on the other side."],
+    commonErrors: ["Rolling onto your back", "Swinging the leg up"]
+  },
+  ff_reverse_nordic: {
+    name: "Reverse Nordic Curl", muscle: "Quadriceps", groups: ["quads"], requires: [], equip: ["bodyweight", "dumbbells", "home_basic", "full_gym"],
+    pattern: "squat", type: "isolation", diff: "int", timed: false, unilateral: false, coached: true, source: "fitness-forge", trainingType: "strength", imgKey: "", youtubeId: "", exrxSlug: "",
+    musclesFull: {"primary": ["Quadriceps"], "secondary": [], "stabilizers": []}, aliases: ["reverse nordic", "bodyweight leg extension"],
+    cues: ["Kneel on a padded surface with knees about hip width.", "Keep hips extended and lean back only as far as you can control.", "Use your thighs to return to tall kneeling; start with a shallow range."],
+    commonErrors: ["Bending at the hips instead of the knees", "Dropping rapidly into the bottom"]
+  },
+  ff_spanish_squat_hold: {
+    name: "Spanish Squat Hold", muscle: "Quadriceps / Glutes", groups: ["quads", "glutes"], requires: ["resistance_bands"], equip: ["home_basic", "full_gym"],
+    pattern: "squat", type: "compound", diff: "int", timed: true, unilateral: false, coached: true, source: "fitness-forge", trainingType: "strength", imgKey: "", youtubeId: "", exrxSlug: "",
+    musclesFull: {"primary": ["Quadriceps"], "secondary": ["Glutes"], "stabilizers": []}, aliases: ["isometric spanish squat", "band squat hold"],
+    cues: ["Secure a broad band to a fixed anchor at knee height and position it behind both knees.", "Step back into tension, then sit down with your torso tall and heels grounded.", "Hold a comfortable position, then stand under control."],
+    commonErrors: ["Using a loose or unstable anchor", "Chasing depth at the expense of balance"]
+  },
+  ff_double_kb_front_rack_carry: {
+    name: "Double Kettlebell Front-Rack Carry", muscle: "Core / Upper back / Shoulders", groups: ["core", "back", "shoulders"], requires: ["kettlebell"], equip: ["full_gym"],
+    pattern: "carry", type: "compound", diff: "int", timed: true, unilateral: false, coached: true, source: "fitness-forge", trainingType: "strength", imgKey: "", youtubeId: "", exrxSlug: "",
+    musclesFull: {"primary": ["Core"], "secondary": ["Upper back", "Shoulders"], "stabilizers": []}, aliases: ["front rack carry", "rack walk", "double kb carry"],
+    cues: ["Bring two light kettlebells to a secure rack near your shoulders.", "Stack ribs over pelvis, breathe behind the brace and take steady steps.", "Set the bells down under control before posture deteriorates."],
+    commonErrors: ["Letting the bells pull the chest forward", "Holding your breath for the whole carry"]
+  },
+  ff_scapular_support_dip: {
+    name: "Straight-Arm Ring Support Shrug", muscle: "Lower traps / Shoulder girdle", groups: ["traps", "shoulders"], requires: ["rings_trx"], equip: ["full_gym"],
+    pattern: "other", type: "isolation", diff: "adv", timed: false, unilateral: false, coached: true, source: "fitness-forge", trainingType: "strength", imgKey: "", youtubeId: "", exrxSlug: "",
+    musclesFull: {"primary": ["Lower traps"], "secondary": ["Shoulder girdle"], "stabilizers": []}, aliases: ["ring scapular dip", "scapular dip"],
+    cues: ["Use secure height-adjusted rings and start with your feet assisting on the floor.", "Keep elbows straight. Allow a small shoulder rise, then press the rings down to move shoulders away from ears.", "Keep the rings close and lower with control."],
+    commonErrors: ["Bending elbows into a dip", "Attempting unsupported reps before controlling assisted ones"]
+  },
+  ff_half_kneeling_kb_windmill: {
+    name: "Half-Kneeling Kettlebell Windmill", muscle: "Core / Shoulders", groups: ["core", "shoulders"], requires: ["kettlebell"], equip: ["full_gym"],
+    pattern: "core", type: "compound", diff: "adv", timed: false, unilateral: true, coached: true, source: "fitness-forge", trainingType: "strength", imgKey: "", youtubeId: "", exrxSlug: "",
+    musclesFull: {"primary": ["Core"], "secondary": ["Shoulders"], "stabilizers": []}, aliases: ["kneeling windmill", "half kneeling windmill"],
+    cues: ["Practise unloaded first. Kneel with one foot forward and hold a light bell on that side.", "Stack the wrist over the shoulder as you hinge toward the down-knee side.", "Reach the free hand down only as far as you can stay steady; reverse slowly."],
+    commonErrors: ["Leaning beyond a controllable range", "Letting the overhead arm drift out of line"]
+  },
+  ff_standing_cable_y_raise: {
+    name: "Standing Low-Cable Y Raise", muscle: "Shoulders / Lower traps", groups: ["shoulders", "traps"], requires: ["cable"], equip: ["full_gym"],
+    pattern: "push", type: "isolation", diff: "int", timed: false, unilateral: false, coached: true, source: "fitness-forge", trainingType: "strength", imgKey: "", youtubeId: "", exrxSlug: "",
+    musclesFull: {"primary": ["Shoulders"], "secondary": ["Lower traps"], "stabilizers": []}, aliases: ["cable y raise", "low pulley y raise"],
+    cues: ["Use light resistance from low pulleys and stand tall with hands low.", "Raise both arms diagonally into a Y with thumbs generally upward.", "Stop before shrugging dominates and return slowly."],
+    commonErrors: ["Leaning back to finish", "Using a load you have to swing"]
+  },
+  ff_wall_facing_squat: {
+    name: "Wall-Facing Squat Drill", muscle: "Quads / Glutes / Calves", groups: ["quads", "glutes", "calves"], requires: [], equip: ["bodyweight", "dumbbells", "home_basic", "full_gym"],
+    pattern: "mobility", type: "compound", diff: "beg", timed: false, unilateral: false, coached: true, source: "fitness-forge", trainingType: "mobility", imgKey: "", youtubeId: "", exrxSlug: "",
+    musclesFull: {"primary": ["Quads"], "secondary": ["Glutes", "Calves"], "stabilizers": []}, aliases: ["wall facing squat", "squat mobility"],
+    cues: ["Face a wall with enough clearance to squat without touching it.", "Keep feet planted and move through a comfortable range.", "Start farther back and move closer only while you can balance."],
+    commonErrors: ["Bouncing into depth", "Rising onto the toes"]
+  },
+  ff_quadruped_adductor_rock: {
+    name: "Quadruped Adductor Rock-Back", muscle: "Adductors", groups: ["quads"], requires: [], equip: ["bodyweight", "dumbbells", "home_basic", "full_gym"],
+    pattern: "mobility", type: "compound", diff: "beg", timed: false, unilateral: true, coached: true, source: "fitness-forge", trainingType: "mobility", imgKey: "", youtubeId: "", exrxSlug: "",
+    musclesFull: {"primary": ["Adductors"], "secondary": [], "stabilizers": []}, aliases: ["adductor rockback", "adductor rock back", "groin mobility"],
+    cues: ["Begin on hands and knees; extend one leg to the side and keep the foot settled.", "Rock the hips gently back with trunk and pelvis steady.", "Return slowly; reduce the range if the stretch is uncomfortable."],
+    commonErrors: ["Forcing a hard stretch", "Turning the pelvis away from the extended leg"]
+  },
+  ff_supine_heel_slide: {
+    name: "Supine Heel Slide", muscle: "Hip flexors / Core", groups: ["core"], requires: [], equip: ["bodyweight", "dumbbells", "home_basic", "full_gym"],
+    pattern: "mobility", type: "isolation", diff: "beg", timed: false, unilateral: true, coached: true, source: "fitness-forge", trainingType: "mobility", imgKey: "", youtubeId: "", exrxSlug: "",
+    musclesFull: {"primary": ["Hip flexors"], "secondary": ["Core"], "stabilizers": []}, aliases: ["heel slide", "supine heel slides"],
+    cues: ["Lie back with knees bent and heels resting on the floor.", "Slide one heel away without lifting your ribs or rolling your pelvis.", "Slide it back smoothly, then alternate."],
+    commonErrors: ["Arching the lower back", "Lifting the heel off the floor"]
+  },
+  ff_standing_hip_circle: {
+    name: "Supported Standing Hip Circle", muscle: "Glutes / Hip mobility", groups: ["glutes"], requires: [], equip: ["bodyweight", "dumbbells", "home_basic", "full_gym"],
+    pattern: "mobility", type: "compound", diff: "beg", timed: false, unilateral: true, coached: true, source: "fitness-forge", trainingType: "mobility", imgKey: "", youtubeId: "", exrxSlug: "",
+    musclesFull: {"primary": ["Glutes"], "secondary": ["Hip mobility"], "stabilizers": []}, aliases: ["hip cars", "standing hip car", "controlled articular rotation"],
+    cues: ["Stand beside a stable support with your torso facing forward.", "Lift a bent knee and trace a small controlled circle from the hip.", "Close the circle without turning your pelvis; reverse and switch sides."],
+    commonErrors: ["Rotating the whole body", "Using momentum to make a larger circle"]
+  },
+  ff_countermovement_jump: {
+    name: "Countermovement Jump", muscle: "Quads / Glutes / Calves", groups: ["quads", "glutes", "calves"], requires: [], equip: ["bodyweight", "dumbbells", "home_basic", "full_gym"],
+    pattern: "squat", type: "compound", diff: "int", timed: false, unilateral: false, coached: true, source: "fitness-forge", trainingType: "power", imgKey: "", youtubeId: "", exrxSlug: "",
+    musclesFull: {"primary": ["Quads"], "secondary": ["Glutes", "Calves"], "stabilizers": []}, aliases: ["cmj", "vertical jump with dip"],
+    cues: ["Start upright with clear space. Dip briefly at the hips and knees.", "Reverse into a small vertical jump; start with a low jump to learn the landing.", "Land quietly on both feet and reset, rather than bouncing into the next rep."],
+    commonErrors: ["Starting with maximal height", "Landing stiff-legged"]
+  },
+  ff_snap_down_landing: {
+    name: "Snap-Down Landing Drill", muscle: "Quads / Glutes / Core", groups: ["quads", "glutes", "core"], requires: [], equip: ["bodyweight", "dumbbells", "home_basic", "full_gym"],
+    pattern: "squat", type: "compound", diff: "beg", timed: false, unilateral: false, coached: true, source: "fitness-forge", trainingType: "power", imgKey: "", youtubeId: "", exrxSlug: "",
+    musclesFull: {"primary": ["Quads"], "secondary": ["Glutes", "Core"], "stabilizers": []}, aliases: ["snap down", "landing mechanics", "drop squat drill"],
+    cues: ["Stand tall, rise slightly onto your toes and reach your arms up.", "Bring arms down quickly and settle into a shallow balanced stance without jumping off a box.", "Hold briefly and reset before each repetition."],
+    commonErrors: ["Dropping too deep to stop smoothly", "Letting the knees collapse inward"]
+  },
+  ff_two_leg_pogo: {
+    name: "Low Two-Leg Pogo Hops", muscle: "Calves / Quads", groups: ["calves", "quads"], requires: [], equip: ["bodyweight", "dumbbells", "home_basic", "full_gym"],
+    pattern: "other", type: "compound", diff: "int", timed: false, unilateral: false, coached: true, source: "fitness-forge", trainingType: "power", imgKey: "", youtubeId: "", exrxSlug: "",
+    musclesFull: {"primary": ["Calves"], "secondary": ["Quads"], "stabilizers": []}, aliases: ["pogo jumps", "ankle hops"],
+    cues: ["Stand tall with soft knees and make small rhythmic hops in place.", "Keep contacts light and under your hips; avoid chasing height.", "Stop while the hops still feel controlled and quiet."],
+    commonErrors: ["Jumping high instead of keeping contacts light", "Letting knees lock on landing"]
+  },
+  ff_stick_single_leg_hop: {
+    name: "Single-Leg Forward Hop and Stick", muscle: "Quads / Glutes / Calves", groups: ["quads", "glutes", "calves"], requires: [], equip: ["bodyweight", "dumbbells", "home_basic", "full_gym"],
+    pattern: "squat", type: "compound", diff: "int", timed: false, unilateral: true, coached: true, source: "fitness-forge", trainingType: "power", imgKey: "", youtubeId: "", exrxSlug: "",
+    musclesFull: {"primary": ["Quads"], "secondary": ["Glutes", "Calves"], "stabilizers": []}, aliases: ["hop and hold", "hop and stick", "single leg deceleration"],
+    cues: ["Use a clear level surface and start with a short hop.", "Land on the same foot with a soft knee, roughly over your middle toes.", "Pause until stable, step back and reset before the next repetition."],
+    commonErrors: ["Hopping farther than you can land smoothly", "Starting before regaining balance"]
   }
 };

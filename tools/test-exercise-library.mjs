@@ -1,0 +1,106 @@
+// Run against the no-cache dev server: FITNESS_FORGE_URL=http://127.0.0.1:8815 node tools/test-exercise-library.mjs
+import assert from 'node:assert/strict';
+import { EXERCISES, EQUIP_ITEMS, isStrengthExercise } from '../src/data/exercises.js';
+import { mkdir } from 'node:fs/promises';
+const { chromium } = await import(process.env.PLAYWRIGHT_PATH || 'playwright');
+const equipment=new Set(EQUIP_ITEMS.map(x=>x.id));
+const newList=Object.entries(EXERCISES).filter(([,ex])=>ex.aliases && ex.source==='fitness-forge');
+assert.equal(newList.length,18);
+assert.equal(new Set(newList.map(([,ex])=>ex.name.toLowerCase())).size,18);
+for(const [id,ex] of newList) {
+  assert.equal(Object.values(EXERCISES).filter(x=>x.name.toLowerCase()===ex.name.toLowerCase()).length,1,id);
+  assert.ok(ex.requires.every(item=>equipment.has(item)),id);
+  assert.ok(ex.cues.length>=3 && ex.commonErrors.length>=2,id);
+  assert.ok(!ex.imgKey && !ex.youtubeId,id);
+  if(ex.trainingType==='power') assert.equal(isStrengthExercise({...ex,id}),false,id);
+}
+const browser=await chromium.launch({executablePath:process.env.CHROMIUM||undefined,args:['--no-sandbox']});
+try {
+  const context=await browser.newContext({viewport:{width:390,height:884},hasTouch:true,isMobile:true,deviceScaleFactor:1});
+  const page=await context.newPage();
+  page.setDefaultTimeout(10000);
+  const url=process.env.FITNESS_FORGE_URL || 'http://127.0.0.1:8815';
+  let attemptedRemote=0;
+  await page.route('**/*',route=>{
+    if(new URL(route.request().url()).origin===new URL(url).origin) return route.continue();
+    attemptedRemote++;
+    return route.abort();
+  });
+  const errors=[];page.on('pageerror',e=>errors.push(e.message));
+  await page.goto(url+'/?lib-test=1#library');
+  await page.getByRole('button',{name:/Skip setup/}).click();
+  await page.evaluate(async()=>{
+    const s=await import('/src/store.js');
+    s.state.settings.tourDone=true;s.save();
+    s.saveGymProfile('Test: no equipment',[]);
+  });
+  await page.goto(url+'/?lib-test=2#library');
+  const search=page.getByRole('searchbox',{name:'Search exercises'});
+  await search.waitFor();
+  const cards=page.locator('#lib-results .lib-card');
+  const get = id=>page.locator('[data-exercise-id="'+id+'"]');
+  assert.equal(await cards.count(),60,'known render cap');
+  await page.getByRole('button',{name:/^Show 60 more/}).click();
+  assert.equal(await cards.count(),120);
+  await search.fill('DB chest press');
+  assert.equal(await cards.first().getAttribute('data-exercise-id'),'bench_db');
+  await search.fill('RFESS');
+  assert.equal(await cards.first().getAttribute('data-exercise-id'),'bss');
+  await search.fill('CMJ');
+  await get('ff_countermovement_jump').waitFor();
+  assert.equal(await cards.count(),1);
+  await get('ff_countermovement_jump').focus();
+  await page.keyboard.press('Enter');
+  await page.getByRole('dialog').getByText(/Start upright with clear space/).waitFor();
+  await page.getByRole('dialog').getByRole('button',{name:'Step 3',exact:true}).click();
+  await page.getByRole('dialog').getByText(/Land quietly on both feet/).waitFor();
+  await page.getByRole('dialog').getByRole('button',{name:'Close'}).click();
+  await search.fill('');
+  await page.locator('#lib-equipment-select').selectOption('resistance_bands');
+  assert.ok(await cards.count()>0);
+  for(const id of await cards.evaluateAll(els=>els.map(el=>el.dataset.exerciseId))) assert.ok(EXERCISES[id].requires.includes('resistance_bands'),id);
+  await page.getByRole('checkbox',{name:'My equipment only'}).check();
+  await page.getByText(/No exercises match/).waitFor();
+  await page.getByRole('button',{name:'Clear filters'}).click();
+  await page.getByRole('checkbox',{name:'My equipment only'}).check();
+  assert.ok(await cards.count()>0);
+  for(const id of await cards.evaluateAll(els=>els.map(el=>el.dataset.exerciseId))) assert.equal(EXERCISES[id].requires.length,0,id);
+  await page.getByRole('checkbox',{name:'My equipment only'}).uncheck();
+  await search.fill('Barbell Bench Press');
+  const bench=get('bench_bb');
+  await bench.waitFor();
+  assert.ok(await bench.getByRole('img',{name:/Target groups/}).isVisible(),'locally generated art shows if external media fails');
+  await page.getByRole('button',{name:'Muscles',exact:true}).click();
+  assert.equal(await cards.locator('img').count(),0);
+  assert.equal(await page.getByRole('button',{name:'Muscles',exact:true}).getAttribute('aria-pressed'),'true');
+  const extras=page.locator('.lib-extra-filters');
+  assert.equal(await extras.getAttribute('open'),null);
+  await extras.locator('summary').click();
+  await page.getByRole('button',{name:'Beginner',exact:true}).click();
+  assert.equal(await cards.getByText('Advanced',{exact:true}).count(),0);
+  await page.getByRole('button',{name:'All Levels',exact:true}).click();
+  await extras.locator('summary').click();
+  await page.getByRole('button',{name:/Coached movements/}).click();
+  await search.fill('');
+  await page.getByText(/^38 exercises$/).waitFor();
+  assert.equal(await cards.count(),38);
+  if(process.env.EVIDENCE_DIR) {
+    await mkdir(process.env.EVIDENCE_DIR,{recursive:true});
+    await page.evaluate(()=>window.scrollTo(0,0));
+    await page.screenshot({path:process.env.EVIDENCE_DIR+'/fitness-forge-coached-library.png'});
+  }
+  await page.getByRole('button',{name:/Create/}).click();
+  await page.locator('#create-name').fill('Test "Local" <Display>');
+  await page.locator('#create-equip').selectOption('dumbbells');
+  await page.getByRole('button',{name:'Save Exercise'}).click();
+  const custom=cards.filter({hasText:'Test ″Local″ Display'});
+  await custom.waitFor();
+  assert.match(await custom.innerText(),/Dumbbells/);
+  page.on('dialog',dialog=>dialog.accept());
+  await custom.getByRole('button',{name:'Delete custom exercise'}).click();
+  await page.getByText(/No exercises match/).waitFor();
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),390);
+  assert.deepEqual(errors,[]);
+  assert.ok(attemptedRemote>0,'test exercised unavailable assets');
+  console.log('PASS: 18 audited new movements; 3 aliases; equipment + owned-gym intersection; 38 coached; SVG target fallback; creation/deletion; keyboard and mobile layout smoke.');
+} finally {await browser.close();}

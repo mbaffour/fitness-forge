@@ -58,6 +58,7 @@ export function renderAchievements() {
 
 ${on ? `
 ${_rankHeroHTML(G)}
+${_weekRecapHTML(G.weekRecap)}
 ${sectionHead('Rank road', `${G.rank.index + 1} of ${RANKS.length} ranks`)}
 ${_rankRoadHTML(G)}
 <div class="g2 gm-streaks">
@@ -292,6 +293,40 @@ function _dailyCardHTML(G) {
 </div>`;
 }
 
+const WEEK_RECAP_LABELS = {
+  training: ['Training', 'T'],
+  mobility: ['Mobility', 'M'],
+  movement: ['Light activity', 'A'],
+  checkin: ['Check-in', 'C'],
+  unlogged: ['No record', '–'],
+  upcoming: ['Upcoming', '○'],
+};
+const WEEK_RECAP_DAYS = ['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];
+function _weekRecapHTML(r) {
+  const slots = r.slots.map((d, i) => {
+    const [label, mark] = WEEK_RECAP_LABELS[d.kind];
+    return `<li class="gm-recap-day is-${d.kind}${d.today ? ' is-today' : ''}" aria-label="${WEEK_RECAP_DAYS[i]}: ${label}${d.today ? ' (today)' : ''}">
+      <span aria-hidden="true" class="gm-recap-dow">${WEEK_RECAP_DAYS[i].slice(0, 3)}</span><span aria-hidden="true" class="gm-recap-mark">${mark}</span>
+    </li>`;
+  }).join('');
+  const diff = r.training - r.lastWeekSoFar;
+  const trend = !r.training && !r.lastWeekSoFar ? 'No training days logged in either period' :
+    diff === 0 ? 'Same number of training days by this point last week' :
+      `${Math.abs(diff)} ${diff > 0 ? 'more' : 'fewer'} than by this point last week`;
+  return `<section class="card gm-week-recap" aria-labelledby="gm-recap-title">
+    <div class="gm-recap-head"><div><div class="label">Consistency check</div>
+      <h2 id="gm-recap-title">Your training week</h2></div>
+      <span class="gm-recap-goal${r.met ? ' is-met' : ''}">${r.met ? '✓ Goal met' : `${r.training} / ${r.goal} training days`}</span>
+    </div>
+    <ul class="gm-recap-days" aria-label="Logged days, Monday through Sunday">${slots}</ul>
+    <div class="gm-recap-key muted fs11">T Training · M Mobility · A Light activity · C Check-in · – No record · ○ Upcoming</div>
+    <div class="gm-recap-summary"><strong>${r.training} training ${r.training === 1 ? 'day' : 'days'}</strong>
+      <span>${r.logged} ${r.logged === 1 ? 'day' : 'days'} with movement</span>
+      <span>${r.prs} ${r.prs === 1 ? 'personal record' : 'personal records'}</span></div>
+    <p class="muted fs12">${trend}. ${r.met ? 'No extra session needed for this goal.' : 'Training days count once. Mobility and check-ins are tracked separately.'}</p>
+  </section>`;
+}
+
 function _weeklyCardHTML(G) {
   const w = G.weekly;
   const met = w.thisWeek >= w.goal;
@@ -452,7 +487,7 @@ export function rankWidgetHTML() {
     <div class="gm-pstreak">
       <span class="gm-pstreak-ic" aria-hidden="true">🗓️</span>
       <span><b class="mono">${w.current}</b><span class="muted fs11">week${w.current === 1 ? '' : 's'} on goal</span>
-        <span class="gm-week-dots gm-week-dots-sm" aria-label="${w.thisWeek} of ${w.goal} training days this week">${Array.from({ length: Math.max(w.goal, w.thisWeek) }, (_, i) => `<i class="${i < w.thisWeek ? 'on' : ''}"></i>`).join('')}</span></span>
+        <button type="button" class="btn btn-ghost btn-sm gm-recap-open" onclick="navigate('achievements')" aria-label="Open training week: ${w.thisWeek} of ${w.goal} training days">${w.thisWeek >= w.goal ? '✓ Week goal met' : `${w.thisWeek} / ${w.goal} this week`}</button></span>
     </div>
   </div>
   <div class="gm-player-quests">

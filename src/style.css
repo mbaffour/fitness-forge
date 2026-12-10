@@ -2682,6 +2682,30 @@ body.session-active .sidebar { display: none !important; }
   min-height: 110px;
 }
 
+/* Exercise-library discovery only. */
+.lib-extra-filters { background:var(--bg-2); border:1px solid var(--border); border-radius:var(--r-md); padding:0 10px; }
+.lib-extra-filters > summary { cursor:pointer; padding:12px 0; color:var(--text-2); font-size:13px; }
+.lib-extra-filters[open] { padding-bottom:10px; }
+.lib-discover-row { display:flex; flex-wrap:wrap; gap:8px 14px; align-items:end; margin:0 0 12px; }
+.lib-equip-label { display:grid; gap:3px; flex:1 1 170px; max-width:235px; font-size:12px; }
+.lib-equip-label select { width:100%; min-height:42px; }
+.lib-owned { display:flex; gap:8px; align-items:center; min-height:42px; cursor:pointer; font-size:13px; }
+.lib-owned input { accent-color:var(--fire); width:18px; height:18px; }
+.lib-discover-row .seg { min-width:0; margin:0; }
+.lib-discover-row .seg-btn { min-height:40px; }
+.lib-card-equipment { color:var(--text-2); font-size:11px; line-height:1.3; margin:-3px 0 7px; }
+.lib-preview-stack { position:relative; }
+.lib-preview-stack > .ex-gif-wrap { position:absolute; inset:0; width:100%; height:100%; }
+.lib-target-preview { min-height:118px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px; background:#181e2b; color:#e5eaf3; padding:7px; }
+.lib-target-preview > div { display:flex; gap:6px; }
+.lib-target-preview > span { font-size:10px; letter-spacing:.04em; }
+@media (max-width:480px) {
+  .lib-discover-row { gap:4px 9px; }
+  .lib-equip-label { max-width:none; }
+  .lib-discover-row .seg { flex:1 0 100%; }
+  .lib-discover-row .seg-btn { flex:1; }
+}
+
 /* ── Plate calculator (v3.3) ── */
 .plate-rows { display: flex; flex-direction: column; gap: 8px; margin: 14px 0; }
 .plate-row {
@@ -4073,3 +4097,36 @@ html[data-theme="day"] .gm-flame.flame-blue i:nth-child(3), html[data-theme="viv
 .rt-ph-row { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .rt-ph-card p { margin: 0; }
 @media (max-width: 420px) { .rt-ph { padding: 12px 8px; } }
+
+
+/* Digital logbook for Forge Rank's current week */
+.gm-week-recap { margin: 0 0 24px; }
+.gm-recap-head { display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:8px 14px; margin-bottom:12px; }
+.gm-recap-head h2 { font-size:clamp(17px,3vw,23px); line-height:1.2; margin:3px 0 0; }
+.gm-recap-goal { border:1px solid var(--border); border-radius:999px; padding:5px 9px; font-size:12px; }
+.gm-recap-goal.is-met { color:var(--green); border-color:currentColor; }
+.gm-recap-days { list-style:none; margin:0; padding:0; display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:4px; }
+.gm-recap-day { background:var(--bg-2); border:1px solid var(--border); border-radius:var(--r-sm); min-width:0; padding:5px 1px 7px; display:grid; gap:2px; text-align:center; }
+.gm-recap-day.is-today { outline:1px solid var(--muted); outline-offset:1px; }
+.gm-recap-dow { font-size:10px; }
+.gm-recap-mark { font-size:14px; font-weight:700; }
+.gm-recap-day.is-training .gm-recap-mark { color:var(--fire); }
+.gm-recap-day.is-mobility .gm-recap-mark,.gm-recap-day.is-movement .gm-recap-mark { color:var(--green); }
+.gm-recap-day.is-upcoming,.gm-recap-day.is-unlogged { color:var(--muted); }
+.gm-recap-key { margin-top:8px; }
+.gm-recap-summary { display:flex; flex-wrap:wrap; gap:4px 16px; margin:12px 0 4px; font-size:13px; }
+.gm-week-recap p { margin:0; }
+
+.gm-pstreak .gm-recap-open { align-self:flex-start; margin-left:-4px; padding-inline:4px; min-height:32px; white-space:normal; text-align:left; }
+
+.forge-update-ready { position:fixed; z-index:70; inset:max(env(safe-area-inset-top),8px) 8px auto auto; max-width:min(420px,calc(100% - 16px)); display:flex; align-items:center; gap:8px; background:var(--bg-2); border:1px solid var(--border); border-radius:var(--r-sm); color:var(--text); padding:8px 12px; box-shadow:0 4px 18px #0003; font-size:12px; }
+.forge-update-ready button { min-height:36px; border:0; background:transparent; color:var(--fire); cursor:pointer; }
+.session-active .forge-update-ready { display:none; }
+
+.onboard-skip-setup { min-height:44px; flex-shrink:0; }
+
+.picker-avoid-gear:not([hidden]) { display:flex; align-items:center; gap:8px; min-height:44px; margin-bottom:8px; font-size:13px; }
+.picker-avoid-gear input { flex:none; width:18px; height:18px; }
+
+/* The picker must stay above an active rest timer on narrow phones. */
+#exercise-picker { z-index: 510; }

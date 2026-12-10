@@ -341,6 +341,25 @@ const isLit = (d) => d && (isActive(d) || d.checkin || d.sleep || d.foodDay || d
 // A stretch alone keeps the daily fire lit but is not a training day.
 const isTraining = (d) => d && (d.strength + d.cardio + d.hiit + d.assess + d.aft > 0 || (d.activity > 0 && d.moveMin >= 20));
 
+/* Same local-date rules and same training-day definition as the current goal.
+   A blank day is simply unlogged, not evidence of rest or a missed session. */
+export function buildWeekRecap(days, today, goal) {
+  const monday = weekOf(today);
+  const slots = Array.from({ length: 7 }, (_, i) => {
+    const date = addDays(monday, i);
+    const d = days.get(date);
+    const kind = date > today ? 'upcoming' : isTraining(d) ? 'training' :
+      d?.mobility ? 'mobility' : isActive(d) ? 'movement' : isLit(d) ? 'checkin' : 'unlogged';
+    return { date, kind, today: date === today };
+  });
+  const training = slots.filter(slot => slot.kind === 'training').length;
+  const logged = slots.filter(slot => slot.kind === 'training' || slot.kind === 'mobility' || slot.kind === 'movement').length;
+  const lastWeekSoFar = slots.reduce((sum, slot, i) => sum +
+    (slot.date <= today && isTraining(days.get(addDays(monday, i - 7))) ? 1 : 0), 0);
+  const prs = slots.reduce((sum, slot) => sum + (slot.date <= today ? (days.get(slot.date)?.prs || 0) : 0), 0);
+  return { slots, training, logged, lastWeekSoFar, goal, met: training >= goal, prs };
+}
+
 function dayXP(d) {
   const c = (key, n) => Math.min(n, XP[key][1]) * XP[key][0];
   return Math.round(c('workout', d.strength) + c('set', d.sets) + c('pr', d.prs) + c('mobility', d.mobility)
@@ -381,7 +400,7 @@ function dailyStreak(days, today) {
 // never breaks the run before it is over.
 function weeklyStreak(days, today, goal) {
   const perWeek = new Map();
-  for (const [k, d] of days) if (isTraining(d)) perWeek.set(weekOf(k), (perWeek.get(weekOf(k)) || 0) + 1);
+  for (const [k, d] of days) if (k <= today && isTraining(d)) perWeek.set(weekOf(k), (perWeek.get(weekOf(k)) || 0) + 1);
   const thisWeek = weekOf(today);
   const out = { goal, current: 0, longest: 0, thisWeek: perWeek.get(thisWeek) || 0, metWeeks: [], weekStart: thisWeek };
   const weeks = [...perWeek.keys()].sort();
@@ -415,6 +434,7 @@ export function summary() {
   const goal = weeklyGoal();
   const daily = dailyStreak(days, today);
   const weekly = weeklyStreak(days, today, goal);
+  const weekRecap = buildWeekRecap(days, today, goal);
 
   // XP ledger, per day.
   const xpByDay = new Map();
@@ -482,7 +502,7 @@ export function summary() {
 
   _cache = {
     today, xp, todayXP: xpByDay.get(today) || 0, ...lv, rank: rankFor(lv.level),
-    daily: { ...daily, frozen: [...daily.frozen] }, weekly, quests, questsDone,
+    daily: { ...daily, frozen: [...daily.frozen] }, weekly, weekRecap, quests, questsDone,
     weeksXP, thisWeekXP: weeksXP[weeksXP.length - 1].xp, lastWeekSoFar,
     badges, values, xpByDay,
     titles: titlesList(rankFor(lv.level).index, badges),

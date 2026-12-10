@@ -100,7 +100,7 @@ let _deferredInstall = null;
 window.isStandalone = () =>
   window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
 window.canInstallApp = () => !!_deferredInstall;
-window.isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) && !window.MSStream;
+window.isIOS = () => (/iphone|ipad|ipod/i.test(navigator.userAgent) || (/Mac/i.test(navigator.platform) && navigator.maxTouchPoints > 1)) && !window.MSStream;
 
 function refreshInstallUI() {
   const el = document.getElementById('page-settings');
@@ -116,11 +116,10 @@ window.installApp = async () => {
   refreshInstallUI();
 };
 
-// ── FIRST-RUN COACH TOUR ──
-// A short product tour shown once after onboarding, using the coach-mark styles.
-// Persisted via settings.tourDone; replayable from Settings.
+// ── OPTIONAL COACH TOUR ──
+// An optional walkthrough launched explicitly from Settings.
 const TOUR_STEPS = [
-  { icon: '🔥', title: 'Welcome to the Forge', body: 'Your training, nutrition, and recovery — all offline, all yours. No account, nothing leaves this device.' },
+  { icon: '🔥', title: 'Welcome to the Forge', body: 'Keep training, nutrition, and recovery logs on this device. Core logging works offline after the first online load; external demos and maps may need internet.' },
   { icon: '⚡', title: 'Train', body: 'Start today\'s workout, run Progressive Overload, build a Freestyle session, or do HIIT. The live logger tracks every set, superset, and rest.' },
   { icon: '📚', title: 'Exercise Library', body: '900+ exercises with form cues and demos — search, filter, or create your own. Tap any to see how it\'s done.' },
   { icon: '📈', title: 'Progress & Analytics', body: 'Volume trends, estimated-1RM progression, PR history, a muscle map, and a consistency heatmap show the work paying off.' },
@@ -159,10 +158,6 @@ window.endTour = () => {
   save();
 };
 window.replayTour = () => { _tourIdx = 0; renderTourStep(); };
-
-function maybeShowTour() {
-  if (!state.settings?.tourDone) { _tourIdx = 0; setTimeout(renderTourStep, 400); }
-}
 
 // ── PAGES ──
 // Per-page display metadata (label + icon), used by the sidebar, sub-tabs,
@@ -839,14 +834,12 @@ function boot() {
       syncHash('dashboard');
       buildShell();
       _startStripTimer();
-      maybeShowTour();               // first-run product tour after onboarding
     });
   } else {
     currentPage = pageFromHash();      // deep link / refresh restores the page
     syncHash(currentPage);
     buildShell();
     _startStripTimer();
-    maybeShowTour();
     resumeActiveWorkout();           // a reload mid-session picks the workout back up
   }
 }

@@ -1,0 +1,56 @@
+/* Run against tools/devserver.py with Playwright WebKit and optional FORGE_WEBKIT executable path. */
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+const { webkit } = await import(process.env.FORGE_PLAYWRIGHT || 'playwright');
+const url=process.argv[2]||'http://127.0.0.1:18896';
+const browser=await webkit.launch({executablePath:process.env.FORGE_WEBKIT||undefined});
+const errors=[];
+try {
+  const newPhone=async()=>{
+    const ctx=await browser.newContext({viewport:{width:390,height:844},deviceScaleFactor:3,hasTouch:true,isMobile:true,timezoneId:'America/Chicago',acceptDownloads:true});
+    await ctx.route('**/*',r=>new URL(r.request().url()).origin===url?r.continue():r.abort());
+    const page=await ctx.newPage();
+    page.setDefaultTimeout(14000);page.on('pageerror',e=>errors.push(e.message));
+    await page.goto(url,{waitUntil:'domcontentloaded'});
+    await page.waitForFunction(()=>!!window.__forge_store);
+    await page.evaluate(()=>{window.__forge_store.state.settings.tourDone=true;});
+    await page.getByRole('button',{name:/Skip setup/}).tap();
+    await page.waitForFunction(()=>window.__forge_store.state.onboarded);
+    return {ctx,page};
+  };
+  const first=await newPhone();
+  await first.page.evaluate(()=>window.navigate('programs'));
+  await first.page.getByRole('button',{name:'Browse quick sessions',exact:true}).tap();
+  const card=first.page.locator('.pg-quick-card').filter({hasText:'Core on the floor'});
+  await card.locator('summary').tap();
+  await card.getByRole('button',{name:'Start Core on the floor'}).tap();
+  await first.page.locator('#ri-0').fill('6');
+  await first.page.evaluate(()=>window.logSet(0));
+  await first.page.evaluate(()=>window.finishActiveWorkout());
+  await first.page.locator('#active-session-overlay').waitFor({state:'hidden'});
+  await first.page.evaluate(()=>window.navigate('settings'));
+  const [backup]=await Promise.all([first.page.waitForEvent('download'),first.page.getByRole('button',{name:/Save Backup/}).tap()]);
+  const bytes=await readFile(await backup.path());
+  const exported=JSON.parse(bytes);
+  assert.equal(exported.sessions.length,1);
+  assert.equal(exported.sessions[0].exercises[0].sets[0].reps,6);
+  const installedEquivalent=await newPhone();
+  const installed=installedEquivalent.page;
+  await installed.evaluate(()=>window.navigate('settings'));
+  assert.equal(await installed.evaluate(()=>window.__forge_store.state.sessions.length),0);
+  installed.once('dialog',d=>d.accept());
+  await installed.locator('#import-file').setInputFiles({name:'test-backup.json',mimeType:'application/json',buffer:bytes});
+  await installed.waitForFunction(()=>window.__forge_store?.state.sessions.some(s=>s.workoutId==='quick-floor-core'));
+  const restored=await installed.evaluate(()=>window.__forge_store.state.sessions);
+  assert.equal(restored.length,1);assert.equal(restored[0].id,exported.sessions[0].id);
+  assert.equal(restored[0].exercises[0].sets[0].reps,6);
+  assert.deepEqual(errors,[]);
+  console.log('PASS WebKit at iPhone size: save a six-rep sample, download the real Backup JSON, and restore it in separate, initially empty browser storage.');
+  await installed.waitForFunction(()=>!!navigator.serviceWorker.controller,null,{timeout:12000});
+  if(process.env.FORGE_TEST_SERVER_PID)process.kill(Number(process.env.FORGE_TEST_SERVER_PID),'SIGTERM');
+  else await installedEquivalent.ctx.setOffline(true);
+  const offline=await installedEquivalent.ctx.newPage();
+  await offline.goto(url+'/',{waitUntil:'domcontentloaded'});
+  await offline.waitForFunction(()=>window.__forge_store?.state.sessions.length===1);
+  console.log('PASS WebKit: a cached offline reopen kept the restored session.');
+} finally { await browser.close(); }

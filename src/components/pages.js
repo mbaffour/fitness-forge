@@ -10,6 +10,7 @@ import { initStrengthChart, initVolumeChart, initWeeklyFrequencyChart, initMuscl
 import { exPreviewHTML, exPhotoURL } from './modal.js';
 import { photoLayer } from './ui.js';
 import { requestNotifyPermission } from './feedback.js';
+import { TRAINING_REMINDER_DAYS, trainingReminderOptions, trainingReminderICS } from '../engine/training-reminder.js';
 
 // Muscle-group color chip used across workout cards.
 function muscleChipHTML(groupId) {
@@ -674,6 +675,8 @@ function renderSessionsTab(workoutLog) {
 // ── SETTINGS ──
 export function renderSettings() {
   const { profile } = state;
+  const schedule = state.settings?.trainingReminder;
+  const reminder = trainingReminderOptions(schedule?.day, schedule?.time) || { day: 1, time: '18:00' };
 
   const lastExport = parseInt(localStorage.getItem('forge_last_export') || '0');
   const daysSince  = lastExport ? (Date.now() - lastExport) / 86400000 : Infinity;
@@ -703,12 +706,13 @@ ${(() => {
   const ios = typeof window !== 'undefined' && window.isIOS && window.isIOS();
   const body = canPrompt
     ? `<button class="btn btn-fire" onclick="installApp()">📲 Install App</button>
-       <div class="muted fs12 mt-2">Adds Forge to your home screen — full-screen, works offline.</div>`
+       <div class="muted fs12 mt-2">Adds Forge to your home screen. Core logging works offline after the app has finished loading online.</div>`
     : ios
-      ? `<div class="fs13">Tap the <strong>Share</strong> icon in Safari, then <strong>“Add to Home Screen.”</strong></div>
-         <div class="muted fs12 mt-2">Forge opens full-screen from your home screen and works offline.</div>`
+      ? `<div class="fs13">In Safari, tap <strong>Share → Add to Home Screen</strong>, turn on <strong>Open as Web App</strong> if offered, then tap Add.</div>
+         <div class="muted fs12 mt-2">Already have logs in Safari? Export a backup here before installing, open Forge from its new icon online, and import the backup from Settings. Safari logs may not transfer automatically.</div>
+         <div class="muted fs12 mt-2">After the first online load, core logging works offline. Videos and maps may still need internet.</div>`
       : `<div class="fs13">In your browser menu, choose <strong>“Install app”</strong> or <strong>“Add to Home Screen.”</strong></div>
-         <div class="muted fs12 mt-2">Forge opens full-screen from your home screen and works offline.</div>`;
+         <div class="muted fs12 mt-2">After the first online load, core logging works offline. Videos and maps may still need internet.</div>`;
   return `
 <div class="card mb24" style="margin-bottom:24px">
   <div class="sec-head" style="margin-bottom:16px">Install on your phone</div>
@@ -876,6 +880,22 @@ ${(() => {
       ${[1,2,3,4,5,6,7].map(n => `<option value="${n}" ${weeklyGoal() === n ? 'selected' : ''}>${n} day${n > 1 ? 's' : ''}</option>`).join('')}
     </select>
   </div>
+  <form id="training-reminder-form" onsubmit="downloadTrainingReminder(event)" style="padding:12px 0;border-bottom:1px solid var(--border)">
+    <div style="font-size:13px;font-weight:500">Weekly Training Reminder</div>
+    <p class="muted fs11" style="margin:4px 0 8px">Download a calendar file, then import it into your calendar and check the time and alert there. Fitness Forge doesn’t send these reminders or connect to your calendar.</p>
+    <div style="display:flex;align-items:flex-end;flex-wrap:wrap;gap:8px">
+      <label class="label" for="training-reminder-day" style="margin:0">Day
+        <select id="training-reminder-day" class="form-input" name="day">
+          ${TRAINING_REMINDER_DAYS.map(([, name], day) => `<option value="${day}" ${reminder.day === day ? 'selected' : ''}>${name}</option>`).join('')}
+        </select>
+      </label>
+      <label class="label" for="training-reminder-time" style="margin:0">Local time
+        <input id="training-reminder-time" class="form-input" name="time" type="time" required value="${reminder.time}">
+      </label>
+      <button class="seg-btn" type="submit">Download calendar reminder (.ics)</button>
+    </div>
+    <div id="training-reminder-status" role="status" class="muted fs11" style="margin-top:6px"></div>
+  </form>
   <div style="display:flex;justify-content:space-between;align-items:center;padding:12px 0;border-bottom:1px solid var(--border)">
     <div>
       <div style="font-size:13px;font-weight:500">Sound</div>
@@ -900,9 +920,9 @@ ${(() => {
   <div style="display:flex;justify-content:space-between;align-items:center;padding:12px 0">
     <div>
       <div style="font-size:13px;font-weight:500">App Tour</div>
-      <div class="muted fs11" style="margin-top:2px">Replay the quick first-run walkthrough</div>
+      <div class="muted fs11" style="margin-top:2px">Optional walkthrough. It won’t open automatically.</div>
     </div>
-    <button class="seg-btn" onclick="replayTour()">Replay</button>
+    <button class="seg-btn" onclick="replayTour()">Show walkthrough</button>
   </div>
 </div>
 
@@ -1053,6 +1073,31 @@ window.saveBMR = () => {
       const el = document.getElementById('page-settings');
       if (el) el.innerHTML = renderSettings();
     }, 2000);
+  }
+};
+
+window.downloadTrainingReminder = event => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const status = form.querySelector('#training-reminder-status');
+  const options = trainingReminderOptions(form.elements.day.value, form.elements.time.value);
+  if (!options) { status.textContent = 'Choose a day and a valid local time.'; return; }
+  try {
+    const uid = Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join('');
+    const contents = trainingReminderICS(options, new Date(), uid);
+    const url = URL.createObjectURL(new Blob([contents], { type: 'text/calendar;charset=utf-8' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'fitness-forge-training-reminder.ics';
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+    state.settings.trainingReminder = options;
+    save();
+    status.textContent = 'Calendar file downloaded. Import it into your calendar to turn on the reminder. If you already imported an earlier reminder, remove it there to avoid duplicates.';
+  } catch {
+    status.textContent = 'This browser couldn’t download the calendar file. Try again in your browser tab.';
   }
 };
 

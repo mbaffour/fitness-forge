@@ -54,13 +54,30 @@
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
         navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then((reg) => {
-          // An installed app resumed from the background does not navigate,
-          // so it would never look for an update. Check when it comes back —
-          // but not mid-workout: an update reloads the page (sw.js activate).
+          // Let a finished version wait for all open Forge windows to close.
+          // The hint is informational and never triggers a reload.
+          const showUpdateReady = () => {
+            if (!reg.waiting || !navigator.serviceWorker.controller) return;
+            if (document.getElementById('forge-update-ready')) return;
+            const hint = document.createElement('aside');
+            hint.id = 'forge-update-ready';
+            hint.className = 'forge-update-ready';
+            hint.setAttribute('role', 'status');
+            const copy = document.createElement('span');
+            copy.textContent = 'Update ready. Finish your workout, then close and reopen all Forge windows to apply it.';
+            const close = document.createElement('button');
+            close.type = 'button';
+            close.textContent = 'Dismiss';
+            close.addEventListener('click', () => hint.remove());
+            hint.append(copy, close);
+            document.body.append(hint);
+          };
+          showUpdateReady();
+          reg.addEventListener('updatefound', () => {
+            reg.installing?.addEventListener('statechange', showUpdateReady);
+          });
           document.addEventListener('visibilitychange', () => {
-            if (document.visibilityState === 'visible' && !document.body.classList.contains('session-active')) {
-              reg.update().catch(() => {});
-            }
+            if (document.visibilityState === 'visible') reg.update().catch(() => {});
           });
         }).catch(() => {});
       });

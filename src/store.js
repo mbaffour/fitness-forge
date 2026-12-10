@@ -507,7 +507,7 @@ export function setWeek(n) {
   save();
 }
 
-export function logWorkout(entry) {
+export function logWorkout(entry, { persist = true } = {}) {
   if (entry && typeof entry === 'object') {
     if (entry.notes != null) entry.notes = cleanText(entry.notes, 2000);
     if (entry.label != null) entry.label = cleanText(entry.label, 120);
@@ -515,7 +515,7 @@ export function logWorkout(entry) {
   }
   state.workoutLog.unshift({ id: Date.now(), ...entry });
   if (state.workoutLog.length > 500) state.workoutLog.length = 500;
-  save();
+  return persist ? save() : true;
 }
 
 export function clearLog() {
@@ -610,7 +610,7 @@ export function advanceOverloadVariant() {
 
 // Returns false if the session did not reach storage, so the caller can say so
 // instead of showing a success summary for data that was dropped.
-export function logSession(session) {
+export function logSession(session, { persist = true } = {}) {
   const safe = {
     ...session,
     workoutLabel: cleanText(session.workoutLabel, 120),
@@ -630,8 +630,8 @@ export function logSession(session) {
     totalVolume: session.totalVolume,
     duration: session.durationMinutes,
     notes: cleanText(session.notes, 2000) || '',
-  });
-  save();
+  }, { persist: false });
+  return persist ? save() : true;
 }
 
 export function getSessionsForExercise(exId, limit = 10) {
@@ -909,7 +909,7 @@ export function deleteMetricEntry(id) {
 
 // ── NEW: PERSONAL RECORDS ──
 
-export function recordPR(exId, weight, reps, date) {
+export function recordPR(exId, weight, reps, date, { persist = true } = {}) {
   const e1rm = Math.round(weight * (1 + reps / 30));
   const prev = state.prs[exId];
   if (!prev || e1rm > prev.e1rm) {
@@ -917,8 +917,8 @@ export function recordPR(exId, weight, reps, date) {
     // Store the description unit-neutrally (no frozen 'lbs') so it stays correct
     // if the user later switches display units. The unit-aware weight is shown
     // from state.prs via formatWeight() at display time.
-    awardAchievement(`pr_${exId}`, `New PR: ${exId.replace(/_/g,' ')}`, `${weight} × ${reps} reps`);
-    save();
+    awardAchievement(`pr_${exId}`, `New PR: ${exId.replace(/_/g,' ')}`, `${weight} × ${reps} reps`, { persist: false });
+    if (persist) save();
     return true;
   }
   return false;
@@ -926,16 +926,16 @@ export function recordPR(exId, weight, reps, date) {
 
 // ── NEW: ACHIEVEMENTS ──
 
-export function awardAchievement(id, label, desc) {
+export function awardAchievement(id, label, desc, { persist = true } = {}) {
   if (state.achievements.find(a => a.id === id)) return false;
   state.achievements.push({ id, label, desc, unlockedAt: new Date().toISOString() });
-  save();
+  if (persist) save();
   return true;
 }
 
 // ── NEW: STREAKS ──
 
-export function updateStreak() {
+export function updateStreak({ persist = true } = {}) {
   const today = todayStr();
   const last  = state.streak.lastSessionDate;
   if (last === today) return; // already counted today
@@ -952,11 +952,11 @@ export function updateStreak() {
   state.streak.lastSessionDate = today;
 
   // Award streak achievements
-  if (state.streak.current === 3)  awardAchievement('streak_3',  '3-Day Streak',  'Train 3 days in a row');
-  if (state.streak.current === 7)  awardAchievement('streak_7',  'Week Warrior',  '7-day streak');
-  if (state.streak.current === 30) awardAchievement('streak_30', 'Iron Will',     '30-day streak');
+  if (state.streak.current === 3)  awardAchievement('streak_3',  '3-Day Streak',  'Train 3 days in a row', { persist: false });
+  if (state.streak.current === 7)  awardAchievement('streak_7',  'Week Warrior',  '7-day streak', { persist: false });
+  if (state.streak.current === 30) awardAchievement('streak_30', 'Iron Will',     '30-day streak', { persist: false });
 
-  save();
+  if (persist) save();
 }
 
 // The streak as it stands TODAY. `streak.current` only changes when a session
@@ -977,10 +977,10 @@ export function currentStreak() {
   return last === todayStr() || last === _localYesterday() ? (Number(s.current) || 0) : 0;
 }
 
-export function checkFirstSession() {
-  if (state.sessions.length === 1) awardAchievement('first_session', 'First Rep', 'Log your first workout session');
-  if (state.sessions.length === 10) awardAchievement('ten_sessions', 'Ten Down', 'Log 10 workout sessions');
-  if (state.sessions.length === 50) awardAchievement('fifty_sessions', 'Half Century', 'Log 50 workout sessions');
+export function checkFirstSession({ persist = true } = {}) {
+  if (state.sessions.length === 1) awardAchievement('first_session', 'First Rep', 'Log your first workout session', { persist });
+  if (state.sessions.length === 10) awardAchievement('ten_sessions', 'Ten Down', 'Log 10 workout sessions', { persist });
+  if (state.sessions.length === 50) awardAchievement('fifty_sessions', 'Half Century', 'Log 50 workout sessions', { persist });
 }
 
 // ── FASTING ──

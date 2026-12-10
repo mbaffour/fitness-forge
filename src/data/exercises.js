@@ -781,7 +781,7 @@ export function isStretch(ex) {
 export function forceOf(id) { return EX_FORCE[id] || null; }
 
 export function isStrengthExercise(ex) {
-  if (ex?.trainingType === 'mobility') return false;
+  if (['mobility', 'power'].includes(ex?.trainingType)) return false;
   if (ex?.id && STRETCH_IDS.has(ex.id)) return false;
   // Anything performed on a foam roller is self-myofascial release, not a
   // lift. The name filter catches the ones suffixed "-SMR" but not "Adductor",

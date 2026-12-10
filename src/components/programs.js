@@ -10,12 +10,14 @@ import { PROGRAMS, PROGRAM_CATEGORIES, getProgram, CHALLENGES, getChallenge } fr
 import { toast } from './ui.js';
 import { cue } from './feedback.js';
 import { exThumbHTML } from './modal.js';
-import { programProgress as progress, sessionKey, requiredItems, sessionMinutes, prescribedSession } from './program-tools.js';
+import { programProgress as progress, sessionKey, requiredItems, sessionMinutes, prescribedSession, QUICK_SESSIONS, quickSessionTime, quickSessionEquipment, filterQuickSessions, quickSessionShareText } from './program-tools.js';
 import { programArt } from './program-art.js';
 import { programVisualsHTML } from './program-visuals.js';
 import { programSuggestion, programProfile } from './program-coach.js';
 
-let _tab = 'programs';   // programs | challenges
+let _tab = 'programs';   // programs | quick | challenges
+let _quickTime = 'all';
+let _quickAvailable = true;
 let _cat = 'all';        // catalog filter
 let _viewWeek = null;
 let _query = '';
@@ -327,6 +329,96 @@ window.challengeTick = () => {
 };
 window.programsTab = (t) => { _tab = t; rerender(); };
 
+function quickSessionsHTML() {
+  const items = getOwnedItems();
+  const list = filterQuickSessions(QUICK_SESSIONS, EXERCISES, items, {
+    maxMinutes: _quickTime === 'all' ? Infinity : Number(_quickTime),
+    availableOnly: _quickAvailable,
+  });
+  return `
+    <section class="pg-quick" aria-label="Quick sessions">
+      <h2 class="sec-head">One workout, no plan change</h2>
+      <p class="pg-quick-note">Pick a session by time and equipment. It logs like any other workout and leaves your active program alone. Start easy and rest as needed.</p>
+      <div class="pg-quick-filters">
+        <label>Time available
+          <select id="pg-quick-time" onchange="programQuickTime(this.value)">
+            ${['all','15','20','25','30'].map(value => `<option value="${value}" ${value === _quickTime ? 'selected' : ''}>${value === 'all' ? 'Any time' : 'Up to ' + value + ' min'}</option>`).join('')}
+          </select>
+        </label>
+        <label class="pg-quick-equipment"><input type="checkbox" id="pg-quick-equipment" onchange="programQuickAvailable(this.checked)" ${_quickAvailable ? 'checked' : ''}> My equipment only</label>
+      </div>
+      <div role="status" class="pg-result-count">${list.length} of ${QUICK_SESSIONS.length} sessions · times include warm-up and rests</div>
+      ${list.length ? `<div class="pg-quick-grid">${list.map(session => {
+        const [lo, hi] = quickSessionTime(session);
+        const gear = quickSessionEquipment(session, EXERCISES, items);
+        return `<article class="card pg-quick-card">
+          <div class="label">${session.tag}</div>
+          <h3>${session.name}</h3>
+          <div class="pg-quick-meta">~${lo}–${hi} min · ${session.exercises.length} exercises</div>
+          ${gear.missing.length ? `<p class="pg-quick-note">Missing: ${gear.missing.map(id => ITEM_LABEL[id] || id).join(', ')}</p>` : ''}
+          <details>
+            <summary>Preview exercises</summary>
+            <ol>${session.exercises.map(ex => `<li><span>${EXERCISES[ex.id].name}</span><span>${ex.sets} × ${ex.reps}${ex.perSide ? ' / side' : ''}</span></li>`).join('')}</ol>
+            <p class="pg-quick-note">${session.note}</p>
+            <button type="button" class="btn btn-secondary btn-sm" onclick="programQuickShare('${session.id}')">Share routine</button>
+            <div class="pg-quick-copy" id="pg-quick-share-${session.id}" hidden>
+              <label>Copy this routine <textarea readonly rows="5" aria-label="Routine to copy"></textarea></label>
+            </div>
+          </details>
+          <button class="btn btn-fire" onclick="programQuickStart('${session.id}')" ${gear.missing.length ? 'disabled' : ''} aria-label="Start ${session.name}">Start workout</button>
+        </article>`;
+      }).join('')}</div>` : '<div class="card pg-empty">No matches. Try more time or show all equipment to browse.</div>'}
+    </section>`;
+}
+
+window.programQuickTime = value => {
+  if (!['all','15','20','25','30'].includes(value)) return;
+  _quickTime = value; rerender();
+  document.getElementById('pg-quick-time')?.focus({ preventScroll: true });
+};
+window.programQuickAvailable = value => {
+  _quickAvailable = !!value; rerender();
+  document.getElementById('pg-quick-equipment')?.focus({ preventScroll: true });
+};
+window.programQuickShare = async id => {
+  const session = QUICK_SESSIONS.find(item => item.id === id);
+  if (!session) return;
+  const text = quickSessionShareText(session, EXERCISES);
+  if (typeof navigator.share === 'function') {
+    try { await navigator.share({ title: session.name, text }); return; }
+    catch (error) { if (error.name === 'AbortError') return; }
+  }
+  if (navigator.clipboard?.writeText) {
+    try { await navigator.clipboard.writeText(text); toast('Routine copied. Paste it wherever you want to share it.'); return; }
+    catch { /* Some browsers block clipboard permission; show selectable text. */ }
+  }
+  const host = document.getElementById('pg-quick-share-' + session.id);
+  if (!host) return;
+  host.hidden = false;
+  const field = host.querySelector('textarea');
+  field.value = text;
+  field.focus();
+  field.select();
+};
+
+window.programQuickStart = id => {
+  const session = QUICK_SESSIONS.find(item => item.id === id);
+  if (!session || typeof window.startActiveWorkout !== 'function') return;
+  if (quickSessionEquipment(session, EXERCISES, getOwnedItems()).missing.length) {
+    toast('This session needs equipment not in your active setup.');
+    return;
+  }
+  if (document.getElementById('active-session-overlay')) {
+    toast('Finish or discard your current workout first.');
+    return;
+  }
+  window.startActiveWorkout(`quick-${session.id}`, session.name, session.exercises.map(ex => ({
+    id: ex.id, name: EXERCISES[ex.id].name, sets: ex.sets, reps: ex.reps,
+    timed: ex.reps.endsWith('s'), unilateral: ex.perSide,
+    prescribed: { sets: ex.sets, reps: ex.reps + (ex.perSide ? ' / side' : '') },
+  })), 'strength');
+};
+
 export function renderPrograms() {
   const list = filteredPrograms();
   const chips = [{ id: 'all', label: 'All', icon: '◆' }, ...PROGRAM_CATEGORIES].map(c => `
@@ -341,11 +433,16 @@ export function renderPrograms() {
 
   <div class="seg" style="margin-bottom:16px">
     <button class="seg-btn ${_tab === 'programs' ? 'active' : ''}" onclick="programsTab('programs')">🗺 Programs</button>
+    <button class="seg-btn ${_tab === 'quick' ? 'active' : ''}" onclick="programsTab('quick')">⏱ Quick sessions</button>
     <button class="seg-btn ${_tab === 'challenges' ? 'active' : ''}" onclick="programsTab('challenges')">🏅 Challenges</button>
   </div>
 
-  ${_tab === 'challenges' ? challengeHTML() : `
+  ${_tab === 'challenges' ? challengeHTML() : _tab === 'quick' ? quickSessionsHTML() : `
   ${activeHTML()}
+  <div class="card pg-quick-prompt">
+    <div><strong>Just want to train today?</strong><p class="pg-quick-note">Choose a one-off workout without changing your plan.</p></div>
+    <button class="btn btn-secondary" onclick="programsTab('quick')">Browse quick sessions</button>
+  </div>
 
   <div class="sec-head" style="margin:20px 0 12px">${active() ? 'Switch program' : 'Choose your goal'}</div>
   <div class="seg pg-seg" style="margin-bottom:14px">${chips}</div>
