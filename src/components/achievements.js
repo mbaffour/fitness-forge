@@ -277,7 +277,7 @@ function _dailyCardHTML(G) {
 <div class="card gm-streak ${d.current > 0 ? 'is-lit' : ''}">
   <div class="gm-streak-head"><div class="label">Daily fire</div>${_freezePips(d.bank)}</div>
   <div class="gm-streak-main">
-    ${d.current > 0 ? flameHTML(d.current, { size: 'lg', low: !d.todayDone }) : '<div class="streak-flame" aria-hidden="true">💤</div>'}
+    ${d.current > 0 ? flameHTML(d.current, { size: 'lg', low: !d.todayDone }) : flameHTML(0, { size: 'lg', low: true }).replace('gm-flame ', 'gm-flame is-out ')}
     <div><div class="display gm-big" data-count="${d.current}">${d.current}</div><div class="muted fs12">day${d.current === 1 ? '' : 's'} lit${d.longest > d.current ? ` · best ${d.longest}` : ''}${d.current > 0 ? ` · <span class="gm-flame-name flame-${G.flame.id}">${G.flame.name}</span>` : ''}</div></div>
   </div>
   <div class="gm-streak-foot fs12">
@@ -441,16 +441,15 @@ export function rankWidgetHTML() {
       <span class="gm-player-rank">${esc(G.rank.name)}</span>
       ${title ? `<span class="gm-title-chip">${esc(title.name)}</span>` : ''}
       <span class="muted fs11 mono">${maxed ? 'Max level' : `${n0(G.into)} / ${n0(G.span)} XP`}</span>
-      <span class="fs11 gm-player-today">+${n0(G.todayXP)} XP today</span>
+      ${G.todayXP > 0 ? `<span class="fs11 gm-player-today">+${n0(G.todayXP)} XP today</span>` : ''}
     </span>
   </button>
   <div class="gm-player-streaks">
     <div class="gm-pstreak">
-      ${d.current > 0 ? flameHTML(d.current, { low: !d.todayDone }) : '<span class="gm-pstreak-ic" aria-hidden="true">💤</span>'}
+      ${d.current > 0 ? flameHTML(d.current, { low: !d.todayDone }) : flameHTML(0, { low: true }).replace('gm-flame ', 'gm-flame is-out ')}
       <span><b class="mono">${d.current}</b><span class="muted fs11">day fire${d.current > 0 ? ` · ${G.flame.name}` : ''}</span>${_freezePips(d.bank)}</span>
     </div>
     <div class="gm-pstreak">
-      <span class="gm-pstreak-ic" aria-hidden="true">🗓️</span>
       <span><b class="mono">${w.current}</b><span class="muted fs11">week${w.current === 1 ? '' : 's'} on goal</span>
         <span class="gm-week-dots gm-week-dots-sm" aria-label="${w.thisWeek} of ${w.goal} training days this week">${Array.from({ length: Math.max(w.goal, w.thisWeek) }, (_, i) => `<i class="${i < w.thisWeek ? 'on' : ''}"></i>`).join('')}</span></span>
     </div>

@@ -192,7 +192,12 @@ html[data-theme="ember"] {
 
 :root { --grad: var(--fire); }   /* flat by default; expressive themes override */
 
-/* ── B · FORGE HEAT (default) — molten gradients + glow ── */
+/* ── B · FORGE HEAT (default) — warm molten palette, flat surfaces ──
+   v3.46: the gradient-filled headlines, gradient + glowing buttons, glow
+   blobs and glowing rings were removed. They are the clearest marks of a
+   generated UI, and they broke this design system's own rules (flat
+   surfaces, no shadows). Heat keeps its palette; --grad stays defined for any
+   theme that wants it but is no longer painted on type or buttons here. */
 html[data-theme="heat"] {
   --bg:#0b0a0d; --bg-2:#151016; --bg-3:#1d151b; --bg-4:#261a22;
   --surface:#151016;
@@ -203,23 +208,8 @@ html[data-theme="heat"] {
   --grad:linear-gradient(92deg,#ffb347,#ff6b1a 46%,#ff3b6b);
   --glow:0 0 34px rgba(255,74,60,0.22);
 }
-/* gradient display type (inline color:… falls back to solid, so never invisible) */
 html[data-theme="heat"] .page-title,
-html[data-theme="heat"] .hero-title,
-html[data-theme="heat"] .display,
-html[data-theme="heat"] .stat-val {
-  background:var(--grad); -webkit-background-clip:text; background-clip:text; color:transparent;
-}
-html[data-theme="heat"] .btn-fire,
-html[data-theme="heat"] .m-cta {
-  background:var(--grad); color:#fff; border:none; box-shadow:0 6px 22px rgba(255,74,60,0.30);
-}
-html[data-theme="heat"] .hero-card { border-left-color:transparent; }
-html[data-theme="heat"] .hero-card::after { background:radial-gradient(circle, rgba(255,74,60,0.30), transparent 70%); }
-html[data-theme="heat"] .ring { box-shadow:0 0 16px rgba(255,74,60,0.18); }
-html[data-theme="heat"] .seg-btn.active,
-html[data-theme="heat"] .hub-tab.active,
-html[data-theme="heat"] .eq-chip.on { box-shadow:0 0 14px rgba(255,74,60,0.18); }
+html[data-theme="heat"] .hero-title { color: var(--fire); }
 
 /* ── C · INSTRUMENT — blueprint grid, cyan/amber telemetry ── */
 html[data-theme="instrument"] {
@@ -354,7 +344,6 @@ body {
   border-radius: 4px;
   display: flex; align-items: center; justify-content: center;
   font-size: 18px;
-  box-shadow: 0 0 16px rgba(255,107,26,0.4);
 }
 
 .brand-name {
@@ -460,17 +449,19 @@ body {
   to   { opacity: 1; transform: translateY(0); }
 }
 
-.page-title { font-size: 72px; }
+.page-title { font-size: 2rem; letter-spacing: 0.06em; line-height: 1.15; }
+/* The description under a page title is a sentence, so it is set as one:
+   uppercase, widely tracked paragraphs were hard to read past one line. */
 .page-sub {
   font-family: var(--ff-mono);
-  font-size: 11px;
-  letter-spacing: 0.14em;
-  color: var(--text-3);
-  text-transform: uppercase;
+  font-size: 0.8rem;
+  line-height: 1.5;
+  color: var(--text-2);
   margin-top: 6px;
+  max-width: 62ch;
 }
 
-.page-header { margin-bottom: 40px; }
+.page-header { margin-bottom: 28px; }
 
 /* ── CARDS ── */
 .card {
@@ -482,7 +473,6 @@ body {
 
 .card-fire {
   border-color: var(--fire-glow);
-  box-shadow: var(--glow);
 }
 
 /* ── GRIDS ── */
@@ -532,9 +522,8 @@ body {
 }
 .btn-fire {
   background: var(--fire); color: var(--bg);
-  box-shadow: 0 0 20px rgba(255,107,26,0.3);
 }
-.btn-fire:hover { background: var(--fire-bright); transform: translateY(-1px); box-shadow: 0 4px 24px rgba(255,107,26,0.5); }
+.btn-fire:hover { background: var(--fire-bright); }
 
 .btn-ghost { background: transparent; color: var(--text-2); border: 1px solid var(--border); }
 .btn-ghost:hover { border-color: var(--border-hi); color: var(--text); }
@@ -653,7 +642,7 @@ select.input { cursor: pointer; }
 .onboard-logo {
   width: 40px; height: 40px; background: var(--fire);
   border-radius: 6px; display: flex; align-items: center; justify-content: center;
-  font-size: 20px; box-shadow: 0 0 20px rgba(255,107,26,0.5);
+  font-size: 20px;
 }
 
 .quiz-progress {
@@ -725,7 +714,7 @@ select.input { cursor: pointer; }
   border-radius: var(--r2); overflow: hidden; transition: border-color 0.15s;
 }
 .day-card:hover { border-color: var(--border-hi); }
-.day-card.today-card { border-color: var(--fire-glow); box-shadow: 0 0 16px rgba(255,107,26,0.08); }
+.day-card.today-card { border-color: var(--fire-glow); }
 
 .day-head {
   background: var(--bg-3); border-bottom: 1px solid var(--border);
@@ -835,7 +824,7 @@ select.input { cursor: pointer; }
 
   /* Page content — top clears 56px topbar */
   .page { padding: 72px 16px 32px; }
-  .page-title { font-size: 48px; }
+  .page-title { font-size: 1.5rem; }
 
   .g4 { grid-template-columns: 1fr 1fr; }
   .g3 { grid-template-columns: 1fr 1fr; }
@@ -981,7 +970,7 @@ select.input { cursor: pointer; }
 .play-btn {
   width: 56px; height: 56px; background: var(--fire);
   border-radius: 50%; display: flex; align-items: center; justify-content: center;
-  font-size: 22px; box-shadow: 0 0 24px rgba(255,107,26,0.4);
+  font-size: 22px;
   transition: transform 0.15s;
 }
 .video-placeholder:hover .play-btn { transform: scale(1.1); }
@@ -2558,6 +2547,7 @@ body.session-active .sidebar { display: none !important; }
               color-mix(in srgb, var(--surface) 34%, transparent) 100%);
 }
 .hero-card::after {
+  display: none;   /* v3.46: the glow blob behind the hero is gone (flat surfaces) */
   content: ''; position: absolute; top: -40%; right: -10%;
   width: 240px; height: 240px; border-radius: 50%;
   background: radial-gradient(circle, var(--fire-glow), transparent 70%);
@@ -3251,7 +3241,7 @@ body.session-active .sidebar { display: none !important; }
 
   /* A 12-letter title ("ACHIEVEMENTS", "CALISTHENICS") at 48px Fira Code is
      wider than a 360px screen and was clipped mid-letter. */
-  .page-title { font-size: clamp(30px, 11vw, 48px); overflow-wrap: anywhere; }
+  .page-title { font-size: 1.5rem; overflow-wrap: anywhere; }
 
   /* iOS Safari zooms the whole page when an input under 16px takes focus —
      on every set the logger asks you to type. */
@@ -4073,3 +4063,24 @@ html[data-theme="day"] .gm-flame.flame-blue i:nth-child(3), html[data-theme="viv
 .rt-ph-row { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .rt-ph-card p { margin: 0; }
 @media (max-width: 420px) { .rt-ph { padding: 12px 8px; } }
+
+/* ── v3.46 · Unvibe pass ── */
+/* The status strip scrolls sideways on a phone; fade its edge so the cut-off
+   item reads as "more this way" rather than a clipped word. */
+@media (max-width: 768px) {
+  .stats-strip { -webkit-mask-image: linear-gradient(90deg, #000 85%, transparent); mask-image: linear-gradient(90deg, #000 85%, transparent); padding-right: 32px; }
+}
+/* A fire not lit yet is the same flame, unlit — not a 💤 emoji. */
+.gm-flame.is-out { filter: grayscale(1); opacity: 0.35; animation: none; }
+.gm-flame.is-out i { animation: none; }
+.streak-cell.is-future { opacity: 0.4; }
+.sel-row { display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0 16px; }
+.sel-row.sel-scroll { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-bottom: 24px; padding-bottom: 2px; }
+.sel-row.sel-scroll::-webkit-scrollbar { display: none; }
+.sel-row.sel-scroll .wtab { flex: 0 0 auto; }
+.empty-next { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
+.empty-next p { margin: 0; max-width: 60ch; color: var(--text-2); }
+/* A word value in a 2-up stat tile ("INTERMEDIATE") was a fixed 22px and was
+   clipped on a phone; it now shrinks to fit and may break as a last resort. */
+.stat:has(.stat-word) { container-type: inline-size; }
+.stat-word { font-size: clamp(12px, 10.5cqi, 22px); letter-spacing: 0.02em; margin-top: 6px; overflow-wrap: anywhere; line-height: 1.2; }

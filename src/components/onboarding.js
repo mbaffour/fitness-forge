@@ -6,9 +6,9 @@ const STEPS = [
   {
     id: 'name',
     q: "What should we call you?",
-    sub: "Optional — no account or sign-in needed. Skip to jump straight in.",
+    sub: "There's no account or sign-in. Your name stays on this device.",
     type: 'text',
-    placeholder: 'Your name (optional)',
+    placeholder: 'Your name',
     optional: true,
   },
   {
@@ -49,7 +49,7 @@ const STEPS = [
   {
     id: 'weight',
     q: 'What is your bodyweight?',
-    sub: 'Used to calculate relative strength benchmarks. Optional.',
+    sub: 'Used to work out your starting weights and strength benchmarks.',
     type: 'number',
     placeholder: 'e.g. 180',
     unit: 'lbs',
@@ -86,7 +86,7 @@ export function renderOnboarding(onComplete, onCancel) {
         </div>
         ${onCancel
           ? `<button class="btn btn-ghost btn-sm" onclick="quizCancel()" title="Keep your current program">✕ Cancel</button>`
-          : `<button class="btn btn-ghost btn-sm" onclick="quizQuickStart()" title="Use sensible defaults and start training now">Skip setup →</button>`}
+          : `<button class="btn btn-ghost btn-sm" onclick="quizQuickStart()" title="Skip every question, start with sensible defaults and change them later in Settings" style="white-space:nowrap">Use defaults</button>`}
       </div>
 
       <div class="label" style="margin-bottom:8px">Step ${currentStep + 1} of ${total}</div>
@@ -99,7 +99,7 @@ export function renderOnboarding(onComplete, onCancel) {
 
     <div class="onboard-body">
       <div class="quiz-q">${step.q}</div>
-      <div class="quiz-sub">${step.sub}${step.optional ? ' <span style="color:var(--text-3)">(optional — skip if preferred)</span>' : ''}</div>
+      <div class="quiz-sub">${step.sub}${step.optional ? ' <span style="color:var(--text-3)">Optional.</span>' : ''}</div>
 
       ${step.type === 'options' ? `
         <div class="option-grid" style="grid-template-columns:${step.options.length > 4 ? '1fr 1fr' : '1fr'}">
@@ -146,7 +146,7 @@ export function renderOnboarding(onComplete, onCancel) {
       </div>
       ${step.optional && (step.type === 'text' || step.type === 'number') ? `
         <div class="tc mt-3">
-          <button class="quiz-skip" onclick="quizSkip()">Skip${step.id === 'name' ? ' — continue as guest' : ''}</button>
+          <button class="quiz-skip" onclick="quizSkip()">Skip this question</button>
         </div>
       ` : ''}
     </div>
