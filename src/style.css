@@ -4084,3 +4084,13 @@ html[data-theme="day"] .gm-flame.flame-blue i:nth-child(3), html[data-theme="viv
    clipped on a phone; it now shrinks to fit and may break as a last resort. */
 .stat:has(.stat-word) { container-type: inline-size; }
 .stat-word { font-size: clamp(12px, 10.5cqi, 22px); letter-spacing: 0.02em; margin-top: 6px; overflow-wrap: anywhere; line-height: 1.2; }
+/* Dashboard: who you are is one line; the headline is today's session. */
+.dash-who { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-bottom: 14px; }
+.dash-name { font-size: 0.8rem; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; color: var(--text); }
+.dash-meta { font-size: 0.75rem; color: var(--text-2); }
+h1.hero-title { margin: 0; }
+/* Icons (Lucide via the iconizer in ui.js): sized to the text they sit in and
+   coloured by it, so an icon is as loud as its words and no louder. */
+.ico { display: inline-flex; width: 1em; height: 1em; vertical-align: -0.14em; flex: none; line-height: 1; }
+.ico-svg { width: 100%; height: 100%; }
+.ico-t { display: none; }

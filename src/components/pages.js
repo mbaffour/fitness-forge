@@ -48,11 +48,12 @@ export function renderDashboard() {
   const pct = Math.round((currentWeek / program.totalWeeks) * 100);
 
   return `
-<div class="page-header">
-  <div class="label" style="margin-bottom:6px">Dashboard</div>
-  <h1 class="display page-title">${displayName().toUpperCase()}</h1>
-  ${(() => { const t = equippedTitle(); return t ? `<div class="gm-title-chip gm-title-under">${t.icon} ${t.name.replace(/[<>"&]/g, '')}</div>` : ''; })()}
-  <div class="page-sub">${goalLabel(profile.goal)} · ${levelLabel(profile.level)} · Week ${currentWeek} of ${program.totalWeeks}</div>
+<!-- Who: one quiet line. The page's headline is today's session (the hero
+     below), not the person's own name at 72px. -->
+<div class="dash-who">
+  <span class="dash-name">${displayName()}</span>
+  ${(() => { const t = equippedTitle(); return t ? `<span class="gm-title-chip">${t.icon} ${t.name.replace(/[<>"&]/g, '')}</span>` : ''; })()}
+  <span class="dash-meta">${goalLabel(profile.goal)} · ${levelLabel(profile.level)}</span>
 </div>
 
 <!-- HERO: TODAY'S WORKOUT -->
@@ -81,7 +82,7 @@ ${(() => {
 <div class="hero-card mb-5${heroPhoto ? ' has-photo' : ''}">
   ${photoLayer(heroPhoto, heroPhotoAlt)}
   <div class="hero-eyebrow">Today · ${dayName} · Phase ${currentPhase} ${PHASE_NAMES[currentPhase-1]} · Week ${currentWeek}/${program.totalWeeks}</div>
-  <div class="hero-title">${title}</div>
+  <h1 class="hero-title">${trainedToday && type === 'strength' ? `Done · ${title}` : title}</h1>
   <div class="hero-meta">
     <div><span class="k">Focus</span><span class="v">${focus}</span></div>
     <div><span class="k">Program</span><span class="v">${pct}% done</span></div>

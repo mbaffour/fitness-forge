@@ -124,6 +124,25 @@ that exercise falls back to a "Watch a tutorial" search link. Video ids are
 facts about public URLs, not creative content — no licence is claimed over them,
 and playback happens on YouTube's own player under YouTube's terms.
 
+## Icons — Lucide (ISC)
+
+The interface icons are from [Lucide](https://lucide.dev) (lucide-static 1.91.0),
+ISC License, © Lucide Icons and Contributors. Only the icons the app uses are
+copied, as path data, into `src/data/icons.js` by `tools/import-icons.mjs`;
+nothing is loaded from a CDN.
+
+> Permission to use, copy, modify, and/or distribute this software for any
+> purpose with or without fee is hereby granted, provided that the above
+> copyright notice and this permission notice appear in all copies.
+>
+> THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+> WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+> MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+> ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+> WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+> ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+> OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+
 ## Map tiles — OpenStreetMap
 
 Route maps in the Activity Tracker are drawn on raster tiles from
