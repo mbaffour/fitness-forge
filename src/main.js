@@ -169,7 +169,7 @@ function maybeShowTour() {
 // Per-page display metadata (label + icon), used by the sidebar, sub-tabs,
 // and mobile tab bar.
 const PAGE_META = {
-  dashboard:    { label: 'Dashboard',    icon: '◈' },
+  dashboard:    { label: 'Today',        icon: '◈' },
   workout:      { label: 'Workout',      icon: '⚡' },
   project500:   { label: 'Project 500',  icon: '🎖' },
   overload:     { label: 'Overload',     icon: '📈' },
@@ -200,16 +200,29 @@ const PAGE_META = {
 // sub-tabs at the top of the content, and the hubs drive the mobile tab bar.
 const HUBS = [
   { id: 'today',    label: 'Today',    icon: 'house', pages: ['dashboard'] },
-  { id: 'train',    label: 'Train',    icon: 'dumbbell', pages: ['workout','project500','programs','overload','bodymap','stations','equipment','freestyle','calisthenics','hiit','timer','run','library','schedule'] },
+  // Train had fourteen sub-tabs in one row: on a phone, most were off-screen
+  // and nothing said what they had in common. Three sections by intent —
+  // follow a plan, build a session now, or reach for a tool.
+  { id: 'train',    label: 'Train',    icon: 'dumbbell', groups: [
+      { id: 'plans', label: 'Plans', pages: ['workout','programs','project500','overload','schedule'] },
+      { id: 'build', label: 'Build', pages: ['bodymap','stations','equipment','freestyle','calisthenics','hiit'] },
+      { id: 'tools', label: 'Tools', pages: ['run','timer','library'] },
+    ] },
   { id: 'log',      label: 'Log',      icon: 'clipboard-list', pages: ['nutrition','fasting','sleep','activity','body','cardio'] },
   { id: 'progress', label: 'Progress', icon: 'trending-up', pages: ['progress','analytics','achievements'] },
   { id: 'profile',  label: 'Profile',  icon: 'settings', pages: ['settings'] },
 ];
 
+HUBS.forEach(h => { if (h.groups) h.pages = h.groups.flatMap(g => g.pages); });
+const groupOf = (hub, pageId) => hub?.groups?.find(g => g.pages.includes(pageId)) || null;
+// The last page used in each section, so switching back returns to it.
+const _lastInGroup = {};
+
 // Sidebar groups derived from the hubs (keeps the grouped desktop sidebar).
 const NAV_GROUPS = HUBS.map(h => ({
   label: h.label,
   pages: h.pages.map(id => ({ id, ...PAGE_META[id] })),
+  groups: h.groups || null,
 }));
 
 const hubOf = (pageId) => HUBS.find(h => h.pages.includes(pageId)) || HUBS[0];
@@ -246,9 +259,18 @@ const PAGES = {
 function hubSubtabsHTML(pageId) {
   const hub = hubOf(pageId);
   if (!hub || hub.pages.length < 2) return '';
-  return `<div class="hub-tabs">${hub.pages.map(id => `
+  const grp = groupOf(hub, pageId);
+  const pages = grp ? grp.pages : hub.pages;
+  const sections = hub.groups ? `<div class="hub-groups" role="group" aria-label="${hub.label} sections">${hub.groups.map(g => `
+    <button class="hub-group ${g === grp ? 'active' : ''}" aria-pressed="${g === grp}" onclick="gotoGroup('${hub.id}','${g.id}')">${g.label}</button>`).join('')}</div>` : '';
+  return `${sections}<div class="hub-tabs">${pages.map(id => `
     <button class="hub-tab ${id === pageId ? 'active' : ''}" onclick="navigate('${id}')">${PAGE_META[id].label}</button>`).join('')}</div>`;
 }
+window.gotoGroup = (hubId, groupId) => {
+  const g = HUBS.find(h => h.id === hubId)?.groups?.find(x => x.id === groupId);
+  if (!g || g.pages.includes(currentPage)) return;
+  navigate(_lastInGroup[groupId] && g.pages.includes(_lastInGroup[groupId]) ? _lastInGroup[groupId] : g.pages[0]);
+};
 
 // The Train hub has eleven sub-tabs; on a phone the active one (HIIT, Library…)
 // sat off-screen to the right, so nothing showed where you were. Centre it.
@@ -343,7 +365,7 @@ function pageFromHash() {
 }
 
 const PAGE_LABELS = {
-  dashboard:    'Dashboard',    workout:      'Workout',
+  dashboard:    'Today',        workout:      'Workout',
   overload:     'Overload',     bodymap:      'Body Map',
   project500:   'Project 500',
   stations:     'Stations',
@@ -454,16 +476,20 @@ function buildShell() {
     </div>
 
     <div class="sidebar-body">
-      ${NAV_GROUPS.map(group => `
-        <div class="nav-group">
-          <div class="nav-group-label">${group.label}</div>
-          ${group.pages.map(p => `
+      ${NAV_GROUPS.map(group => {
+        const btn = (p) => `
             <button class="nav-btn ${p.id === currentPage ? 'active' : ''}" data-page="${p.id}" onclick="navigate('${p.id}')">
               ${p.label}
-            </button>
-          `).join('')}
-        </div>
-      `).join('')}
+            </button>`;
+        const body = group.groups
+          ? group.groups.map(g => `<div class="nav-sub-label">${g.label}</div>${g.pages.map(id => btn({ id, ...PAGE_META[id] })).join('')}`).join('')
+          : group.pages.map(btn).join('');
+        return `
+        <div class="nav-group">
+          <div class="nav-group-label">${group.label}</div>
+          ${body}
+        </div>`;
+      }).join('')}
     </div>
 
     <div class="sidebar-foot">
@@ -521,6 +547,8 @@ function navigate(pageId, pushHistory = true) {
   syncHash(pageId);
   closeSidebar();
   updateTopbar(pageId);
+  const _g = groupOf(hubOf(pageId), pageId);
+  if (_g) _lastInGroup[_g.id] = pageId;
 
   document.querySelectorAll('.page').forEach(el => el.classList.remove('active'));
   document.querySelectorAll('.nav-btn').forEach(btn => {
