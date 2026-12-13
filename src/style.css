@@ -4094,3 +4094,12 @@ h1.hero-title { margin: 0; }
 .ico { display: inline-flex; width: 1em; height: 1em; vertical-align: -0.14em; flex: none; line-height: 1; }
 .ico-svg { width: 100%; height: 100%; }
 .ico-t { display: none; }
+/* Train sections (Plans · Build · Tools): a small segmented switch above the
+   page tabs, so a phone shows at most six tabs instead of fourteen. */
+.hub-groups { display: flex; gap: 4px; margin-bottom: 10px; }
+.hub-group { flex: 0 0 auto; padding: 6px 14px; min-height: 32px; font-family: var(--ff-mono); font-size: 0.7rem; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; color: var(--text-2); background: var(--bg-2); border: 1px solid var(--border); border-radius: var(--r-md); cursor: pointer; }
+.hub-group:hover { color: var(--text); border-color: var(--border-hi); }
+.hub-group.active { color: var(--fire); background: rgba(255,107,26,0.12); border-color: var(--fire-glow); }
+.nav-sub-label { margin: 10px 0 4px 10px; font-size: 0.6rem; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; color: var(--text-3); }
+.nav-group-label + .nav-sub-label { margin-top: 2px; }
+.dash-more { display: block; margin: 10px 0 0 auto; }

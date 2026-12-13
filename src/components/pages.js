@@ -86,18 +86,10 @@ ${(() => {
   <div class="hero-meta">
     <div><span class="k">Focus</span><span class="v">${focus}</span></div>
     <div><span class="k">Program</span><span class="v">${pct}% done</span></div>
-    <div><span class="k">Daily fire</span><span class="v">${fireStreak()} <span class="streak-flame">🔥</span></span></div>
-    <div><span class="k">Sessions</span><span class="v">${totalSessions}</span></div>
   </div>
   ${cta}
 </div>`;
 })()}
-
-<!-- PROJECT 500: today's session, when the program is running -->
-${p500DashCardHTML()}
-
-<!-- FORGE RANK: level, streaks, today's quests -->
-${rankWidgetHTML()}
 
 <!-- THIS WEEK: Monday to Sunday, the same week the weekly goal and the
      training-week streak count. It used to be the last seven days, so on a
@@ -115,98 +107,44 @@ ${(() => {
     const cls = `${on ? 'on' : ''} ${i === dow ? 'today' : ''} ${i > dow ? 'is-future' : ''}`;
     return `<div class="streak-cell ${cls}" title="${d.toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' })}${on ? ' · trained' : ''}">${on ? '🔥' : L[i]}</div>`;
   }).join('');
-  return `<div class="sec-head">This week · ${n} day${n === 1 ? '' : 's'} trained</div><div class="streak-strip mb-6">${cells}</div>`;
+  // Counted against the person's own weekly goal — the same number the
+  // training-week streak uses.
+  const goal = weeklyGoal();
+  const said = n >= goal ? `${n} training day${n === 1 ? '' : 's'} · goal of ${goal} met` : `${n} of ${goal} training days`;
+  return `<div class="sec-head">This week · ${said}</div><div class="streak-strip mb-6">${cells}</div>`;
 })()}
 
-<div class="g2 mb24" style="margin-bottom:24px">
-  <div class="card">
-    <div class="label mb16" style="margin-bottom:12px">Program Progress</div>
-    <div style="font-family:var(--ff-display);font-size:56px;line-height:1;color:var(--fire)">${pct}%</div>
-    <div class="dim fs13 mt8">Week ${currentWeek} of ${program.totalWeeks} · ${PHASE_NAMES[currentPhase-1]}</div>
-    <div class="pbar-wrap" style="margin-top:12px">
-      <div class="pbar pbar-fire" style="width:${pct}%"></div>
-    </div>
-  </div>
-  <div class="card">
-    <div class="label mb16" style="margin-bottom:12px">Jump Back In</div>
-    <div class="flex col gap-2">
-      <button class="btn btn-ghost w100" onclick="navigate('equipment')">🎒 Equipment Workout</button>
-      <button class="btn btn-ghost w100" onclick="navigate('overload')">📈 Progressive Overload</button>
-      <button class="btn btn-ghost w100" onclick="navigate('freestyle')">🔀 Freestyle Session</button>
-    </div>
-  </div>
-</div>
+<!-- PROJECT 500: today's session, when the program is running -->
+${p500DashCardHTML()}
 
-<!-- QUICK STATS ROW -->
-<div class="g4 mb24" style="margin-bottom:24px">
-  <div class="stat s-fire" style="cursor:pointer" onclick="navigate('cardio')">
-    <div class="label">Sessions</div>
-    <div class="display" style="font-size:28px;margin-top:6px">${totalSessions}</div>
-  </div>
-  <div class="stat s-green" style="cursor:pointer" onclick="navigate('achievements')">
-    <div class="label">Daily fire</div>
-    <div class="display" style="font-size:28px;margin-top:6px">${fireStreak()}d</div>
-  </div>
-  <div class="stat s-steel" style="cursor:pointer" onclick="navigate('achievements')">
-    <div class="label">PRs</div>
-    <div class="display" style="font-size:28px;margin-top:6px">${Object.keys(state.prs).length}</div>
-  </div>
-  <div class="stat s-ember" style="cursor:pointer" onclick="navigate('nutrition')">
-    <div class="label">Today kcal</div>
-    <div class="display" style="font-size:28px;margin-top:6px">${state.nutritionLog.find(d => d.date === localDateStr())?.calories || 0}</div>
-  </div>
-</div>
+<!-- FORGE RANK: level, streaks, today's quests -->
+${rankWidgetHTML()}
 
-<!-- PHASE CARDS -->
-<div class="sec-head">Program Phases</div>
-<div class="g4 mb24" style="margin-bottom:24px">
-  ${PHASE_NAMES.map((name, i) => {
-    const n = i + 1;
-    const isActive = n === currentPhase;
-    const isDone   = n < currentPhase;
+<!-- RECENT: the last three, and a way to the rest. Program progress, the
+     phase cards, a stats row and "jump back in" buttons used to sit here too;
+     each repeated something shown above (the daily fire appeared four times)
+     or a page one tap away, so the dashboard now holds only today. -->
+${recentLogs.length ? `
+<div class="sec-head">Recent sessions</div>
+<div class="card mb24" style="margin-bottom:24px">
+  ${recentLogs.slice(0, 3).map(l => {
+    const d = new Date(l.date);
     return `
-    <div class="stat" style="border-color:${isActive ? 'var(--fire-glow)' : 'var(--border)'};cursor:pointer" onclick="changePhase(${n})">
-      <div class="label" style="color:${isActive ? 'var(--fire)' : isDone ? 'var(--forge-green)' : 'var(--text-3)'}">
-        ${isDone ? '✓ ' : isActive ? '→ ' : ''}Phase ${n}
-      </div>
-      <div class="display" style="font-size:clamp(15px,4.4vw,22px);overflow-wrap:anywhere;margin:6px 0;color:${isActive ? 'var(--text)' : 'var(--text-2)'}">
-        ${name.toUpperCase()}
-      </div>
-      <div class="muted" style="font-size:11px">Weeks ${(n-1)*4+1}–${n*4}</div>
-    </div>
-    `;
-  }).join('')}
-</div>
-
-<!-- RECENT LOG -->
-<div class="sec-head">Recent Sessions</div>
-${recentLogs.length > 0 ? `
-  <div class="card">
-    ${recentLogs.map(l => {
-      const d = new Date(l.date);
-      return `
-      <div class="log-row">
-        <div class="log-dt">${d.toLocaleDateString('en-US',{month:'short',day:'numeric'})}<br>${d.toLocaleTimeString('en-US',{hour:'2-digit',minute:'2-digit'})}</div>
-        <div style="flex:1">
-          <div style="font-weight:500;font-size:14px">${l.label}</div>
-          <div class="mono muted fs11" style="margin-top:3px">
-            Phase ${l.phase} · Week ${l.week}
-            ${l.totalVolume ? ` · ${formatWeight(l.totalVolume)} vol` : ''}
-            ${l.duration ? ` · ${l.duration}m` : ''}
-          </div>
+    <div class="log-row">
+      <div class="log-dt">${d.toLocaleDateString('en-US',{month:'short',day:'numeric'})}<br>${d.toLocaleTimeString('en-US',{hour:'2-digit',minute:'2-digit'})}</div>
+      <div style="flex:1">
+        <div style="font-weight:500;font-size:14px">${l.label}</div>
+        <div class="mono muted fs11" style="margin-top:3px">
+          Phase ${l.phase} · Week ${l.week}
+          ${l.totalVolume ? ` · ${formatWeight(l.totalVolume)} vol` : ''}
+          ${l.duration ? ` · ${l.duration}m` : ''}
         </div>
-        <span class="tag t-fire">Done</span>
       </div>
-      `;
-    }).join('')}
-  </div>
-` : `
-  <div class="card tc" style="padding:40px">
-    <div style="font-size:36px;margin-bottom:12px">📋</div>
-    <div class="dim" style="margin-bottom:16px">No sessions logged yet. Complete your first workout!</div>
-    <button class="btn btn-fire" onclick="navigate('workout')">⚡ Start Today's Workout</button>
-  </div>
-`}
+      <span class="tag t-fire">Done</span>
+    </div>`;
+  }).join('')}
+  ${totalSessions > 3 ? `<button class="p5-link dash-more" onclick="navigate('cardio')">All ${totalSessions} sessions →</button>` : ''}
+</div>` : ''}
 `;
 }
 
