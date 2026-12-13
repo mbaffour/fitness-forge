@@ -351,7 +351,7 @@ export function renderPrograms() {
   <div class="seg pg-seg" style="margin-bottom:14px">${chips}</div>
   <div class="pg-toolbar">
     <label class="pg-search-label">Search programs
-      <input type="search" class="lib-search" id="pg-search" value="${_query.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;')}" placeholder="Try strength, core or foundation" oninput="programSearch(this.value)">
+      <input type="search" class="lib-search" id="pg-search" value="${_query.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;')}" placeholder="e.g. pull-up or 5K" oninput="programSearch(this.value)">
     </label>
     <label class="pg-days-label">Days / week
       <select onchange="programDays(this.value)" aria-label="Training days per week">

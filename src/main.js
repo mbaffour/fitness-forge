@@ -199,7 +199,7 @@ const PAGE_META = {
 // sub-tabs at the top of the content, and the hubs drive the mobile tab bar.
 const HUBS = [
   { id: 'today',    label: 'Today',    icon: '◈', pages: ['dashboard'] },
-  { id: 'train',    label: 'Train',    icon: '⚡', pages: ['workout','project500','programs','overload','bodymap','stations','equipment','freestyle','calisthenics','hiit','timer','run','library','schedule'] },
+  { id: 'train',    label: 'Train',    icon: '◆', pages: ['workout','project500','programs','overload','bodymap','stations','equipment','freestyle','calisthenics','hiit','timer','run','library','schedule'] },
   { id: 'log',      label: 'Log',      icon: '✎', pages: ['nutrition','fasting','sleep','activity','body','cardio'] },
   { id: 'progress', label: 'Progress', icon: '↑', pages: ['progress','analytics','achievements'] },
   { id: 'profile',  label: 'Profile',  icon: '⚙', pages: ['settings'] },
@@ -246,9 +246,7 @@ function hubSubtabsHTML(pageId) {
   const hub = hubOf(pageId);
   if (!hub || hub.pages.length < 2) return '';
   return `<div class="hub-tabs">${hub.pages.map(id => `
-    <button class="hub-tab ${id === pageId ? 'active' : ''}" onclick="navigate('${id}')">
-      <span>${PAGE_META[id].icon}</span>${PAGE_META[id].label}
-    </button>`).join('')}</div>`;
+    <button class="hub-tab ${id === pageId ? 'active' : ''}" onclick="navigate('${id}')">${PAGE_META[id].label}</button>`).join('')}</div>`;
 }
 
 // The Train hub has eleven sub-tabs; on a phone the active one (HIIT, Library…)
@@ -258,6 +256,13 @@ function revealActiveSubtab() {
   const tab = bar?.querySelector('.hub-tab.active');
   if (!bar || !tab || bar.scrollWidth <= bar.clientWidth) return;
   bar.scrollLeft = tab.offsetLeft - bar.offsetLeft - (bar.clientWidth - tab.offsetWidth) / 2;
+}
+// Same for the Workout page's week row: keep the selected week in view.
+function revealSelectedWeek() {
+  const row = document.querySelector('.page.active .sel-scroll');
+  const b = row?.querySelector('.wtab.active');
+  if (!row || !b || row.scrollWidth <= row.clientWidth) return;
+  row.scrollLeft = b.offsetLeft - row.offsetLeft - (row.clientWidth - b.offsetWidth) / 2;
 }
 
 // Mobile bottom tab bar (one entry per hub).
@@ -368,7 +373,10 @@ window.closeSidebar = () => {
 function updateTopbar(pageId) {
   const titleEl = document.getElementById('topbar-title');
   const backEl  = document.getElementById('topbar-back');
-  if (titleEl) titleEl.textContent = PAGE_LABELS[pageId] || 'FITNESS FORGE';
+  // Pages inside a hub already show their name in the tab row and the page
+  // title; the bar names the hub instead of saying it a third time.
+  const hub = hubOf(pageId);
+  if (titleEl) titleEl.textContent = hub && hub.pages.length > 1 ? hub.label : (PAGE_LABELS[pageId] || 'FITNESS FORGE');
   if (backEl)  backEl.classList.toggle('visible', navHistory.length > 0);
 }
 
@@ -390,11 +398,11 @@ function _buildStatsStrip() {
       : `${fast.protocol} · goal reached ✓`;
   }
   return `
-  <span class="strip-item" title="Daily fire — days in a row with any workout, stretch, walk or log">🔥 <strong>${gamifySummary().daily.current}d</strong> fire</span>
-  ${gamifyEnabled() ? `<span class="strip-item gm-strip-lv" id="gm-strip-lv" title="Forge Rank — ${gamifySummary().xp.toLocaleString()} XP" onclick="navigate('achievements')">⚡ <strong>Lv ${gamifySummary().level}</strong> ${gamifySummary().rank.name}</span>` : ''}
-  <span class="strip-item">⊕ <strong>${calories}</strong> kcal today</span>
-  <span class="strip-item">⏱ ${fastLabel}</span>
-  <span class="strip-item">🌙 Sleep: <strong>${lastSleep ? Math.round(lastSleep.score) + '/100' : '—'}</strong></span>`;
+  <span class="strip-item" title="Daily fire: days in a row with any workout, stretch, walk or log">🔥 <strong>${gamifySummary().daily.current}d</strong> fire</span>
+  ${gamifyEnabled() ? `<span class="strip-item gm-strip-lv" id="gm-strip-lv" title="Forge Rank: ${gamifySummary().xp.toLocaleString()} XP" onclick="navigate('achievements')"><strong>Lv ${gamifySummary().level}</strong> ${gamifySummary().rank.name}</span>` : ''}
+  <span class="strip-item"><strong>${calories}</strong> kcal today</span>
+  ${fast ? `<span class="strip-item">${fastLabel}</span>` : ''}
+  ${lastSleep ? `<span class="strip-item">Sleep <strong>${Math.round(lastSleep.score)}/100</strong></span>` : ''}`;
 }
 
 function _updateStatsStrip() {
@@ -421,7 +429,7 @@ function buildShell() {
 <!-- mobile topbar -->
 <div class="mobile-topbar" id="mobile-topbar">
   <button class="topbar-hamburger" onclick="toggleSidebar()" aria-label="Open menu">☰</button>
-  <span class="topbar-title" id="topbar-title">${PAGE_LABELS[currentPage] || 'FITNESS FORGE'}</span>
+  <span class="topbar-title" id="topbar-title">${(hubOf(currentPage)?.pages.length > 1 ? hubOf(currentPage).label : PAGE_LABELS[currentPage]) || 'FITNESS FORGE'}</span>
   <button class="topbar-back" id="topbar-back" onclick="goBack()">← Back</button>
 </div>
 <!-- drawer backdrop -->
@@ -440,7 +448,6 @@ function buildShell() {
         <div class="brand-icon">🔥</div>
         <div>
           <div class="brand-name">FITNESS FORGE</div>
-          <div class="brand-tag">Build. Track. Progress.</div>
         </div>
       </div>
     </div>
@@ -451,7 +458,7 @@ function buildShell() {
           <div class="nav-group-label">${group.label}</div>
           ${group.pages.map(p => `
             <button class="nav-btn ${p.id === currentPage ? 'active' : ''}" data-page="${p.id}" onclick="navigate('${p.id}')">
-              <span class="nav-icon">${p.icon}</span>${p.label}
+              ${p.label}
             </button>
           `).join('')}
         </div>
@@ -532,6 +539,7 @@ function navigate(pageId, pushHistory = true) {
     el.innerHTML = PAGES[pageId].render();
     el.classList.add('active');
     if (pageId === 'dashboard') maybeFlareStreak();
+    if (pageId === 'workout') requestAnimationFrame(revealSelectedWeek);
     chartFor(pageId)?.();
   }
 
@@ -622,6 +630,7 @@ window.changeWeek = (n) => {
   setWeek(n);
   const el = document.getElementById(`page-${currentPage}`);
   if (el) el.innerHTML = PAGES[currentPage]?.render() || '';
+  revealSelectedWeek();
   const chip = document.querySelector('.user-chip .meta');
   if (chip) {
     const phaseName = ['Foundation','Hypertrophy','Strength','Peak & Power'][state.currentPhase-1] || '';

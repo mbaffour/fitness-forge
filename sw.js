@@ -1,7 +1,7 @@
 // FITNESS FORGE — Service Worker
 // Cache-first strategy for full offline support
 
-const CACHE = 'forge-v72';
+const CACHE = 'forge-v73';
 
 const PRECACHE = [
   './',
