@@ -1,4 +1,5 @@
 import { renderOnboarding, renderBuilder } from './components/onboarding.js';
+import { startIconizer, icon } from './components/ui.js';
 import {
   renderDashboard, renderWorkout, renderSchedule,
   renderProgress, renderLog, renderSettings,
@@ -198,11 +199,11 @@ const PAGE_META = {
 // Consolidated information architecture: 5 hubs. Each hub's pages appear as
 // sub-tabs at the top of the content, and the hubs drive the mobile tab bar.
 const HUBS = [
-  { id: 'today',    label: 'Today',    icon: '◈', pages: ['dashboard'] },
-  { id: 'train',    label: 'Train',    icon: '◆', pages: ['workout','project500','programs','overload','bodymap','stations','equipment','freestyle','calisthenics','hiit','timer','run','library','schedule'] },
-  { id: 'log',      label: 'Log',      icon: '✎', pages: ['nutrition','fasting','sleep','activity','body','cardio'] },
-  { id: 'progress', label: 'Progress', icon: '↑', pages: ['progress','analytics','achievements'] },
-  { id: 'profile',  label: 'Profile',  icon: '⚙', pages: ['settings'] },
+  { id: 'today',    label: 'Today',    icon: 'house', pages: ['dashboard'] },
+  { id: 'train',    label: 'Train',    icon: 'dumbbell', pages: ['workout','project500','programs','overload','bodymap','stations','equipment','freestyle','calisthenics','hiit','timer','run','library','schedule'] },
+  { id: 'log',      label: 'Log',      icon: 'clipboard-list', pages: ['nutrition','fasting','sleep','activity','body','cardio'] },
+  { id: 'progress', label: 'Progress', icon: 'trending-up', pages: ['progress','analytics','achievements'] },
+  { id: 'profile',  label: 'Profile',  icon: 'settings', pages: ['settings'] },
 ];
 
 // Sidebar groups derived from the hubs (keeps the grouped desktop sidebar).
@@ -270,7 +271,7 @@ function tabbarHTML(pageId) {
   const activeHub = hubOf(pageId).id;
   return `<nav class="tabbar" id="tabbar">${HUBS.map(h => `
     <button class="tabbar-btn ${h.id === activeHub ? 'active' : ''}" onclick="gotoHub('${h.id}')">
-      <span class="tb-ic">${h.icon}</span>${h.label}
+      <span class="tb-ic">${icon(h.icon)}</span>${h.label}
     </button>`).join('')}</nav>`;
 }
 
@@ -840,6 +841,7 @@ let _stripTimer = null;
 function _startStripTimer() { if (!_stripTimer) _stripTimer = setInterval(_updateStatsStrip, 30000); }
 
 function boot() {
+  startIconizer();                   // colour emoji → monochrome icons, app-wide (ui.js)
   initGamifyCelebrations();
   if (!state.onboarded || !state.program) {
     renderOnboarding(() => {
