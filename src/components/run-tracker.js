@@ -20,7 +20,7 @@ import { state, save, addCardioEntry, distUnitLabel, localDateStr } from '../sto
 import * as T from '../engine/run-tracker.js';
 import { fmtTime, parseTime } from '../engine/project500.js';
 import { pageHeader, segGroup, sectionHead, toast } from './ui.js';
-import { cue, acquireWakeLock, releaseWakeLock, fxBurst, reducedMotion } from './feedback.js';
+import { cue, acquireWakeLock, releaseWakeLock, reducedMotion } from './feedback.js';
 
 const esc = (v) => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const KM = 1000, MI = T.M_PER_MI;
@@ -191,7 +191,6 @@ function finish(auto, at = Date.now()) {
   cue(pr ? 'pr' : 'finish');
   say(`Finished. ${r.distM >= 100 ? `${fmtDist(r.distM)} ${imperial() ? 'miles' : 'kilometres'} in ` : ''}${spoken(r.sec)}.${pr ? ' A new best.' : ''}`);
   saveDraft(true); render();
-  setTimeout(() => { const el = document.querySelector('.rt-done-time'); if (el && !reducedMotion()) fxBurst(el, { kind: pr ? 'confetti' : 'sparks', count: pr ? 80 : 30 }); }, 120);
 }
 function isPR(r) {
   if (!RUN || META.goal.kind !== 'distance' || !META.goal.id || !r.goalDone) return false;
@@ -257,7 +256,7 @@ function setupHTML() {
 ${Object.keys(B).length ? `${sectionHead('Your bests')}<div class="card rt-bests">${Object.entries(B).map(([k, b]) => { const [id, src, a] = k.split(':'); const A = T.activityOf(a || 'run'); return `<div><span class="label">${A.icon} ${esc(T.ALL_DISTANCES.find((d) => d.id === id)?.label || id)} · ${srcLabel(src)}</span><b class="mono">${fmtTime(b.sec)}</b></div>`; }).join('')}</div>` : ''}
 ${routes.length ? `${sectionHead(routes.length > 1 ? 'Your heatmap' : 'Your route')}<div class="card rt-heat">${mapBlock(routes.map((e) => e.route), `${routes.length} route${routes.length === 1 ? '' : 's'}`, { heat: routes.length > 1 })}
   <div class="rt-heat-foot"><span class="muted fs12">${routes.length} route${routes.length === 1 ? '' : 's'} · the 20 most recent GPS activities keep theirs</span><button class="btn btn-secondary btn-sm" onclick="rtPhoto('heat')">📷 Put it on a photo</button></div></div>` : ''}
-${recent.length ? `${sectionHead('Recent tracked runs')}<div class="card rt-recent">${recent.map((e) => `<button class="rt-recent-row" onclick="rtView(${Number(e.id) || 0})" aria-label="Open this activity: map, splits and export"><span>${T.activityOf(actOfEntry(e)).icon} ${esc(localDateStr(new Date(e.date)))}</span><span class="mono">${fmtDist(entryDistM(e))} ${u()}</span><span class="mono">${fmtTime(e.timeSec)}</span><span class="muted fs11">${e.source === 'gps' ? (e.route ? '🗺' : '📍') : e.source === 'track' ? '🏟' : '⚙'} ›</span></button>`).join('')}</div>` : ''}`;
+${recent.length ? `${sectionHead('Recent tracked runs')}<div class="card rt-recent">${recent.map((e) => `<button class="rt-recent-row" onclick="rtView(${Number(e.id) || 0})" aria-label="Open this activity: map, splits and export"><span>${T.activityOf(actOfEntry(e)).icon} ${esc(new Date(e.date).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' }))}</span><span class="mono">${fmtDist(entryDistM(e))} ${u()}</span><span class="mono">${fmtTime(e.timeSec)}</span><span class="muted fs11">${srcLabel(e.source)}</span></button>`).join('')}</div>` : ''}`;
 }
 const entryDistM = (e) => (Number(e.distM) > 0 ? Number(e.distM) : (Number(e.distanceMiles) || 0) * MI);
 const srcLabel = (s) => (s === 'gps' ? 'GPS' : s === 'track' ? 'track' : 'treadmill');
@@ -762,8 +761,8 @@ async function drawPhoto() {
   const css = getComputedStyle(document.documentElement);
   const tok = (n, d) => css.getPropertyValue(n).trim() || d;
   const ink = tok('--photo-ink', 'white'), ink2 = tok('--photo-ink-2', 'silver'), fire = tok('--fire', 'orange'), bg = tok('--photo-bg', 'black');
-  try { await document.fonts?.load?.('700 64px "Fira Code"'); } catch { /* offline: monospace */ }
-  const font = (w, px) => `${w} ${px}px "Fira Code", ui-monospace, monospace`;
+  try { await document.fonts?.load?.('700 64px Archivo'); } catch { /* offline: monospace */ }
+  const font = (w, px) => `${w} ${px}px Archivo, system-ui, sans-serif`;
   ctx.clearRect(0, 0, W, H);
   // Background: the photo, cropped to fill, or the forge's own panel colour.
   if (PH.img) {
@@ -777,7 +776,7 @@ async function drawPhoto() {
   // Wordmark.
   ctx.fillStyle = fire; ctx.font = font(700, 30); ctx.textBaseline = 'alphabetic'; ctx.textAlign = 'left';
   if ('letterSpacing' in ctx) ctx.letterSpacing = '6px';
-  ctx.fillText('FITNESS FORGE', 64, 96);
+  ctx.fillText('Fitness Forge', 64, 96);
   if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
   // Route(s).
   const statsH = PH.showStats ? 380 : 0;
@@ -803,12 +802,12 @@ async function drawPhoto() {
     const y0 = H - statsH + 60;
     ctx.fillStyle = ink2; ctx.font = font(600, 30);
     if ('letterSpacing' in ctx) ctx.letterSpacing = '4px';
-    ctx.fillText(`${PH.title}`.toUpperCase().slice(0, 40), 64, y0);
-    ctx.font = font(400, 28); ctx.fillText(PH.sub.toUpperCase().slice(0, 48), 64, y0 + 46);
+    ctx.fillText(`${PH.title}`.slice(0, 40), 64, y0);
+    ctx.font = font(400, 28); ctx.fillText(PH.sub.slice(0, 48), 64, y0 + 46);
     const colW = (W - 128) / PH.stats.length;
     PH.stats.forEach(([label, value], i) => {
       const x = 64 + i * colW;
-      ctx.fillStyle = ink2; ctx.font = font(600, 24); ctx.fillText(label.toUpperCase(), x, y0 + 140);
+      ctx.fillStyle = ink2; ctx.font = font(600, 24); ctx.fillText(label, x, y0 + 140);
       if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
       ctx.fillStyle = ink; let px = 72; ctx.font = font(700, px);
       while (ctx.measureText(value).width > colW - 24 && px > 34) { px -= 4; ctx.font = font(700, px); }

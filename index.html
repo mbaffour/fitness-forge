@@ -17,8 +17,8 @@
   <meta http-equiv="Content-Security-Policy" content="
     default-src 'self';
     script-src 'self' 'unsafe-inline' https://www.youtube.com https://s.ytimg.com;
-    style-src 'self' 'unsafe-inline' https://fonts.googleapis.com;
-    font-src 'self' https://fonts.gstatic.com;
+    style-src 'self' 'unsafe-inline';
+    font-src 'self';
     img-src 'self' data: blob: https://raw.githubusercontent.com https://img.youtube.com https://i.ytimg.com https://wger.de https://tile.openstreetmap.org;
     media-src 'self' blob:;
     frame-src https://www.youtube-nocookie.com https://www.youtube.com;
@@ -31,7 +31,7 @@
   <meta name="referrer" content="strict-origin-when-cross-origin"/>
   <title>Fitness Forge — Build Your Program</title>
   <meta name="description" content="Generate a personalized training program or build your own. Tracks workouts, benchmarks, and progress."/>
-  <meta name="theme-color" content="#0b0a0d"/>
+  <meta name="theme-color" content="#0b0b0d"/>
   <link rel="manifest" href="manifest.json"/>
   <link rel="apple-touch-icon" href="icons/icon-192.png"/>
   <!-- iOS standalone (Add to Home Screen) support -->
@@ -39,9 +39,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes"/>
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
   <meta name="apple-mobile-web-app-title" content="Forge"/>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="preload" href="src/vendor/archivo.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="src/style.css"/>
   <link rel="stylesheet" href="src/programs-polish.css"/>
   <!-- Chart.js 4.4.0 vendored locally so charts work fully offline (see src/vendor/) -->

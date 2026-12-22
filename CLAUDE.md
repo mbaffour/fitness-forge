@@ -14,96 +14,93 @@ These principles apply to every piece of UI, CSS, and HTML written for this proj
 
 ### Identity
 
-Dark industrial. Raw, purposeful, high-contrast. Feels like a machinist's instrument panel — not a consumer wellness app. Every element earns its place.
+A professional training instrument, in the class of the paid apps people lift
+with (v3.50, at the owner's request; it replaced a monospace, all-caps
+"machinist panel"). Neutral graphite surfaces, one orange, real photographs of
+real people, big plain numbers. Calm by default: nothing glows, bounces or
+throws confetti. Every element earns its place.
 
-### Colors
+### Colors (default theme `heat`, named "Carbon")
 
 | Token | Value | Use |
 |:------|:------|:----|
-| `--fire` | `#ff6b1a` | **Primary accent** — CTAs, active states, progress, highlights. The only interactive color. |
-| `--green` | `#4dffaa` | Success, completion, PRs, positive chart data |
-| `--steel` | `#7ab3c8` | Info, volume charts, secondary data |
-| `--ember` | `#ffb347` | Cardio entries, tertiary chart data |
-| `--danger` | `#ff4444` | Destructive actions only |
-| `--bg` | `#0d0d0b` | Page background — near-black with warmth, not pure black |
-| `--surface` | `#141412` | Cards, sidebar |
-| `--bg-2` | `#1a1917` | Input fields, nested panels |
-| `--bg-3` | `#201f1c` | Dropdowns, tooltips |
-| `--bg-4` | `#242320` | Active workout overlay, modals |
-| `--border` | `#2e2c28` | All borders |
-| `--border-hi` | `#403e38` | Hover/focus border |
-| `--text` | `#f2ede4` | Primary text — warm white |
-| `--text-2` | `#a09880` | Muted labels, metadata, secondary info |
-| `--text-3` | `#5a5545` | Disabled states, ghost elements |
+| `--fire` | `#ff6a1a` | The one thing to press, and the person's own data (progress, trained muscles, this week's bar) |
+| `--green` | `#36d17c` | Done, records, improvement |
+| `--steel` | `#5fb0e8` | Second data series, rest |
+| `--ember` | `#f5b041` | Third data series, warm-ups, caution |
+| `--danger` | `#ff5247` | Destructive actions, errors |
+| `--bg` | `#0b0b0d` | Page |
+| `--bg-2` / `--surface` | `#17171a` | Cards |
+| `--bg-3` | `#212125` | Inputs, chips, secondary buttons, nested panels |
+| `--bg-4` | `#2b2b30` | Menus, toasts, selected segment |
+| `--border` | `#26262a` | Hairlines between rows, not boxes around things |
+| `--text` / `--text-2` / `--text-3` | `#f5f5f7` / `#a9a9b2` / `#8f8f99` | Reading / supporting / faint |
 
 **Rules:**
-- `--fire` is the **only** interactive accent. Never use green, steel, or ember for buttons or links.
-- Always use CSS vars (`var(--fire)`) — never hardcode hex values in new code.
-- No gradients on surfaces. Flat is intentional.
-- Color carries meaning — fire = action, green = success, steel = info. Never use color decoratively.
+- One primary (`--fire`) button per view. In a list of cards, the repeated button is secondary.
+- **Chosen** (tabs, chips, segments) is white on graphite, not orange.
+- Titles are white. Never colour a heading.
+- Always use CSS vars; never hardcode hex. No gradients on surfaces, no glows, no side stripes (`border-left`), no outlined boxes inside boxes.
 
 ### Typography
 
-**Font: Fira Code everywhere. No exceptions. No other fonts.**
+**Archivo everywhere** (OFL, variable width and weight), bundled at
+`src/vendor/archivo.woff2` and precached. No font is loaded from another
+server. `--ff-mono`, `--ff-body` and `--ff-display` all resolve to it.
 
-| Scale | Size | Weight | Notes |
-|:------|:-----|:-------|:------|
-| Display / H1 | `2rem` / `1.5rem` | 700 | Uppercase, `letter-spacing: 0.06em` |
-| H2 | `1.1rem` | 600 | Uppercase, `letter-spacing: 0.04em` |
-| Label-caps | `0.65rem` | 600 | Uppercase, `letter-spacing: 0.12em` — nav group headers, card labels |
-| Body | `0.875rem` | 400 | `line-height: 1.6` |
-| Body-sm | `0.8rem` | 400 | `line-height: 1.5` |
-| Mono-data | `1rem` | 400 | Numbers, reps, weights, times |
+| Scale | Size | Weight |
+|:------|:-----|:-------|
+| Page title | `1.75rem` | 700, `font-stretch: 110%`, `-0.015em` |
+| Section head (`.sec-head`), card head | `1.05–1.1rem` | 650, wide cut |
+| Big number (`.big-n`, `.sum-stats b`) | `1.6–2.1rem` | 650, wide cut |
+| Row title | `15–16px` | 600 |
+| Body | `15px` | 400 |
+| Supporting | `13–14px` | 400–500, `--text-2` |
 
 **Rules:**
-- All headings and labels are **uppercase**.
-- Use generous `letter-spacing` (0.04–0.12em) on uppercase text for legibility.
-- Numbers (reps, weights, times) read naturally in monospace — lean into it.
+- **Sentence case.** No `text-transform: uppercase`, no positive letter-spacing.
+- Numbers use `font-variant-numeric: tabular-nums`, with the unit smaller and lighter beside them.
+- Nothing a person needs to read is under 12px.
+- A page does not repeat its own name: no eyebrow line above the title.
 
 ### Spacing & Shape
 
-| Token | Value |
-|:------|:------|
-| `--r-sm` | `4px` — badges, tight elements |
-| `--r-md` | `6px` — buttons, inputs |
-| `--r-lg` | `10px` — cards |
-| `--r-xl` | `12px` — larger panels |
+`--r-sm` 6 (tags) · `--r-md` 10 (inputs, chips) · 12 (buttons) · `--r-lg` 16
+(cards) · `--r-xl` 20 (sheets, dialogs). Card padding 20px, 16px on phones.
+Tap targets are 44px, 36px for chips in a group.
 
-**Rules:**
-- Buttons: **6px radius** — firm, not harsh. Never pill-shaped.
-- Cards: **10px radius**.
-- No circles or pills except toggle/chip elements.
-- Standard card padding: `16px`. Dense list rows: `12px`.
+### Elevation
 
-### Elevation (No Shadows)
-
-Depth is communicated through surface color stepping — never box-shadow:
-
-```
---bg (base) → --surface (cards) → --bg-2 (inputs) → --bg-3 (dropdowns) → --bg-4 (overlays)
-```
+Surface steps only: `--bg` → `--bg-2` → `--bg-3` → `--bg-4`. An inset ring
+(`box-shadow: inset 0 0 0 2px`) may mark today or a selected tile.
 
 ### Layout
 
-- **Desktop:** 240px fixed sidebar left; content fills remaining width; max-width `900px` centered.
-- **Mobile (≤768px):** Slide-in drawer; 56px fixed topbar; **pages must use `padding-top: 72px`** to clear the bar.
-- **Grids:** Mostly `repeat(2, 1fr)` for stat/phase cards; single column on narrow mobile.
-- **Section labels:** `label-caps` style, `--text-3` color, with a `--border` line extending right via `::after`.
+- **Desktop:** 240px sidebar; content max 1080px; Today is two columns from 1100px.
+- **Mobile (≤768px):** 56px top bar (back, hub name, streak and level, menu), then content. The hub's sections are one segmented switch, its pages plain text tabs.
+- Lists are rows with hairlines inside one card, not a card per row.
 
 ### Components
 
-**Buttons — three variants only:**
-- `btn-primary`: solid `--fire` background, `#0d0d0b` text, `6px` radius
-- `btn-secondary`: transparent, `--border` border, `--text` color
-- `btn-danger`: transparent, `--danger` text, danger border on hover
+**Buttons:** `btn-fire` / `btn-primary` (solid `--fire`), `btn-secondary` /
+`btn-ghost` (`--bg-3` fill), `btn-danger` (tinted). `btn-lg` is 52px, for the main action.
 
-**Cards:** `--surface` background, `1px solid --border`. Active/current item gets `3px solid --fire` left border.
+**Exercise rows:** `exRowHTML()` in `pages.js`, a 48px photo, name, one supporting line, sets × reps at the right.
 
-**Nav buttons:** Full-width, icon + label in a row. Active: `rgba(255,107,26,0.12)` background + `--fire` text.
+**Pictures:** `exThumbHTML()` shows a **photo first** (free-exercise-db), then
+the line animation, then a GIF. A move with none shows the muscle it trains
+(`muscleFigure()` in `analytics.js`), which is also the picture on Freestyle's
+muscle tiles. A new `imgKey` must be checked by eye: same lift, same equipment.
 
-**Charts (Chart.js):** All colors from CSS vars read at init time. No legend by default. Fire tooltips. Grid lines in `--border`. Container height: `220–280px` in `.chart-wrap`.
+**Logger table:** Set · Previous · weight · reps · check, one `.set-grid` for
+every row. The set number toggles warm-up, a done row opens to edit, and
+everything else about an exercise is in its ⋯ menu.
 
-**Badges/tags:** `4px` radius, `label-caps` text, fire or green tint background.
+**Charts (Chart.js):** All colors from CSS vars read at init time. No legend by default. Fire tooltips. Grid lines in `--border`. Container height: `220–280px` in `.chart-wrap`. One series is one colour; no vertical grid; weeks start on Monday.
+
+**Tags:** 6px radius, quiet fill, for facts. Not decoration.
+
+**Rank and awards:** the level is a dial (`crestSVG`), badges are metal-rimmed discs with a monochrome icon, and both arrive as a plain card with sound and haptics. No particles.
 
 **Icons:** one monochrome set — Lucide (ISC), sized `1em` and coloured by the text
 around them. Never show a colour emoji. Code may still write an emoji as a
@@ -115,12 +112,11 @@ symbols (✓ ✕ ▶ ★ ↗ ✎ ☰) are type, not pictures, and stay.
 
 ### Theme System
 
-Eight themes via `html[data-theme="..."]`. The **default is `heat`** (Forge Heat).
+Eight themes via `html[data-theme="..."]`. The **default is `heat`** (Carbon).
 `forge` is the flat "Machinist" base (no attribute).
 
-- **Expressive** (each sets color tokens **plus** signature treatments): `heat`
-  (warm molten palette on flat surfaces; since v3.46 no gradient-filled type,
-  gradient buttons or glows), `instrument` (blueprint grid, cyan/amber
+- **Default:** `heat`, shown as **Carbon** (the id is kept so saved settings still work).
+- **Expressive** (each sets color tokens **plus** signature treatments): `instrument` (blueprint grid, cyan/amber
   telemetry, squared radii), `vivid` (light surfaces, pill CTAs, dark hero block).
 - **Flat color variants**: `forge` | `day` | `ambient` | `steel` | `ember`.
 
@@ -133,8 +129,7 @@ workout-guide art carries the filter — the Gym Visual GIFs and free-exercise-d
 stills are already dark-on-light and must never be inverted.
 
 Expressive themes drive accent surfaces through `--grad` (a solid color on flat
-themes; `vivid` paints its CTAs with a gradient, `heat` keeps one defined but no
-longer paints type or buttons with it) and add scoped `html[data-theme="…"]`
+themes; `vivid` paints its CTAs with a gradient) and add scoped `html[data-theme="…"]`
 component overrides in `style.css`. Applied immediately on load in `main.js` to
 prevent flash. Changed via `window.setTheme(name)`. Charts re-read CSS vars on
 every init so they adapt automatically.
@@ -294,3 +289,4 @@ fitness-forge/
 | `v3.47` | **One icon language, and a dashboard that leads with today.** v3.46 took colour emoji out of the navigation; ~650 more sat in the content (quests, alerts, HIIT moves, program and badge icons, Stations, the logger): about 120 different pictures, rendering differently on every platform and colouring a one-accent UI at random. They are now **Lucide** icons (ISC; notice in `ATTRIBUTION.md`), monochrome, `1em`, coloured by the text they sit in. `tools/import-icons.mjs` maps each emoji to the icon for what it *means* where the app uses it (🧘 and 🤸 are stretching → arms spread; 🦵 is leg day → footprints; 🏟 is track laps → repeat). It copies only the 109 icons in use into `src/data/icons.js`, and refuses any SVG holding more than paths and simple shapes. Editing ~650 call sites by hand would have missed some and drifted, so a **MutationObserver iconizer** in `ui.js` swaps mapped emoji as content reaches the page. That covers every page, overlay, toast and celebration, including screens written later, and it runs before paint, so an emoji is never seen. The original emoji stays inside the icon, hidden, so live counters that compare `textContent` each tick still match instead of re-rendering forever. `<option>` text can't hold an SVG, so its emoji is dropped. Plain text symbols (✓ ✕ ▶ ★ ↗ ✎) are type and stay. The bottom tab bar is Lucide too. A contact sheet of all 142 mappings was checked by eye; one was wrong (🔩 hardware had become Lucide's *nut*, a peanut) and now maps to *bolt*. Verified: **0 colour emoji visible on any of the 25 pages**. **Dashboard:** the page opened with the person's name as a 72px headline, saying nothing they didn't know, above the card holding the one thing they came for. Today's session is now the page's `<h1>` ("Rest day", "Upper Push", "Done · Upper Push"); name, equipped title, goal and level are one quiet line above it. 25 pages × {1100, 390}px clean; Activity Tracker suites pass. |
 | `v3.48` | **A dashboard that holds only today, and Train in three sections.** **Dashboard** (now titled *Today*, matching its tab): it had nine blocks and said several things more than once. The daily fire appeared four times (status strip, hero, player card, a stats row), the session count twice, program progress twice (hero and its own card). The "Program Phases" cards repeated the Workout page's phase picker, and "Jump back in" repeated the Train tab. It is now, top to bottom: the name line, **today's session** (the page's `<h1>` and its one button), **this week** against the person's own goal (`weeklyGoal()`, the number the training-week streak uses: "2 of 4 training days", or "5 training days · goal of 3 met"), Project 500 while it runs, the rank card with today's quests, and the **last three sessions** with "All N sessions →". About a third shorter on a phone. **Train** had fourteen sub-tabs in one row, most off-screen on a phone with nothing saying what they shared. `HUBS` entries can now carry `groups`, and Train has three by intent. **Plans** (follow a plan): Workout, Programs, Project 500, Overload, Schedule. **Build** (a session now): Body Map, Stations, Equipment, Freestyle, Calisthenics, HIIT. **Tools**: Activity Tracker, Timer, Library. A small segmented switch sits above the page tabs, so a phone shows at most six. Each section returns to the page last used in it (`_lastInGroup`), the desktop sidebar shows the same three sub-headings, and the tab bar's Train still opens Workout. Verified: section switching, memory and the tab bar at 390 and 1280 px; 25 pages × {1100, 390}px clean; Activity Tracker and icon suites pass. |
 | `v3.49` | **The live logger and tracker, reworked around the hand holding the phone.** Prompted by [open-ui](https://github.com/21ar/open-ui), a library of recordings of real app interactions. It has no licence and the recordings show other companies' apps, so only interaction *patterns* were taken and nothing was copied; entries studied: Strong's set rows (`shots/1626`, `snippets/068`), hold-to-stop in Supersonic (`shots/0300`), Miles (`shots/0856`) and FocusPomo (`shots/0558`), Dropset's sliding tab mark (`shots/1601`). **Logger:** a sticky header keeps the clock, `n/N sets`, volume, a progress line and **Finish** on screen (the header used to scroll away, and its most prominent button was a red Cancel). While sets remain, Finish is **held**, and becomes one tap when all are done. **Swipe a set left to delete** (finger-tracked, locks only on clearly sideways movement, 40% or a flick commits; the bin button stays), and deleting a set, removing an exercise or swapping one now offers **Undo** instead of a browser dialog or nothing. The next set **starts from the one just done**, where a changed weight used to snap back to the suggestion; half-typed values, reps left and the warm-up flag survive a re-render. Logging is `--fire` (action), a logged row is green (done). RIR chips were unlabelled digits, now "Reps left". On a phone, the log button sits on the input line. A swap drops the prescribed load, which belonged to the other lift. **Rest timer:** it counted interval ticks, so with the phone locked a 90 s rest ran long; it now reads the clock (as does the hold timer), says how long ago it ended, and is built once and then updated, where the whole bar used to be replaced every second under the thumb. Messages sit above it (`--rest-h`); the PR message used to cover its buttons. **Tracker:** Finish and Discard are held, and a held finish is timed from when the press **began**. Before the start there is just Cancel. **Shared (`ui.js`):** `toast(msg, { action, focus })`; `data-hold="fn"` hold-to-confirm, where a plain tap or Enter offers the same action as a button in a toast; `startSliders()` slides the active mark of `.hub-tab`, `.hub-group` and `.seg-btn` rows. **Bugs:** `.btn-secondary` was documented and used by nine components but never defined, so those buttons rendered in the browser's default grey; the "set landed" animation existed and was never applied; the old rest bar's removal timer could delete a new rest; the previous workout's summary card stayed over a new session; HIIT Demo buttons were red (`--danger`), now `--fire`; phone pages had a 56px gap under the status strip. Verified on touch emulation and a fake clock (swipe commit, cancel, flick and vertical scroll; hold released early, slid off and completed; keyboard; rest across sleep, pause and ±; reload resume; reduced motion), with no browser dialogs left in the logger or tracker. |
+| `v3.50` | **Rebuilt to look like a training app people pay for.** The owner's words: "too bland and toy like". Every screen was photographed with ten weeks of realistic data and set beside Strong, Dropset, The Outsiders, Train and Apple Fitness (via open-ui; nothing copied). The causes were structural: a coding font in tracked capitals, an outline round every element, orange or plum on everything, four rows of navigation above the content, line sketches for thumbnails, and cartoon badges with a hammer and confetti. **This replaces the old design rules** (Fira Code everywhere, uppercase labels, outlined cards); the section above is the new contract. **Type:** Archivo, variable, bundled (90 KB) and precached, so Google Fonts and its two CSP hosts are gone; sentence case; a real scale; tabular numbers. **Surfaces:** neutral graphite, no outlines, stripes or tints; orange only for the action and your data; chosen is white. **Navigation:** the phone's status strip moved into the top bar and page eyebrows went, so content starts about 90px higher. **Today:** a photo card for the session with exercises, sets and minutes, and **Start opens the logger directly** (it used to open another page); after training it shows what you actually did. Then this week, **volume against the same point last week** with eight weeks of bars, and **recovery** on the body figure. **Logger:** a proper table (Set, Previous, weight, reps, check) with last time's numbers beside every set and the sets still to come; five icon buttons per exercise became one ⋯ menu; the set number toggles warm-up; tap a done row to edit or delete. **Photos first:** 870 exercises already had real gym photographs that sat behind sketches; now they lead in rows, programs, challenges, HIIT and the exercise page, with the animation one tap away. 15 common lifts gained a photo, each checked by eye against its lift and equipment; near-misses (a kettlebell goblet squat for the dumbbell one, a one-arm swing for a two-arm) were refused. **Body figure:** it had no head (the source model stops at the neck), so one was drawn; cropped to fill its space, shaded, and used as the picture for muscles and for moves with no photo. **Rank:** a dial instead of a shield, metal-rimmed discs instead of ribboned medals, one flat flame, a plain card with a progress bar; hammer, rays, coins, embers, sparks and confetti are deleted, sound and haptics stay. "Quests" are "daily goals". **Bugs found:** "this week" was a rolling seven days in Analytics and Sunday-based in Progress, so the same week showed two different totals (all Monday now); a first-ever set was announced as a new PR; the empty macro ring was invisible; chart colours were hardcoded and ignored the theme. Verified: 25 pages × {1100, 390}px clean, logger, tracker, timer, Project 500 and navigation suites, text contrast on four themes, offline boot with the bundled font, no undefined names (ESLint). |

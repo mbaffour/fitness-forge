@@ -14,7 +14,7 @@
 // bar shows the phase and seconds and takes you back.
 
 import { state, save, localDateStr } from '../store.js';
-import { cue, acquireWakeLock, releaseWakeLock, fxBurst, reducedMotion } from './feedback.js';
+import { cue, acquireWakeLock, releaseWakeLock, reducedMotion } from './feedback.js';
 import { pageHeader, segGroup, toast } from './ui.js';
 
 const MODES = [
@@ -193,7 +193,6 @@ function tick() {
   const i = phaseAt(t);
   if (i >= R.phases.length) {
     cue('finish');
-    if (!reducedMotion()) fxBurst({ x: innerWidth / 2, y: innerHeight / 2 }, { kind: 'confetti', count: 70 });
     stop(true); return;
   }
   const p = R.phases[i];
@@ -204,8 +203,6 @@ function tick() {
     if (R.pausedAt == null) {
       if (p.kind === 'work') cue('go');
       else if (p.kind === 'rest' || p.kind === 'setrest') cue('rest');
-      const ring = document.querySelector('.it-ring');
-      if (ring && p.kind === 'work' && !reducedMotion()) fxBurst(ring, { kind: 'sparks', count: 16, power: 0.8 });
     }
     _flash(p.kind);
   }
@@ -438,7 +435,6 @@ window.itRound = () => {
   R.rounds++;
   const el = document.getElementById('it-rounds'); if (el) el.textContent = R.rounds;
   cue('setDone');
-  fxBurst(document.querySelector('.it-round'), { kind: 'sparks', count: 12, power: 0.7 });
 };
 window.itLap = () => {
   if (!R || R.done) return;

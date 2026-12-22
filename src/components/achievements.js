@@ -3,10 +3,9 @@
 // ═══════════════════════════════════════════
 
 import { state, save, formatWeight, weightUnitLabel } from '../store.js';
-import { summary, enabled as gamifyEnabled, weeklyGoal, BADGE_DEFS, TIERS, XP, STREAK_MILESTONES, tonnageEquivalent, RANKS, flameTier, FLAME_TIERS, titleFor, TITLE_ID_RE } from '../engine/gamify.js';
-import { sectionHead, toast } from './ui.js';
-import { cue, reducedMotion, fxBurst, fxFly, countUp, tokenColor } from './feedback.js';
-import { estimateOneRepMax } from '../engine/overload.js';
+import { summary, enabled as gamifyEnabled, TIERS, XP, STREAK_MILESTONES, tonnageEquivalent, RANKS, flameTier, FLAME_TIERS, titleFor, TITLE_ID_RE } from '../engine/gamify.js';
+import { sectionHead, toast, icon } from './ui.js';
+import { cue } from './feedback.js';
 import { EXERCISES } from '../data/exercises.js';
 import { exThumbHTML } from './modal.js';
 import { serviceRecord, bestResults, TIER_NAMES } from '../engine/project500.js';
@@ -52,7 +51,7 @@ export function renderAchievements() {
   return `
 <div class="page-header">
   <div class="label" style="margin-bottom:6px">Forge Rank</div>
-  <h1 class="display page-title">RANK &amp; AWARDS</h1>
+  <h1 class="display page-title">Rank &amp; Awards</h1>
   <div class="page-sub">${on ? `Level ${G.level} ${esc(G.rank.name)} · ${G.xp.toLocaleString()} XP · ${earned} of ${G.badges.length} badge tracks started` : 'Streaks, records and badges'}</div>
 </div>
 
@@ -64,7 +63,7 @@ ${_rankRoadHTML(G)}
   ${_dailyCardHTML(G)}
   ${_weeklyCardHTML(G)}
 </div>
-${sectionHead('Today’s quests', 'New ones every day')}
+${sectionHead('Daily goals', 'New ones every day')}
 ${_questsHTML(G, { full: true })}
 ${sectionHead('XP by week', 'You vs. last week')}
 ${_weeksHTML(G)}
@@ -75,8 +74,8 @@ ${_titlesHTML(G)}
 ${_rulesHTML()}
 ` : `
 <div class="card gm-off">
-  <div class="label">Rank &amp; quests are off</div>
-  <p class="muted fs13">XP, levels, daily quests and celebrations are switched off. Your history is untouched — turn them back on and everything is where you left it.</p>
+  <div class="label">Rank and daily goals are off</div>
+  <p class="muted fs13">XP, levels, daily goals and celebrations are switched off. Your history is untouched — turn them back on and everything is where you left it.</p>
   <button class="btn btn-fire btn-sm" onclick="setGamify(true)">Turn on Forge Rank</button>
 </div>
 ${_dailyCardHTML(G)}
@@ -87,7 +86,7 @@ ${buildStreakCalendar(workoutLog)}
 
 <!-- PERSONAL RECORDS -->
 ${Object.keys(prs).length > 0 ? `
-<div class="sec-head" style="margin-bottom:16px">Personal Records</div>
+<div class="sec-head" style="margin-bottom:16px">Personal records</div>
 <div class="g-auto mb24" style="margin-bottom:24px">
   ${Object.entries(prs).map(([exId, pr]) => {
     const exName = EXERCISES[exId]?.name || exId.replace(/_/g,' ');
@@ -97,7 +96,7 @@ ${Object.keys(prs).length > 0 ? `
          onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openExDetail('${exId}')}"
          title="View ${exName} — demo, walkthrough and video">
       <div class="pr-card-head">${exThumbHTML({ id: exId, ...(EXERCISES[exId] || {}) })}<span class="label">${exName}</span></div>
-      <div class="display" style="font-size:24px;color:var(--fire)">${formatWeight(pr.weight, false)} <span style="font-size:14px">${weightUnitLabel()}</span></div>
+      <div class="display" style="font-size:24px;color:var(--fire)">${formatWeight(pr.weight, false)} <span style="font-size:15px">${weightUnitLabel()}</span></div>
       <div class="mono muted fs11">${pr.reps} reps · est. 1RM ${formatWeight(pr.e1rm)}</div>
       <div class="muted fs10 mt8" style="margin-top:6px">${new Date(pr.date).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'})}</div>
     </div>
@@ -189,7 +188,7 @@ function _bar(pct, cls = '') {
 // 30, and a white "eternal" flame with a halo at 100.
 export function flameHTML(days, { size = '', low = false } = {}) {
   const t = flameTier(days);
-  return `<span class="gm-flame ${size ? `gm-flame-${size}` : ''} flame-${t.id} ${low ? 'is-low' : ''}" aria-hidden="true"><i></i><i></i><i></i>${t.id === 'eternal' ? '<b></b>' : ''}</span>`;
+return `<span class="gm-flame ${size ? `gm-flame-${size}` : ''} flame-${t.id} ${low ? 'is-low' : ''}" aria-hidden="true">${icon('flame')}</span>`;
 }
 
 // The equipped title, if it is valid and still earned. Ids are validated on
@@ -209,30 +208,6 @@ function _titleReq(G, t) {
 }
 
 // Circular progress ring (SVG). pct 0–1.
-function _ring(pct, { r = 16, stroke = 3.5, cls = '' } = {}) {
-  const c = 2 * Math.PI * r, box = (r + stroke) * 2;
-  const p = Math.max(0, Math.min(1, pct));
-  return `<svg class="gm-ring ${cls}" viewBox="0 0 ${box} ${box}" width="${box}" height="${box}" aria-hidden="true">
-    <circle cx="${box / 2}" cy="${box / 2}" r="${r}" class="gm-ring-track" stroke-width="${stroke}"/>
-    <circle cx="${box / 2}" cy="${box / 2}" r="${r}" class="gm-ring-fill" stroke-width="${stroke}"
-      stroke-dasharray="${c.toFixed(2)}" stroke-dashoffset="${(c * (1 - p)).toFixed(2)}" style="--c:${c.toFixed(2)}" transform="rotate(-90 ${box / 2} ${box / 2})"/>
-  </svg>`;
-}
-
-// What is closest to unlocking — something concrete to aim at today.
-function _nextUnlock(G) {
-  const opts = [];
-  for (const b of G.badges) if (b.next != null && b.value > 0) opts.push({ pct: b.pct, art: medalSVG({ ...b, tier: Math.min(4, b.tier + 1) }, { size: 30 }),
-    label: `${TIERS[b.tier]} ${b.name}`, need: `${_badgeValue(b, b.next - b.value)} to go`, title: b.tier + 1 >= 2 ? G.titles.find((t) => t.id === `badge:${b.id}:${b.tier + 1}`)?.name : null });
-  if (G.rank.next) opts.push({ pct: 0, art: crestSVG(G.rank.index + 1, G.rank.next.min, { size: 26 }),
-    label: G.rank.next.name, need: `Level ${G.rank.next.min}`, title: G.rank.next.name, rank: true });
-  const f = G.flame.next;
-  if (f && G.daily.current > 0) opts.push({ pct: G.daily.current / f.min, art: flameHTML(f.min, { size: 'sm' }),
-    label: `${f.name} fire`, need: `${f.min - G.daily.current} more day${f.min - G.daily.current === 1 ? '' : 's'}`, title: null });
-  const best = opts.filter((o) => !o.rank).sort((a, b) => b.pct - a.pct)[0] || opts[0];
-  return best || null;
-}
-
 function _rankHeroHTML(G) {
   const next = G.rank.next;
   const vs = G.thisWeekXP - G.lastWeekSoFar;
@@ -275,7 +250,7 @@ function _dailyCardHTML(G) {
   const frozeRecently = lastFrozen && (Date.now() - new Date(lastFrozen + 'T12:00').getTime()) < 3 * 864e5;
   return `
 <div class="card gm-streak ${d.current > 0 ? 'is-lit' : ''}">
-  <div class="gm-streak-head"><div class="label">Daily fire</div>${_freezePips(d.bank)}</div>
+  <div class="gm-streak-head"><div class="label">Daily streak</div>${_freezePips(d.bank)}</div>
   <div class="gm-streak-main">
     ${d.current > 0 ? flameHTML(d.current, { size: 'lg', low: !d.todayDone }) : flameHTML(0, { size: 'lg', low: true }).replace('gm-flame ', 'gm-flame is-out ')}
     <div><div class="display gm-big" data-count="${d.current}">${d.current}</div><div class="muted fs12">day${d.current === 1 ? '' : 's'} lit${d.longest > d.current ? ` · best ${d.longest}` : ''}${d.current > 0 ? ` · <span class="gm-flame-name flame-${G.flame.id}">${G.flame.name}</span>` : ''}</div></div>
@@ -345,7 +320,7 @@ function _questsHTML(G, { full = false } = {}) {
     </div>
     <span class="gm-quest-xp mono">100 XP</span>
   </div>` : ''}
-  <div class="muted fs11 gm-quest-foot">${done}/3 done today${done === 3 ? ' · clean sweep 🎯' : ''}</div>
+  <div class="muted fs11 gm-quest-foot">${done}/3 done today${done === 3 ? ' · all done' : ''}</div>
 </div>`;
 }
 
@@ -410,7 +385,7 @@ function _rulesHTML() {
   <p class="muted fs12">XP is worked out from what you have logged, so deleting a mistake removes its XP and restoring a backup restores your rank exactly. Every source has a daily cap — logging the same thing twenty times earns what logging it once does.</p>
   <table class="tbl w100"><thead><tr><th>Action</th><th>XP</th><th>Daily cap</th></tr></thead><tbody>
     ${Object.entries(XP).map(([k, [xp, cap]]) => `<tr><td>${L[k] || k}</td><td class="mono">${xp}</td><td class="mono muted">${k === 'moveMin' ? `${cap} min` : `${cap}×`}</td></tr>`).join('')}
-    <tr><td>Daily quest</td><td class="mono">10–40</td><td class="mono muted">3</td></tr>
+    <tr><td>Daily goal</td><td class="mono">10–40</td><td class="mono muted">3</td></tr>
     <tr><td>Weekly goal hit</td><td class="mono">100</td><td class="mono muted">1/wk</td></tr>
     <tr><td>Streak milestone (3, 7, 14, 30 … 365 days)</td><td class="mono">20–1000</td><td class="mono muted">once</td></tr>
   </tbody></table>
@@ -419,62 +394,28 @@ function _rulesHTML() {
 }
 
 // ── DASHBOARD WIDGET ─────────────────────────────────────────────────────────
-// Dashboard player card: crest inside the XP ring, title, both streaks with the
-// living flame, today's quests as progress rings, and the nearest unlock.
+// One row for where you stand, then today's three goals as a checklist.
+// Freezes, stages and unlocks live on Rank & Awards.
 export function rankWidgetHTML() {
   if (!gamifyEnabled()) return '';
-  const G = summary();
-  const w = G.weekly, d = G.daily;
-  const title = equippedTitle(G);
-  const nu = _nextUnlock(G);
-  const maxed = G.level >= 99;
+  const G = summary(), d = G.daily, title = equippedTitle(G), maxed = G.level >= 99;
   return `
-<div class="card gm-player flame-${G.flame.id}">
-  <div class="gm-embers" aria-hidden="true">${Array.from({ length: 9 }, (_, i) => `<i style="--x:${(i * 37 + 11) % 100}%;--d:${(i * 0.73) % 4}s;--t:${3.4 + (i % 4) * 0.7}s"></i>`).join('')}</div>
-  <button class="gm-player-id" onclick="navigate('achievements')" aria-label="Level ${G.level} ${esc(G.rank.name)} — open Rank & Awards">
-    <span class="gm-player-crest">
-      ${_ring(maxed ? 1 : G.pct, { r: 44, stroke: 5, cls: 'gm-ring-xp' })}
-      <span class="gm-player-crest-in">${crestSVG(G.rank.index, G.level, { size: 62 })}</span>
-    </span>
+<div class="card gm-player">
+  <button class="gm-player-id" onclick="navigate('achievements')" aria-label="Level ${G.level} ${esc(G.rank.name)}, open Rank & Awards">
+    <span class="gm-player-crest">${crestSVG(G.rank.index, G.level, { size: 56 })}</span>
     <span class="gm-player-who">
-      <span class="label">Level ${G.level}</span>
-      <span class="gm-player-rank">${esc(G.rank.name)}</span>
-      ${title ? `<span class="gm-title-chip">${esc(title.name)}</span>` : ''}
-      <span class="muted fs11 mono">${maxed ? 'Max level' : `${n0(G.into)} / ${n0(G.span)} XP`}</span>
-      ${G.todayXP > 0 ? `<span class="fs11 gm-player-today">+${n0(G.todayXP)} XP today</span>` : ''}
+      <span class="gm-player-rank">${esc(G.rank.name)}${title && title.name !== G.rank.name ? ` <span class="muted">${esc(title.name)}</span>` : ''}</span>
+      ${_bar(maxed ? 1 : G.pct, 'gm-bar-sm')}
+      <span class="gm-player-xp">${maxed ? 'Max level' : `${n0(G.into)} / ${n0(G.span)} XP`}${G.todayXP > 0 ? ` · +${n0(G.todayXP)} today` : ''}</span>
     </span>
+    <span class="gm-player-streak" title="Days in a row with any workout, stretch, walk or log">${flameHTML(d.current, { low: !d.todayDone })}<b>${d.current}</b></span>
   </button>
-  <div class="gm-player-streaks">
-    <div class="gm-pstreak">
-      ${d.current > 0 ? flameHTML(d.current, { low: !d.todayDone }) : flameHTML(0, { low: true }).replace('gm-flame ', 'gm-flame is-out ')}
-      <span><b class="mono">${d.current}</b><span class="muted fs11">day fire${d.current > 0 ? ` · ${G.flame.name}` : ''}</span>${_freezePips(d.bank)}</span>
-    </div>
-    <div class="gm-pstreak">
-      <span><b class="mono">${w.current}</b><span class="muted fs11">week${w.current === 1 ? '' : 's'} on goal</span>
-        <span class="gm-week-dots gm-week-dots-sm" aria-label="${w.thisWeek} of ${w.goal} training days this week">${Array.from({ length: Math.max(w.goal, w.thisWeek) }, (_, i) => `<i class="${i < w.thisWeek ? 'on' : ''}"></i>`).join('')}</span></span>
-    </div>
+  <div class="gm-goals">
+    ${G.quests.map((q) => {
+      const [have, need] = q.progress || [q.done ? 1 : 0, 1];
+      return `<div class="gm-goal-row ${q.done ? 'is-done' : ''}" title="${esc(q.hint)}"><span class="gm-goal-dot" aria-hidden="true">${q.done ? '✓' : ''}</span><span class="gm-goal-label">${esc(q.label)}</span><span class="gm-goal-n">${q.done ? 'Done' : q.progress ? `${n0(have)} / ${n0(need)}` : `+${q.xp} XP`}</span></div>`;
+    }).join('')}
   </div>
-  <div class="gm-player-quests">
-    <div class="label">Today’s quests <span class="muted">${G.quests.filter((q) => q.done).length}/3</span></div>
-    <div class="gm-qrings">
-      ${G.quests.map((q) => {
-        const [have, need] = q.progress || [q.done ? 1 : 0, 1];
-        return `<div class="gm-qring ${q.done ? 'is-done' : ''}" title="${esc(q.hint)}">
-          <span class="gm-qring-art">${_ring(q.done ? 1 : have / need, { r: 17, stroke: 3.5 })}<span class="gm-qring-ic" aria-hidden="true">${q.done ? '✓' : q.icon}</span></span>
-          <span class="gm-qring-label">${esc(q.label)}</span>
-          <span class="mono fs10 ${q.done ? 'gm-ok' : 'muted'}">${q.done ? 'done' : q.progress ? `${n0(have)}/${n0(need)} · ${q.xp} XP` : `${q.xp} XP`}</span>
-        </div>`;
-      }).join('')}
-    </div>
-  </div>
-  ${nu ? `
-  <button class="gm-player-next" onclick="navigate('achievements')">
-    <span class="gm-next-art" aria-hidden="true">${nu.art}</span>
-    <span class="gm-next-body"><span class="label">Next unlock</span>
-      <span class="fs12">${esc(nu.label)} <span class="muted">· ${esc(nu.need)}</span></span>
-      ${nu.title ? `<span class="muted fs11">Unlocks the title “${esc(nu.title)}”</span>` : ''}</span>
-    ${nu.pct ? `<span class="gm-next-bar">${_bar(nu.pct, 'gm-bar-sm')}</span>` : ''}
-  </button>` : ''}
 </div>`;
 }
 
@@ -667,112 +608,64 @@ function _toastCard(c) {
   requestAnimationFrame(() => {
     el.classList.add('show');
     const ic = el.querySelector('.gm-cel-ic');
-    setTimeout(() => {
-      if (c.fx === 'ice') fxBurst(ic, { kind: 'ice', count: 22 });
-      else if (c.fx === 'fire') fxBurst(ic, { kind: 'embers', count: 30 });
-      else fxBurst(ic, { kind: 'sparks', count: c.big ? 26 : 14, power: 0.8 });
-      if (c.xp) _flyXP(ic, c.xp);
-    }, 180);
+    if (c.xp) setTimeout(() => _flyXP(ic, c.xp), 180);
   });
   cue(c.sound || 'achievement');
   setTimeout(close, c.big ? 6000 : 4200);
 }
 
-// Coins from `from` into the level chip in the status strip, which pulses as
-// they land.
-function _flyXP(from, amount) {
+// The level chip in the bar registers the gain.
+function _flyXP() {
   const chip = document.getElementById('gm-strip-lv');
-  if (!chip || !chip.getClientRects().length) { cue('xp'); return; }
-  fxFly(from, chip, { count: Math.min(12, 4 + Math.round(amount / 15)), onArrive: () => {
-    chip.classList.remove('gm-chip-hit'); void chip.offsetWidth; chip.classList.add('gm-chip-hit');
-    cue('xp');
-  } });
+  cue('xp');
+  if (!chip || !chip.getClientRects().length) return;
+  chip.classList.remove('gm-chip-hit'); void chip.offsetWidth; chip.classList.add('gm-chip-hit');
 }
 
-// LEVEL UP — a full-screen forging sequence: the crest drops onto the anvil,
-// two hammer blows throw sparks (timed to the two strikes in the sound), the
-// level stamps in, the bar fills. Tap anywhere or the button to continue.
+// LEVEL UP — the plate, the number, how far to the next. It arrives with the
+// sound and a haptic; nothing flies about. Tap anywhere to continue.
 function _levelUp(c) {
   const G = summary();
   const rankUp = c.kind === 'level' && c.newRank;
+  const el = _award({ c, cls: rankUp ? 'is-rank' : '', art: crestSVG(G.rank.index, G.level, { size: 132 }), kicker: c.kicker || (rankUp ? 'New rank' : 'Level up'),
+    title: c.title, line: c.rankLine || G.rank.name, sub: c.sub || '', extra: rankUp ? `Title unlocked: ${G.rank.name}` : '', cta: c.cta || 'Continue', bar: true, ms: rankUp ? 9000 : 7000 });
+  cue(rankUp ? 'rankUp' : 'levelUp');
+  setTimeout(() => { const bar = el.querySelector('.gm-lu-bar i'); if (bar) bar.style.width = `${(G.pct * 100).toFixed(1)}%`; }, 350);
+}
+function _award({ c, cls = '', art, kicker, title, line, sub, extra, cta, bar = false, ms }) {
   const el = document.createElement('div');
-  el.className = `gm-lu ${rankUp ? 'is-rank' : ''}`;
+  el.className = `gm-lu ${cls}`;
   el.setAttribute('role', 'dialog');
   el.setAttribute('aria-modal', 'true');
   el.setAttribute('aria-label', c.title);
   el.innerHTML = `
-    <div class="gm-lu-rays" aria-hidden="true"></div>
     <div class="gm-lu-card">
-      <div class="gm-lu-stage">
-        <div class="gm-lu-crest">${crestSVG(G.rank.index, G.level, { size: 150 })}</div>
-        <div class="gm-lu-hammer" aria-hidden="true">${HAMMER_SVG}</div>
-      </div>
-      <div class="gm-lu-kicker label">${esc(c.kicker || (rankUp ? 'New rank' : 'Level up'))}</div>
-      <div class="gm-lu-level display">${esc(c.title)}</div>
-      <div class="gm-lu-rank">${esc(c.rankLine || `${G.rank.name}`)}</div>
-      <div class="gm-bar gm-lu-bar"><i style="width:0%"></i></div>
-      <div class="gm-lu-sub muted fs12">${esc(c.sub || '')}</div>
-      ${rankUp ? `<div class="gm-title-chip gm-lu-title">Title unlocked · ${esc(G.rank.name)}</div>` : ''}
-      <button class="btn btn-fire gm-lu-go">${esc(c.cta || 'Keep forging')}</button>
+      <div class="gm-lu-art">${art}</div>
+      <div class="gm-lu-kicker">${esc(kicker)}</div>
+      <div class="gm-lu-level">${esc(title)}</div>
+      <div class="gm-lu-rank">${esc(line)}</div>
+      ${bar ? '<div class="gm-bar gm-lu-bar"><i style="width:0%"></i></div>' : ''}
+      ${sub ? `<div class="gm-lu-sub">${esc(sub)}</div>` : ''}
+      ${extra ? `<div class="gm-lu-sub">${esc(extra)}</div>` : ''}
+      <button class="btn btn-fire btn-lg w100 gm-lu-go">${esc(cta)}</button>
     </div>`;
   document.body.appendChild(el);
   const close = _closer(el, 320);
   el.querySelector('.gm-lu-go').onclick = (e) => { e.stopPropagation(); close(); };
   el.onclick = close;
   el.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
-  requestAnimationFrame(() => {
-    el.classList.add('show');
-    el.querySelector('.gm-lu-go').focus({ preventScroll: true });
-  });
-  const crest = el.querySelector('.gm-lu-crest');
-  cue(rankUp ? 'rankUp' : 'levelUp');
-  // Strikes at 0 and 0.34s in the sound, so the visual hits land with them.
-  const strike = (i) => {
-    el.classList.remove('hit'); void el.offsetWidth; el.classList.add('hit');
-    fxBurst(crest, { kind: 'sparks', count: 34 + i * 10, power: 1.25 });
-  };
-  setTimeout(() => strike(0), 30);
-  setTimeout(() => strike(1), 370);
-  if (rankUp) setTimeout(() => strike(2), 710);
-  setTimeout(() => {
-    el.classList.add('stamped');
-    const bar = el.querySelector('.gm-lu-bar i');
-    if (bar) bar.style.width = `${(G.pct * 100).toFixed(1)}%`;
-    fxBurst({ x: innerWidth / 2, y: innerHeight * 0.3 }, { kind: rankUp ? 'confetti' : 'embers', count: rankUp ? 90 : 40, power: 1.2 });
-  }, rankUp ? 900 : 640);
-  setTimeout(close, rankUp ? 9000 : 7000);
+  requestAnimationFrame(() => { el.classList.add('show'); el.querySelector('.gm-lu-go').focus({ preventScroll: true }); });
+  setTimeout(close, ms);
+  return el;
 }
 
-// BADGE — the medal flips in with a sheen, sparks in the tier's metal.
+// BADGE — the same card, holding the medal.
 function _badgeUp(c) {
   const b = c.badge;
-  const el = document.createElement('div');
-  el.className = `gm-lu gm-bu tier-${b.tier}`;
-  el.setAttribute('role', 'dialog');
-  el.setAttribute('aria-modal', 'true');
-  el.setAttribute('aria-label', c.title);
-  el.innerHTML = `
-    <div class="gm-lu-card">
-      <div class="gm-bu-medal">${medalSVG(b, { size: 140 })}</div>
-      <div class="gm-lu-kicker label">${TIERS[b.tier - 1]} badge</div>
-      <div class="gm-lu-level display gm-bu-name">${esc(b.name)}</div>
-      <div class="gm-lu-rank">${esc(_badgeValue(b, b.value))}</div>
-      <div class="gm-lu-sub muted fs12">${esc(b.desc)}${b.next != null ? ` · next tier at ${esc(_badgeValue(b, b.next))}` : ' · maxed out'}</div>
-      ${b.tier >= 2 && titleFor(`badge:${b.id}:${b.tier}`) ? `<div class="gm-title-chip gm-lu-title">Title unlocked · ${esc(titleFor(`badge:${b.id}:${b.tier}`))}</div>` : ''}
-      <button class="btn btn-fire gm-lu-go">Nice</button>
-    </div>`;
-  document.body.appendChild(el);
-  const close = _closer(el, 300);
-  el.querySelector('.gm-lu-go').onclick = (e) => { e.stopPropagation(); close(); };
-  el.onclick = close;
-  el.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
-  requestAnimationFrame(() => { el.classList.add('show'); el.querySelector('.gm-lu-go').focus({ preventScroll: true }); });
+  const t = b.tier >= 2 ? titleFor(`badge:${b.id}:${b.tier}`) : '';
+  _award({ c, art: medalSVG(b, { size: 120 }), kicker: `${TIERS[b.tier - 1]} badge`, title: b.name, line: _badgeValue(b, b.value),
+    sub: `${b.desc}${b.next != null ? ` · next tier at ${_badgeValue(b, b.next)}` : ' · maxed out'}`, extra: t ? `Title unlocked: ${t}` : '', cta: 'Continue', ms: 6500 });
   cue(`badge${b.tier}`);
-  const metal = METALS[TIER_METAL[b.tier]];
-  setTimeout(() => fxBurst(el.querySelector('.gm-bu-medal'), { kind: 'sparks', count: 20 + b.tier * 12,
-    colors: [tokenColor(metal[0]), tokenColor(metal[1]), tokenColor('--fire')] }), 420);
-  if (b.tier >= 4) setTimeout(() => fxBurst({ x: innerWidth / 2, y: innerHeight * 0.3 }, { kind: 'confetti', count: 80 }), 700);
-  setTimeout(close, 6500);
 }
 
 // ── ART ──────────────────────────────────────────────────────────────────────
@@ -798,23 +691,18 @@ function _grad(id, metal, vertical = true) {
     <stop offset=".55" style="stop-color:var(${lo})"/><stop offset="1" style="stop-color:var(${mid})"/></linearGradient>`;
 }
 
-const SHIELD = 'M60 6 L108 22 V66 C108 98 88 120 60 134 C32 120 12 98 12 66 V22 Z';
+// Rank plate: a dark dial with a machined rim in the rank's metal, one index
+// mark per rank reached, and the level as the reading.
 export function crestSVG(rankIndex, level, { size = 96 } = {}) {
   const id = `gmc${++_uid}`;
-  const metal = RANK_METAL[Math.max(0, Math.min(7, rankIndex))];
-  const flames = rankIndex >= 5;
-  return `<svg class="gm-crest-svg ${flames ? 'has-flames' : ''}" viewBox="0 0 120 140" width="${size}" height="${Math.round(size * 140 / 120)}" aria-hidden="true">
-  <defs>${_grad(id + 'm', metal)}
-    <linearGradient id="${id}f" x1="0" y1="1" x2="0" y2="0"><stop offset="0" style="stop-color:var(--fire)"/><stop offset="1" style="stop-color:var(--ember);stop-opacity:0"/></linearGradient>
-    <clipPath id="${id}c"><path d="${SHIELD}"/></clipPath></defs>
-  ${flames ? `<g class="gm-crest-flames"><path d="M22 70 C10 40 30 30 26 6 C44 26 40 40 48 30 C52 16 60 12 60 0 C66 14 70 18 74 30 C82 40 76 26 94 6 C90 30 110 40 98 70 Z" fill="url(#${id}f)"/></g>` : ''}
-  <path d="${SHIELD}" fill="url(#${id}m)" stroke="var(${METALS[metal][2]})" stroke-width="3"/>
-  <path d="M60 18 L96 30 V66 C96 91 81 108 60 120 C39 108 24 91 24 66 V30 Z" fill="var(--bg)" opacity=".82"/>
-  <g clip-path="url(#${id}c)"><rect class="gm-crest-sheen" x="-60" y="0" width="30" height="140" fill="#fff" opacity=".18" transform="skewX(-20)"/></g>
-  <path d="M40 44 H80 V48 C74 48 72 52 72 56 H48 C48 52 46 48 40 48 Z M52 56 H68 V62 H74 V66 H46 V62 H52 Z" fill="url(#${id}m)"/>
-  <text x="60" y="100" text-anchor="middle" font-family="'Fira Code', monospace" font-weight="700" font-size="${level >= 100 ? 26 : 32}" fill="url(#${id}m)">${level}</text>
-  ${(() => { const n = Math.max(0, Math.min(7, rankIndex)) + 1;     // one rivet per rank reached
-    return Array.from({ length: n }, (_, i) => `<circle cx="${60 + (i - (n - 1) / 2) * 9}" cy="14" r="2.4" fill="var(${METALS[metal][0]})"/>`).join(''); })()}
+  const ri = Math.max(0, Math.min(7, rankIndex));
+  const metal = RANK_METAL[ri];
+  const marks = Array.from({ length: 8 }, (_, i) => `<path d="M60 14 V21" transform="rotate(${-70 + i * 20} 60 60)" stroke="var(${i <= ri ? METALS[metal][0] : '--border-hi'})" stroke-width="3" stroke-linecap="round"/>`).join('');
+  return `<svg class="gm-crest-svg" viewBox="0 0 120 120" width="${size}" height="${size}" aria-hidden="true">
+  <defs>${_grad(id, metal)}</defs>
+  <circle cx="60" cy="60" r="55" fill="var(--bg-3)" stroke="url(#${id})" stroke-width="5"/>
+  ${marks}
+  <text x="60" y="78" text-anchor="middle" class="gm-art-num" font-size="${level >= 100 ? 36 : 44}" fill="var(--text)">${level}</text>
 </svg>`;
 }
 
@@ -822,17 +710,10 @@ export function medalSVG(b, { size = 64 } = {}) {
   const id = `gmm${++_uid}`;
   const locked = !b.tier;
   const metal = TIER_METAL[b.tier] || 'iron';
-  return `<svg class="gm-medal-svg ${locked ? 'is-locked' : ''}" viewBox="0 0 100 120" width="${size}" height="${Math.round(size * 1.2)}" aria-hidden="true">
-  <defs>${_grad(id, metal, false)}<clipPath id="${id}c"><circle cx="50" cy="70" r="38"/></clipPath></defs>
-  <path d="M30 2 H48 L58 34 L40 40 Z" fill="${locked ? 'var(--bg-3)' : 'var(--fire)'}" opacity="${locked ? 1 : 0.85}"/>
-  <path d="M70 2 H52 L42 34 L60 40 Z" fill="${locked ? 'var(--bg-4)' : 'var(--ember)'}" opacity="${locked ? 1 : 0.85}"/>
-  ${locked
-    ? `<circle cx="50" cy="70" r="38" fill="var(--bg-2)" stroke="var(--border-hi)" stroke-width="2" stroke-dasharray="4 4"/>`
-    : `<circle cx="50" cy="70" r="38" fill="url(#${id})" stroke="var(${METALS[metal][2]})" stroke-width="2"/>
-       <circle cx="50" cy="70" r="30" fill="none" stroke="var(${METALS[metal][0]})" stroke-width="1.5" opacity=".7"/>
-       <g clip-path="url(#${id}c)"><rect class="gm-medal-sheen" x="-40" y="20" width="22" height="110" fill="#fff" opacity=".28" transform="skewX(-18)"/></g>`}
-  <text x="50" y="81" text-anchor="middle" font-size="30" ${locked ? 'opacity=".35" style="filter:grayscale(1)"' : ''}>${b.icon}</text>
-</svg>`;
+  return `<span class="gm-medal-svg ${locked ? 'is-locked' : ''}" style="width:${size}px;height:${size}px;font-size:${Math.round(size * 0.42)}px" aria-hidden="true">
+  <svg viewBox="0 0 100 100"><defs>${_grad(id, metal, false)}</defs>
+  <circle cx="50" cy="50" r="46" fill="var(--bg-3)" stroke="${locked ? 'var(--border-hi)' : `url(#${id})`}" stroke-width="${locked ? 2 : 5}"/></svg>
+  <span style="color:${locked ? 'var(--text-3)' : `var(${METALS[metal][0]})`}">${b.icon}</span></span>`;
 }
 
 // Service-grade insignia: chevrons over rockers, a star at the top grade, in a
@@ -847,15 +728,10 @@ export function insigniaSVG(g, { size = 64 } = {}) {
   const empty = !g.chev && !g.rock;
   return `<svg class="gm-insignia" viewBox="0 0 100 ${empty ? 100 : Math.max(100, top + 30 + (g.rock || 0) * 13)}" width="${size}" height="${size}" aria-hidden="true">
     <defs>${_grad(id, metal)}</defs>
-    ${empty ? `<circle cx="50" cy="50" r="34" fill="none" stroke="var(--border-hi)" stroke-width="5" stroke-dasharray="7 6"/><text x="50" y="57" text-anchor="middle" font-family="'Fira Code', monospace" font-size="20" font-weight="700" fill="var(--text-2)">${g.abbr || ''}</text>`
+    ${empty ? `<circle cx="50" cy="50" r="34" fill="none" stroke="var(--border-hi)" stroke-width="5" stroke-dasharray="7 6"/><text x="50" y="57" text-anchor="middle" class="gm-art-num" font-size="20" fill="var(--text-2)">${g.abbr || ''}</text>`
       : `<g fill="none" stroke="url(#${id})" stroke-width="10" stroke-linejoin="miter" stroke-linecap="butt">${chev}${rock}</g>${star}`}
   </svg>`;
 }
-
-const HAMMER_SVG = `<svg viewBox="0 0 80 80" width="74" height="74"><g transform="rotate(-35 40 40)">
-  <rect x="36" y="26" width="8" height="50" rx="3" fill="var(--metal-bronze-lo)"/>
-  <rect x="18" y="10" width="44" height="20" rx="3" fill="var(--metal-steel)" stroke="var(--metal-steel-lo)" stroke-width="2"/>
-  <rect x="18" y="10" width="44" height="6" rx="2" fill="var(--metal-steel-hi)" opacity=".7"/></g></svg>`;
 
 function _check() {
   if (!gamifyEnabled()) return;
@@ -868,7 +744,7 @@ function _check() {
   if (!seen || typeof seen !== 'object') {
     if (G.xp > 0) {
       _celebrate({ kind: 'welcome', kicker: 'Forge Rank unlocked', title: `Level ${G.level}`, rankLine: G.rank.name,
-        sub: `Your logged history is worth ${n0(G.xp)} XP. Daily quests, streaks and badges are live.`, cta: 'Let’s go' });
+        sub: `Your logged history is worth ${n0(G.xp)} XP. Daily goals, streaks and badges start now.`, cta: 'Continue' });
     }
     return commit();
   }
@@ -892,7 +768,7 @@ function _check() {
   if (crossed) {
     const [n, xp] = crossed;
     cards.push({ big: n >= 7, icon: '🔥', art: flameHTML(G.daily.current), fx: 'fire', sound: 'streak', xp,
-      title: `${n}-day fire!`, sub: `+${xp} XP${G.daily.bank > 0 ? ` · ${G.daily.bank} streak freeze${G.daily.bank > 1 ? 's' : ''} banked` : ''}`, go: 'achievements' });
+      title: `${n}-day streak`, sub: `+${xp} XP${G.daily.bank > 0 ? ` · ${G.daily.bank} streak freeze${G.daily.bank > 1 ? 's' : ''} banked` : ''}`, go: 'achievements' });
   }
   // The fire changed colour — a moment worth marking on its own.
   if (seen.flame != null && G.flame.index > Number(seen.flame) && G.flame.index > 0) {
@@ -915,8 +791,8 @@ function _check() {
   const newQ = G.quests.filter((q) => q.done && !oldQ.has(q.key));
   if (newQ.length) {
     const all = G.quests.every((q) => q.done);
-    cards.push({ icon: all ? '🎯' : '📜', sound: 'quest', xp: newQ.reduce((a, q) => a + q.xp, 0) + Math.max(0, gained),
-      title: all ? 'Clean sweep — all 3 quests done' : `Quest complete: ${newQ[0].label}`,
+    cards.push({ icon: '✓', sound: 'quest', xp: newQ.reduce((a, q) => a + q.xp, 0) + Math.max(0, gained),
+      title: all ? 'All three daily goals done' : `Goal done: ${newQ[0].label}`,
       sub: `+${newQ.reduce((a, q) => a + q.xp, 0)} XP${gained > 0 ? ` · +${n0(gained)} XP total` : ''}` });
   }
   cards.push(..._p500Cards(snap.p500, seen.p500, G.today));

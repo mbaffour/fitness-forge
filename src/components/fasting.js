@@ -62,7 +62,7 @@ function _renderRing(elapsedHours, totalHours) {
   const isEating  = !isFasting && state.fastingLog.length > 0;
   const statusLabel = isFasting
     ? (pct >= 1 ? 'FAST COMPLETE ✓' : 'FASTING 🔥')
-    : 'EATING WINDOW';
+    : 'Eating window';
   const statusColor = isFasting && pct < 1 ? 'var(--fire)' : isFasting ? 'var(--forge-green)' : 'var(--steel)';
   const ringColor   = isFasting && pct < 1 ? 'var(--fire)' : isFasting ? 'var(--forge-green)' : 'var(--border)';
 
@@ -83,14 +83,14 @@ function _renderRing(elapsedHours, totalHours) {
         stroke-linecap="round"
         transform="rotate(-90 100 100)"
         style="transition:stroke-dashoffset 1s linear"/>
-      <text x="100" y="90" text-anchor="middle" font-family="'Fira Code',monospace" font-size="30" font-weight="700" fill="var(--text)">${remHMS.slice(0,5)}</text>
-      <text x="100" y="112" text-anchor="middle" font-family="'Fira Code',monospace" font-size="13" fill="var(--text-3)">:${remHMS.slice(6)} remaining</text>
-      <text x="100" y="134" text-anchor="middle" font-family="'Fira Code',monospace" font-size="11" fill="var(--text-2)">${Math.round(pct * 100)}% complete</text>
+      <text x="100" y="90" text-anchor="middle" font-family="Archivo, sans-serif" font-size="30" font-weight="700" fill="var(--text)">${remHMS.slice(0,5)}</text>
+      <text x="100" y="112" text-anchor="middle" font-family="Archivo, sans-serif" font-size="13" fill="var(--text-3)">:${remHMS.slice(6)} remaining</text>
+      <text x="100" y="134" text-anchor="middle" font-family="Archivo, sans-serif" font-size="11" fill="var(--text-2)">${Math.round(pct * 100)}% complete</text>
     </svg>
-    <div style="display:flex;gap:24px;text-align:center;font-family:'Fira Code',monospace;font-size:11px">
-      <div><div style="color:var(--text-3);letter-spacing:0.1em;margin-bottom:4px">ELAPSED</div><div style="color:var(--text)">${_fmtHM(elapsedHours)}</div></div>
-      <div><div style="color:var(--text-3);letter-spacing:0.1em;margin-bottom:4px">REMAINING</div><div style="color:var(--text)">${_fmtHM(remaining)}</div></div>
-      <div><div style="color:var(--text-3);letter-spacing:0.1em;margin-bottom:4px">ENDS AT</div><div style="color:var(--text)">${endTime}</div></div>
+    <div style="display:flex;gap:24px;text-align:center;font-family:var(--ff-mono);font-size:13px">
+      <div><div style="color:var(--text-3);margin-bottom:4px">Elapsed</div><div style="color:var(--text)">${_fmtHM(elapsedHours)}</div></div>
+      <div><div style="color:var(--text-3);margin-bottom:4px">Remaining</div><div style="color:var(--text)">${_fmtHM(remaining)}</div></div>
+      <div><div style="color:var(--text-3);margin-bottom:4px">Ends at</div><div style="color:var(--text)">${endTime}</div></div>
     </div>
   </div>
 </div>`;
@@ -100,7 +100,7 @@ function _renderMetabolicTimeline(elapsedHours) {
   const totalH = 24;
   return `
 <div style="margin:20px 0">
-  <div class="label" style="margin-bottom:10px">Metabolic Phase</div>
+  <div class="label" style="margin-bottom:10px">Metabolic phase</div>
   <div class="metabolic-timeline">
     ${METABOLIC_PHASES.map(ph => {
       const width = ((ph.endH - ph.startH) / totalH * 100).toFixed(1);
@@ -109,13 +109,13 @@ function _renderMetabolicTimeline(elapsedHours) {
       <div class="met-phase${isCurrent ? ' current' : ''}"
         style="width:${width}%;background:${isCurrent ? ph.color : 'var(--bg-3)'};opacity:${isCurrent ? 1 : 0.5}"
         title="${ph.label}: ${ph.desc}">
-        <span style="font-size:8px;color:${isCurrent ? 'var(--bg)' : 'var(--text-3)'};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 2px">${ph.startH}h</span>
+        <span style="font-size:11px;color:${isCurrent ? 'var(--bg)' : 'var(--text-3)'};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 2px">${ph.startH}h</span>
       </div>`;
     }).join('')}
   </div>
   ${(() => {
     const cur = METABOLIC_PHASES.find(ph => elapsedHours >= ph.startH && elapsedHours < ph.endH);
-    return cur ? `<div style="margin-top:8px;font-size:12px"><span style="color:var(--fire);margin-right:8px">◆</span><strong>${cur.label}</strong><span class="muted" style="margin-left:8px">${cur.desc}</span></div>` : '';
+    return cur ? `<div style="margin-top:8px;font-size:13px"><span style="color:var(--fire);margin-right:8px">◆</span><strong>${cur.label}</strong><span class="muted" style="margin-left:8px">${cur.desc}</span></div>` : '';
   })()}
 </div>`;
 }
@@ -130,9 +130,9 @@ function _render52View() {
     ${DAYS.map((d, i) => {
       const isOn = fast52Days.includes(i);
       return `
-      <button onclick="toggle52Day(${i})" style="padding:10px 4px;border-radius:var(--r-md);border:1px solid ${isOn ? 'var(--fire)' : 'var(--border)'};background:${isOn ? 'var(--fire-dim)' : 'var(--bg-2)'};color:${isOn ? 'var(--fire)' : 'var(--text-2)'};font-family:var(--ff-mono);font-size:10px;letter-spacing:0.08em;cursor:pointer">
-        <div style="font-weight:700">${d.toUpperCase()}</div>
-        <div style="font-size:9px;margin-top:4px">${isOn ? 'FAST' : 'EAT'}</div>
+      <button onclick="toggle52Day(${i})" style="padding:10px 4px;border-radius:var(--r-md);border:1px solid ${isOn ? 'var(--fire)' : 'var(--border)'};background:${isOn ? 'var(--fire-dim)' : 'var(--bg-2)'};color:${isOn ? 'var(--fire)' : 'var(--text-2)'};font-family:var(--ff-mono);font-size:12px;cursor:pointer">
+        <div style="font-weight:700">${d}</div>
+        <div style="font-size:11px;margin-top:4px">${isOn ? 'Fast' : 'Eat'}</div>
       </button>`;
     }).join('')}
   </div>
@@ -144,7 +144,7 @@ function _renderHistory() {
   const log = state.fastingLog.slice(0, 20);
   if (!log.length) return '';
   return `
-<div class="sec-head" style="margin-bottom:12px">Fast History</div>
+<div class="sec-head" style="margin-bottom:12px">Fast history</div>
 <div class="card" style="margin-bottom:24px;overflow-x:auto">
   <table class="tbl w100">
     <thead><tr>
@@ -169,7 +169,7 @@ function _renderHeroCard(fast, proto, elapsedHours) {
   <div class="card" style="margin-bottom:24px">
     ${_renderRing(elapsedHours, proto.fastHours)}
     <div style="display:flex;justify-content:center;align-items:center;gap:12px;flex-wrap:wrap;margin-top:16px">
-      <button class="btn ${fast ? 'btn-danger' : 'btn-fire'}" style="min-width:180px;padding:14px 24px;font-size:14px" onclick="toggleFast()">
+      <button class="btn ${fast ? 'btn-danger' : 'btn-fire'}" style="min-width:180px;padding:14px 24px;font-size:15px" onclick="toggleFast()">
         ${fast ? '⏹ End Fast' : '▶ Start Fast'}
       </button>
       ${fast ? `<button class="btn btn-ghost btn-sm" onclick="cancelActiveFast()" title="Discard without logging it">✕ Cancel</button>` : ''}
@@ -187,8 +187,8 @@ export function renderFasting() {
 
   return `
 <div class="page-header">
-  <div class="label" style="margin-bottom:6px">Intermittent Fasting</div>
-  <h1 class="display page-title">FASTING</h1>
+  <div class="label" style="margin-bottom:6px">Intermittent fasting</div>
+  <h1 class="display page-title">Fasting</h1>
   <div class="page-sub">Track your fasting window and metabolic state</div>
 </div>
 
@@ -197,7 +197,7 @@ export function renderFasting() {
 <div class="card" style="margin-bottom:24px">
   <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px">
     ${PROTOCOLS.map(p => `
-    <button onclick="setFastProtocol('${p.id}')" style="padding:8px 14px;border-radius:var(--r-md);border:1px solid ${(fast?.protocol || _selectedProtocol) === p.id ? 'var(--fire)' : 'var(--border)'};background:${(fast?.protocol || _selectedProtocol) === p.id ? 'var(--fire-dim)' : 'var(--bg-2)'};color:${(fast?.protocol || _selectedProtocol) === p.id ? 'var(--fire)' : 'var(--text-2)'};font-family:var(--ff-mono);font-size:12px;font-weight:700;cursor:pointer;letter-spacing:0.05em">
+    <button class="seg-btn ${(fast?.protocol || _selectedProtocol) === p.id ? 'active' : ''}" onclick="setFastProtocol('${p.id}')">
       ${p.label}
     </button>`).join('')}
   </div>

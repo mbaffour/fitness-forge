@@ -80,7 +80,7 @@ export function renderOnboarding(onComplete, onCancel) {
         <div class="onboard-brand">
           <div class="onboard-logo">🔥</div>
           <div>
-            <div class="display" style="font-size:20px;letter-spacing:0.06em">FITNESS FORGE</div>
+            <div class="display" style="font-size:20px;">Fitness Forge</div>
             <div class="label" style="margin-top:2px">Build your program</div>
           </div>
         </div>
@@ -280,7 +280,7 @@ export function renderBuilder(onSave, onCancel) {
     <div style="display:flex;align-items:center;gap:16px;margin-bottom:32px">
       <div class="onboard-logo" style="width:44px;height:44px;font-size:22px">🔥</div>
       <div>
-        <div class="display" style="font-size:28px;letter-spacing:0.05em">MANUAL BUILDER</div>
+        <div class="display" style="font-size:28px;">Manual builder</div>
         <div class="label" style="margin-top:4px">Design your own weekly program</div>
       </div>
     </div>
@@ -291,17 +291,17 @@ export function renderBuilder(onSave, onCancel) {
     </div>
 
     <div class="card mb24" style="margin-bottom:24px">
-      <div class="sec-head" style="margin-bottom:16px">Your Name</div>
+      <div class="sec-head" style="margin-bottom:16px">Your name</div>
       <input class="input" id="builder-name" type="text" placeholder="Enter your name" style="max-width:280px"/>
     </div>
 
     <div class="card" style="margin-bottom:24px">
-      <div class="sec-head" style="margin-bottom:16px">Weekly Schedule</div>
+      <div class="sec-head" style="margin-bottom:16px">Weekly schedule</div>
       <div style="display:flex;flex-direction:column;gap:12px">
         ${DAYS.map(day => `
           <div style="display:grid;grid-template-columns:110px 1fr;gap:12px;align-items:center">
-            <div style="font-family:var(--ff-display);font-size:18px;font-weight:800">${day.slice(0,3).toUpperCase()}</div>
-            <select class="input" style="font-size:13px" onchange="builderSetDay('${day}', this.value)">
+            <div style="font-family:var(--ff-display);font-size:18px;font-weight:800">${day.slice(0,3)}</div>
+            <select class="input" style="font-size:14px" onchange="builderSetDay('${day}', this.value)">
               <option value="rest">Rest / Active Recovery</option>
               <option value="lower">Lower Body Strength</option>
               <option value="upper_push">Upper Push</option>

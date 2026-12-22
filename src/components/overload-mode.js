@@ -41,7 +41,7 @@ function buildPlan(force = false) {
 export function muscleChip(groupId) {
   const g = MUSCLE_GROUPS.find(m => m.id === groupId);
   if (!g) return '';
-  return `<span class="muscle-chip" style="--chip:${g.color}">${g.icon} ${g.label}</span>`;
+  return `<span class="muscle-chip" style="--chip:${g.color}">${g.label}</span>`;
 }
 
 // Weekly coverage: how many of the 3 sessions train each muscle group.
@@ -114,7 +114,7 @@ export function renderOverloadMode() {
       </div>
       <div class="ov-ex-body">
         <div class="ov-ex-name" onclick="openExDetail('${ex.id}')">${ex.name}
-          <span style="font-size:9px;color:var(--fire);opacity:0.7">↗</span>
+          <span style="font-size:11px;color:var(--fire);opacity:0.7">↗</span>
         </div>
         <div class="ov-ex-chips">${(meta.groups || []).map(muscleChip).join('')}</div>
         <div class="ov-ex-scheme">
@@ -144,8 +144,8 @@ export function renderOverloadMode() {
 
   return `
 <div class="page-header">
-  <div class="label" style="margin-bottom:6px">Progressive Overload</div>
-  <h1 class="display page-title">OVERLOAD · ${plan.label.toUpperCase().replace('FULL BODY ','SESSION ')}</h1>
+  <div class="label" style="margin-bottom:6px">Progressive overload</div>
+  <h1 class="display page-title">${plan.label}</h1>
   <div class="page-sub">Every muscle group, 3× a week — auto-progressed from your last sessions.</div>
 </div>
 
@@ -174,14 +174,14 @@ export function renderOverloadMode() {
 <!-- WORKOUT CARD -->
 <div class="card">
   <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px;flex-wrap:wrap;gap:8px">
-    <div style="font-family:var(--ff-display);font-size:24px;font-weight:800">${plan.label.toUpperCase()}</div>
+    <div style="font-family:var(--ff-display);font-size:24px;font-weight:800">${plan.label}</div>
     <button class="btn btn-fire btn-sm" onclick='window.overloadStart("${plan.label}", ${exercisesJson})'>⚡ Start Workout</button>
   </div>
   <div class="ov-ex-list">${rows || '<div class="dim tc" style="padding:24px">No exercises for your equipment — try Full Gym in Settings.</div>'}</div>
 </div>
 
 <!-- COVERAGE HEATMAP -->
-<div class="sec-head" style="margin-top:28px">Weekly Muscle Coverage</div>
+<div class="sec-head" style="margin-top:28px">Weekly muscle coverage</div>
 <div class="cov-grid">${coverageGrid}</div>
 `;
 }

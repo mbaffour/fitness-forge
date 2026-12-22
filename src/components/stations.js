@@ -177,7 +177,7 @@ function pickerHTML() {
   const totalMoves = new Set(all.flatMap((s) => s.movements.map((m) => m.id))).size;
 
   return `
-${pageHeader('STATIONS', { eyebrow: 'Pick a tool', sub: 'Choose a piece of kit and work through everything it can do' })}
+${pageHeader('Stations', { eyebrow: 'Pick a tool', sub: 'Choose a piece of kit and work through everything it can do' })}
 <div class="st-intro">
   <b>${all.length}</b> stations · <b>${totalMoves}</b> movements between them
 </div>
@@ -200,7 +200,7 @@ function detailHTML(station) {
   const chips = [`<button class="st-chip ${active === 'all' ? 'on' : ''}" onclick="stationMuscle('all')">All ${movs.length}</button>`]
     .concat(groups.map((g) => {
       const n = movs.filter((m) => m.groups?.[0] === g.id).length;
-      return `<button class="st-chip ${active === g.id ? 'on' : ''}" onclick="stationMuscle('${g.id}')">${g.icon} ${g.label} ${n}</button>`;
+      return `<button class="st-chip ${active === g.id ? 'on' : ''}" onclick="stationMuscle('${g.id}')">${g.label} ${n}</button>`;
     })).join('');
 
   const shown = groups.filter((g) => active === 'all' || g.id === active);
@@ -228,7 +228,7 @@ function detailHTML(station) {
         </span>
       </div>`;
       }).join('');
-    return `${sectionHead(`${g.icon} ${g.label}`)}<div class="st-list">${rows}</div>`;
+    return `${sectionHead(`${g.label}`)}<div class="st-list">${rows}</div>`;
   }).join('');
 
   const cover = coverFor(station);
@@ -237,12 +237,12 @@ function detailHTML(station) {
   ${photoLayer(cover, `${station.label} station`)}
   <div class="st-hero-text">
     <span class="st-hero-eyebrow">Station</span>
-    <h1 class="st-hero-title">${station.label.toUpperCase()}</h1>
+    <h1 class="st-hero-title">${station.label}</h1>
     <p class="st-hero-sub">${station.blurb}</p>
     <span class="st-hero-stats"><b>${movs.length}</b> move${movs.length === 1 ? '' : 's'}
       · <b>${groups.length}</b>/${MUSCLE_GROUPS.length} muscle groups</span>
   </div>
-</div>` : pageHeader(station.label.toUpperCase(), { eyebrow: 'Station', sub: station.blurb });
+</div>` : pageHeader(station.label, { eyebrow: 'Station', sub: station.blurb });
 
   return `
 ${hero}
@@ -322,7 +322,7 @@ window.stationStart = (id) => {
   if (!picked.length) { toast('No movements available for this station.'); return; }
   window.startActiveWorkout(
     `station-${id}`,
-    `${station.label.toUpperCase()} STATION`,
+    `${station.label}`,
     picked.map((m) => ({ id: m.id, name: m.name, sets: 3, reps: '8–10', muscle: m.muscle })),
     'strength',
   );

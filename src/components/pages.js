@@ -1,25 +1,18 @@
 import { state, save, setPhase, setWeek, logWorkout, clearLog, resetAll, updateProfile, formatWeight, toDisplayWeight, toStoredWeight, weightUnitLabel, displayName, currentStreak, localDateStr, pruneIdMap, cleanCustomExercise, cleanMetricDefs, cleanMetricLog } from '../store.js';
-import { rankWidgetHTML, equippedTitle } from './achievements.js';
+import { rankWidgetHTML } from './achievements.js';
 import { p500DashCardHTML } from './project500.js';
-import { summary as gamifySummary, weeklyGoal } from '../engine/gamify.js';
-const fireStreak = () => gamifySummary().daily.current;
+import { weeklyGoal } from '../engine/gamify.js';
 import { GOAL_OPTIONS, LEVEL_OPTIONS, PHASE_NAMES, PHASE_DESCS, EXERCISES, MUSCLE_GROUPS } from '../data/exercises.js';
 import { calcBMR, calcTDEE, calcMacros, ACTIVITY_MULTIPLIERS } from '../engine/bmr.js';
 import { renderCardioLog, scheduleCardioCharts } from './cardio-log.js';
 import { initStrengthChart, initVolumeChart, initWeeklyFrequencyChart, initMuscleFrequencyChart } from './charts.js';
-import { exPreviewHTML, exPhotoURL } from './modal.js';
+import { exPhotoURL, exThumbHTML } from './modal.js';
+import { renderBodyFigures, muscleLoadData } from './analytics.js';
 import { photoLayer } from './ui.js';
 import { requestNotifyPermission } from './feedback.js';
 
-// Muscle-group color chip used across workout cards.
-function muscleChipHTML(groupId) {
-  const g = MUSCLE_GROUPS.find(m => m.id === groupId);
-  if (!g) return '';
-  return `<span class="muscle-chip" style="--chip:${g.color}">${g.icon} ${g.label}</span>`;
-}
-
 const THEMES = [
-  { id: 'heat',       name: 'Forge Heat', desc: 'Molten gradients + glow', bg: '#0b0a0d', accent: '#ff3b6b' },
+  { id: 'heat',       name: 'Carbon',     desc: 'Neutral graphite',        bg: '#17171a', accent: '#ff6a1a' },
   { id: 'instrument', name: 'Instrument', desc: 'Blueprint telemetry',     bg: '#0f151a', accent: '#4fd0e0' },
   { id: 'vivid',      name: 'Sport Vivid',desc: 'Bright & bold',           bg: '#f4f4f2', accent: '#ff5a1f' },
   { id: 'forge',      name: 'Machinist',  desc: 'Flat dark industrial',    bg: '#0d0d0b', accent: '#ff6b1a' },
@@ -35,120 +28,171 @@ const levelLabel = id => LEVEL_OPTIONS.find(l => l.id === id)?.label || id;
 const equipLabel = (v) => { const t = String(v || '').replace(/_/g, ' ').trim(); return t ? t[0].toUpperCase() + t.slice(1) : ''; };
 function phaseKey(n) { return `phase${n}`; }
 
+// ── SESSION SUMMARIES ──
+const DAYS = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
+const exSets = (ex) => parseInt(ex.sets) || 3;
+const nSets = (w) => w.exercises.reduce((a, ex) => a + exSets(ex), 0);
+// Work plus the prescribed rest, rounded to 5 minutes.
+const estMinutes = (w) => Math.max(5, Math.round(w.exercises.reduce((a, ex) => a + exSets(ex) * (45 + (/min/.test(ex.rest || '') ? (parseInt(ex.rest) || 1) * 60 : parseInt(ex.rest) || 75)), 300) / 300) * 5);
+const esc = (x) => String(x ?? '').replace(/[<>"&]/g, '').replace(/'/g, '&#39;');
+const primaryLabel = (id) => (EXERCISES[id]?.groups || []).slice(0, 2).map((g) => MUSCLE_GROUPS.find((m) => m.id === g)?.label).filter(Boolean).join(', ');
+// Starts the logger with this session; used by the dashboard and Workout page.
+function startCall(w, dayName, phase) {
+  const list = JSON.stringify(w.exercises.map((ex) => ({ id: ex.id, name: ex.name, sets: ex.sets, reps: ex.reps, muscle: ex.muscle }))).replace(/'/g, '&#39;');
+  return `window.startActiveWorkout("${dayName}-phase${phase}", "${esc(w.label)}", ${list})`;
+}
+function exRowHTML(ex, { extra = '' } = {}) {
+  return `
+  <button class="ex-row" onclick="openExDetail('${ex.id}')">
+    ${exThumbHTML({ ...(EXERCISES[ex.id] || {}), id: ex.id })}
+    <span class="ex-row-main"><span class="ex-row-name">${ex.name}</span><span class="ex-row-sub">${extra || primaryLabel(ex.id)}</span></span>
+    <span class="ex-row-n">${ex.sets} × ${ex.reps}</span>
+  </button>`;
+}
+// A logged session as a list row: what, when, how much.
+function logRowHTML(l) {
+  const d = new Date(l.date);
+  const s = (state.sessions || []).find((x) => x.date === l.date);
+  const first = s?.exercises?.[0]?.exId;
+  return `
+  <div class="log-row">
+    ${first && EXERCISES[first] ? exThumbHTML({ ...EXERCISES[first], id: first }) : `<span class="ex-thumb log-ic">${l.type === 'cardio' ? '🏃' : l.type === 'mobility' ? '🧘' : '🏋'}</span>`}
+    <div class="ex-row-main">
+      <div class="ex-row-name">${l.label}</div>
+      <div class="ex-row-sub">${[l.duration ? `${l.duration} min` : '', l.totalVolume ? formatWeight(l.totalVolume) : '', s ? `${s.exercises.reduce((a, e) => a + e.sets.filter((x) => x.completed && !x.warmup).length, 0)} sets` : ''].filter(Boolean).join(' · ') || `Phase ${l.phase} · Week ${l.week}`}</div>
+      ${l.notes ? `<div class="ex-row-sub">${l.notes}</div>` : ''}
+    </div>
+    <span class="ex-row-n">${d.toLocaleDateString('en-US', { weekday: 'short' })}<br><span class="muted">${d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</span></span>
+  </div>`;
+}
+
 // ── DASHBOARD ──
 export function renderDashboard() {
-  const { profile, program, currentPhase, currentWeek, workoutLog, sessions, streak } = state;
+  const { profile, program, workoutLog } = state;
   if (!profile || !program) return '<div style="padding:40px"><p class="dim">No program found. Start onboarding.</p></div>';
-
-  const today       = new Date();
-  const dayName     = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'][today.getDay()];
-  const todaySchedule = (program.splitDays || []).find(d => d.day === dayName);
-  const recentLogs  = workoutLog.slice(0, 5);
-  const totalSessions = workoutLog.length;
-  const pct = Math.round((currentWeek / program.totalWeeks) * 100);
-
   return `
-<!-- Who: one quiet line. The page's headline is today's session (the hero
-     below), not the person's own name at 72px. -->
-<div class="dash-who">
-  <span class="dash-name">${displayName()}</span>
-  ${(() => { const t = equippedTitle(); return t ? `<span class="gm-title-chip">${t.icon} ${t.name.replace(/[<>"&]/g, '')}</span>` : ''; })()}
-  <span class="dash-meta">${goalLabel(profile.goal)} · ${levelLabel(profile.level)}</span>
-</div>
-
-<!-- HERO: TODAY'S WORKOUT -->
-${(() => {
-  const type = todaySchedule?.type;
-  const icon = type === 'strength' ? '⚡' : type === 'cardio' ? '🏃' : '🧘';
-  const title = todaySchedule ? todaySchedule.label : 'Rest Day';
-  const focus = type === 'strength' ? 'Strength' : type === 'cardio' ? 'Cardio' : 'Recovery';
-  // The hero shows a photograph of the FIRST MOVEMENT of today's actual
-  // session, read from the same phaseWorkouts the Workout page renders — not a
-  // generic stock shot. A rest day gets no photo: there is nothing to show.
-  const todayEx = program.phaseWorkouts?.[`phase${currentPhase}`]?.[dayName]?.exercises || [];
-  const heroEx = todayEx.map(e => EXERCISES[e.id]).find(e => e?.imgKey);
-  const heroPhoto = heroEx ? exPhotoURL(heroEx, 0) : '';
-  const heroPhotoAlt = heroEx ? `${heroEx.name} — today's first movement` : '';
-  // Once today's session is logged the hero should say so, not keep asking.
-  const trainedToday = (workoutLog || []).some(l => l?.date && localDateStr(new Date(l.date)) === localDateStr());
-  const cta = type === 'strength' && trainedToday
-    ? `<button class="btn btn-ghost btn-lg w100" onclick="navigate('workout')">✓ Done for today · view session</button>`
-    : type === 'strength'
-    ? `<button class="btn btn-fire btn-lg w100" onclick="navigate('workout')">${icon} Start Today's Workout</button>`
-    : type === 'cardio'
-      ? `<button class="btn btn-fire btn-lg w100" onclick="navigate('cardio')">${icon} Log Cardio</button>`
-      : `<button class="btn btn-ghost btn-lg w100" onclick="navigate('workout')">View Recovery Plan →</button>`;
-  return `
-<div class="hero-card mb-5${heroPhoto ? ' has-photo' : ''}">
-  ${photoLayer(heroPhoto, heroPhotoAlt)}
-  <div class="hero-eyebrow">Today · ${dayName} · Phase ${currentPhase} ${PHASE_NAMES[currentPhase-1]} · Week ${currentWeek}/${program.totalWeeks}</div>
-  <h1 class="hero-title">${trainedToday && type === 'strength' ? `Done · ${title}` : title}</h1>
-  <div class="hero-meta">
-    <div><span class="k">Focus</span><span class="v">${focus}</span></div>
-    <div><span class="k">Program</span><span class="v">${pct}% done</span></div>
+<div class="dash">
+  <div class="dash-main">
+    ${_todayCardHTML()}
+    ${p500DashCardHTML()}
+    ${rankWidgetHTML()}
   </div>
-  ${cta}
+  <div class="dash-side">
+    ${_weekCardHTML()}
+    ${_volumeCardHTML()}
+    ${_recoveryCardHTML()}
+  </div>
+  ${workoutLog.length ? `
+  <section class="dash-recent">
+    <div class="sec-head">Recent${workoutLog.length > 3 ? `<button class="sec-link" onclick="navigate('cardio')">All ${workoutLog.length}</button>` : ''}</div>
+    <div class="card list-card">${workoutLog.slice(0, 3).map(logRowHTML).join('')}</div>
+  </section>` : ''}
 </div>`;
-})()}
+}
 
-<!-- THIS WEEK: Monday to Sunday, the same week the weekly goal and the
-     training-week streak count. It used to be the last seven days, so on a
-     Saturday "this week" began on the previous Sunday. -->
-${(() => {
-  const logged = new Set([...(sessions||[]), ...(workoutLog||[]), ...(state.cardioLog||[])]
-    .map(e => new Date(e.date).toDateString()));
-  const L = ['M','T','W','T','F','S','S'];
-  const dow = (today.getDay() + 6) % 7;             // 0 = Monday
+// Today: the photo is the first movement of the actual session, from the same
+// phaseWorkouts the Workout page renders. Start opens the logger directly.
+function _todayCardHTML() {
+  const { program, currentPhase, currentWeek, workoutLog } = state;
+  const now = new Date(), dayName = DAYS[now.getDay()];
+  const sched = (program.splitDays || []).find((d) => d.day === dayName);
+  const w = program.phaseWorkouts?.[phaseKey(currentPhase)]?.[dayName];
+  const has = !!w?.exercises?.length;
+  const done = (workoutLog || []).find((l) => l?.date && l.type !== 'rest' && localDateStr(new Date(l.date)) === localDateStr());
+  // Once trained, the photo is from what was actually done, not what was planned.
+  const doneIds = done ? (state.sessions || []).find((x) => x.date === done.date)?.exercises?.map((e) => e.exId) : null;
+  const photoEx = (doneIds || (has && !done ? w.exercises.map((e) => e.id) : [])).map((id) => EXERCISES[id]).find((e) => e?.imgKey) || null;
+  const title = done ? done.label : sched?.label || 'Rest day';
+  const when = `${now.toLocaleDateString('en-US', { weekday: 'long' })} · Week ${currentWeek} of ${program.totalWeeks}`;
+  const stat = (v, l) => `<div><b>${v}</b><span>${l}</span></div>`;
+  let stats = '', list = '', cta = '';
+  if (done) {
+    const s = (state.sessions || []).find((x) => x.date === done.date);
+    const sets = s ? s.exercises.reduce((a, e) => a + e.sets.filter((x) => x.completed && !x.warmup).length, 0) : 0;
+    stats = [done.duration ? stat(done.duration, 'min') : '', sets ? stat(sets, 'sets') : '', done.totalVolume ? stat(formatWeight(done.totalVolume, false), `${weightUnitLabel()} lifted`) : ''].join('');
+    cta = '<button class="btn btn-secondary btn-lg w100" onclick="navigate(\'workout\')">View session</button>';
+  } else if (has) {
+    stats = stat(w.exercises.length, 'exercises') + stat(nSets(w), 'sets') + stat(`${estMinutes(w)}`, 'min');
+    list = `<div class="today-list">${w.exercises.slice(0, 3).map((e) => exRowHTML(e)).join('')}${w.exercises.length > 3 ? `<button class="today-more" onclick="navigate('workout')">${w.exercises.length - 3} more</button>` : ''}</div>`;
+    cta = `<button class="btn btn-fire btn-lg w100" onclick='${startCall(w, dayName, currentPhase)}'>Start workout</button>`;
+  } else if (sched?.type === 'cardio') {
+    cta = '<button class="btn btn-fire btn-lg w100" onclick="navigate(\'run\')">Start activity</button>';
+  } else {
+    cta = '<button class="btn btn-secondary btn-lg w100" onclick="navigate(\'workout\')">Recovery plan</button>';
+  }
+  return `
+<section class="card today-card${photoEx ? ' has-photo' : ''}">
+  <div class="today-top">
+    ${photoEx ? photoLayer(exPhotoURL(photoEx, 0), `${photoEx.name}, today's first movement`) : ''}
+    <div class="today-id"><div class="today-when">${done ? '<span class="today-done">✓ Completed</span>' : when}</div><h1 class="hero-title">${title}</h1></div>
+  </div>
+  <div class="today-body">
+    ${stats ? `<div class="today-stats">${stats}</div>` : `<p class="dim today-note">${sched?.type === 'cardio' ? 'Easy to moderate effort. Track it live or log it afterwards.' : 'Easy movement, sleep and food. The next session is stronger for it.'}</p>`}
+    ${list}
+    ${cta}
+  </div>
+</section>`;
+}
+
+const _monday = (d = new Date()) => { const m = new Date(d); m.setHours(0, 0, 0, 0); m.setDate(m.getDate() - ((m.getDay() + 6) % 7)); return m; };
+
+// Monday to Sunday against the person's own goal, the same week and number the
+// training-week streak uses.
+function _weekCardHTML() {
+  const logged = new Set([...(state.sessions || []), ...(state.workoutLog || []), ...(state.cardioLog || [])].map((e) => new Date(e.date).toDateString()));
+  const mon = _monday(), today = new Date().toDateString();
   let n = 0;
-  const cells = [...Array(7)].map((_, i) => {
-    const d = new Date(today); d.setDate(today.getDate() - dow + i);
-    const on = logged.has(d.toDateString());
-    if (on) n++;
-    const cls = `${on ? 'on' : ''} ${i === dow ? 'today' : ''} ${i > dow ? 'is-future' : ''}`;
-    return `<div class="streak-cell ${cls}" title="${d.toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' })}${on ? ' · trained' : ''}">${on ? '🔥' : L[i]}</div>`;
+  const cells = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((l, i) => {
+    const d = new Date(mon); d.setDate(mon.getDate() + i);
+    const on = logged.has(d.toDateString()); if (on) n++;
+    return `<div class="wk-day ${on ? 'on' : ''} ${d.toDateString() === today ? 'today' : ''}" title="${d.toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' })}${on ? ', trained' : ''}"><span>${l[0]}</span><i>${on ? '✓' : d.getDate()}</i></div>`;
   }).join('');
-  // Counted against the person's own weekly goal — the same number the
-  // training-week streak uses.
   const goal = weeklyGoal();
-  const said = n >= goal ? `${n} training day${n === 1 ? '' : 's'} · goal of ${goal} met` : `${n} of ${goal} training days`;
-  return `<div class="sec-head">This week · ${said}</div><div class="streak-strip mb-6">${cells}</div>`;
-})()}
+  return `<section class="card"><div class="card-head"><h2>This week</h2><span>${n >= goal ? `Goal of ${goal} met` : `${n} of ${goal} days`}</span></div><div class="wk-days">${cells}</div></section>`;
+}
 
-<!-- PROJECT 500: today's session, when the program is running -->
-${p500DashCardHTML()}
+// Eight weeks of tonnage, and this week against the same point last week.
+function _volumeCardHTML() {
+  const logs = (state.workoutLog || []).filter((l) => l?.totalVolume > 0);
+  if (!logs.length) return '';
+  const mon = _monday().getTime(), WK = 7 * 864e5, now = Date.now();
+  const wk = Array(8).fill(0); let soFar = 0;
+  for (const l of logs) {
+    const t = new Date(l.date).getTime();
+    const k = Math.round((mon - _monday(new Date(t)).getTime()) / WK);
+    if (k >= 0 && k < 8) wk[7 - k] += l.totalVolume;
+    if (k === 1 && t <= now - WK) soFar += l.totalVolume;
+  }
+  const max = Math.max(...wk, 1);
+  const pct = soFar > 0 ? Math.round((wk[7] / soFar - 1) * 100) : null;
+  return `
+<section class="card"><div class="card-head"><h2>Volume</h2><button class="sec-link" onclick="navigate('analytics')">Analytics</button></div>
+  <div class="vol-row">
+    <div><div class="big-n">${formatWeight(wk[7], false)}<small>${weightUnitLabel()}</small></div>
+      <div class="big-sub">${pct == null ? 'this week' : `<span class="${pct >= 0 ? 'up' : ''}">${pct >= 0 ? '+' : '−'}${Math.abs(pct)}%</span> vs this point last week`}</div></div>
+    <div class="vol-bars" role="img" aria-label="Training volume, last 8 weeks">${wk.map((v, i) => `<i class="${i === 7 ? 'now' : ''}" style="height:${Math.max(4, (v / max) * 100).toFixed(0)}%"></i>`).join('')}</div>
+  </div>
+</section>`;
+}
 
-<!-- FORGE RANK: level, streaks, today's quests -->
-${rankWidgetHTML()}
-
-<!-- RECENT: the last three, and a way to the rest. Program progress, the
-     phase cards, a stats row and "jump back in" buttons used to sit here too;
-     each repeated something shown above (the daily fire appeared four times)
-     or a page one tap away, so the dashboard now holds only today. -->
-${recentLogs.length ? `
-<div class="sec-head">Recent sessions</div>
-<div class="card mb24" style="margin-bottom:24px">
-  ${recentLogs.slice(0, 3).map(l => {
-    const d = new Date(l.date);
-    return `
-    <div class="log-row">
-      <div class="log-dt">${d.toLocaleDateString('en-US',{month:'short',day:'numeric'})}<br>${d.toLocaleTimeString('en-US',{hour:'2-digit',minute:'2-digit'})}</div>
-      <div style="flex:1">
-        <div style="font-weight:500;font-size:14px">${l.label}</div>
-        <div class="mono muted fs11" style="margin-top:3px">
-          Phase ${l.phase} · Week ${l.week}
-          ${l.totalVolume ? ` · ${formatWeight(l.totalVolume)} vol` : ''}
-          ${l.duration ? ` · ${l.duration}m` : ''}
-        </div>
-      </div>
-      <span class="tag t-fire">Done</span>
-    </div>`;
-  }).join('')}
-  ${totalSessions > 3 ? `<button class="p5-link dash-more" onclick="navigate('cardio')">All ${totalSessions} sessions →</button>` : ''}
-</div>` : ''}
-`;
+// What is still tired from the last four days, and what is ready.
+function _recoveryCardHTML() {
+  if (!(state.sessions || []).length) return '';
+  const load = muscleLoadData('fatigue');
+  const names = (l) => l.map((g) => g.label).join(', ');
+  const tired = load.filter((g) => g.pct > 0.35).sort((a, b) => b.pct - a.pct).slice(0, 3);
+  const main = new Set(['chest', 'back', 'shoulders', 'quads', 'hamstrings', 'glutes', 'biceps', 'triceps', 'core', 'calves']);
+  const fresh = load.filter((g) => main.has(g.id) && g.pct <= 0.05).slice(0, 4);
+  return `
+<section class="card rec-card"><div class="card-head"><h2>Recovery</h2><button class="sec-link" onclick="navigate('bodymap')">Body map</button></div>
+  <div class="rec-row">${renderBodyFigures(load)}
+    <dl><div><dt>Still recovering</dt><dd>${names(tired) || 'Nothing heavy in the last 4 days'}</dd></div><div><dt>Ready to train</dt><dd>${names(fresh) || 'Everything has been worked recently'}</dd></div></dl></div>
+</section>`;
 }
 
 // ── WORKOUT ──
+let _planOpen = false;
+window.workoutPlanOpen = (v) => { _planOpen = !!v; };
 export function renderWorkout() {
   const { profile, program, currentPhase, currentWeek } = state;
   if (!profile || !program) return '<p class="dim">No program found.</p>';
@@ -162,28 +206,8 @@ export function renderWorkout() {
 
   return `
 <div class="page-header">
-  <div class="label" style="margin-bottom:6px">Today · ${dayName}</div>
-  <h1 class="display page-title">${todaySchedule?.label?.toUpperCase() || 'WORKOUT'}</h1>
-  <div class="page-sub">Phase ${currentPhase}: ${PHASE_NAMES[currentPhase-1]} · Week ${currentWeek} of ${program.totalWeeks}</div>
-</div>
-
-<!-- PHASE + WEEK SELECTORS — one row each; the 16 weeks scroll sideways
-     rather than wrapping into three rows above the workout. -->
-<div class="label">Phase</div>
-<div class="sel-row" role="group" aria-label="Phase">
-  ${PHASE_NAMES.map((n, i) => `
-    <button class="wtab ${i+1 === currentPhase ? 'active' : ''}" onclick="changePhase(${i+1})" aria-pressed="${i+1 === currentPhase}">${i+1}. ${n}</button>
-  `).join('')}
-</div>
-<div class="label">Week</div>
-<div class="sel-row sel-scroll" role="group" aria-label="Week">
-  ${Array.from({length:program.totalWeeks},(_,i)=>i+1).map(w => `
-    <button class="wtab ${w===currentWeek?'active':''}" onclick="changeWeek(${w})" aria-pressed="${w===currentWeek}" aria-label="Week ${w}">W${w}</button>
-  `).join('')}
-</div>
-
-<div class="alert alert-neutral mb24" style="margin-bottom:24px">
-  <span class="fs13">${phaseDesc}</span>
+  <h1 class="display page-title">${todaySchedule?.label || 'Workout'}</h1>
+  <div class="page-sub">${dayName} · ${PHASE_NAMES[currentPhase-1]} phase · Week ${currentWeek} of ${program.totalWeeks}</div>
 </div>
 
 ${todayWorkout ? renderExerciseCard(todayWorkout, todaySchedule, currentPhase, dayName) : renderNonStrengthDay(todaySchedule, program)}
@@ -192,77 +216,37 @@ ${todayWorkout ? renderExerciseCard(todayWorkout, todaySchedule, currentPhase, d
 ${todaySchedule?.type === 'cardio' && program.cardioPrescriptions?.length ? renderCardioCard(program.cardioPrescriptions, profile.level) : ''}
 
 <!-- LOG BUTTON -->
-<div style="margin-top:32px;display:flex;gap:12px;flex-wrap:wrap">
-  <button class="btn btn-fire btn-lg" id="log-btn" onclick="logToday('${todaySchedule?.label || dayName}','${todaySchedule?.type || 'rest'}')">
-    ✓ Mark Complete
-  </button>
-  <button class="btn btn-ghost btn-lg" onclick="navigate('cardio')">View Log</button>
+<div class="wo-acts">
+  <button class="btn btn-secondary btn-lg" id="log-btn" onclick="logToday('${todaySchedule?.label || dayName}','${todaySchedule?.type || 'rest'}')">Mark complete</button>
+  <button class="btn btn-secondary btn-lg" onclick="navigate('cardio')">History</button>
 </div>
+
+<!-- Which week you are on is set once and rarely touched, so it sits below
+     the workout rather than two rows deep above it. -->
+<details class="card wo-plan" ${_planOpen ? 'open' : ''} ontoggle="workoutPlanOpen(this.open)">
+  <summary>Phase and week<span>${currentPhase}. ${PHASE_NAMES[currentPhase-1]} · W${currentWeek}</span></summary>
+  <p class="dim fs13">${phaseDesc}</p>
+  <div class="label">Phase</div>
+  <div class="sel-row" role="group" aria-label="Phase">
+    ${PHASE_NAMES.map((n, i) => `<button class="wtab ${i+1 === currentPhase ? 'active' : ''}" onclick="changePhase(${i+1})" aria-pressed="${i+1 === currentPhase}">${n}</button>`).join('')}
+  </div>
+  <div class="label">Week</div>
+  <div class="sel-row sel-scroll" role="group" aria-label="Week">
+    ${Array.from({length:program.totalWeeks},(_,i)=>i+1).map(w => `<button class="wtab ${w===currentWeek?'active':''}" onclick="changeWeek(${w})" aria-pressed="${w===currentWeek}" aria-label="Week ${w}">${w}</button>`).join('')}
+  </div>
+</details>
 `;
 }
 
 function renderExerciseCard(workout, sched, currentPhase, dayName) {
   if (!workout?.exercises?.length) return '<div class="card tc" style="padding:40px"><div class="dim">No exercises defined for this session.</div></div>';
 
-  // Build JSON for the active workout launcher
-  const exercisesJson = JSON.stringify(workout.exercises.map(ex => ({
-    id: ex.id, name: ex.name, sets: ex.sets, reps: ex.reps, muscle: ex.muscle,
-  }))).replace(/'/g, '&#39;');
-
-  const workoutId    = `${dayName}-phase${currentPhase}`;
-  const workoutLabel = workout.label;
-
   return `
-<div class="card">
-  <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px;flex-wrap:wrap;gap:8px">
-    <div style="font-family:var(--ff-display);font-size:26px;font-weight:800">${workout.label.toUpperCase()}</div>
-    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-      <span class="tag t-fire">${workout.exercises.length} exercises</span>
-      <span class="tag t-dim">${workout.exercises.reduce((a,e)=>a+parseInt(e.sets||0),0)} sets</span>
-      <button class="btn btn-fire btn-sm" onclick='window.startActiveWorkout("${workoutId}", "${workoutLabel}", ${exercisesJson})'>
-        ⚡ Start Workout
-      </button>
-    </div>
-  </div>
-  <div style="overflow-x:auto">
-    <table class="tbl w100">
-      <thead>
-        <tr>
-          <th style="width:36%">Exercise</th>
-          <th>Sets</th>
-          <th>Reps</th>
-          <th>Rest</th>
-          <th>Notes</th>
-        </tr>
-      </thead>
-      <tbody>
-        ${workout.exercises.map(ex => {
-          const meta = EXERCISES[ex.id] || {};
-          return `
-          <tr>
-            <td>
-              <div style="display:flex;gap:10px;align-items:center">
-                <div style="cursor:pointer" onclick="openExDetail('${ex.id}')">
-                  ${exPreviewHTML(meta, { variant: 'thumb' }) || `<div class="ov-ex-noimg" style="width:52px;height:52px;font-size:20px">${meta.type === 'compound' ? '🏋️' : '💪'}</div>`}
-                </div>
-                <div style="min-width:0">
-                  <div class="ex-name" style="cursor:pointer" onclick="openExDetail('${ex.id}')">
-                    ${ex.name} <span style="font-size:9px;color:var(--fire);font-family:var(--ff-mono);opacity:0.7">↗</span>
-                  </div>
-                  <div class="ex-chips" style="display:flex;flex-wrap:wrap;gap:3px;margin-top:4px">${(meta.groups || []).map(muscleChipHTML).join('')}</div>
-                </div>
-              </div>
-            </td>
-            <td><span class="mono fire">${ex.sets}</span></td>
-            <td><span class="mono fs12">${ex.reps}</span></td>
-            <td><span class="mono muted fs11">${ex.rest}</span></td>
-            <td><span class="muted fs11">${ex.note}</span></td>
-          </tr>
-        `;}).join('')}
-      </tbody>
-    </table>
-  </div>
-</div>
+<section class="card wo-card">
+  <div class="today-stats"><div><b>${workout.exercises.length}</b><span>exercises</span></div><div><b>${nSets(workout)}</b><span>sets</span></div><div><b>${estMinutes(workout)}</b><span>min</span></div></div>
+  <button class="btn btn-fire btn-lg w100" onclick='${startCall(workout, dayName, currentPhase)}'>Start workout</button>
+  <div class="ex-list">${workout.exercises.map((ex) => exRowHTML(ex, { extra: [primaryLabel(ex.id), ex.rest ? `rest ${ex.rest}` : '', ex.note].filter(Boolean).join(' · ') })).join('')}</div>
+</section>
 `;
 }
 
@@ -274,7 +258,7 @@ function renderNonStrengthDay(sched, program) {
   <div style="display:flex;align-items:center;gap:16px;margin-bottom:20px">
     <div style="font-size:44px">🧘</div>
     <div>
-      <div class="display" style="font-size:28px">ACTIVE RECOVERY</div>
+      <div class="display" style="font-size:28px">Active recovery</div>
       <div class="dim fs13 mt8">Light movement accelerates recovery.</div>
     </div>
   </div>
@@ -288,7 +272,7 @@ function renderNonStrengthDay(sched, program) {
     ].map(([ic,act,dur,purp]) => `
       <div style="display:flex;align-items:center;gap:14px;padding:13px 0;border-bottom:1px solid var(--border)">
         <span style="font-size:20px;width:26px;text-align:center">${ic}</span>
-        <div style="flex:1"><div style="font-weight:500;font-size:13px">${act}</div><div class="muted fs11 mt8">${purp}</div></div>
+        <div style="flex:1"><div style="font-weight:500;font-size:14px">${act}</div><div class="muted fs11 mt8">${purp}</div></div>
         <span class="mono muted fs11">${dur}</span>
       </div>
     `).join('')}
@@ -298,7 +282,7 @@ function renderNonStrengthDay(sched, program) {
   return `
 <div class="card tc" style="padding:48px">
   <div style="font-size:44px;margin-bottom:16px">${sched.type === 'cardio' ? '🏃' : '⚽'}</div>
-  <div class="display" style="font-size:30px;margin-bottom:8px">${sched.label.toUpperCase()}</div>
+  <div class="display" style="font-size:30px;margin-bottom:8px">${sched.label}</div>
   <div class="dim fs13">${sched.type === 'cardio' && program?.cardioPrescriptions?.length
     ? 'See your cardio prescription below ↓'
     : 'Easy movement or full rest — log any cardio you do.'}</div>
@@ -309,19 +293,19 @@ function renderNonStrengthDay(sched, program) {
 function renderCardioCard(prescriptions, level) {
   return `
 <div class="mt24" style="margin-top:24px">
-  <div class="sec-head">Cardio Prescription</div>
+  <div class="sec-head">Cardio prescription</div>
   <div style="display:flex;flex-direction:column;gap:12px">
     ${prescriptions.map(p => `
       <div class="card">
         <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px">
-          <div class="display" style="font-size:20px">${p.type?.toUpperCase() || p.label?.toUpperCase()}</div>
+          <div class="display" style="font-size:20px">${p.type || p.label}</div>
           <span class="tag t-green">${p.frequency || ''}</span>
         </div>
         <div class="dim fs13 mb16" style="margin-bottom:12px">${p.desc}</div>
         <div style="display:flex;gap:20px;flex-wrap:wrap">
           <div><div class="label">Duration</div><div class="mono fs12 mt8" style="margin-top:4px;color:var(--forge-green)">${p.duration}</div></div>
           <div><div class="label">Zone</div><div class="mono fs12 mt8" style="margin-top:4px">${p.zone}</div></div>
-          <div><div class="label">HR Range</div><div class="mono fs12 mt8" style="margin-top:4px">${p.hrRange}</div></div>
+          <div><div class="label">HR range</div><div class="mono fs12 mt8" style="margin-top:4px">${p.hrRange}</div></div>
         </div>
       </div>
     `).join('')}
@@ -340,8 +324,8 @@ export function renderSchedule() {
 
   return `
 <div class="page-header">
-  <div class="label" style="margin-bottom:6px">Weekly Overview</div>
-  <h1 class="display page-title">SCHEDULE</h1>
+  <div class="label" style="margin-bottom:6px">Weekly overview</div>
+  <h1 class="display page-title">Schedule</h1>
   <div class="page-sub">Phase ${currentPhase}: ${PHASE_NAMES[currentPhase-1]}</div>
 </div>
 
@@ -356,28 +340,25 @@ export function renderSchedule() {
   ${(program.splitDays || []).map(s => {
     const isToday = s.day === todayName;
     const workout = phData?.[s.day];
-    const typeTag = {strength:'t-fire', cardio:'t-green', rest:'t-dim'}[s.type] || 't-dim';
-    const typeIcon = {strength:'⚡', cardio:'🏃', rest:'🧘'}[s.type] || '📅';
     return `
     <div class="day-card ${isToday ? 'today-card' : ''}">
       <div class="day-head">
         <div>
-          <div class="day-name" style="color:${isToday ? 'var(--fire)' : 'var(--text)'}">${s.day.slice(0,3).toUpperCase()}</div>
-          ${isToday ? '<div style="font-size:9px;font-family:var(--ff-mono);color:var(--fire);letter-spacing:0.15em">TODAY</div>' : ''}
+          <div class="day-name" >${s.day}</div>
+          ${isToday ? '<div style="font-size:11px;font-family:var(--ff-mono);color:var(--fire);">Today</div>' : ''}
         </div>
-        <span class="tag ${typeTag}">${typeIcon} ${s.type}</span>
+        <span class="day-type">${s.type[0].toUpperCase() + s.type.slice(1)}</span>
       </div>
       <div class="day-body">
-        <div style="font-weight:500;font-size:14px;margin-bottom:6px">${s.label}</div>
+        <div style="font-weight:500;font-size:15px;margin-bottom:6px">${s.label}</div>
         ${workout?.exercises?.length ? `
-          <div class="label" style="margin-bottom:6px">Exercises</div>
           ${workout.exercises.slice(0,4).map(ex => `
-            <div style="display:flex;justify-content:space-between;font-size:12px;padding:5px 0;border-bottom:1px solid var(--border);color:var(--text-2)">
+            <div style="display:flex;justify-content:space-between;font-size:13px;padding:5px 0;border-bottom:1px solid var(--border);color:var(--text-2)">
               <span>${ex.name}</span>
-              <span class="mono muted" style="font-size:10px">${ex.sets}×${ex.reps}</span>
+              <span class="mono muted" style="font-size:12px">${ex.sets}×${ex.reps}</span>
             </div>
           `).join('')}
-          ${workout.exercises.length > 4 ? `<div class="muted mt8" style="font-size:11px;font-family:var(--ff-mono);margin-top:6px">+${workout.exercises.length-4} more</div>` : ''}
+          ${workout.exercises.length > 4 ? `<div class="muted mt8" style="font-size:13px;font-family:var(--ff-mono);margin-top:6px">+${workout.exercises.length-4} more</div>` : ''}
         ` : `<div class="muted fs12">${s.type === 'rest' ? 'Rest & mobility' : 'See cardio prescription'}</div>`}
       </div>
     </div>`;
@@ -431,7 +412,7 @@ function _heatmapHTML() {
   }
 
   return `
-<div class="sec-head" style="margin-bottom:12px">Training Consistency</div>
+<div class="sec-head" style="margin-bottom:12px">Training consistency</div>
 <div class="card mb24" style="margin-bottom:24px">
   <div class="dim fs12" style="margin-bottom:12px">${activeDays} active day${activeDays === 1 ? '' : 's'} in the last ${weeks} weeks</div>
   <div class="hm-wrap">
@@ -465,13 +446,13 @@ export function renderProgress() {
   return `
 <div class="page-header">
   <div class="label" style="margin-bottom:6px">Benchmarks</div>
-  <h1 class="display page-title">PROGRESS</h1>
+  <h1 class="display page-title">Progress</h1>
   <div class="page-sub">Strength targets relative to bodyweight · ${levelLabel(profile.level)}</div>
 </div>
 
 ${hasAny ? `${_heatmapHTML()}
 
-<div class="sec-head" style="margin-bottom:12px">Weekly Frequency</div>
+<div class="sec-head" style="margin-bottom:12px">Weekly frequency</div>
 <div class="card mb24" style="margin-bottom:24px">
   <div class="chart-wrap" style="height:160px"><canvas id="weekly-freq-chart"></canvas></div>
 </div>` : `<div class="card empty-next mb24" style="margin-bottom:24px">
@@ -481,7 +462,7 @@ ${hasAny ? `${_heatmapHTML()}
 </div>`}
 
 ${sessions.length >= 2 ? `
-<div class="sec-head" style="margin-bottom:12px">Muscle Groups Trained</div>
+<div class="sec-head" style="margin-bottom:12px">Muscle groups trained</div>
 <div class="card mb24" style="margin-bottom:24px">
   <div class="chart-wrap" style="height:220px"><canvas id="muscle-freq-chart"></canvas></div>
 </div>
@@ -495,20 +476,20 @@ ${sessions.length >= 2 ? `
 </div>
 
 ${sessions.length >= 2 ? `
-<div class="sec-head" style="margin-bottom:12px">Session Volume</div>
+<div class="sec-head" style="margin-bottom:12px">Session volume</div>
 <div class="card mb24" style="margin-bottom:24px">
   <div class="chart-wrap" style="height:180px"><canvas id="volume-chart"></canvas></div>
 </div>
 ` : ''}
 
 ${prKeys.length > 0 ? `
-<div class="sec-head" style="margin-bottom:12px">Strength Trend — ${EXERCISES[prKeys[0]]?.name || prKeys[0].replace(/_/g,' ')} · PR ${formatWeight(state.prs[prKeys[0]]?.weight)}</div>
+<div class="sec-head" style="margin-bottom:12px">Strength trend — ${EXERCISES[prKeys[0]]?.name || prKeys[0].replace(/_/g,' ')} · PR ${formatWeight(state.prs[prKeys[0]]?.weight)}</div>
 <div class="card mb24" style="margin-bottom:24px">
   <div class="chart-wrap" style="height:180px" id="strength-chart-1-wrap"><canvas id="strength-chart-1"></canvas></div>
 </div>
 ` : ''}
 
-<div class="sec-head">Strength Benchmarks</div>
+<div class="sec-head">Strength benchmarks</div>
 <div class="card mb24" style="margin-bottom:24px;overflow-x:auto">
   <div style="min-width:500px">
     <div style="display:grid;grid-template-columns:1fr 90px 90px 90px 90px 110px;gap:12px;padding:0 0 10px;border-bottom:1px solid var(--border);margin-bottom:4px">
@@ -520,7 +501,7 @@ ${prKeys.length > 0 ? `
       <div class="label tc" style="color:var(--fire)">Goal</div>
     </div>
     ${(program.benchmarks || []).map(b => `
-      <div style="display:grid;grid-template-columns:1fr 90px 90px 90px 90px 110px;gap:12px;padding:12px 0;border-bottom:1px solid var(--border);font-size:13px;align-items:center">
+      <div style="display:grid;grid-template-columns:1fr 90px 90px 90px 90px 110px;gap:12px;padding:12px 0;border-bottom:1px solid var(--border);font-size:14px;align-items:center">
         <div style="font-weight:500">${b.lift}</div>
         <div class="mono muted tc fs11">${b.w1}</div>
         <div class="mono muted tc fs11">${b.w4}</div>
@@ -533,12 +514,12 @@ ${prKeys.length > 0 ? `
 </div>
 
 ${program.cardioPrescriptions?.length ? `
-  <div class="sec-head">Cardio Prescription</div>
+  <div class="sec-head">Cardio prescription</div>
   <div class="g-auto mb24" style="margin-bottom:24px">
     ${(program.cardioPrescriptions || []).map(p => `
       <div class="card">
         <div class="label" style="margin-bottom:8px">${p.label || p.type}</div>
-        <div class="display" style="font-size:22px;margin-bottom:8px">${(p.type||'').toUpperCase()}</div>
+        <div class="display" style="font-size:22px;margin-bottom:8px">${(p.type||'')}</div>
         <div class="dim fs12" style="margin-bottom:12px">${p.desc}</div>
         <div style="display:flex;gap:16px">
           <div><div class="label">Duration</div><div class="mono fs12 mt8" style="margin-top:4px;color:var(--forge-green)">${p.duration}</div></div>
@@ -549,12 +530,12 @@ ${program.cardioPrescriptions?.length ? `
   </div>
 ` : ''}
 
-<div class="sec-head">Program Targets</div>
+<div class="sec-head">Program targets</div>
 <div class="card">
   <div style="display:flex;flex-direction:column;gap:12px">
     ${(program.targets || []).map(t => `
       <div style="display:flex;gap:12px;align-items:flex-start">
-        <span style="color:var(--fire);margin-top:3px;font-size:12px">◆</span>
+        <span style="color:var(--fire);margin-top:3px;font-size:13px">◆</span>
         <span class="fs13">${t}</span>
       </div>
     `).join('')}
@@ -571,7 +552,7 @@ export function renderLog() {
   return `
 <div class="page-header">
   <div class="label" style="margin-bottom:6px">Activity</div>
-  <h1 class="display page-title">LOG</h1>
+  <h1 class="display page-title">Log</h1>
   <div class="page-sub">${workoutLog.length} strength · ${cardioLog.length} cardio sessions</div>
 </div>
 
@@ -593,7 +574,7 @@ function renderSessionsTab(workoutLog) {
   if (!workoutLog.length) return `
 <div class="card tc" style="padding:64px 24px">
   <div style="font-size:48px;margin-bottom:16px">📋</div>
-  <div class="display" style="font-size:28px;margin-bottom:8px">NO SESSIONS YET</div>
+  <div class="display" style="font-size:28px;margin-bottom:8px">No sessions yet</div>
   <div class="dim" style="margin-bottom:24px">Complete your first workout to start tracking</div>
   <button class="btn btn-fire" onclick="navigate('workout')">Go to Workout →</button>
 </div>`;
@@ -602,24 +583,8 @@ function renderSessionsTab(workoutLog) {
 <div style="display:flex;justify-content:flex-end;margin-bottom:16px">
   <button class="btn btn-danger btn-sm" onclick="if(confirm('Clear all log entries?')) { clearWorkoutLog(); }">Clear Log</button>
 </div>
-<div class="card">
-  ${workoutLog.map(l => {
-    const d = new Date(l.date);
-    return `
-    <div class="log-row">
-      <div class="log-dt">${d.toLocaleDateString('en-US',{month:'short',day:'numeric'})}<br>${d.toLocaleTimeString('en-US',{hour:'2-digit',minute:'2-digit'})}</div>
-      <div style="flex:1">
-        <div style="font-weight:500;font-size:14px">${l.label}</div>
-        <div class="mono muted fs11" style="margin-top:3px">
-          Phase ${l.phase} · Week ${l.week}
-          ${l.totalVolume ? ` · ${formatWeight(l.totalVolume)}` : ''}
-          ${l.duration ? ` · ${l.duration}m` : ''}
-        </div>
-        ${l.notes ? `<div class="dim fs12" style="margin-top:4px">${l.notes}</div>` : ''}
-      </div>
-      <span class="tag t-fire">Done</span>
-    </div>`;
-  }).join('')}
+<div class="card list-card">
+  ${workoutLog.map(logRowHTML).join('')}
 </div>`;
 }
 
@@ -634,7 +599,7 @@ export function renderSettings() {
   return `
 <div class="page-header">
   <div class="label" style="margin-bottom:6px">Account</div>
-  <h1 class="display page-title">SETTINGS</h1>
+  <h1 class="display page-title">Settings</h1>
   <div class="page-sub">Manage your program, profile &amp; data</div>
 </div>
 
@@ -670,7 +635,7 @@ ${(() => {
 
 <div class="g2 mb24" style="margin-bottom:24px">
   <div class="card">
-    <div class="sec-head" style="margin-bottom:16px">Your Profile</div>
+    <div class="sec-head" style="margin-bottom:16px">Your profile</div>
     ${profile ? `
       <div style="display:flex;flex-direction:column;gap:10px">
         ${[
@@ -683,7 +648,7 @@ ${(() => {
           ['BMR',        profile.bmr  ? `${profile.bmr} kcal/day` : 'Not set'],
           ['TDEE',       profile.tdee ? `${profile.tdee} kcal/day` : 'Not set'],
         ].map(([k,v]) => `
-          <div style="display:flex;justify-content:space-between;font-size:13px;padding:8px 0;border-bottom:1px solid var(--border)">
+          <div style="display:flex;justify-content:space-between;font-size:14px;padding:8px 0;border-bottom:1px solid var(--border)">
             <span class="muted">${k}</span>
             <span style="font-weight:500">${v}</span>
           </div>
@@ -767,10 +732,10 @@ ${(() => {
 
 <!-- WORKOUT SETTINGS -->
 <div class="card mb24" style="margin-bottom:24px">
-  <div class="sec-head" style="margin-bottom:16px">Workout Settings</div>
+  <div class="sec-head" style="margin-bottom:16px">Workout settings</div>
   <div style="display:flex;justify-content:space-between;align-items:center;padding:12px 0;border-bottom:1px solid var(--border)">
     <div>
-      <div style="font-size:13px;font-weight:500">Default Rest Time</div>
+      <div style="font-size:14px;font-weight:500">Default Rest Time</div>
       <div class="muted fs11" style="margin-top:2px">Auto-starts after each logged set</div>
     </div>
     <select class="form-input" aria-label="Default rest time" style="width:120px" onchange="saveRestSetting(this.value)">
@@ -781,7 +746,7 @@ ${(() => {
   </div>
   <div style="display:flex;justify-content:space-between;align-items:center;padding:12px 0;border-bottom:1px solid var(--border)">
     <div>
-      <div style="font-size:13px;font-weight:500">Progression Scheme</div>
+      <div style="font-size:14px;font-weight:500">Progression Scheme</div>
       <div class="muted fs11" style="margin-top:2px">How the app suggests your next weight</div>
     </div>
     <select class="form-input" aria-label="Progression scheme" style="width:150px" onchange="setProgression(this.value)">
@@ -792,7 +757,7 @@ ${(() => {
   </div>
   <div style="display:flex;justify-content:space-between;align-items:center;padding:12px 0;border-bottom:1px solid var(--border)">
     <div>
-      <div style="font-size:13px;font-weight:500">Weight Units</div>
+      <div style="font-size:14px;font-weight:500">Weight Units</div>
       <div class="muted fs11" style="margin-top:2px">How weights are shown across the app</div>
     </div>
     <select class="form-input" aria-label="Weight unit" style="width:120px" onchange="setWeightUnit(this.value)">
@@ -803,7 +768,7 @@ ${(() => {
   </div>
   <div style="display:flex;justify-content:space-between;align-items:center;padding:12px 0;border-bottom:1px solid var(--border)">
     <div>
-      <div style="font-size:13px;font-weight:500">Distance Units</div>
+      <div style="font-size:14px;font-weight:500">Distance Units</div>
       <div class="muted fs11" style="margin-top:2px">Cardio and activity distances and pace</div>
     </div>
     <select class="form-input" aria-label="Distance unit" style="width:120px" onchange="setDistanceUnit(this.value)">
@@ -814,14 +779,14 @@ ${(() => {
   </div>
   <div style="display:flex;justify-content:space-between;align-items:center;padding:12px 0;border-bottom:1px solid var(--border)">
     <div>
-      <div style="font-size:13px;font-weight:500">Forge Rank</div>
+      <div style="font-size:14px;font-weight:500">Forge Rank</div>
       <div class="muted fs11" style="margin-top:2px">XP, levels, daily quests, badges and celebrations</div>
     </div>
     <button class="seg-btn ${state.settings?.gamify !== false ? 'active' : ''}" onclick="setGamify(${state.settings?.gamify === false})">${state.settings?.gamify !== false ? 'On' : 'Off'}</button>
   </div>
   <div style="display:flex;justify-content:space-between;align-items:center;padding:12px 0;border-bottom:1px solid var(--border)">
     <div>
-      <div style="font-size:13px;font-weight:500">Weekly Training Goal</div>
+      <div style="font-size:14px;font-weight:500">Weekly Training Goal</div>
       <div class="muted fs11" style="margin-top:2px">Training days a week that keep your weekly streak alive</div>
     </div>
     <select class="form-input" aria-label="Weekly training goal" style="width:120px" onchange="setWeeklyGoal(this.value)">
@@ -830,28 +795,28 @@ ${(() => {
   </div>
   <div style="display:flex;justify-content:space-between;align-items:center;padding:12px 0;border-bottom:1px solid var(--border)">
     <div>
-      <div style="font-size:13px;font-weight:500">Sound</div>
+      <div style="font-size:14px;font-weight:500">Sound</div>
       <div class="muted fs11" style="margin-top:2px">Beeps on timers, set completion & PRs</div>
     </div>
     <button class="seg-btn ${state.settings?.sound !== false ? 'active' : ''}" onclick="toggleSound()">${state.settings?.sound !== false ? 'On' : 'Off'}</button>
   </div>
   <div style="display:flex;justify-content:space-between;align-items:center;padding:12px 0">
     <div>
-      <div style="font-size:13px;font-weight:500">Haptics</div>
+      <div style="font-size:14px;font-weight:500">Haptics</div>
       <div class="muted fs11" style="margin-top:2px">Vibration on timers, sets & PRs (supported devices)</div>
     </div>
     <button class="seg-btn ${state.settings?.haptics !== false ? 'active' : ''}" onclick="toggleHaptics()">${state.settings?.haptics !== false ? 'On' : 'Off'}</button>
   </div>
   <div style="display:flex;justify-content:space-between;align-items:center;padding:12px 0">
     <div>
-      <div style="font-size:13px;font-weight:500">Rest Alerts</div>
+      <div style="font-size:14px;font-weight:500">Rest Alerts</div>
       <div class="muted fs11" style="margin-top:2px">Notify me when a rest timer ends while the app is in the background</div>
     </div>
     <button class="seg-btn ${state.settings?.restNotify ? 'active' : ''}" onclick="toggleRestNotify()">${state.settings?.restNotify ? 'On' : 'Off'}</button>
   </div>
   <div style="display:flex;justify-content:space-between;align-items:center;padding:12px 0">
     <div>
-      <div style="font-size:13px;font-weight:500">App Tour</div>
+      <div style="font-size:14px;font-weight:500">App Tour</div>
       <div class="muted fs11" style="margin-top:2px">Replay the quick first-run walkthrough</div>
     </div>
     <button class="seg-btn" onclick="replayTour()">Replay</button>
@@ -860,7 +825,7 @@ ${(() => {
 
 <!-- BMR / NUTRITION TARGETS -->
 <div class="card mb24" style="margin-bottom:24px">
-  <div class="sec-head" style="margin-bottom:16px">Nutrition Profile (for calorie targets)</div>
+  <div class="sec-head" style="margin-bottom:16px">Nutrition profile (for calorie targets)</div>
   <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:12px;margin-bottom:16px">
     <div>
       <label class="label">Height (ft)</label>
@@ -887,7 +852,7 @@ ${(() => {
       </select>
     </div>
     <div style="grid-column:1/-1">
-      <label class="label">Activity Level</label>
+      <label class="label">Activity level</label>
       <select id="pf-activity" class="form-input" style="width:100%;margin-top:4px">
         <option value="">Select...</option>
         ${Object.entries(ACTIVITY_MULTIPLIERS).map(([id, a]) => `

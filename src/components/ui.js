@@ -17,7 +17,7 @@ export function pageHeader(title, { eyebrow = '', sub = '' } = {}) {
   return `
 <div class="page-header">
   ${eyebrow ? `<div class="label mb-2">${esc(eyebrow)}</div>` : ''}
-  <h1 class="display page-title">${esc(title).toUpperCase()}</h1>
+  <h1 class="display page-title">${esc(title)}</h1>
   ${sub ? `<div class="page-sub">${sub}</div>` : ''}
 </div>`;
 }
@@ -81,7 +81,7 @@ export function primaryBtn(label, onClick, { size = 'lg', cls = '' } = {}) {
 export function muscleChip(groupId) {
   const g = MUSCLE_GROUPS.find(m => m.id === groupId);
   if (!g) return '';
-  return `<span class="muscle-chip" style="--chip:${g.color}">${g.icon} ${esc(g.label)}</span>`;
+  return `<span class="muscle-chip" style="--chip:${g.color}">${esc(g.label)}</span>`;
 }
 
 export function chipRow(groupIds = []) {

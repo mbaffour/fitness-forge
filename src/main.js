@@ -121,7 +121,7 @@ window.installApp = async () => {
 // A short product tour shown once after onboarding, using the coach-mark styles.
 // Persisted via settings.tourDone; replayable from Settings.
 const TOUR_STEPS = [
-  { icon: '🔥', title: 'Welcome to the Forge', body: 'Your training, nutrition, and recovery — all offline, all yours. No account, nothing leaves this device.' },
+  { icon: '🔥', title: 'Welcome', body: 'Your training, nutrition, and recovery — all offline, all yours. No account, nothing leaves this device.' },
   { icon: '⚡', title: 'Train', body: 'Start today\'s workout, run Progressive Overload, build a Freestyle session, or do HIIT. The live logger tracks every set, superset, and rest.' },
   { icon: '📚', title: 'Exercise Library', body: '900+ exercises with form cues and demos — search, filter, or create your own. Tap any to see how it\'s done.' },
   { icon: '📈', title: 'Progress & Analytics', body: 'Volume trends, estimated-1RM progression, PR history, a muscle map, and a consistency heatmap show the work paying off.' },
@@ -399,7 +399,7 @@ function updateTopbar(pageId) {
   // Pages inside a hub already show their name in the tab row and the page
   // title; the bar names the hub instead of saying it a third time.
   const hub = hubOf(pageId);
-  if (titleEl) titleEl.textContent = hub && hub.pages.length > 1 ? hub.label : (PAGE_LABELS[pageId] || 'FITNESS FORGE');
+  if (titleEl) titleEl.textContent = hub && hub.pages.length > 1 ? hub.label : (PAGE_LABELS[pageId] || 'Fitness Forge');
   if (backEl)  backEl.classList.toggle('visible', navHistory.length > 0);
 }
 
@@ -421,8 +421,8 @@ function _buildStatsStrip() {
       : `${fast.protocol} · goal reached ✓`;
   }
   return `
-  <span class="strip-item" title="Daily fire: days in a row with any workout, stretch, walk or log">🔥 <strong>${gamifySummary().daily.current}d</strong> fire</span>
-  ${gamifyEnabled() ? `<span class="strip-item gm-strip-lv" id="gm-strip-lv" title="Forge Rank: ${gamifySummary().xp.toLocaleString()} XP" onclick="navigate('achievements')"><strong>Lv ${gamifySummary().level}</strong> ${gamifySummary().rank.name}</span>` : ''}
+  <span class="strip-item" title="Days in a row with any workout, stretch, walk or log">🔥 <strong>${gamifySummary().daily.current}</strong><span class="strip-long"> day streak</span></span>
+  ${gamifyEnabled() ? `<span class="strip-item gm-strip-lv" id="gm-strip-lv" title="Forge Rank: ${gamifySummary().xp.toLocaleString()} XP" onclick="navigate('achievements')"><strong>Lv ${gamifySummary().level}</strong><span class="strip-long"> ${gamifySummary().rank.name}</span></span>` : ''}
   <span class="strip-item"><strong>${calories}</strong> kcal today</span>
   ${fast ? `<span class="strip-item">${fastLabel}</span>` : ''}
   ${lastSleep ? `<span class="strip-item">Sleep <strong>${Math.round(lastSleep.score)}/100</strong></span>` : ''}`;
@@ -451,9 +451,9 @@ function buildShell() {
   document.getElementById('root').innerHTML = `
 <!-- mobile topbar -->
 <div class="mobile-topbar" id="mobile-topbar">
-  <button class="topbar-hamburger" onclick="toggleSidebar()" aria-label="Open menu">☰</button>
-  <span class="topbar-title" id="topbar-title">${(hubOf(currentPage)?.pages.length > 1 ? hubOf(currentPage).label : PAGE_LABELS[currentPage]) || 'FITNESS FORGE'}</span>
-  <button class="topbar-back" id="topbar-back" onclick="goBack()">← Back</button>
+  <button class="topbar-back" id="topbar-back" onclick="goBack()" aria-label="Back">${icon('chevron-left')}</button>
+  <span class="topbar-title" id="topbar-title">${(hubOf(currentPage)?.pages.length > 1 ? hubOf(currentPage).label : PAGE_LABELS[currentPage]) || 'Fitness Forge'}</span>
+  <button class="topbar-hamburger" onclick="toggleSidebar()" aria-label="Open menu">${icon('menu')}</button>
 </div>
 <!-- drawer backdrop -->
 <div class="sidebar-backdrop" id="sidebar-backdrop" onclick="closeSidebar()"></div>
@@ -470,7 +470,7 @@ function buildShell() {
       <div class="brand">
         <div class="brand-icon">🔥</div>
         <div>
-          <div class="brand-name">FITNESS FORGE</div>
+          <div class="brand-name">Fitness Forge</div>
         </div>
       </div>
     </div>
@@ -486,7 +486,7 @@ function buildShell() {
           : group.pages.map(btn).join('');
         return `
         <div class="nav-group">
-          <div class="nav-group-label">${group.label}</div>
+          ${group.pages.length > 1 ? `<div class="nav-group-label">${group.label}</div>` : ''}
           ${body}
         </div>`;
       }).join('')}
@@ -494,7 +494,7 @@ function buildShell() {
 
     <div class="sidebar-foot">
       <div class="user-chip">
-        <div class="name">${displayName.toUpperCase()}</div>
+        <div class="name">${displayName}</div>
         <div class="meta">Phase ${currentPhase} · Week ${currentWeek} · ${phaseName}</div>
       </div>
     </div>

@@ -10,9 +10,9 @@ import { programSuggestion, programProfile } from './program-coach.js';
 
 import { state, logSession, saveOk, recordPR, clampReps, clampSeconds, MAX_WEIGHT_LB, MAX_REPS, updateStreak, checkFirstSession, formatWeight, weightUnitLabel, toStoredWeight, toDisplayWeight, weightInputStep } from '../store.js';
 import { suggestNextSet, detectPR, computeSessionVolume, estimateOneRepMax } from '../engine/overload.js';
-import { EXERCISES, isStretch, subOf, rankedForGroup } from '../data/exercises.js';
-import { cue, acquireWakeLock, releaseWakeLock, notify, countUp, sparkBurst, reducedMotion } from './feedback.js';
-import { toast, hideToast } from './ui.js';
+import { EXERCISES, MUSCLE_GROUPS, isStretch, subOf, rankedForGroup } from '../data/exercises.js';
+import { cue, acquireWakeLock, releaseWakeLock, notify, countUp, reducedMotion } from './feedback.js';
+import { toast, hideToast, icon } from './ui.js';
 
 let sessionState = null;  // current in-progress session
 let timerInterval = null;
@@ -336,9 +336,9 @@ function buildOverlayHTML() {
 <button class="btn btn-ghost w100" style="margin-top:8px" onclick="addExerciseToSession()">+ Add Exercise</button>
 
 <div class="session-notes-wrap">
-  <label class="label">Session Notes (optional)</label>
+  <label class="label">Session notes (optional)</label>
   <textarea id="session-notes" oninput="saveSessionDraft()" placeholder="How did it feel? Any PRs, pain points, notes..."
-    style="width:100%;margin-top:8px;padding:10px;background:var(--bg-2);border:1px solid var(--border);color:var(--text);font-family:var(--ff-body);font-size:13px;border-radius:4px;resize:vertical;min-height:60px;box-sizing:border-box"></textarea>
+    style="width:100%;margin-top:8px;padding:10px;background:var(--bg-2);border:1px solid var(--border);color:var(--text);font-family:var(--ff-body);font-size:14px;border-radius:4px;resize:vertical;min-height:60px;box-sizing:border-box"></textarea>
 </div>
 
 <div class="session-end">
@@ -357,22 +357,25 @@ function renderExerciseBlock(ex, exIdx) {
   const isBodyweight = suggestion.isBodyweight;
   const exData = EXERCISES[ex.exId];
 
-  // Ghosted "last session" performance — confirm-not-type (Hevy/Strong pattern).
-  const lastPerf = (() => {
-    for (const s of (state.sessions || [])) {
-      const e = s.exercises?.find(x => x.exId === ex.exId);
-      const done = e?.sets?.filter(x => x.completed) || [];
-      if (done.length) {
-        const mw = Math.max(...done.map(x => x.weight || 0));
-        const top = done.find(x => (x.weight || 0) === mw) || done[0];
-        return isBodyweight ? `${top.reps} reps` : `${formatWeight(mw)} × ${top.reps}`;
-      }
+  // What this lift did last time, set by set: the number to match or beat.
+  const prevSets = (() => {
+    for (const x of (state.sessions || [])) {
+      const done = x.exercises?.find(e => e.exId === ex.exId)?.sets?.filter(e => e.completed && !e.warmup) || [];
+      if (done.length) return done;
     }
-    return null;
+    return [];
   })();
+  const prevCell = (k) => {
+    const p = prevSets[k];
+    if (!p) return '–';
+    if (p.timed) return `${p.seconds}s`;
+    return isBodyweight || !(p.weight > 0) ? `${p.reps}` : `${formatWeight(p.weight, false)} × ${p.reps}`;
+  };
+  // Working sets are numbered; warm-ups are not.
+  let wk = 0;
 
   // Build existing sets
-  const existingSets = ex.sets.map((set, setIdx) => renderSetRow(exIdx, setIdx, set, isBodyweight)).join('');
+  const existingSets = ex.sets.map((set, setIdx) => renderSetRow(exIdx, setIdx, set, isBodyweight, set.warmup ? null : ++wk, set.warmup ? '' : prevCell(wk - 1))).join('');
 
   // The next set starts from the one just done: a weight you changed for set 1
   // used to snap back to the suggestion for set 2.
@@ -380,18 +383,15 @@ function renderExerciseBlock(ex, exIdx) {
   const nextW = toDisplayWeight(lastSet ? lastSet.weight : ex.prescribed?.weight || suggestion.weight) || '';
   const nextR = ex.timed ? '' : lastSet?.reps || (/^\d+$/.test(ex.prescribed?.reps || '') ? Number(ex.prescribed.reps) : 0) || suggestion.reps || '';
 
-  // Next set input row
-  const nextSetNum = ex.sets.length;
-  const setsLeft = ex.targetSets - ex.sets.filter(s => s.completed && !s.warmup).length;
-
-  // Muscle tags
-  const primaryMuscles  = exData?.musclesFull?.primary  || [];
-  const secondaryMuscles = exData?.musclesFull?.secondary || [];
-  const muscleTagsHTML = primaryMuscles.length ? `
-    <div class="ex-muscles-row">
-      ${primaryMuscles.map(m => `<span class="muscle-tag">${m}</span>`).join('')}
-      ${secondaryMuscles.slice(0,2).map(m => `<span class="muscle-tag secondary">${m}</span>`).join('')}
-    </div>` : '';
+  const doneSets = ex.sets.filter(s => s.completed && !s.warmup).length;
+  const upcoming = Math.max(0, ex.targetSets - doneSets - 1);
+  const muscles = (exData?.groups || []).slice(0, 2).map(g => MUSCLE_GROUPS.find(m => m.id === g)?.label).filter(Boolean).join(', ');
+  const target = ex.prescribed
+    ? `${ex.prescribed.sets ? `${ex.prescribed.sets} × ` : ''}${ex.prescribed.reps || ex.targetReps}${ex.prescribed.weight ? ` at ${formatWeight(ex.prescribed.weight)}` : ''}${ex.prescribed.rir ? `, ${ex.prescribed.rir} reps in reserve` : ''}${ex.prescribed.sub ? ' (substitute)' : ''}${ex.prescribed.note ? `. ${ex.prescribed.note}` : ''}`
+    : '';
+  const advice = ex.prescribed?.weight ? '' : suggestion.isColdStart
+    ? (suggestion.weight && !isBodyweight ? `Start around ${formatWeight(suggestion.weight)}` : '')
+    : `${isBodyweight ? `${suggestion.reps} reps` : `${formatWeight(suggestion.weight)} × ${suggestion.reps}`}. ${suggestion.rationale}`;
 
   // Form cues
   const cuesHTML = exData?.cues?.length ? `
@@ -406,104 +406,96 @@ function renderExerciseBlock(ex, exIdx) {
   const inSuperset = !!(groupedAbove || groupedBelow);
 
   return `
-<div class="session-ex-block${inSuperset ? ' in-superset' : ''}" id="ex-block-${exIdx}" data-group="${ex.groupId || ''}">
-  ${inSuperset && !groupedAbove ? `<div class="superset-label">⛓ Superset</div>` : ''}
-  <div class="session-ex-header">
-    <div style="flex:1">
-      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-<div class="session-ex-name">${exThumbHTML({ id: ex.exId, ...(EXERCISES[ex.exId] || {}) })}<span>${ex.exName}</span></div>
-        <span class="tag t-dim" style="font-size:9px">${ex.targetSets}×${ex.timed ? 'time' : ex.targetReps}</span>
-        ${ex.timed ? `<span class="tag t-steel" style="font-size:9px">⏱ timed</span>` : ''}
-        ${ex.unilateral ? `<span class="tag t-steel" style="font-size:9px">↔ per side</span>` : ''}
-        ${pr ? `<span class="tag t-green" style="font-size:9px" title="1RM ~${formatWeight(pr.e1rm)}">PR: ${formatWeight(pr.weight, false)}×${pr.reps}</span>` : ''}
-      </div>
-      ${muscleTagsHTML}
-      ${ex.prescribed ? `<div class="overload-suggest p5-presc">🎯 Prescribed: ${ex.prescribed.sets ? `${ex.prescribed.sets} × ` : ''}${ex.prescribed.reps || ex.targetReps}${ex.prescribed.weight ? ` @ ${formatWeight(ex.prescribed.weight)}` : ''}${ex.prescribed.rir ? ` · ${ex.prescribed.rir} reps in reserve` : ''}${ex.prescribed.sub ? ' · substitute' : ''}${ex.prescribed.note ? `<span class="muted"> — ${ex.prescribed.note}</span>` : ''}</div>` : ''}
-      ${suggestion && !suggestion.isColdStart && !ex.prescribed?.weight ? `
-        <div class="overload-suggest">
-          💡 ${isBodyweight
-            ? `Target: ${suggestion.reps} reps — ${suggestion.rationale}`
-            : `${formatWeight(suggestion.weight)} × ${suggestion.reps} — ${suggestion.rationale}`
-          }
-        </div>
-      ` : suggestion.isColdStart && suggestion.weight && !ex.prescribed?.weight ? `
-        <div class="overload-suggest">💡 Start ~${isBodyweight ? 'Bodyweight' : formatWeight(suggestion.weight)}</div>
-      ` : ''}
-      ${cuesHTML}
-    </div>
-    <div class="ex-actions">
-      <button class="ex-act-btn" title="How to do it — demo, step-by-step walkthrough and video" onclick="openExDetail('${ex.exId}')">▶</button>
-      ${exIdx > 0 ? `<button class="ex-act-btn" title="${groupedAbove ? 'Un-superset' : 'Superset with exercise above'}" onclick="toggleSuperset(${exIdx})">${groupedAbove ? '⛓✕' : '⛓'}</button>` : ''}
-      <button class="ex-act-btn" title="Swap for a similar exercise" onclick="swapExercise(${exIdx})">⇄</button>
-      <button class="ex-act-btn" title="Remove exercise" onclick="removeExerciseFromSession(${exIdx})">🗑</button>
-      ${!ex.timed ? `<button class="ex-act-btn" title="Log all remaining sets with the shown weight × reps" onclick="logRemainingSets(${exIdx})">✓✓</button>` : ''}
-      <button class="btn btn-ghost btn-sm" onclick="addSetRow(${exIdx})">+ Set</button>
-    </div>
+<section class="session-ex-block${inSuperset ? ' in-superset' : ''}${isBodyweight ? ' is-bw' : ''}" id="ex-block-${exIdx}" data-group="${ex.groupId || ''}" aria-label="${ex.exName}">
+  ${inSuperset && !groupedAbove ? `<div class="superset-label">Superset</div>` : ''}
+  <header class="sx-head">
+    <button class="sx-open" onclick="openExDetail('${ex.exId}')" title="How to do it">
+      ${exThumbHTML({ id: ex.exId, ...(EXERCISES[ex.exId] || {}) })}
+      <span class="ex-row-main"><span class="ex-row-name">${ex.exName}</span>
+        <span class="ex-row-sub">${[muscles, ex.unilateral ? 'per side' : '', pr ? `best ${formatWeight(pr.weight, false)} × ${pr.reps}` : ''].filter(Boolean).join(' · ')}</span></span>
+    </button>
+    <button class="sx-more" aria-label="More for ${ex.exName}" aria-expanded="false" aria-controls="sx-menu-${exIdx}" onclick="toggleExMenu(${exIdx})">${icon('ellipsis')}</button>
+  </header>
+  <div class="sx-menu" id="sx-menu-${exIdx}" hidden>
+    <button onclick="openExDetail('${ex.exId}')">${icon('circle-play')} How to do it</button>
+    <button onclick="swapExercise(${exIdx})">${icon('repeat-2')} Swap exercise</button>
+    ${exIdx > 0 ? `<button onclick="toggleSuperset(${exIdx})">${icon('link-2')} ${groupedAbove ? 'Remove from superset' : 'Superset with the one above'}</button>` : ''}
+    ${!ex.timed ? `<button onclick="logRemainingSets(${exIdx})">${icon('list-checks')} Log all remaining sets</button>` : ''}
+    <button class="is-danger" onclick="removeExerciseFromSession(${exIdx})">${icon('trash-2')} Remove exercise</button>
   </div>
+  ${target ? `<p class="sx-note"><b>Prescribed</b> ${target}</p>` : ''}
+  ${advice ? `<p class="sx-note">${advice}</p>` : ''}
+  ${cuesHTML}
 
-  <div class="set-rows-header">
-    <span class="set-num label">#</span>
-    ${isBodyweight ? '' : `<span class="label" style="flex:1">${weightUnitLabel()}</span>`}
-    <span class="label" style="flex:1">${ex.timed ? 'Time (s)' : ex.unilateral ? 'Reps/side' : 'Reps'}</span>
-    <span class="label set-rir">Left</span>
-    <span class="set-row-acts"></span>
+  <div class="set-rows-header set-grid">
+    <span>Set</span><span>Previous</span>${isBodyweight ? '' : `<span>${weightUnitLabel()}</span>`}<span>${ex.timed ? 'Seconds' : ex.unilateral ? 'Reps/side' : 'Reps'}</span><span></span>
   </div>
 
   <div id="set-rows-${exIdx}">
     ${existingSets}
   </div>
 
-  ${lastPerf ? `<div class="set-prev mt-2">↩ Last session: ${lastPerf}</div>` : ''}
-
-  ${nextSetNum < ex.targetSets + 3 ? `
+  ${doneSets < ex.targetSets ? `
   <div class="set-input-row" id="next-set-${exIdx}">
-    <span class="set-num">${nextSetNum + 1}</span>
-    ${isBodyweight ? '' : `<input type="number" class="set-input" id="wi-${exIdx}" placeholder="${toDisplayWeight(suggestion.weight) || ''}" min="0" step="${weightInputStep()}" value="${nextW}" aria-label="Weight in ${weightUnitLabel()}, set ${nextSetNum + 1}" inputmode="decimal" onkeydown="if(event.key==='Enter')logSet(${exIdx})"><button class="plate-calc-btn" title="Plate calculator" aria-label="Plate calculator" onclick="openPlateCalc(document.getElementById('wi-${exIdx}')?.value)">🏋</button>`}
-    <input type="number" class="set-input" id="ri-${exIdx}" placeholder="${ex.timed ? '30' : (suggestion.reps || ex.targetReps.split('–')[0] || 8)}" min="1" step="1" value="${nextR}" aria-label="${ex.timed ? 'Seconds' : 'Reps'}, set ${nextSetNum + 1}" inputmode="numeric" onkeydown="if(event.key==='Enter')logSet(${exIdx})">
-    ${ex.timed ? `<button class="ex-act-btn" id="tmr-${exIdx}" title="Hold timer" onclick="toggleSetTimer(${exIdx})">⏱</button>` : ''}
-    <div class="rir-selector" id="rir-${exIdx}" role="group" aria-label="Reps in reserve: how many more you could have done">
-      <span class="rir-cap" aria-hidden="true">Reps left</span>
-      ${[0,1,2,3,4,5].map(r => `<button class="rir-btn" data-rir="${r}" aria-pressed="false" aria-label="${r === 5 ? '5 or more' : r} left" onclick="setRIR(${exIdx}, ${r})">${r}</button>`).join('')}
+    <div class="set-grid">
+      <button class="warmup-toggle" id="wu-${exIdx}" data-n="${doneSets + 1}" aria-pressed="false" title="Mark as a warm-up (left out of volume and records)" aria-label="Set ${doneSets + 1}, mark as warm-up" onclick="toggleWarmup(${exIdx})">${doneSets + 1}</button>
+      <span class="set-prevcell">${prevCell(doneSets)}</span>
+      ${isBodyweight ? '' : `<input type="number" class="set-input" id="wi-${exIdx}" placeholder="${toDisplayWeight(suggestion.weight) || ''}" min="0" step="${weightInputStep()}" value="${nextW}" aria-label="Weight in ${weightUnitLabel()}, set ${doneSets + 1}" inputmode="decimal" onkeydown="if(event.key==='Enter')logSet(${exIdx})">`}
+      <input type="number" class="set-input" id="ri-${exIdx}" placeholder="${ex.timed ? '30' : (suggestion.reps || ex.targetReps.split('–')[0] || 8)}" min="1" step="1" value="${nextR}" aria-label="${ex.timed ? 'Seconds' : 'Reps'}, set ${doneSets + 1}" inputmode="numeric" onkeydown="if(event.key==='Enter')logSet(${exIdx})">
+      <button class="btn-log-set" aria-label="Log set ${doneSets + 1}" onclick="logSet(${exIdx})">✓</button>
     </div>
-    <button class="warmup-toggle" id="wu-${exIdx}" title="Mark as warm-up set (excluded from volume & PRs)" onclick="toggleWarmup(${exIdx})">W</button>
-    <button class="btn-log-set" aria-label="Log set ${nextSetNum + 1}" onclick="logSet(${exIdx})">✓</button>
+    <div class="set-extra">
+      <div class="rir-selector" id="rir-${exIdx}" role="group" aria-label="Reps in reserve: how many more you could have done">
+        <span class="rir-cap" aria-hidden="true">Reps left</span>
+        ${[0,1,2,3,4,5].map(r => `<button class="rir-btn" data-rir="${r}" aria-pressed="false" aria-label="${r === 5 ? '5 or more' : r} left" onclick="setRIR(${exIdx}, ${r})">${r === 5 ? '5+' : r}</button>`).join('')}
+      </div>
+      ${ex.timed ? `<button class="sx-tool" id="tmr-${exIdx}" title="Hold timer" aria-label="Hold timer" onclick="toggleSetTimer(${exIdx})">⏱</button>` : ''}
+      ${isBodyweight ? '' : `<button class="sx-tool" title="Plate calculator" aria-label="Plate calculator" onclick="openPlateCalc(document.getElementById('wi-${exIdx}')?.value)">${icon('calculator')}</button>`}
+    </div>
   </div>
-  ` : `<div class="muted fs12" style="padding:8px 0">All target sets logged — use + Set for more.</div>`}
-</div>
+  ${Array.from({ length: upcoming }, (_, k) => `<div class="set-grid set-next"><span>${doneSets + 2 + k}</span><span class="set-prevcell">${prevCell(doneSets + 1 + k)}</span>${isBodyweight ? '' : `<span>${nextW || '–'}</span>`}<span>${nextR || (ex.timed ? '–' : ex.targetReps)}</span><i></i></div>`).join('')}` : ''}
+  <button class="sx-add" onclick="addSetRow(${exIdx})">${icon('plus')} Add set</button>
+</section>
 `;
 }
 
-function renderSetRow(exIdx, setIdx, set, isBodyweight) {
+function renderSetRow(exIdx, setIdx, set, isBodyweight, num, prev) {
+  const n = num ?? 'W';
+  const val = set.timed ? `${set.seconds ?? '–'}s` : `${set.reps || '–'}`;
   // Inline edit mode for this row?
   if (editingSet && editingSet.exIdx === exIdx && editingSet.setIdx === setIdx) {
     return `
-<div class="set-row set-row-edit" id="set-row-${exIdx}-${setIdx}">
-  <span class="set-num">${setIdx + 1}</span>
-  ${isBodyweight ? '' : `<input type="number" class="set-input" id="edit-w-${exIdx}-${setIdx}" value="${toDisplayWeight(set.weight) || ''}" min="0" step="${weightInputStep()}">`}
-  <input type="number" class="set-input" id="edit-r-${exIdx}-${setIdx}" value="${set.timed ? (set.seconds ?? '') : (set.reps ?? '')}" min="1" step="1">
-  <button class="btn-log-set" title="Save" aria-label="Save set" onclick="saveEditSet(${exIdx},${setIdx})">✓</button>
-  <button class="ex-act-btn" title="Cancel" onclick="cancelEditSet(${exIdx})">✕</button>
+<div class="set-row-edit" id="set-row-${exIdx}-${setIdx}">
+  <div class="set-grid">
+    <span class="set-num">${n}</span>
+    <button class="set-link" onclick="cancelEditSet(${exIdx})">Cancel</button>
+    ${isBodyweight ? '' : `<input type="number" class="set-input" id="edit-w-${exIdx}-${setIdx}" value="${toDisplayWeight(set.weight) || ''}" min="0" step="${weightInputStep()}" inputmode="decimal" aria-label="Weight">`}
+    <input type="number" class="set-input" id="edit-r-${exIdx}-${setIdx}" value="${set.timed ? (set.seconds ?? '') : (set.reps ?? '')}" min="1" step="1" inputmode="numeric" aria-label="${set.timed ? 'Seconds' : 'Reps'}">
+    <button class="btn-log-set" title="Save" aria-label="Save set" onclick="saveEditSet(${exIdx},${setIdx})">✓</button>
+  </div>
+  <button class="set-link is-danger" onclick="deleteSet(${exIdx},${setIdx})">Delete set</button>
 </div>`;
   }
-  const cls = set.completed ? 'set-row set-row-done' : 'set-row';
-  const rirLabel = set.rir != null ? set.rir : '–';
-  const valDisplay = set.timed ? `${set.seconds ?? '–'}s` : `${set.reps || '–'}${set.perSide ? '/side' : ''}`;
-  // Swipe left to delete; the bin does the same for a mouse or a keyboard.
+  // Tap a row to edit or delete it; swiping left deletes it directly.
   return `
 <div class="set-swipe" data-ex="${exIdx}" data-set="${setIdx}">
-<div class="${cls}${set.warmup ? ' set-row-warmup' : ''}" id="set-row-${exIdx}-${setIdx}">
-  <span class="set-num">${set.warmup ? 'W' : setIdx + 1}</span>
-  ${isBodyweight ? '' : `<span class="set-val">${set.weight ? formatWeight(set.weight) : '–'}</span>`}
-  <span class="set-val">${valDisplay}</span>
-  <span class="set-rir">${rirLabel !== '–' ? `${rirLabel} left` : '–'}</span>
-  <span class="set-row-acts">
-    <button class="ex-act-btn" title="Edit set" aria-label="Edit set ${setIdx + 1}" onclick="startEditSet(${exIdx},${setIdx})">✎</button>
-    <button class="ex-act-btn" title="Delete set" aria-label="Delete set ${setIdx + 1}" onclick="deleteSet(${exIdx},${setIdx})">🗑</button>
-  </span>
-</div>
+<button class="set-row set-grid${set.completed ? ' set-row-done' : ''}${set.warmup ? ' set-row-warmup' : ''}" id="set-row-${exIdx}-${setIdx}" onclick="startEditSet(${exIdx},${setIdx})" aria-label="${num ? `Set ${num}` : 'Warm-up'}: ${isBodyweight ? '' : `${formatWeight(set.weight || 0)}, `}${val}${set.timed ? '' : ' reps'}. Edit or delete">
+  <span class="set-num">${n}</span>
+  <span class="set-prevcell">${prev || ''}</span>
+  ${isBodyweight ? '' : `<span class="set-val">${set.weight ? formatWeight(set.weight, false) : '–'}</span>`}
+  <span class="set-val">${val}${set.rir != null ? `<small>${set.rir === 5 ? '5+' : set.rir} left</small>` : ''}</span>
+  <span class="set-check">✓</span>
+</button>
 </div>
 `;
 }
+
+window.toggleExMenu = (exIdx) => {
+  const m = document.getElementById(`sx-menu-${exIdx}`);
+  if (!m) return;
+  m.hidden = !m.hidden;
+  document.querySelector(`#ex-block-${exIdx} .sx-more`)?.setAttribute('aria-expanded', String(!m.hidden));
+};
 
 // ── GLOBAL HANDLERS ──
 
@@ -530,7 +522,8 @@ window.toggleWarmup = (exIdx) => {
   if (!block) return;
   const on = block.dataset.pendingWarmup === '1';
   block.dataset.pendingWarmup = on ? '' : '1';
-  document.getElementById(`wu-${exIdx}`)?.classList.toggle('active', !on);
+  const b = document.getElementById(`wu-${exIdx}`);
+  if (b) { b.classList.toggle('active', !on); b.setAttribute('aria-pressed', String(!on)); b.textContent = on ? b.dataset.n : 'W'; }
 };
 
 // Inline count-up timer that fills the seconds field for timed holds/carries.
@@ -662,7 +655,9 @@ window.logSet = (exIdx) => {
   let wasPR = false;
   if (!warmup && !ex.timed && !isBodyweight && weight > 0) {
     const best = _bestE1rm(ex.exId, setData);
-    const { isPR } = detectPR(ex.exId, weight, count, best ? { [ex.exId]: { e1rm: best } } : {});
+    // A first-ever set has nothing to beat, so it is not announced as a record
+    // (it is still stored as the mark to beat when the session is saved).
+    const { isPR } = best ? detectPR(ex.exId, weight, count, { [ex.exId]: { e1rm: best } }) : { isPR: false };
     if (isPR) {
       wasPR = true;
       showPRToast(ex.exName, weight, count, estimateOneRepMax(weight, count));
@@ -670,8 +665,6 @@ window.logSet = (exIdx) => {
     }
   }
   if (!wasPR && !_quickLog) cue(warmup ? 'warmup' : 'setDone');
-  // Sparks off the anvil where the set landed.
-  if (!_quickLog) sparkBurst(document.querySelector(`#ex-block-${exIdx} .btn-log-set`));
 
   // A new input row: what was typed for this set does not carry to the next.
   const hadFocus = block?.contains(document.activeElement);
@@ -722,7 +715,7 @@ window.logRemainingSets = (exIdx) => {
 };
 
 // ── EDIT / DELETE LOGGED SETS ──
-window.startEditSet = (exIdx, setIdx) => { editingSet = { exIdx, setIdx }; refreshExerciseBlock(exIdx); };
+window.startEditSet = (exIdx, setIdx) => { const old = editingSet?.exIdx; editingSet = { exIdx, setIdx }; if (old != null && old !== exIdx) refreshExerciseBlock(old); refreshExerciseBlock(exIdx); };
 window.cancelEditSet = (exIdx) => { editingSet = null; refreshExerciseBlock(exIdx); };
 window.saveEditSet = (exIdx, setIdx) => {
   const ex = sessionState?.exercises[exIdx];
@@ -1044,7 +1037,7 @@ window.swapExercise = (exIdx) => {
     _renderPickerResults();
   }
   const title = document.querySelector('#exercise-picker .display');
-  if (title) title.textContent = 'SWAP EXERCISE';
+  if (title) title.textContent = 'Swap exercise';
 };
 
 function _pickerList() {
@@ -1086,7 +1079,7 @@ function openExercisePicker() {
   overlay.innerHTML = `
 <div class="modal" style="max-width:460px" onclick="event.stopPropagation()">
   <div class="modal-head">
-    <div><div class="label" style="margin-bottom:4px">Mid-session</div><div class="display" style="font-size:1.3rem">ADD EXERCISE</div></div>
+    <div><div class="label" style="margin-bottom:4px">Mid-session</div><div class="display" style="font-size:1.3rem">Add exercise</div></div>
     <button class="modal-close" onclick="closeExercisePicker()" aria-label="Close">✕</button>
   </div>
   <div class="modal-body">
@@ -1167,29 +1160,10 @@ function closeOverlay() {
 function showPRToast(exName, weight, reps, e1rm) {
   const toast = document.createElement('div');
   toast.className = 'pr-toast';
-  toast.innerHTML = `🏆 NEW PR — ${exName}: ${formatWeight(weight)} × ${reps} (est. 1RM: ${formatWeight(e1rm)})`;
+  toast.innerHTML = `<b>New record</b><span>${exName}, ${formatWeight(weight)} × ${reps}. Estimated 1RM ${formatWeight(e1rm)}</span>`;
   document.body.appendChild(toast);
   setTimeout(() => toast.classList.add('show'), 50);
   setTimeout(() => { toast.classList.remove('show'); setTimeout(() => toast.remove(), 400); }, 3500);
-  fireConfetti();
-}
-
-// Celebratory confetti burst in the design-system accent colors.
-function fireConfetti() {
-  const layer = document.createElement('div');
-  layer.className = 'pr-confetti';
-  const colors = ['var(--fire)', 'var(--forge-green)', 'var(--steel)', 'var(--ember)'];
-  for (let i = 0; i < 60; i++) {
-    const bit = document.createElement('i');
-    bit.style.left = Math.random() * 100 + 'vw';
-    bit.style.background = colors[i % colors.length];
-    bit.style.animationDuration = (1.6 + Math.random() * 1.4) + 's';
-    bit.style.animationDelay = (Math.random() * 0.5) + 's';
-    bit.style.width = bit.style.height = (5 + Math.random() * 6) + 'px';
-    layer.appendChild(bit);
-  }
-  document.body.appendChild(layer);
-  setTimeout(() => layer.remove(), 3600);
 }
 
 // ── PLATE CALCULATOR + WARM-UP RAMP ──
@@ -1244,7 +1218,7 @@ function _pcOutHTML(target, bar, unit) {
   ].map(s => ({ ...s, w: _roundLoadable(s.w, unit, bar) }));
 
   return `
-  <div class="sec-head" style="margin-bottom:4px">Per Side</div>
+  <div class="sec-head" style="margin-bottom:4px">Per side</div>
   <div class="plate-rows">${plateRows}</div>
   ${bd.leftover ? `<div class="dim fs11" style="margin-bottom:12px">≈ ${bd.leftover.toFixed(1)} ${unit}/side not loadable with standard plates — closest is <strong style="color:var(--fire)">${loadable} ${unit}</strong>.</div>` : ''}
   <div class="sec-head" style="margin:16px 0 4px">Warm-Up Ramp</div>
@@ -1290,13 +1264,13 @@ window.openPlateCalc = (weightDisp = null) => {
 <div class="modal" style="max-width:420px" onclick="event.stopPropagation()">
   <div class="modal-head">
     <div>
-      <div class="label" style="margin-bottom:4px">Barbell Loading</div>
-      <div class="display" style="font-size:1.3rem">PLATE CALCULATOR</div>
+      <div class="label" style="margin-bottom:4px">Barbell loading</div>
+      <div class="display" style="font-size:1.3rem">Plate calculator</div>
     </div>
     <button class="modal-close" onclick="closePlateCalc()" aria-label="Close">✕</button>
   </div>
   <div class="modal-body">
-    <label class="label">Target Weight (${unit})</label>
+    <label class="label">Target weight (${unit})</label>
     <input type="number" class="set-input" id="pc-weight" style="width:100%;box-sizing:border-box;margin:8px 0 14px"
            min="0" step="${unit === 'kg' ? 2.5 : 5}" value="${!isNaN(initial) && initial > 0 ? initial : ''}"
            oninput="pcUpdate()" placeholder="e.g. ${unit === 'kg' ? 60 : 135}">
@@ -1336,19 +1310,16 @@ function showSessionSummary(session, persisted = true, xpBefore = null) {
 
   const toast = document.createElement('div');
   toast.className = 'session-summary-toast';
+  toast.setAttribute('role', 'dialog');
+  toast.setAttribute('aria-label', 'Workout summary');
   toast.innerHTML = `
-<div style="display:flex;align-items:center;gap:8px;margin-bottom:4px">
-  <span style="font-family:var(--ff-display);font-size:20px">${persisted ? 'SESSION COMPLETE 🔥' : 'SESSION NOT SAVED'}</span>
+<div class="sum-head">${persisted ? '<span class="sum-ok">✓ Saved</span>' : '<span class="sum-bad">Not saved: storage is full</span>'}
+  <h2 class="sum-title">${session.workoutLabel || 'Workout'}</h2></div>
+<div class="sum-stats">
+  <div><b>${dur}</b><span>min</span></div><div><b>${sets}</b><span>set${sets === 1 ? '' : 's'}</span></div>
+  ${vol > 0 ? `<div><b>${formatWeight(vol, false)}</b><span>${weightUnitLabel()}</span></div>` : ''}
 </div>
-<div style="font-family:var(--ff-mono);font-size:10px;color:var(--${persisted ? 'forge-green' : 'danger'});margin-bottom:12px;letter-spacing:0.12em">
-  ${persisted ? '✓ SAVED TO YOUR LOG' : '⚠ NOT SAVED — STORAGE FULL'}
-</div>
-<div style="display:flex;gap:20px;flex-wrap:wrap;margin-bottom:8px">
-  <div><div class="label">Sets</div><div class="mono fire">${sets}</div></div>
-  <div><div class="label">Volume</div><div class="mono fire">${vol > 0 ? formatWeight(vol) : '—'}</div></div>
-  <div><div class="label">Duration</div><div class="mono fire">${dur}m</div></div>
-</div>
-${prs.length ? `<div class="fs12" style="color:var(--forge-green);margin-bottom:8px">🏆 ${prs.length} PR${prs.length > 1 ? 's' : ''} this session!</div>` : ''}
+${prs.length ? `<div class="sum-prs">${prs.map((id) => { const st = (session.exercises.find((e) => e.exId === id)?.sets || []).filter((x) => x.completed && !x.warmup && x.weight > 0).sort((x, y) => (estimateOneRepMax(y.weight, y.reps) || 0) - (estimateOneRepMax(x.weight, x.reps) || 0))[0]; return `<div><span>${EXERCISES[id]?.name || id}</span><b>${st ? `${formatWeight(st.weight)} × ${st.reps}` : ''}</b><em>Record</em></div>`; }).join('')}</div>` : ''}
 ${persisted && xpBefore != null ? (() => {
   const G = gamifySummary();
   const gain = Math.max(0, G.xp - xpBefore);
@@ -1357,16 +1328,14 @@ ${persisted && xpBefore != null ? (() => {
   const before = levelFor(xpBefore);
   const fromPct = before.level === G.level ? before.pct : 0;
   return `<div class="gm-sum" data-gain="${gain}" data-to="${(G.pct * 100).toFixed(1)}">
-    <div class="gm-sum-row"><span class="mono fire gm-sum-xp" data-count-from="0">+0 XP</span><span class="muted fs11">Level ${G.level} · ${G.rank.name}</span></div>
+    <div class="gm-sum-row"><span class="gm-sum-xp" data-count-from="0">+0 XP</span><span class="muted fs11">Level ${G.level} · ${G.rank.name}</span></div>
     <div class="gm-bar"><i style="width:${(fromPct * 100).toFixed(1)}%;transition:width 1.2s cubic-bezier(.2,.8,.2,1) .35s"></i></div>
-    <div class="muted fs11">🔥 ${G.daily.current}-day fire · 🗓️ ${Math.min(G.weekly.thisWeek, G.weekly.goal)}/${G.weekly.goal} this week</div>
+    <div class="muted fs11">${G.daily.current}-day streak · ${Math.min(G.weekly.thisWeek, G.weekly.goal)} of ${G.weekly.goal} days this week</div>
   </div>`;
 })() : ''}
-<div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">
-  ${worked.length ? `<button class="btn btn-secondary btn-sm" onclick="this.closest('.session-summary-toast').remove();bodyMapStretchFor(${JSON.stringify(worked).replace(/"/g, "'")})"
-     title="A short hold routine for the muscles you just trained">🧘 Stretch what you trained</button>` : ''}
-  <button class="btn btn-fire btn-sm" onclick="navigate('cardio');this.closest('.session-summary-toast').remove()">View Log →</button>
-  <button class="btn btn-ghost btn-sm" onclick="this.closest('.session-summary-toast').remove()">Close</button>
+<div class="sum-acts">
+  <button class="btn btn-fire btn-lg w100" onclick="this.closest('.session-summary-toast').remove()">Done</button>
+  ${worked.length ? `<button class="btn btn-secondary w100" onclick="this.closest('.session-summary-toast').remove();bodyMapStretchFor(${JSON.stringify(worked).replace(/"/g, "'")})" title="A short hold routine for the muscles you just trained">Stretch what you trained</button>` : ''}
 </div>
 `;
   document.body.appendChild(toast);

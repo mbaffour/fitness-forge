@@ -5,7 +5,7 @@
 import { state, toDisplayWeight, weightUnitLabel, formatWeight, localDateStr } from '../store.js';
 import { EXERCISES, isStretch, REGIONS, SUB_REGIONS, targetsOf, subOf } from '../data/exercises.js';
 import { pushPullOf } from '../engine/overload.js';
-import { BODY_FRONT, BODY_BACK, BODY_VIEWBOX_FRONT, BODY_VIEWBOX_BACK,
+import { BODY_FRONT, BODY_BACK,
          BODY_OUTLINE_FRONT, BODY_OUTLINE_BACK } from '../data/body-model.js';
 import { exThumbHTML } from './modal.js';
 import { initAnalyticsTrendChart, toggleChartSeries, initVolumeBarChart, initE1rmChart } from './charts.js';
@@ -23,10 +23,13 @@ function _sessionVolumeLbs(s) {
 }
 
 function _weeklyVolume(weeks = 8) {
-  const now = Date.now();
+  // Calendar weeks from Monday. Counting back in seven-day blocks gave a "this
+  // week" that disagreed with the dashboard's.
+  const mon = _startOfWeek().getTime();
   const buckets = Array.from({ length: weeks }, () => 0);
   for (const s of state.sessions || []) {
-    const idx = weeks - 1 - Math.floor((now - new Date(s.date).getTime()) / _WEEK_MS);
+    const t = new Date(s.date).getTime();
+    const idx = weeks - 1 - (t >= mon ? 0 : Math.ceil((mon - t) / _WEEK_MS));
     if (idx >= 0 && idx < weeks) buckets[idx] += _sessionVolumeLbs(s);
   }
   return {
@@ -97,13 +100,29 @@ function _muscleMap(mode) {
 // muscle a tappable button calling window.bodyMapTap('<id>').
 const _SLUG_REGION = Object.fromEntries(SUB_REGIONS.map(r => [r.slug, r.id]));
 
+// The imported model stops at the neck, so the head is drawn here, to sit
+// between its ears. Each figure is cropped to its own bounds: the source
+// canvas left a third of the width empty.
+const _HEAD = 'M0 -72 C 40 -72 54 -40 52 0 C 50 40 34 78 0 86 C -34 78 -50 40 -52 0 C -54 -40 -40 -72 0 -72 Z';
+const _FIG = { Front: { vb: '45 84 638 1266', cx: 364 }, Back: { vb: '765 84 638 1266', cx: 1083 } };
+const _head = (label) => `<path d="${_HEAD}" transform="translate(${_FIG[label].cx} 168)" fill="var(--body-skin)"/>`;
+
+// One muscle on a cropped figure, for pickers: the picture IS the label.
+const _BACK_SIDE = new Set(['back', 'triceps', 'hamstrings', 'glutes', 'calves', 'traps']);
+const _LOW = new Set(['quads', 'hamstrings', 'glutes', 'calves']);
+export function muscleFigure(id) {
+  const back = _BACK_SIDE.has(id), cx = back ? 1083 : 364, low = _LOW.has(id);
+  const vb = low ? `${cx - 190} ${id === 'calves' ? 860 : 590} 380 ${id === 'calves' ? 440 : 440}` : `${cx - 230} 205 460 520`;
+  return `<svg class="mus-fig" viewBox="${vb}" aria-hidden="true"><path d="${back ? BODY_OUTLINE_BACK : BODY_OUTLINE_FRONT}" fill="var(--body-skin)"/>${(back ? BODY_BACK : BODY_FRONT).map((r) => r.paths.map((d) => `<path d="${d}" fill="${!r.group ? 'var(--body-skin)' : r.group === id ? 'var(--fire)' : 'var(--body-muscle)'}" stroke="var(--body-line)" stroke-width="3"/>`).join('')).join('')}</svg>`;
+}
+
 export function renderBodyFigures(groups, { interactive = false, selected = null } = {}) {
   const g = {};
   groups.forEach(x => { g[x.id] = x; });
 
   const figure = (regions, outline, viewBox, label) => {
     const body = outline
-      ? `<path d="${outline}" fill="var(--bg-2)" stroke="var(--border-hi)" stroke-width="2" vector-effect="non-scaling-stroke"/>`
+      ? `<path d="${outline}" fill="var(--body-skin)"/>${_head(label)}`
       : '';
 
     const shapes = regions.map(r0 => {
@@ -112,7 +131,7 @@ export function renderBodyFigures(groups, { interactive = false, selected = null
       const r = _SLUG_REGION[r0.slug] ? { ...r0, group: _SLUG_REGION[r0.slug] } : r0;
       if (!r.group) {
         return r.paths.map(d =>
-          `<path d="${d}" fill="var(--bg-2)" stroke="var(--border)" stroke-width="1" vector-effect="non-scaling-stroke"/>`
+          `<path d="${d}" fill="var(--body-skin)"/>`
         ).join('');
       }
       const grp = g[r.group];
@@ -125,7 +144,7 @@ export function renderBodyFigures(groups, { interactive = false, selected = null
       // affordance, and at 0% it used to melt into the silhouette.
       const fill = isSel
         ? 'var(--fire)'
-        : `color-mix(in srgb, var(--fire) ${Math.round(pct * 88)}%, var(--bg-4))`;
+        : pct > 0 ? `color-mix(in srgb, var(--fire) ${Math.round(22 + pct * 70)}%, var(--body-muscle))` : 'var(--body-muscle)';
       const tap = interactive
         ? ` class="mm-tap${isSel ? ' is-sel' : ''}" data-group="${r.group}" role="button" tabindex="0" aria-pressed="${!!isSel}" onclick="bodyMapTap('${r.group}')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();bodyMapTap('${r.group}')}"`
         : '';
@@ -134,17 +153,19 @@ export function renderBodyFigures(groups, { interactive = false, selected = null
       // plain stroke-width:1 scales down to a fraction of a pixel and the
       // muscle separations disappear. Keep the hairline at device scale.
       return r.paths.map(d =>
-        `<path d="${d}" fill="${fill}" stroke="var(--border-hi)" stroke-width="1" vector-effect="non-scaling-stroke"${tap}>${title}</path>`
+        `<path d="${d}" fill="${fill}" stroke="var(--body-line)" stroke-width="1" vector-effect="non-scaling-stroke"${tap}>${title}</path>`
       ).join('');
     }).join('');
 
-    return `<svg viewBox="${viewBox}" class="mm-body" role="img" aria-label="${label} muscle map">${body}${shapes}</svg>`;
+    return `<svg viewBox="${viewBox}" class="mm-body" role="img" aria-label="${label} muscle map">
+      <defs><linearGradient id="mmLit-${label}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".16"/><stop offset=".45" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".3"/></linearGradient></defs>
+      ${body}${shapes}${outline ? `<path class="mm-lit" d="${outline}" fill="url(#mmLit-${label})"/>` : ''}</svg>`;
   };
 
   return `
 <div class="mm-body-wrap">
-  <div class="mm-body-col">${figure(BODY_FRONT, BODY_OUTLINE_FRONT, BODY_VIEWBOX_FRONT, 'Front')}<div class="label tc mt-2">Front</div></div>
-  <div class="mm-body-col">${figure(BODY_BACK, BODY_OUTLINE_BACK, BODY_VIEWBOX_BACK, 'Back')}<div class="label tc mt-2">Back</div></div>
+  <div class="mm-body-col">${figure(BODY_FRONT, BODY_OUTLINE_FRONT, _FIG.Front.vb, 'Front')}<div class="label tc mt-2">Front</div></div>
+  <div class="mm-body-col">${figure(BODY_BACK, BODY_OUTLINE_BACK, _FIG.Back.vb, 'Back')}<div class="label tc mt-2">Back</div></div>
 </div>`;
 }
 
@@ -273,7 +294,7 @@ function _strengthSectionHTML() {
   const topName = topLift ? (EXERCISES[topLift]?.name || topLift) : '';
   const prs = _prTimeline();
   return `
-<div class="sec-head" style="margin-bottom:12px">Weekly Training Volume (${unit})</div>
+<div class="sec-head" style="margin-bottom:12px">Weekly training volume (${unit})</div>
 <div class="card mb24" style="margin-bottom:24px">
   <div class="chart-wrap" style="height:180px"><canvas id="strength-volume-chart"></canvas></div>
 </div>
@@ -284,12 +305,12 @@ ${topLift ? `
   <div class="chart-wrap" style="height:180px"><canvas id="strength-e1rm-chart"></canvas></div>
 </div>` : ''}
 
-<div class="sec-head" style="margin-bottom:12px">Muscle Map</div>
+<div class="sec-head" style="margin-bottom:12px">Muscle map</div>
 <div class="card mb24" style="margin-bottom:24px" id="muscle-map-card">${_muscleMapHTML()}</div>
 
 ${_pushPullHTML()}
 
-<div class="sec-head" style="margin-bottom:12px">Personal Record Timeline</div>
+<div class="sec-head" style="margin-bottom:12px">Personal record timeline</div>
 ${prs.length ? `<div class="card mb24" style="margin-bottom:24px"><div class="pr-timeline">
   ${prs.map(p => `
     <div class="pr-tl-row">
@@ -310,7 +331,7 @@ ${prs.length ? `<div class="card mb24" style="margin-bottom:24px"><div class="pr
 function _startOfWeek() {
   const now = new Date();
   const d = new Date(now);
-  d.setDate(now.getDate() - now.getDay());
+  d.setDate(now.getDate() - (now.getDay() + 6) % 7);   // Monday, like every other week in the app
   d.setHours(0, 0, 0, 0);
   return d;
 }
@@ -394,7 +415,7 @@ function _renderGoalRing(label, current, total, color) {
       stroke-dashoffset="${offset.toFixed(2)}"
       stroke-linecap="round"
       transform="rotate(-90 45 45)"/>
-    <text x="45" y="50" text-anchor="middle" font-family="'Fira Code',monospace" font-size="12" font-weight="700" fill="var(--text)">${current}/${total}</text>
+    <text x="45" y="50" text-anchor="middle" font-family="Archivo, sans-serif" font-size="12" font-weight="700" fill="var(--text)">${current}/${total}</text>
   </svg>
   <div class="goal-ring-label">${label}</div>
 </div>`;
@@ -498,18 +519,18 @@ export function renderAnalytics() {
 
   return `
 <div class="page-header">
-  <div class="label" style="margin-bottom:6px">Command Center</div>
-  <h1 class="display page-title">ANALYTICS</h1>
+  <div class="label" style="margin-bottom:6px">Command center</div>
+  <h1 class="display page-title">Analytics</h1>
   <div class="page-sub">Week of ${startStr} – ${endStr}</div>
 </div>
 
 <!-- WEEKLY REPORT CARD -->
-<div class="sec-head" style="margin-bottom:12px">Weekly Report Card</div>
+<div class="sec-head" style="margin-bottom:12px">Weekly report card</div>
 <div class="card card-fire" style="margin-bottom:24px">
   <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:20px;flex-wrap:wrap;gap:12px">
     <div>
-      <div class="label">OVERALL WEEK SCORE</div>
-      <div style="font-family:'Fira Code',monospace;font-size:64px;font-weight:700;line-height:1;color:${_scoreColor(report.weekScore)}">${report.weekScore}</div>
+      <div class="label">Overall week score</div>
+      <div style="font-family:var(--ff-mono);font-size:64px;font-weight:700;line-height:1;color:${_scoreColor(report.weekScore)}">${report.weekScore}</div>
       <div class="muted fs11">${report.weekScore >= 80 ? '🔥 Excellent week!' : report.weekScore >= 60 ? '💪 Solid progress' : '⚡ Room to improve'}</div>
     </div>
     <div class="goal-rings-row" style="flex:1;justify-content:flex-end">
@@ -525,7 +546,7 @@ export function renderAnalytics() {
       <div class="mono" style="font-size:20px;color:var(--fire)">${report.workoutsCompleted}<span class="muted fs12">/${report.workoutsPlanned}</span></div>
     </div>
     <div style="text-align:center;padding:12px;background:var(--bg-3);border-radius:var(--r-md)">
-      <div class="label" style="margin-bottom:4px">Avg Sleep</div>
+      <div class="label" style="margin-bottom:4px">Avg sleep</div>
       <div class="mono" style="font-size:20px;color:${report.avgSleepScore ? _scoreColor(report.avgSleepScore) : 'var(--text-3)'}">${report.avgSleepScore ?? '—'}<span class="muted fs12">/100</span></div>
     </div>
     <div style="text-align:center;padding:12px;background:var(--bg-3);border-radius:var(--r-md)">
@@ -537,7 +558,7 @@ export function renderAnalytics() {
       <div class="mono" style="font-size:20px;color:${report.fastingAdherence != null ? _scoreColor(report.fastingAdherence) : 'var(--text-3)'}">${report.fastingAdherence != null ? report.fastingAdherence + '%' : '—'}</div>
     </div>
     <div style="text-align:center;padding:12px;background:var(--bg-3);border-radius:var(--r-md)">
-      <div class="label" style="margin-bottom:4px">Active Min</div>
+      <div class="label" style="margin-bottom:4px">Active min</div>
       <div class="mono" style="font-size:20px;color:${report.activeMinutes >= 150 ? 'var(--forge-green)' : 'var(--ember)'}">${report.activeMinutes}<span class="muted fs12">/150</span></div>
     </div>
   </div>
@@ -547,17 +568,17 @@ export function renderAnalytics() {
 <div class="sec-head" style="margin-bottom:12px">30-Day Trends</div>
 <div class="card mb24" style="margin-bottom:24px">
   <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px">
-    <button class="btn btn-ghost btn-sm" onclick="toggleAnalyticsSeries(0)" style="font-size:10px">💤 Sleep</button>
-    <button class="btn btn-ghost btn-sm" onclick="toggleAnalyticsSeries(1)" style="font-size:10px">⚡ RPE×10</button>
-    <button class="btn btn-ghost btn-sm" onclick="toggleAnalyticsSeries(2)" style="font-size:10px">🥗 Nutrition %</button>
-    <button class="btn btn-ghost btn-sm" onclick="toggleAnalyticsSeries(3)" style="font-size:10px">⏱ Fasting %</button>
+    <button class="btn btn-ghost btn-sm" onclick="toggleAnalyticsSeries(0)" style="font-size:12px">💤 Sleep</button>
+    <button class="btn btn-ghost btn-sm" onclick="toggleAnalyticsSeries(1)" style="font-size:12px">⚡ RPE×10</button>
+    <button class="btn btn-ghost btn-sm" onclick="toggleAnalyticsSeries(2)" style="font-size:12px">🥗 Nutrition %</button>
+    <button class="btn btn-ghost btn-sm" onclick="toggleAnalyticsSeries(3)" style="font-size:12px">⏱ Fasting %</button>
   </div>
   <div class="chart-wrap" style="height:220px"><canvas id="analytics-trend-chart"></canvas></div>
 </div>
 
 ${state.bodyLog.filter(e => Number(e?.weight) > 0).length >= 2 ? `
 <!-- BODY WEIGHT TREND -->
-<div class="sec-head" style="margin-bottom:12px">Body Weight Trend<i class="sec-note"><a href="#body" class="bs-link">open Body &amp; Metrics →</a></i></div>
+<div class="sec-head" style="margin-bottom:12px">Body weight trend<i class="sec-note"><a href="#body" class="bs-link">open Body &amp; Metrics →</a></i></div>
 <div class="card mb24" style="margin-bottom:24px">
   <div class="chart-wrap" style="height:180px"><canvas id="analytics-weight-chart"></canvas></div>
 </div>
@@ -573,7 +594,7 @@ ${_strengthSectionHTML()}
   <div class="card" style="display:flex;align-items:flex-start;gap:14px">
     <span style="font-size:24px;margin-top:2px">${c.icon}</span>
     <div>
-      <div style="font-weight:600;font-size:13px;margin-bottom:4px">${c.title}</div>
+      <div style="font-weight:600;font-size:14px;margin-bottom:4px">${c.title}</div>
       <div class="dim fs12" style="line-height:1.6">${c.desc}</div>
     </div>
   </div>`).join('')}

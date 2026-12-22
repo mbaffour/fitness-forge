@@ -25,7 +25,7 @@ import { programProfile } from './program-coach.js';
 import { pageHeader, sectionHead, segGroup, toast } from './ui.js';
 import { exThumbHTML } from './modal.js';
 import { insigniaSVG, medalSVG } from './achievements.js';
-import { cue, fxBurst, countUp } from './feedback.js';
+import { cue, countUp } from './feedback.js';
 import { initMetricChart } from './charts.js';
 
 const esc = (v) => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -559,7 +559,6 @@ window.p5LogRun = (d) => {
     const before = E.objectivesMet(p);
     p.tests.push({ id: Date.now(), date: d, kind: 'check', events: { tmr: { raw: Math.round(sec) } }, note: entry.surface === 'Treadmill' ? 'Treadmill' : '' });
     p.log.push({ date: d, block: 'test', tpl: pl.tpl, week: pl.week, at: entry.date });
-    celebrateObjectives(before, p);
   } else if (document.getElementById('p5r-test')?.checked && !two) {
     toast('Saved as a run — a 2-mile result needs a distance of 2.0 miles.', { type: 'fire', ms: 4500 });
   }
@@ -748,7 +747,7 @@ function resultHTML(p, t, tests) {
     <div class="p5-result-head">
       ${sc.total != null ? ring(sc.total / 500, `<span data-p5count="${sc.total}">${sc.total}</span>`, '/ 500', { size: 110 }) : ''}
       <div><div class="label">${t.kind === 'aft' ? 'Latest full AFT' : 'Latest event check'} · ${fmtDate(t.date)}</div>
-        ${sc.total != null ? `<b class="p5-result-total">${sc.pass === true ? '<span class="p5-ok">PASS</span>' : sc.pass === false ? '<span class="p5-bad">Below standard</span>' : ''} · ${500 - sc.total} from a perfect score</b>` : `<b>${Object.keys(t.events).length} event${Object.keys(t.events).length === 1 ? '' : 's'} recorded</b>`}
+        ${sc.total != null ? `<b class="p5-result-total">${sc.pass === true ? '<span class="p5-ok">Pass</span>' : sc.pass === false ? '<span class="p5-bad">Below standard</span>' : ''} · ${500 - sc.total} from a perfect score</b>` : `<b>${Object.keys(t.events).length} event${Object.keys(t.events).length === 1 ? '' : 's'} recorded</b>`}
         ${ranked.length > 1 && ranked[0].rel !== ranked.at(-1).rel ? `<div class="muted fs12">Strongest: ${esc(eventDef(ranked[0].id).short)} · Weakest: ${esc(eventDef(ranked.at(-1).id).short)}</div>` : ''}</div>
     </div>
     <div class="p5-result-rows">${sc.events.filter((e) => e.raw != null).map((e) => {
@@ -771,14 +770,6 @@ function historyHTML(p, tests) {
   </tbody></table></div><div class="muted fs10">* substitute movement — recorded, not scored</div></div>`;
 }
 
-// The announcement itself comes from the Forge Rank celebration queue, which
-// diffs Project 500 progress after every save; here the result card just
-// throws sparks when an objective falls.
-function celebrateObjectives(before, p) {
-  if (E.objectivesMet(p) <= before) return;
-  setTimeout(() => { const host = document.querySelector('.p5-result') || document.querySelector('.p5-body'); if (host) fxBurst(host, { kind: 'sparks', count: 40, power: 1.1 }); }, 350);
-}
-
 window.p5SaveTest = () => {
   const p = P(); if (!p) return;
   const date = document.getElementById('p5t-date')?.value;
@@ -793,7 +784,6 @@ window.p5SaveTest = () => {
   const n = Object.keys(events).length;
   if (!n) return bad('p5t-mdl', 'Enter at least one result.');
   if (_testKind === 'aft' && n < 5) return toast('A full AFT needs all five events — or save these as an event check.', { type: 'danger' });
-  const before = E.objectivesMet(p);
   const t = { id: Date.now(), date, kind: _testKind, events, note: (document.getElementById('p5t-note')?.value || '').replace(/[<>"]/g, '').slice(0, 300) };
   p.tests.push(t);
   const pl = E.dayPlan(p, date);
@@ -802,12 +792,10 @@ window.p5SaveTest = () => {
   save();
   cue(_testKind === 'aft' ? 'achievement' : 'setDone');
   rerender();
-  // Reveal: count the total up and throw sparks off the result card.
+  // Reveal: count the total up. Objectives are announced by the Forge Rank
+  // queue, which compares Project 500 progress after every save.
   const el = document.querySelector('[data-p5count]');
   if (el) countUp(el, Number(el.dataset.p5count), { ms: 1200 });
-  const card = document.querySelector('.p5-result');
-  if (card) setTimeout(() => fxBurst(card, { kind: _testKind === 'aft' ? 'confetti' : 'sparks', count: _testKind === 'aft' ? 70 : 24 }), 200);
-  celebrateObjectives(before, p);
 };
 window.p5DelTest = (id) => {
   const p = P(); if (!p) return;

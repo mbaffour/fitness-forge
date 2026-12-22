@@ -5,16 +5,12 @@
 import { EXERCISES, isStretch } from '../data/exercises.js';
 import { toDisplayWeight, weightUnitLabel } from '../store.js';
 
-const COLORS = {
-  fire:   '#ff6b1a',
-  green:  '#4dffaa',
-  steel:  '#7ab3c8',
-  ember:  '#ffb347',
-  border: '#2e2c28',
-  bg2:    '#1a1917',
-  text2:  '#a09880',
-  text3:  '#5a5545',
-};
+// Read live, so every chart follows the theme (these were fixed hex values).
+const tok = (name, fallback) => ({ enumerable: true, get: () => cssVar(name) || fallback });
+const COLORS = Object.defineProperties({}, {
+  fire: tok('--fire', '#ff6a1a'), green: tok('--forge-green', '#36d17c'), steel: tok('--steel', '#5fb0e8'), ember: tok('--ember', '#f5b041'),
+  border: tok('--border', '#26262a'), bg: tok('--bg-2', '#17171a'), bg2: tok('--bg-3', '#212125'), text2: tok('--text-2', '#a6a6af'), text3: tok('--text-3', '#85858f'),
+});
 
 const chartInstances = new Map();
 
@@ -33,20 +29,25 @@ function applyGlobalDefaults() {
   if (!window.Chart) return;
   const borderColor = cssVar('--border') || COLORS.border;
   const textColor   = cssVar('--text-2') || COLORS.text2;
-  const accentColor = cssVar('--fire')   || COLORS.fire;
   const bgTooltip   = cssVar('--bg-4')   || '#242320';
   const borderTip   = cssVar('--border-hi') || '#403e38';
   const bodyColor   = cssVar('--text')   || '#f2ede4';
 
   Chart.defaults.color            = textColor;
   Chart.defaults.borderColor      = borderColor;
-  Chart.defaults.font.family      = "'Fira Code', monospace";
-  Chart.defaults.font.size        = 10;
+  Chart.defaults.font.family      = "Archivo, system-ui, sans-serif";
+  Chart.defaults.font.size        = 11;
+  Chart.defaults.scale.border.display = false;
+  Chart.defaults.scales.category.ticks = { ...Chart.defaults.scales.category.ticks, maxRotation: 0, autoSkipPadding: 10 };
+  Chart.defaults.scales.linear.ticks = { ...Chart.defaults.scales.linear.ticks, maxRotation: 0, autoSkipPadding: 14 };
+  Object.assign(Chart.defaults.plugins.legend.labels, { usePointStyle: true, pointStyle: 'circle', boxWidth: 7, boxHeight: 7 });
+  Chart.defaults.plugins.tooltip.cornerRadius = 10;
+  Chart.defaults.plugins.tooltip.displayColors = false;
   Chart.defaults.plugins.legend.display            = false;
   Chart.defaults.plugins.tooltip.backgroundColor   = bgTooltip;
   Chart.defaults.plugins.tooltip.borderColor       = borderTip;
   Chart.defaults.plugins.tooltip.borderWidth       = 1;
-  Chart.defaults.plugins.tooltip.titleColor        = accentColor;
+  Chart.defaults.plugins.tooltip.titleColor        = textColor;
   Chart.defaults.plugins.tooltip.bodyColor         = bodyColor;
   Chart.defaults.plugins.tooltip.padding           = 10;
 }
@@ -114,7 +115,7 @@ export function initMetricChart(canvasId, { datasets = [], xMin, xMax } = {}) {
   });
   const tick = (axis) => (v) => `${+(+v).toFixed(2)}${units[axis] ? ' ' + units[axis] : ''}`;
   const scales = {
-    x: { type: 'linear', min: xMin, max: xMax, grid: { color: border },
+    x: { type: 'linear', min: xMin, max: xMax, grid: { display: false },
          ticks: { maxTicksLimit: 7, maxRotation: 0, callback: (v) => fmtDate(v) } },
     y: { grid: { color: border }, ticks: { maxTicksLimit: 6, callback: tick('y') } },
   };
@@ -132,7 +133,7 @@ export function initMetricChart(canvasId, { datasets = [], xMin, xMax } = {}) {
       animation: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? false : { duration: 250 },
       interaction: { mode: 'nearest', intersect: false, axis: 'x' },
       plugins: {
-        legend: { display: ds.length > 1, labels: { boxWidth: 10, boxHeight: 2 } },
+        legend: { display: ds.length > 1 },
         tooltip: {
           filter: (item) => item.dataset._kind !== 'goal',
           callbacks: {
@@ -159,7 +160,7 @@ export function initVolumeBarChart(canvasId, labels, data, unitLabel = 'lbs') {
   const fire = cssVar('--fire') || COLORS.fire;
   const chart = new Chart(canvas, {
     type: 'bar',
-    data: { labels, datasets: [{ data, backgroundColor: fire, borderRadius: 3, maxBarThickness: 42 }] },
+    data: { labels, datasets: [{ data, backgroundColor: fire, borderRadius: 5, maxBarThickness: 42 }] },
     options: {
       responsive: true, maintainAspectRatio: false,
       plugins: { tooltip: { callbacks: { label: c => `${c.parsed.y.toLocaleString()} ${unitLabel}` } } },
@@ -186,14 +187,14 @@ export function initE1rmChart(canvasId, points, unitLabel = 'lbs') {
     type: 'line',
     data: { labels, datasets: [{
       data: points.map(p => p.e1rm),
-      borderColor: green, backgroundColor: 'rgba(77,255,170,0.08)',
+      borderColor: green, backgroundColor: withAlpha(COLORS.green, 0.1),
       pointBackgroundColor: green, pointRadius: 3, pointHoverRadius: 5, tension: 0.3, fill: true,
     }] },
     options: {
       responsive: true, maintainAspectRatio: false,
       plugins: { tooltip: { callbacks: { label: c => `est. 1RM ${c.parsed.y} ${unitLabel}` } } },
       scales: {
-        x: { grid: { color: cssVar('--border') || COLORS.border }, ticks: { maxRotation: 45, maxTicksLimit: 10 } },
+        x: { grid: { display: false }, ticks: { maxRotation: 0, maxTicksLimit: 10 } },
         y: { grid: { color: cssVar('--border') || COLORS.border }, ticks: { callback: v => v + ' ' + unitLabel } },
       },
     },
@@ -215,9 +216,10 @@ export function initMacroDonut(canvasId, { protein, carbs, fat }) {
     data: {
       labels: ['Protein', 'Carbs', 'Fat'],
       datasets: [{
-        data: [protein * 4, carbs * 4, fat * 9],
-        backgroundColor: [COLORS.fire, COLORS.green, COLORS.steel],
-        borderColor: '#0d0d0b',
+        // Nothing eaten yet: an empty track, so the ring is still there.
+        data: protein + carbs + fat > 0 ? [protein * 4, carbs * 4, fat * 9] : [1],
+        backgroundColor: protein + carbs + fat > 0 ? [COLORS.fire, COLORS.green, COLORS.steel] : [COLORS.bg2],
+        borderColor: COLORS.bg,
         borderWidth: 3,
         hoverOffset: 4,
       }],
@@ -225,10 +227,11 @@ export function initMacroDonut(canvasId, { protein, carbs, fat }) {
     options: {
       responsive: true,
       maintainAspectRatio: false,
-      cutout: '70%',
+      cutout: '80%',
       plugins: {
-        legend: { display: true, position: 'bottom', labels: { color: COLORS.text2, padding: 14, font: { size: 10 } } },
+        legend: { display: protein + carbs + fat > 0, position: 'bottom', labels: { color: COLORS.text2, padding: 14, font: { size: 11 } } },
         tooltip: {
+          enabled: protein + carbs + fat > 0,
           callbacks: {
             // Fat is 9 kcal/g; `raw / 4 || raw / 9` always took the /4 branch.
             label: ctx => ` ${ctx.label}: ${Math.round(ctx.raw / (ctx.dataIndex === 2 ? 9 : 4))}g (${Math.round(ctx.raw)} kcal)`,
@@ -280,7 +283,7 @@ export function initStrengthChart(canvasId, sessions, exId) {
         label: 'Top Weight',
         data: weights,
         borderColor: COLORS.green,
-        backgroundColor: 'rgba(77,255,170,0.08)',
+        backgroundColor: withAlpha(COLORS.green, 0.1),
         pointBackgroundColor: COLORS.green,
         pointRadius: 4,
         pointHoverRadius: 6,
@@ -293,7 +296,7 @@ export function initStrengthChart(canvasId, sessions, exId) {
       responsive: true,
       maintainAspectRatio: false,
       scales: {
-        x: { grid: { color: COLORS.border } },
+        x: { grid: { display: false } },
         y: { grid: { color: COLORS.border }, ticks: { callback: v => v + ' lbs' } },
       },
     },
@@ -326,8 +329,8 @@ export function initCalorieChart(canvasId, nutritionLog) {
         {
           label: 'Calories',
           data: calories,
-          backgroundColor: COLORS.fire + 'cc',
-          borderRadius: 3,
+          backgroundColor: COLORS.fire,
+          borderRadius: 5,
         },
         {
           label: 'Target',
@@ -344,9 +347,9 @@ export function initCalorieChart(canvasId, nutritionLog) {
     options: {
       responsive: true,
       maintainAspectRatio: false,
-      plugins: { legend: { display: true, position: 'bottom', labels: { color: COLORS.text2, padding: 14, font: { size: 10 } } } },
+      plugins: { legend: { display: true, position: 'bottom', labels: { color: COLORS.text2, padding: 14, font: { size: 11 } } } },
       scales: {
-        x: { grid: { color: COLORS.border } },
+        x: { grid: { display: false } },
         y: { grid: { color: COLORS.border }, beginAtZero: true },
       },
     },
@@ -384,14 +387,14 @@ export function initCardioChart(canvasId, cardioLog, { toUnit = (mi) => mi, unit
         label: `Distance (${unit})`,
         data: distances,
         backgroundColor: colors,
-        borderRadius: 3,
+        borderRadius: 5,
       }],
     },
     options: {
       responsive: true,
       maintainAspectRatio: false,
       scales: {
-        x: { grid: { color: COLORS.border } },
+        x: { grid: { display: false } },
         y: { grid: { color: COLORS.border }, beginAtZero: true, ticks: { callback: v => `${v} ${unit}` } },
       },
     },
@@ -410,7 +413,7 @@ export function initWeeklyFrequencyChart(canvasId, sessions) {
   const now = new Date();
   const weeks = Array.from({ length: 12 }, (_, i) => {
     const start = new Date(now);
-    start.setDate(now.getDate() - now.getDay() - (11 - i) * 7);
+    start.setDate(now.getDate() - (now.getDay() + 6) % 7 - (11 - i) * 7);
     start.setHours(0, 0, 0, 0);
     const end = new Date(start);
     end.setDate(start.getDate() + 7);
@@ -434,7 +437,7 @@ export function initWeeklyFrequencyChart(canvasId, sessions) {
     options: {
       responsive: true, maintainAspectRatio: false,
       scales: {
-        x: { grid: { color: COLORS.border } },
+        x: { grid: { display: false } },
         y: { grid: { color: COLORS.border }, beginAtZero: true, ticks: { stepSize: 1 } },
       },
     },
@@ -469,18 +472,16 @@ export function initMuscleFrequencyChart(canvasId, sessions) {
   const sorted = Object.entries(counts).sort((a, b) => b[1] - a[1]).slice(0, 10);
   const labels = sorted.map(([g]) => g.charAt(0).toUpperCase() + g.slice(1));
   const data   = sorted.map(([, c]) => c);
-  const palette = [COLORS.fire, COLORS.green, COLORS.steel, COLORS.ember,
-                   COLORS.fire, COLORS.green, COLORS.steel, COLORS.ember, COLORS.fire, COLORS.green];
 
   const chart = new Chart(canvas, {
     type: 'bar',
-    data: { labels, datasets: [{ label: 'Sets', data, backgroundColor: palette.slice(0, data.length), borderRadius: 4 }] },
+    data: { labels, datasets: [{ label: 'Sets', data, backgroundColor: COLORS.fire, borderRadius: 4 }] },
     options: {
       indexAxis: 'y',
       responsive: true, maintainAspectRatio: false,
       scales: {
-        x: { grid: { color: COLORS.border }, beginAtZero: true, ticks: { stepSize: 1 } },
-        y: { grid: { color: COLORS.border } },
+        x: { grid: { display: false }, beginAtZero: true, ticks: { stepSize: 1 } },
+        y: { grid: { display: false }, ticks: { autoSkip: false } },
       },
     },
   });
@@ -503,7 +504,7 @@ export function initSleepBarChart(canvasId, sleepLog) {
   const durations = sorted.map(e => e.durationHours);
   const colors = sorted.map(e =>
     e.score >= 80 ? COLORS.green + 'cc' :
-    e.score >= 60 ? COLORS.ember + 'cc' : COLORS.fire + 'cc'
+    e.score >= 60 ? COLORS.ember + 'cc' : COLORS.fire
   );
 
   const chart = new Chart(canvas, {
@@ -515,7 +516,7 @@ export function initSleepBarChart(canvasId, sleepLog) {
           label: 'Duration (h)',
           data: durations,
           backgroundColor: colors,
-          borderRadius: 3,
+          borderRadius: 5,
         },
         {
           label: '8h target',
@@ -532,9 +533,9 @@ export function initSleepBarChart(canvasId, sleepLog) {
     options: {
       responsive: true,
       maintainAspectRatio: false,
-      plugins: { legend: { display: true, position: 'bottom', labels: { color: COLORS.text2, padding: 12, font: { size: 10 } } } },
+      plugins: { legend: { display: true, position: 'bottom', labels: { color: COLORS.text2, padding: 12, font: { size: 11 } } } },
       scales: {
-        x: { grid: { color: COLORS.border } },
+        x: { grid: { display: false } },
         y: { grid: { color: COLORS.border }, beginAtZero: true, ticks: { callback: v => v + 'h' } },
       },
     },
@@ -544,6 +545,7 @@ export function initSleepBarChart(canvasId, sleepLog) {
 
 // ── ACTIVITY STACKED BAR CHART ──
 export function initActivityStackedBar(canvasId, activityLog) {
+  const palette = [COLORS.fire, COLORS.steel, COLORS.green, COLORS.ember, COLORS.text2, COLORS.text3];
   ensureDefaults();
   if (!window.Chart) return;
   destroyIfExists(canvasId);
@@ -554,7 +556,7 @@ export function initActivityStackedBar(canvasId, activityLog) {
   const now = new Date();
   const weeks = Array.from({ length: 8 }, (_, i) => {
     const start = new Date(now);
-    start.setDate(now.getDate() - now.getDay() - (7 - i) * 7);
+    start.setDate(now.getDate() - (now.getDay() + 6) % 7 - (7 - i) * 7);
     start.setHours(0, 0, 0, 0);
     const end = new Date(start);
     end.setDate(start.getDate() + 7);
@@ -562,7 +564,6 @@ export function initActivityStackedBar(canvasId, activityLog) {
   });
 
   const types = [...new Set(activityLog.map(e => e.type))];
-  const palette = [COLORS.fire, COLORS.green, COLORS.steel, COLORS.ember, '#c864ff', '#64c8ff', '#ff6480', '#ffb347'];
 
   activityLog.forEach(e => {
     const d = new Date(e.date + 'T12:00');
@@ -577,7 +578,7 @@ export function initActivityStackedBar(canvasId, activityLog) {
   const datasets = types.map((type, i) => ({
     label: type,
     data: weeks.map(w => w.data[type] || 0),
-    backgroundColor: palette[i % palette.length] + 'cc',
+    backgroundColor: palette[i % palette.length],
     borderRadius: 2,
   }));
 
@@ -587,7 +588,7 @@ export function initActivityStackedBar(canvasId, activityLog) {
     options: {
       responsive: true,
       maintainAspectRatio: false,
-      plugins: { legend: { display: true, position: 'bottom', labels: { color: COLORS.text2, padding: 10, font: { size: 10 } } } },
+      plugins: { legend: { display: true, position: 'bottom', labels: { color: COLORS.text2, padding: 10, font: { size: 11 } } } },
       scales: {
         x: { stacked: true, grid: { color: COLORS.border } },
         y: { stacked: true, grid: { color: COLORS.border }, beginAtZero: true, ticks: { callback: v => v + 'm' } },
@@ -616,7 +617,7 @@ export function initMacroStackedChart(canvasId, nutritionLog) {
     data: {
       labels,
       datasets: [
-        { label: 'Protein', data: last7.map(d => d.protein || 0), backgroundColor: COLORS.fire + 'cc', borderRadius: 2 },
+        { label: 'Protein', data: last7.map(d => d.protein || 0), backgroundColor: COLORS.fire, borderRadius: 2 },
         { label: 'Carbs',   data: last7.map(d => d.carbs   || 0), backgroundColor: COLORS.green + 'cc', borderRadius: 2 },
         { label: 'Fat',     data: last7.map(d => d.fat     || 0), backgroundColor: COLORS.steel + 'cc', borderRadius: 2 },
       ],
@@ -624,7 +625,7 @@ export function initMacroStackedChart(canvasId, nutritionLog) {
     options: {
       responsive: true,
       maintainAspectRatio: false,
-      plugins: { legend: { display: true, position: 'bottom', labels: { color: COLORS.text2, padding: 12, font: { size: 10 } } } },
+      plugins: { legend: { display: true, position: 'bottom', labels: { color: COLORS.text2, padding: 12, font: { size: 11 } } } },
       scales: {
         x: { stacked: true, grid: { color: COLORS.border } },
         y: { stacked: true, grid: { color: COLORS.border }, beginAtZero: true, ticks: { callback: v => v + 'g' } },
@@ -688,9 +689,9 @@ export function initAnalyticsTrendChart(canvasId, { labels, sleepScores, rpeValu
     options: {
       responsive: true,
       maintainAspectRatio: false,
-      plugins: { legend: { display: true, position: 'bottom', labels: { color: COLORS.text2, padding: 12, font: { size: 10 } } } },
+      plugins: { legend: { display: true, position: 'bottom', labels: { color: COLORS.text2, padding: 12, font: { size: 11 } } } },
       scales: {
-        x: { grid: { color: COLORS.border }, ticks: { maxTicksLimit: 10 } },
+        x: { grid: { display: false }, ticks: { maxTicksLimit: 10 } },
         y: { grid: { color: COLORS.border }, beginAtZero: true, max: 110 },
       },
     },
@@ -732,14 +733,14 @@ export function initVolumeChart(canvasId, sessions) {
         label: `Volume (${weightUnitLabel()})`,
         data: volumes,
         backgroundColor: COLORS.steel + 'bb',
-        borderRadius: 3,
+        borderRadius: 5,
       }],
     },
     options: {
       responsive: true,
       maintainAspectRatio: false,
       scales: {
-        x: { grid: { color: COLORS.border } },
+        x: { grid: { display: false } },
         y: { grid: { color: COLORS.border }, beginAtZero: true },
       },
     },
