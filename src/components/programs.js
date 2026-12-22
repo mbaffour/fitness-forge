@@ -15,7 +15,7 @@ import { programVisualsHTML } from './program-visuals.js';
 import { programSuggestion, programProfile } from './program-coach.js';
 
 let _tab = 'programs';   // programs | challenges
-let _cat = 'all';        // catalog filter
+let _cats = new Set();        // catalog filter
 let _viewWeek = null;
 let _query = '';
 let _days = 'all';
@@ -336,13 +336,13 @@ window.programsTab = (t) => { _tab = t; rerender(); };
 export function renderPrograms() {
   const list = filteredPrograms();
   const chips = [{ id: 'all', label: 'All', icon: '◆' }, ...PROGRAM_CATEGORIES].map(c => `
-    <button class="seg-btn ${_cat === c.id ? 'active' : ''}" onclick="programFilter('${c.id}')">${c.label}</button>`).join('');
+    <button class="seg-btn ${(c.id === 'all' ? !_cats.size : _cats.has(c.id)) ? 'active' : ''}" aria-pressed="${c.id === 'all' ? !_cats.size : _cats.has(c.id)}" onclick="programFilter('${c.id}')">${c.label}</button>`).join('');
 
   return `
   <div class="page-header pg-header">
     <div class="label" style="margin-bottom:6px">Train with a target</div>
     <h1 class="display page-title">Programs</h1>
-    <div class="page-sub">Build a routine around your goal, your equipment and your week. Preview the sessions, then train with a clear next step.</div>
+    <div class="page-sub">Build a routine around your goals, your equipment and your week. Preview the sessions, then train with a clear next step.</div>
   </div>
 
   <div class="seg" style="margin-bottom:16px">
@@ -353,7 +353,7 @@ export function renderPrograms() {
   ${_tab === 'challenges' ? challengeHTML() : `
   ${activeHTML()}
 
-  <div class="sec-head" style="margin:20px 0 12px">${active() ? 'Switch program' : 'Choose your goal'}</div>
+  <div class="sec-head" style="margin:20px 0 12px">${active() ? 'Switch program' : 'Choose your goals'}</div>
   <div class="seg pg-seg" style="margin-bottom:14px">${chips}</div>
   <div class="pg-toolbar">
     <label class="pg-search-label">Search programs
@@ -371,7 +371,7 @@ export function renderPrograms() {
 
 
 function filteredPrograms() {
-  return PROGRAMS.filter(p => (_cat === 'all' || p.cat === _cat) &&
+  return PROGRAMS.filter(p => (!_cats.size || _cats.has(p.cat)) &&
     (_days === 'all' || p.days === Number(_days)) &&
     (!_available || missingItems(p).length === 0) &&
     (!_query || `${p.name} ${p.blurb} ${p.goal} ${p.cat}`.toLowerCase().includes(_query)));
@@ -388,7 +388,7 @@ window.programSearch = value => {
 };
 window.programDays = value => { _days = value; rerender(); };
 window.programAvailable = value => { _available = !!value; rerender(); };
-window.programResetFilters = () => { _query = ''; _days = 'all'; _available = false; _cat = 'all'; rerender(); };
+window.programResetFilters = () => { _query = ''; _days = 'all'; _available = false; _cats.clear(); rerender(); };
 // ── HANDLERS ─────────────────────────────────────────────────────────────────
 function rerender() {
   const el = document.getElementById('page-programs');
@@ -397,7 +397,7 @@ function rerender() {
 }
 
 window.programViewWeek = week => { _viewWeek = week; rerender(); };
-window.programFilter = (cat) => { _cat = cat; _peek = null; rerender(); };
+window.programFilter = (cat) => { if (cat === 'all') _cats.clear(); else if (!_cats.delete(cat)) _cats.add(cat); _peek = null; rerender(); };
 window.programPeek   = (id)  => { _peek = _peek === id ? null : id; rerender(); };
 
 window.programStart = (id) => {

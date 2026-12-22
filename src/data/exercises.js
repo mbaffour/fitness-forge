@@ -28,6 +28,17 @@ export const GOAL_OPTIONS = [
   { id: 'general_fitness', label: 'General Fitness',        desc: 'Health, endurance, tone',       icon: '❤️' },
   { id: 'athletic',        label: 'Athletic Performance',   desc: 'Sport-specific conditioning',   icon: '⚽' },
 ];
+// A person's goals, as valid ids. `profile.goals` is the list; `profile.goal`
+// (its first entry) is what saves from before v3.52 hold, and is kept in step.
+export function goalsOf(profile) {
+  const ids = [].concat(profile?.goals?.length ? profile.goals : profile?.goal);
+  const ok = GOAL_OPTIONS.map((g) => g.id).filter((id) => ids.includes(id));
+  return ok.length ? ok : ['general_fitness'];
+}
+export const goalNames = (profile) => {
+  const n = goalsOf(profile).map((id) => GOAL_OPTIONS.find((g) => g.id === id).label);
+  return n.map((x, i) => (i ? x.toLowerCase() : x[0] + x.slice(1).toLowerCase())).join(', ');
+};
 export const LEVEL_OPTIONS = [
   { id: 'beginner',     label: 'Beginner',     desc: 'Less than 6 months training',       icon: '🌱' },
   { id: 'intermediate', label: 'Intermediate', desc: '6 months – 2 years',                icon: '📈' },
@@ -718,7 +729,7 @@ export function removeExercise(id) { delete EXERCISES[id]; }
 
 // Normalize an equip argument that may be a legacy preset string, an array, or
 // a Set of item ids, into a Set of owned item ids.
-function toItemSet(equipOrItems) {
+export function toItemSet(equipOrItems) {
   if (equipOrItems instanceof Set) return equipOrItems;
   if (Array.isArray(equipOrItems)) return new Set(equipOrItems);
   return new Set(PRESET_ITEMS[equipOrItems] || []);  // legacy preset string

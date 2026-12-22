@@ -4,7 +4,8 @@
 //   or manual builder. Zero hardcoded values.
 // ═══════════════════════════════════════════
 
-import { upsertExercise, removeExercise, EQUIP_ITEMS } from './data/exercises.js';
+import { upsertExercise, removeExercise, EQUIP_ITEMS, goalsOf } from './data/exercises.js';
+import { calcMacros } from './engine/bmr.js';
 import { sanitizeP500 } from './engine/project500.js';
 
 const KEY = 'fitness_forge_v1';
@@ -484,7 +485,7 @@ export function weightInputStep() {
 // ── EXISTING FUNCTIONS ──
 
 export function setProfile(profile) {
-  if (profile && typeof profile === 'object') profile.name = cleanText(profile.name, 60);
+  if (profile && typeof profile === 'object') { profile.name = cleanText(profile.name, 60); profile.goals = goalsOf(profile); profile.goal = profile.goals[0]; }
   state.profile = profile;
   save();
 }
@@ -535,6 +536,17 @@ export function resetAll() {
 export function updateProfile(patches) {
   if (!state.profile) state.profile = {};
   Object.assign(state.profile, patches);
+  save();
+}
+
+// Goals feed the calorie target, so today's is worked out again with them.
+export function setGoals(goals) {
+  if (!state.profile) return;
+  state.profile.goals = goalsOf({ goals });
+  state.profile.goal = state.profile.goals[0];
+  if (state.profile.tdee) Object.assign(state.profile, calcMacros(state.profile.tdee, state.profile.goals, state.profile.weight));
+  const today = state.nutritionLog.find((d) => d?.date === localDateStr());
+  if (today) today.target = _calcNutritionTarget();
   save();
 }
 
@@ -735,13 +747,8 @@ export function getTodayNutrition() {
 
 function _calcNutritionTarget() {
   const tdee = state.profile?.tdee;
-  const goal = state.profile?.goal;
   if (!tdee) return { calories: 2000, protein: 150, carbs: 200, fat: 67 };
-  const cal = goal === 'lose_fat' ? Math.round(tdee - 400) : goal === 'build_muscle' ? Math.round(tdee + 250) : Math.round(tdee);
-  const protein = Math.round((state.profile?.weight || 160) * 0.85);
-  const fat = Math.round(cal * 0.27 / 9);
-  const carbs = Math.round((cal - protein * 4 - fat * 9) / 4);
-  return { calories: cal, protein, carbs: Math.max(carbs, 50), fat };
+  return calcMacros(tdee, goalsOf(state.profile), state.profile?.weight);
 }
 
 const _MACRO_MAX = { calories: 10000, protein: 1000, carbs: 1000, fat: 1000 };

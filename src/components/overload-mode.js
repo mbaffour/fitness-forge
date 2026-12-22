@@ -6,7 +6,7 @@
 // ═══════════════════════════════════════════
 
 import { state, getOverloadVariant, advanceOverloadVariant, formatWeight } from '../store.js';
-import { EXERCISES, MUSCLE_GROUPS, getExercisesForGroup } from '../data/exercises.js';
+import { EXERCISES, MUSCLE_GROUPS, getExercisesForGroup, goalsOf } from '../data/exercises.js';
 import { OVERLOAD_VARIANTS, buildFullBodyOverload } from '../engine/generator.js';
 import { suggestNextSet } from '../engine/overload.js';
 import { exPreviewHTML } from './modal.js';
@@ -23,7 +23,7 @@ function buildPlan(force = false) {
   const p     = state.profile || {};
   const equip = p.equipment || 'full_gym';
   const level = p.level      || 'intermediate';
-  const goal  = p.goal       || 'build_muscle';
+  const goal  = goalsOf(p);
   const phase = state.currentPhase || 1;
   const variant = getOverloadVariant();
   const key = planKey(equip, level, goal, phase, variant);

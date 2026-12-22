@@ -1,5 +1,5 @@
 import { GOAL_OPTIONS, LEVEL_OPTIONS, EQUIPMENT_OPTIONS, DAYS_OPTIONS, CARDIO_OPTIONS } from '../data/exercises.js';
-import { generateProgram, buildPhaseWorkouts } from '../engine/generator.js';
+import { generateProgram, buildPhaseWorkouts, goalNotes } from '../engine/generator.js';
 import { setProfile, setProgram, weightUnitLabel, toStoredWeight } from '../store.js';
 
 const STEPS = [
@@ -12,10 +12,11 @@ const STEPS = [
     optional: true,
   },
   {
-    id: 'goal',
-    q: 'What is your primary goal?',
-    sub: 'Your program structure changes significantly based on this.',
+    id: 'goals',
+    q: 'What are your goals?',
+    sub: 'Pick as many as you like. Your plan combines them.',
     type: 'options',
+    multi: true,
     options: GOAL_OPTIONS,
   },
   {
@@ -96,7 +97,12 @@ export function renderOnboarding(onComplete, onCancel) {
 
       ${step.type === 'options' ? `
         <div class="option-grid" style="grid-template-columns:${step.options.length > 4 ? '1fr 1fr' : '1fr'}">
-          ${step.options.map(opt => `
+          ${step.options.map(opt => step.multi ? `
+            <button class="option-btn is-multi ${answers[step.id]?.includes(opt.id) ? 'selected' : ''}" aria-pressed="${!!answers[step.id]?.includes(opt.id)}" onclick="quizToggle('${step.id}', '${opt.id}')">
+              <span class="option-icon">${opt.icon}</span>
+              <div><div class="option-label">${opt.label}</div><div class="option-desc">${opt.desc}</div></div>
+              <span class="option-tick" aria-hidden="true">✓</span>
+            </button>` : `
             <button class="option-btn ${answers[step.id] == opt.id ? 'selected' : ''}"
                     onclick="quizSelect('${step.id}', '${opt.id}', ${typeof opt.id === 'number' ? opt.id : `'${opt.id}'`})">
               ${opt.icon ? `<span class="option-icon">${opt.icon}</span>` : ''}
@@ -107,6 +113,7 @@ export function renderOnboarding(onComplete, onCancel) {
             </button>
           `).join('')}
         </div>
+        ${step.id === 'goals' && answers.goals?.length ? `<p class="goal-note" aria-live="polite">Your plan: ${goalNotes(answers.goals).join('; ')}.</p>` : ''}
       ` : ''}
 
       ${step.type === 'text' ? `
@@ -158,6 +165,15 @@ export function renderOnboarding(onComplete, onCancel) {
     render();
   };
 
+  window.quizToggle = (id, val) => {
+    const cur = answers[id] || [];
+    answers[id] = cur.includes(val) ? cur.filter((x) => x !== val) : [...cur, val];
+    const y = window.scrollY;
+    render();
+    window.scrollTo(0, y);
+    document.querySelector(`.option-btn[onclick*="'${val}'"]`)?.focus({ preventScroll: true });
+  };
+
   window.quizCancel = () => { if (onCancel) onCancel(); };
 
   window.quizBack = () => {
@@ -169,7 +185,7 @@ export function renderOnboarding(onComplete, onCancel) {
   window.quizQuickStart = () => {
     const profile = {
       name:        '',
-      goal:        'general_fitness',
+      goals:       ['general_fitness'],
       level:       'beginner',
       equipment:   'bodyweight',
       daysPerWeek: 3,
@@ -215,7 +231,7 @@ export function renderOnboarding(onComplete, onCancel) {
     }
 
     // Validate required options
-    if (step.type === 'options' && !answers[step.id]) {
+    if (step.type === 'options' && !(step.multi ? answers[step.id]?.length : answers[step.id])) {
       shake(); return;
     }
 
@@ -226,7 +242,7 @@ export function renderOnboarding(onComplete, onCancel) {
       // Generate program
       const profile = {
         name:         answers.name,
-        goal:         answers.goal,
+        goals:        answers.goals,
         level:        answers.level,
         equipment:    answers.equipment,
         daysPerWeek:  answers.daysPerWeek,
@@ -331,14 +347,8 @@ export function renderBuilder(onSave, onCancel) {
           </select>
         </div>
         <div class="field">
-          <div class="field-label">Primary Goal</div>
-          <select class="input" id="builder-goal">
-            <option value="build_muscle">Build Muscle</option>
-            <option value="lose_fat">Lose Fat</option>
-            <option value="get_stronger">Get Stronger</option>
-            <option value="general_fitness">General Fitness</option>
-            <option value="athletic">Athletic Performance</option>
-          </select>
+          <div class="field-label" id="builder-goals-l">Goals (pick any)</div>
+          <div class="seg" id="builder-goals" role="group" aria-labelledby="builder-goals-l">${GOAL_OPTIONS.map((g, i) => `<button type="button" class="seg-btn ${i ? '' : 'active'}" data-goal="${g.id}" aria-pressed="${!i}" onclick="this.setAttribute('aria-pressed', this.classList.toggle('active'))">${g.label}</button>`).join('')}</div>
         </div>
         <div class="field">
           <div class="field-label">Bodyweight (${weightUnitLabel()}, optional)</div>
@@ -369,7 +379,8 @@ export function renderBuilder(onSave, onCancel) {
     const name   = document.getElementById('builder-name')?.value?.trim() || 'Athlete';
     const level  = document.getElementById('builder-level')?.value  || 'intermediate';
     const equip  = document.getElementById('builder-equip')?.value  || 'full_gym';
-    const goal   = document.getElementById('builder-goal')?.value   || 'build_muscle';
+    const goals  = [...document.querySelectorAll('#builder-goals .active')].map((b) => b.dataset.goal);
+    if (!goals.length) { alert('Pick at least one goal.'); return; }
     const _wRaw = parseFloat(document.getElementById('builder-weight')?.value);
     const _wLbs = _wRaw ? toStoredWeight(_wRaw) : 0;
     if (_wRaw && !(_wLbs >= 60 && _wLbs <= 700)) { alert('Enter a bodyweight between ' + (weightUnitLabel() === 'kg' ? '27 and 317 kg' : '60 and 700 lbs') + ', or leave it blank.'); return; }
@@ -408,7 +419,7 @@ export function renderBuilder(onSave, onCancel) {
     const daysPerWeek = splitDays.filter(d => d.type !== 'rest').length;
     if (!daysPerWeek) { alert('Pick at least one training day.'); return; }
 
-    const profile = { name, goal, level, equipment: equip, daysPerWeek, cardioLevel: 'moderate', weight, weeks: 12 };
+    const profile = { name, goals, level, equipment: equip, daysPerWeek, cardioLevel: 'moderate', weight, weeks: 12 };
     const { generateProgram } = window.__forge_gen;
     setProfile(profile);
     const program = generateProgram(profile);
@@ -417,7 +428,7 @@ export function renderBuilder(onSave, onCancel) {
     // Monday labelled "Lower Body" served Full Body A, and any day the default
     // split did not train (a Tuesday "Upper Push") had no exercises at all.
     program.splitDays = splitDays;
-    program.phaseWorkouts = buildPhaseWorkouts(equip, level, goal, splitDays);
+    program.phaseWorkouts = buildPhaseWorkouts(equip, level, goals, splitDays);
     setProgram(program);
     onSave();
   };

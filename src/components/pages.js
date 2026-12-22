@@ -1,14 +1,15 @@
-import { state, save, setPhase, setWeek, logWorkout, clearLog, resetAll, updateProfile, formatWeight, toDisplayWeight, toStoredWeight, weightUnitLabel, displayName, currentStreak, localDateStr, pruneIdMap, cleanCustomExercise, cleanMetricDefs, cleanMetricLog } from '../store.js';
+import { state, save, setPhase, setWeek, logWorkout, clearLog, resetAll, updateProfile, formatWeight, toDisplayWeight, toStoredWeight, weightUnitLabel, displayName, currentStreak, localDateStr, setGoals, pruneIdMap, cleanCustomExercise, cleanMetricDefs, cleanMetricLog } from '../store.js';
 import { rankWidgetHTML } from './achievements.js';
 import { p500DashCardHTML } from './project500.js';
 import { weeklyGoal, trainingWeek } from '../engine/gamify.js';
-import { GOAL_OPTIONS, LEVEL_OPTIONS, PHASE_NAMES, PHASE_DESCS, EXERCISES, MUSCLE_GROUPS } from '../data/exercises.js';
+import { buildPhaseWorkouts, buildTargets, goalNotes } from '../engine/generator.js';
+import { GOAL_OPTIONS, LEVEL_OPTIONS, PHASE_NAMES, PHASE_DESCS, EXERCISES, MUSCLE_GROUPS, goalsOf, goalNames, exerciseAvailable, toItemSet } from '../data/exercises.js';
 import { calcBMR, calcTDEE, calcMacros, ACTIVITY_MULTIPLIERS } from '../engine/bmr.js';
 import { renderCardioLog } from './cardio-log.js';
 import { initStrengthChart, initVolumeChart, initWeeklyFrequencyChart, initMuscleFrequencyChart } from './charts.js';
 import { exPhotoURL, exThumbHTML } from './modal.js';
 import { renderBodyFigures, muscleLoadData } from './analytics.js';
-import { photoLayer, pageHeader } from './ui.js';
+import { photoLayer, pageHeader, toast } from './ui.js';
 import { requestNotifyPermission } from './feedback.js';
 
 const THEMES = [
@@ -23,7 +24,6 @@ const THEMES = [
 ];
 
 // ── HELPERS ──
-const goalLabel  = id => GOAL_OPTIONS.find(g => g.id === id)?.label || id;
 const levelLabel = id => LEVEL_OPTIONS.find(l => l.id === id)?.label || id;
 const equipLabel = (v) => { const t = String(v || '').replace(/_/g, ' ').trim(); return t ? t[0].toUpperCase() + t.slice(1) : ''; };
 function phaseKey(n) { return `phase${n}`; }
@@ -467,7 +467,7 @@ ${sessions.length >= 2 ? `
 ` : ''}
 
 <div class="g4 mb24" style="margin-bottom:24px">
-  <div class="stat s-fire"><div class="label">Goal</div><div class="display stat-word">${goalLabel(profile.goal)}</div></div>
+  <div class="stat s-fire"><div class="label">Goals</div><div class="display stat-word">${goalNames(profile)}</div></div>
   <div class="stat s-green"><div class="label">Level</div><div class="display stat-word">${levelLabel(profile.level)}</div></div>
   <div class="stat s-steel"><div class="label">Equipment</div><div class="display stat-word">${equipLabel(profile.equipment) || 'Not set'}</div></div>
   <div class="stat s-ember"><div class="label">PRs</div><div class="display stat-word">${prKeys.length}</div></div>
@@ -575,6 +575,24 @@ function renderSessionsTab(workoutLog) {
 }
 
 // ── SETTINGS ──
+// Goals change the calorie target at once. Workouts are only rebuilt when asked,
+// because that swaps the exercises in them.
+function _goalsHTML(profile) {
+  const goals = goalsOf(profile), built = goalsOf(state.program?.profile);
+  const stale = state.program?.profile && state.program.splitDays?.length && built.join() !== goals.join();
+  // Plans made before v3.52 could hold an empty day, or lifts for kit the person
+  // does not have. They keep their plan, but are offered a working one.
+  const owned = toItemSet(profile.equipment || 'full_gym');
+  const broken = Object.values(state.program?.phaseWorkouts || {}).some((ph) => Object.values(ph || {}).some((d) => Array.isArray(d?.exercises) && (!d.exercises.length || d.exercises.some((e) => EXERCISES[e?.id] && !exerciseAvailable(EXERCISES[e.id], owned)))));
+  const why = stale ? `Your workouts still follow: ${goalNames(state.program.profile).toLowerCase()}.` : 'Some of your workouts are empty or need equipment you do not have.';
+  return `
+<div class="goal-edit" id="goal-edit">
+  <div class="label" id="goal-edit-l">Goals (pick any)</div>
+  <div class="seg" role="group" aria-labelledby="goal-edit-l">${GOAL_OPTIONS.map((o) => `<button class="seg-btn ${goals.includes(o.id) ? 'active' : ''}" data-goal="${o.id}" aria-pressed="${goals.includes(o.id)}" onclick="toggleGoal('${o.id}')">${o.label}</button>`).join('')}</div>
+  <p class="goal-note">${goalNotes(goals, profile.level).join('; ').replace(/^./, (c) => c.toUpperCase())}.</p>
+  ${stale || broken ? `<div class="goal-stale"><p>${why} Updating them picks new exercises. Your schedule, week and history stay.</p><button class="btn btn-secondary" onclick="rebuildForGoals()">Update my workouts</button></div>` : ''}
+</div>`;
+}
 export function renderSettings() {
   const { profile } = state;
 
@@ -623,10 +641,10 @@ ${(() => {
   <div class="card">
     <div class="sec-head" style="margin-bottom:16px">Your profile</div>
     ${profile ? `
+      ${_goalsHTML(profile)}
       <div style="display:flex;flex-direction:column;gap:10px">
         ${[
           ['Name',       displayName()],
-          ['Goal',       goalLabel(profile.goal)],
           ['Level',      levelLabel(profile.level)],
           ['Equipment',  equipLabel(profile.equipment) || '—'],
           ['Days/week',  profile.daysPerWeek],
@@ -860,6 +878,28 @@ ${(() => {
 
 // ── GLOBAL HANDLERS ──
 
+function _refreshGoals(focusId) {
+  const el = document.getElementById('goal-edit');
+  if (el) el.outerHTML = _goalsHTML(state.profile);
+  if (focusId) document.querySelector(`#goal-edit [data-goal="${focusId}"]`)?.focus({ preventScroll: true });
+}
+window.toggleGoal = (id) => {
+  const cur = goalsOf(state.profile);
+  const next = cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id];
+  if (!next.length) { toast('Keep at least one goal.'); return; }
+  setGoals(next);
+  _refreshGoals(id);
+};
+window.rebuildForGoals = () => {
+  const p = state.program, pr = state.profile, goals = goalsOf(pr);
+  const before = { phaseWorkouts: p.phaseWorkouts, targets: p.targets, profile: p.profile };
+  p.phaseWorkouts = buildPhaseWorkouts(pr.equipment || 'full_gym', pr.level || 'intermediate', goals, p.splitDays);
+  p.targets = buildTargets(goals);
+  p.profile = { ...p.profile, goals, goal: goals[0] };
+  save(); _refreshGoals();
+  toast('Workouts updated for your goals.', { action: { label: 'Undo', fn: () => { Object.assign(state.program, before); save(); _refreshGoals(); } } });
+};
+
 window.saveRestSetting = (val) => {
   state.settings.restSeconds = parseInt(val);
   save();
@@ -928,7 +968,7 @@ window.saveBMR = () => {
   const tmpProfile = { ...state.profile, ...patches };
   const bmr  = calcBMR(tmpProfile);
   const tdee = calcTDEE(bmr, activity);
-  const macros = state.profile ? calcMacros(tdee, state.profile.goal, weight) : null;
+  const macros = state.profile ? calcMacros(tdee, goalsOf(state.profile), weight) : null;
 
   updateProfile({ ...patches, bmr, tdee, ...(macros || {}) });
 

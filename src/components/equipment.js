@@ -6,7 +6,7 @@
 // ═══════════════════════════════════════════
 
 import { state, getOwnedItems, saveGymProfile, setActiveGym, deleteGymProfile, renameGymProfile, formatWeight } from '../store.js';
-import { EQUIP_ITEMS, LOCATION_PRESETS, MUSCLE_GROUPS, EXERCISES, getExercisesForItems, isStrengthExercise } from '../data/exercises.js';
+import { EQUIP_ITEMS, LOCATION_PRESETS, MUSCLE_GROUPS, EXERCISES, getExercisesForItems, isStrengthExercise, goalsOf } from '../data/exercises.js';
 import { buildFullBodyOverload, OVERLOAD_VARIANTS } from '../engine/generator.js';
 import { suggestNextSet } from '../engine/overload.js';
 import { exPreviewHTML } from './modal.js';
@@ -20,7 +20,7 @@ let _plan = null;
 function rebuild() {
   const p = state.profile || {};
   const level = p.level || 'intermediate';
-  const goal  = p.goal  || 'build_muscle';
+  const goal  = goalsOf(p);
   const phase = state.currentPhase || 1;
   _plan = buildFullBodyOverload(_owned, level, goal, phase, _variant);
 }
