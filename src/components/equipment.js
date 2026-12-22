@@ -10,7 +10,7 @@ import { EQUIP_ITEMS, LOCATION_PRESETS, MUSCLE_GROUPS, EXERCISES, getExercisesFo
 import { buildFullBodyOverload, OVERLOAD_VARIANTS } from '../engine/generator.js';
 import { suggestNextSet } from '../engine/overload.js';
 import { exPreviewHTML } from './modal.js';
-import { muscleChip, sectionHead } from './ui.js';
+import { muscleChip, sectionHead, icon } from './ui.js';
 
 // Session-local selection (seeded from the active gym profile / onboarding preset).
 let _owned = new Set(getOwnedItems());
@@ -51,12 +51,12 @@ export function renderEquipment() {
 
   const presetChips = LOCATION_PRESETS.map(loc => {
     const on = sameSet(loc.items, _owned);
-    return `<button class="eq-chip${on ? ' on' : ''}" onclick="equipPreset('${loc.id}')">${loc.icon ? `<span class="eq-ic">${loc.icon}</span>` : ''}${loc.label}</button>`;
+    return `<button class="eq-chip${on ? ' on' : ''}" onclick="equipPreset('${loc.id}')"><span class="eq-ic">${icon(loc.icon)}</span>${loc.label}</button>`;
   }).join('');
 
   const itemChips = EQUIP_ITEMS.map(it => {
     const on = _owned.has(it.id);
-    return `<button class="eq-chip${on ? ' on' : ''}" onclick="equipToggle('${it.id}')"><span class="eq-ic">${it.icon}</span>${it.label}</button>`;
+    return `<button class="eq-chip${on ? ' on' : ''}" onclick="equipToggle('${it.id}')"><span class="eq-ic">${icon(it.icon)}</span>${it.label}</button>`;
   }).join('');
 
   const rows = _plan.length ? _plan.map(ex => {

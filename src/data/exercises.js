@@ -277,30 +277,31 @@ export const PHASE_DESCS = [
 
 // The individual equipment items a user can own. `bodyweight` is implicit
 // (an exercise with requires:[] needs nothing) and never shown as a chip.
+// `icon` is a name for ui.js icon(), not an emoji.
 export const EQUIP_ITEMS = [
-  { id:'dumbbells',       label:'Dumbbells',      icon:'🏋️' },
-  { id:'barbell',         label:'Barbell',        icon:'🏋️‍♂️' },
-  { id:'bench',           label:'Bench',          icon:'🛋️' },
-  { id:'kettlebell',      label:'Kettlebell',     icon:'🔔' },
-  { id:'resistance_bands',label:'Resistance Bands',icon:'🎗️' },
-  { id:'cable',           label:'Cable Machine',  icon:'🔌' },
-  { id:'pull_up_bar',     label:'Pull-Up Bar',    icon:'🚧' },
-  { id:'machine',         label:'Weight Machines',icon:'⚙️' },
-  { id:'rings_trx',       label:'Rings / TRX',    icon:'💍' },
-  { id:'ab_wheel',        label:'Ab Wheel',       icon:'🎡' },
-  { id:'medicine_ball',   label:'Medicine Ball',  icon:'⚽' },
-  { id:'stability_ball',  label:'Stability Ball', icon:'🔵' },
+  { id:'dumbbells',       label:'Dumbbells',      icon:'dumbbell' },
+  { id:'barbell',         label:'Barbell',        icon:'ff-barbell' },
+  { id:'bench',           label:'Bench',          icon:'ff-bench' },
+  { id:'kettlebell',      label:'Kettlebell',     icon:'ff-kettlebell' },
+  { id:'resistance_bands',label:'Resistance Bands',icon:'ff-band' },
+  { id:'cable',           label:'Cable Machine',  icon:'ff-cable' },
+  { id:'pull_up_bar',     label:'Pull-Up Bar',    icon:'ff-pullup-bar' },
+  { id:'machine',         label:'Weight Machines',icon:'ff-machine' },
+  { id:'rings_trx',       label:'Rings / TRX',    icon:'ff-rings' },
+  { id:'ab_wheel',        label:'Ab Wheel',       icon:'ff-ab-wheel' },
+  { id:'medicine_ball',   label:'Medicine Ball',  icon:'ff-med-ball' },
+  { id:'stability_ball',  label:'Stability Ball', icon:'circle' },
 ];
 const ALL_ITEMS = EQUIP_ITEMS.map(i => i.id);
 
 // One-tap location presets → owned-item sets (Fitbod-style).
 export const LOCATION_PRESETS = [
-  { id:'bodyweight', label:'Bodyweight',   icon:'🤸', items:[] },
-  { id:'home_basic', label:'Home Gym',     icon:'🏠', items:['dumbbells','resistance_bands','pull_up_bar','bench'] },
-  { id:'dumbbells',  label:'Dumbbells',    icon:'💪', items:['dumbbells','bench'] },
-  { id:'kettlebell', label:'Kettlebell',   icon:'🔔', items:['kettlebell'] },
-  { id:'bands',      label:'Bands Only',   icon:'🎗️', items:['resistance_bands'] },
-  { id:'full_gym',   label:'Full Gym',     icon:'🏟️', items:[...ALL_ITEMS] },
+  { id:'bodyweight', label:'Bodyweight',   icon:'person-standing', items:[] },
+  { id:'home_basic', label:'Home Gym',     icon:'house', items:['dumbbells','resistance_bands','pull_up_bar','bench'] },
+  { id:'dumbbells',  label:'Dumbbells',    icon:'dumbbell', items:['dumbbells','bench'] },
+  { id:'kettlebell', label:'Kettlebell',   icon:'ff-kettlebell', items:['kettlebell'] },
+  { id:'bands',      label:'Bands Only',   icon:'ff-band', items:['resistance_bands'] },
+  { id:'full_gym',   label:'Full Gym',     icon:'warehouse', items:[...ALL_ITEMS] },
 ];
 
 // Legacy preset string → owned-item set (keeps getExercisesForGroup callers working).

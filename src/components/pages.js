@@ -1,14 +1,14 @@
 import { state, save, setPhase, setWeek, logWorkout, clearLog, resetAll, updateProfile, formatWeight, toDisplayWeight, toStoredWeight, weightUnitLabel, displayName, currentStreak, localDateStr, pruneIdMap, cleanCustomExercise, cleanMetricDefs, cleanMetricLog } from '../store.js';
 import { rankWidgetHTML } from './achievements.js';
 import { p500DashCardHTML } from './project500.js';
-import { weeklyGoal } from '../engine/gamify.js';
+import { weeklyGoal, trainingWeek } from '../engine/gamify.js';
 import { GOAL_OPTIONS, LEVEL_OPTIONS, PHASE_NAMES, PHASE_DESCS, EXERCISES, MUSCLE_GROUPS } from '../data/exercises.js';
 import { calcBMR, calcTDEE, calcMacros, ACTIVITY_MULTIPLIERS } from '../engine/bmr.js';
-import { renderCardioLog, scheduleCardioCharts } from './cardio-log.js';
+import { renderCardioLog } from './cardio-log.js';
 import { initStrengthChart, initVolumeChart, initWeeklyFrequencyChart, initMuscleFrequencyChart } from './charts.js';
 import { exPhotoURL, exThumbHTML } from './modal.js';
 import { renderBodyFigures, muscleLoadData } from './analytics.js';
-import { photoLayer } from './ui.js';
+import { photoLayer, pageHeader } from './ui.js';
 import { requestNotifyPermission } from './feedback.js';
 
 const THEMES = [
@@ -84,7 +84,7 @@ export function renderDashboard() {
   </div>
   ${workoutLog.length ? `
   <section class="dash-recent">
-    <div class="sec-head">Recent${workoutLog.length > 3 ? `<button class="sec-link" onclick="navigate('cardio')">All ${workoutLog.length}</button>` : ''}</div>
+    <div class="sec-head">Recent${workoutLog.length > 3 ? `<button class="sec-link" onclick="navigate('history')">All ${workoutLog.length}</button>` : ''}</div>
     <div class="card list-card">${workoutLog.slice(0, 3).map(logRowHTML).join('')}</div>
   </section>` : ''}
 </div>`;
@@ -139,15 +139,13 @@ const _monday = (d = new Date()) => { const m = new Date(d); m.setHours(0, 0, 0,
 // Monday to Sunday against the person's own goal, the same week and number the
 // training-week streak uses.
 function _weekCardHTML() {
-  const logged = new Set([...(state.sessions || []), ...(state.workoutLog || []), ...(state.cardioLog || [])].map((e) => new Date(e.date).toDateString()));
+  const { trained, count: n, goal } = trainingWeek();
   const mon = _monday(), today = new Date().toDateString();
-  let n = 0;
   const cells = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((l, i) => {
     const d = new Date(mon); d.setDate(mon.getDate() + i);
-    const on = logged.has(d.toDateString()); if (on) n++;
+    const on = trained.has(localDateStr(d));
     return `<div class="wk-day ${on ? 'on' : ''} ${d.toDateString() === today ? 'today' : ''}" title="${d.toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' })}${on ? ', trained' : ''}"><span>${l[0]}</span><i>${on ? '✓' : d.getDate()}</i></div>`;
   }).join('');
-  const goal = weeklyGoal();
   return `<section class="card"><div class="card-head"><h2>This week</h2><span>${n >= goal ? `Goal of ${goal} met` : `${n} of ${goal} days`}</span></div><div class="wk-days">${cells}</div></section>`;
 }
 
@@ -218,7 +216,7 @@ ${todaySchedule?.type === 'cardio' && program.cardioPrescriptions?.length ? rend
 <!-- LOG BUTTON -->
 <div class="wo-acts">
   <button class="btn btn-secondary btn-lg" id="log-btn" onclick="logToday('${todaySchedule?.label || dayName}','${todaySchedule?.type || 'rest'}')">Mark complete</button>
-  <button class="btn btn-secondary btn-lg" onclick="navigate('cardio')">History</button>
+  <button class="btn btn-secondary btn-lg" onclick="navigate('history')">History</button>
 </div>
 
 <!-- Which week you are on is set once and rarely touched, so it sits below
@@ -286,7 +284,7 @@ function renderNonStrengthDay(sched, program) {
   <div class="dim fs13">${sched.type === 'cardio' && program?.cardioPrescriptions?.length
     ? 'See your cardio prescription below ↓'
     : 'Easy movement or full rest — log any cardio you do.'}</div>
-  <button class="btn btn-green btn-sm" style="margin-top:16px" onclick="navigate('cardio');setTimeout(()=>switchLogTab('cardio'),100)">+ Log Cardio →</button>
+  <button class="btn btn-green btn-sm" style="margin-top:16px" onclick="navigate('cardio')">+ Log Cardio →</button>
 </div>`;
 }
 
@@ -544,30 +542,20 @@ ${program.cardioPrescriptions?.length ? `
 `;
 }
 
-// ── LOG (tabbed: Sessions | Cardio) ──
-let activeLogTab = 'sessions';
-
-export function renderLog() {
-  const { workoutLog, cardioLog } = state;
+// ── WORKOUT HISTORY · CARDIO ──
+// These were one page called "Log" under a tab called "Cardio", which opened
+// on strength sessions.
+export function renderHistory() {
+  const { workoutLog } = state;
   return `
-<div class="page-header">
-  <div class="label" style="margin-bottom:6px">Activity</div>
-  <h1 class="display page-title">Log</h1>
-  <div class="page-sub">${workoutLog.length} strength · ${cardioLog.length} cardio sessions</div>
-</div>
-
-<div class="tab-bar mb24" style="margin-bottom:24px">
-  <button class="tab-btn ${activeLogTab === 'sessions' ? 'active' : ''}" onclick="switchLogTab('sessions')">Strength Sessions</button>
-  <button class="tab-btn ${activeLogTab === 'cardio' ? 'active' : ''}" onclick="switchLogTab('cardio')">Cardio</button>
-</div>
-
-<div id="sessions-section" style="display:${activeLogTab === 'sessions' ? 'block' : 'none'}">
-  ${renderSessionsTab(workoutLog)}
-</div>
-<div id="cardio-section" style="display:${activeLogTab === 'cardio' ? 'block' : 'none'}">
-  ${renderCardioLog()}
-</div>
-`;
+${pageHeader('Workouts', { sub: workoutLog.length ? `${workoutLog.length} logged, newest first` : 'Every session you finish is kept here' })}
+${renderSessionsTab(workoutLog)}`;
+}
+export function renderCardio() {
+  const n = state.cardioLog.length;
+  return `
+${pageHeader('Cardio', { sub: n ? `${n} session${n === 1 ? '' : 's'} logged` : 'Runs, rides, swims and rows' })}
+<div id="cardio-section">${renderCardioLog()}</div>`;
 }
 
 function renderSessionsTab(workoutLog) {
@@ -580,12 +568,10 @@ function renderSessionsTab(workoutLog) {
 </div>`;
 
   return `
-<div style="display:flex;justify-content:flex-end;margin-bottom:16px">
-  <button class="btn btn-danger btn-sm" onclick="if(confirm('Clear all log entries?')) { clearWorkoutLog(); }">Clear Log</button>
-</div>
 <div class="card list-card">
   ${workoutLog.map(logRowHTML).join('')}
-</div>`;
+</div>
+<button class="quiet-danger" onclick="if(confirm('Delete all ${workoutLog.length} workouts from your history? This cannot be undone.')) { clearWorkoutLog(); }">Clear workout history</button>`;
 }
 
 // ── SETTINGS ──
@@ -873,18 +859,6 @@ ${(() => {
 }
 
 // ── GLOBAL HANDLERS ──
-
-window.switchLogTab = (tab) => {
-  activeLogTab = tab;
-  document.querySelectorAll('.tab-btn').forEach(btn => {
-    btn.classList.toggle('active', btn.textContent.toLowerCase().includes(tab));
-  });
-  const sessEl   = document.getElementById('sessions-section');
-  const cardioEl = document.getElementById('cardio-section');
-  if (sessEl)   sessEl.style.display   = tab === 'sessions' ? 'block' : 'none';
-  if (cardioEl) cardioEl.style.display = tab === 'cardio'   ? 'block' : 'none';
-  if (tab === 'cardio') scheduleCardioCharts();
-};
 
 window.saveRestSetting = (val) => {
   state.settings.restSeconds = parseInt(val);

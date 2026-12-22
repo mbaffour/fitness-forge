@@ -10,6 +10,7 @@ import { BODY_FRONT, BODY_BACK,
 import { exThumbHTML } from './modal.js';
 import { initAnalyticsTrendChart, toggleChartSeries, initVolumeBarChart, initE1rmChart } from './charts.js';
 import { drawWeightChart } from './body-stats.js';
+import { trainingWeek } from '../engine/gamify.js';
 
 // ── STRENGTH ANALYTICS (v3.4) ──
 const _WEEK_MS = 604800000;
@@ -336,89 +337,64 @@ function _startOfWeek() {
   return d;
 }
 
-function _computeWeekReport() {
-  const startOfWeek = _startOfWeek();
-  // Local calendar day. Log dates are either a bare local 'YYYY-MM-DD'
-  // (sleep, nutrition) or a full ISO timestamp (workouts) — compare each the
-  // way it was written, never a UTC slice against a local key.
-  const startStr = localDateStr(startOfWeek);
-  const sinceStart = (d) => (/^\d{4}-\d{2}-\d{2}$/.test(String(d)) ? d >= startStr : Date.parse(d) >= startOfWeek.getTime());
+// One week's numbers. `back` = 0 is the week in progress, 1 the last full one.
+// The score is an average of what was actually logged: it used to give 50 to
+// everything missing and mark the week against its full length from Monday, so
+// a perfect Tuesday read "27, room to improve".
+function _computeWeekReport(back = 0) {
+  const from = _startOfWeek(); from.setDate(from.getDate() - back * 7);
+  const to = new Date(from); to.setDate(from.getDate() + 7);
+  const a = localDateStr(from), b = localDateStr(to);
+  const inWeek = (e) => { const d = String(e?.date || ''); const k = /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : localDateStr(new Date(d)); return k >= a && k < b; };
+  const wk = trainingWeek(a);
 
-  // Workouts
-  const workoutsCompleted = state.workoutLog.filter(l => sinceStart(l.date)).length;
-  const workoutsPlanned = state.program?.splitDays?.filter(d => d.type !== 'rest').length || 4;
+  const sleep = state.sleepLog.filter((e) => inWeek(e) && Number(e.durationHours) > 0);
+  const goodNights = sleep.filter((e) => e.durationHours >= 7).length;
+  const scored = sleep.filter((e) => Number.isFinite(Number(e.score)));
+  const sleepScore = scored.length ? Math.round(scored.reduce((t, e) => t + Number(e.score), 0) / scored.length) : null;
 
-  // Sleep
-  const thisWeekSleep = state.sleepLog.filter(e => e.date >= startStr);
-  const avgSleepScore = thisWeekSleep.length
-    ? Math.round(thisWeekSleep.reduce((a, e) => a + e.score, 0) / thisWeekSleep.length)
-    : null;
-  const goodNights = thisWeekSleep.filter(e => e.durationHours >= 7).length;
+  const food = state.nutritionLog.filter((d) => inWeek(d) && d.calories > 0 && d.target?.calories > 0);
+  const onTarget = food.filter((d) => { const r = d.calories / d.target.calories; return r >= 0.85 && r <= 1.15; }).length;
 
-  // Nutrition
-  const thisWeekNutrition = state.nutritionLog.filter(d => d.date >= startStr);
-  const daysOnTarget = thisWeekNutrition.filter(d => {
-    if (!d.target?.calories || !d.calories) return false;
-    const r = d.calories / d.target.calories;
-    return r >= 0.85 && r <= 1.15;
-  }).length;
-  const calorieAdherence = thisWeekNutrition.length ? Math.round(daysOnTarget / 7 * 100) : null;
+  const fasts = state.fastingLog.filter(inWeek);
+  const fastsDone = fasts.filter((e) => e.completed).length;
 
-  // Fasting
-  const thisWeekFasting = state.fastingLog.filter(e => e.date >= startStr);
-  const fastingAdherence = thisWeekFasting.length
-    ? Math.round(thisWeekFasting.filter(e => e.completed).length / thisWeekFasting.length * 100)
-    : null;
-
-  // Activity
-  const activeMinutes = state.activityLog
-    .filter(e => e.date >= startStr)
-    .reduce((a, e) => a + (e.durationMin || 0), 0);
-
-  // Week Score
-  const workoutScore = Math.round(Math.min(workoutsCompleted / workoutsPlanned, 1) * 100);
-  const weekScore = Math.round(
-    (workoutScore * 0.30) +
-    ((avgSleepScore ?? 50) * 0.25) +
-    ((calorieAdherence ?? 50) * 0.20) +
-    ((fastingAdherence ?? 50) * 0.15) +
-    (Math.min(activeMinutes / 150, 1) * 100 * 0.10)
-  );
-
-  return {
-    workoutsCompleted, workoutsPlanned,
-    avgSleepScore, goodNights,
-    calorieAdherence, daysOnTarget,
-    fastingAdherence, activeMinutes,
-    weekScore,
-  };
+  const parts = [
+    [0.40, Math.min(wk.count / wk.goal, 1) * 100],
+    [0.20, Math.min(wk.moveMin / 150, 1) * 100],
+    sleepScore != null && [0.20, sleepScore],
+    food.length && [0.12, onTarget / food.length * 100],
+    fasts.length && [0.08, fastsDone / fasts.length * 100],
+  ].filter(Boolean);
+  const weight = parts.reduce((t, p) => t + p[0], 0);
+  const any = wk.count || wk.moveMin || sleep.length || food.length || fasts.length;
+  return { trained: wk.count, goal: wk.goal, moveMin: wk.moveMin, nights: sleep.length, goodNights,
+           foodDays: food.length, onTarget, fasts: fasts.length, fastsDone,
+           score: any ? Math.round(parts.reduce((t, p) => t + p[0] * p[1], 0) / weight) : null };
 }
 
-function _scoreColor(score) {
-  if (score >= 80) return 'var(--forge-green)';
-  if (score >= 60) return 'var(--ember)';
-  return 'var(--fire)';
-}
-
-function _renderGoalRing(label, current, total, color) {
-  const pct = total > 0 ? Math.min(current / total, 1) : 0;
-  const r = 36;
-  const circ = 2 * Math.PI * r;
-  const offset = circ * (1 - pct);
+function _weekCard() {
+  const r = _computeWeekReport(), last = _computeWeekReport(1);
+  const left = 7 - (new Date().getDay() + 6) % 7;            // days left, today included
+  const need = r.goal - r.trained;
+  const say = need <= 0 ? 'Weekly goal met' : need <= left ? `${need} more to reach your goal, ${left} day${left === 1 ? '' : 's'} left`
+    : `${left} day${left === 1 ? '' : 's'} left this week`;
+  const row = (label, val, of, unit, pct) => `<div class="wkr"><span>${label}</span><b>${val}<small> ${of != null ? `of ${of}` : ''}${unit}</small></b><i class="wkr-bar"><u class="${pct >= 1 ? 'full' : ''}" style="width:${(Math.min(1, pct) * 100).toFixed(0)}%"></u></i></div>`;
+  const rows = [
+    row('Active minutes', r.moveMin, 150, '', r.moveMin / 150),
+    r.nights ? row('Nights of 7 hours or more', r.goodNights, r.nights, ' logged', r.goodNights / r.nights) : '',
+    r.foodDays ? row('Days on calorie target', r.onTarget, r.foodDays, ' logged', r.onTarget / r.foodDays) : '',
+    r.fasts ? row('Fasts completed', r.fastsDone, r.fasts, '', r.fastsDone / r.fasts) : '',
+  ].join('');
+  const missing = [!r.nights && ['sleep', 'sleep'], !r.foodDays && ['nutrition', 'food']].filter(Boolean);
   return `
-<div class="goal-ring-wrap">
-  <svg width="90" height="90" viewBox="0 0 90 90">
-    <circle cx="45" cy="45" r="${r}" fill="none" stroke="var(--border)" stroke-width="8"/>
-    <circle cx="45" cy="45" r="${r}" fill="none"
-      stroke="${color}" stroke-width="8"
-      stroke-dasharray="${circ.toFixed(2)}"
-      stroke-dashoffset="${offset.toFixed(2)}"
-      stroke-linecap="round"
-      transform="rotate(-90 45 45)"/>
-    <text x="45" y="50" text-anchor="middle" font-family="Archivo, sans-serif" font-size="12" font-weight="700" fill="var(--text)">${current}/${total}</text>
-  </svg>
-  <div class="goal-ring-label">${label}</div>
-</div>`;
+<section class="card wkr-card">
+  <div class="card-head"><h2>This week</h2>${last.score != null ? `<span>Last week ${last.score} / 100</span>` : ''}</div>
+  <div class="big-n">${r.trained}<small>of ${r.goal} training days</small></div>
+  <div class="big-sub">${say}</div>
+  <div class="wkr-list">${rows}</div>
+  ${missing.length ? `<p class="wkr-more">Log ${missing.map(([p, l]) => `<button class="sec-link" onclick="navigate('${p}')">${l}</button>`).join(' or ')} to see it here.</p>` : ''}
+</section>`;
 }
 
 function _computeCorrelations() {
@@ -512,7 +488,6 @@ function _buildTrendData() {
 }
 
 export function renderAnalytics() {
-  const report = _computeWeekReport();
   const correlations = _computeCorrelations();
   const startStr = _startOfWeek().toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
   const endStr   = new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
@@ -524,45 +499,7 @@ export function renderAnalytics() {
   <div class="page-sub">Week of ${startStr} – ${endStr}</div>
 </div>
 
-<!-- WEEKLY REPORT CARD -->
-<div class="sec-head" style="margin-bottom:12px">Weekly report card</div>
-<div class="card card-fire" style="margin-bottom:24px">
-  <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:20px;flex-wrap:wrap;gap:12px">
-    <div>
-      <div class="label">Overall week score</div>
-      <div style="font-family:var(--ff-mono);font-size:64px;font-weight:700;line-height:1;color:${_scoreColor(report.weekScore)}">${report.weekScore}</div>
-      <div class="muted fs11">${report.weekScore >= 80 ? '🔥 Excellent week!' : report.weekScore >= 60 ? '💪 Solid progress' : '⚡ Room to improve'}</div>
-    </div>
-    <div class="goal-rings-row" style="flex:1;justify-content:flex-end">
-      ${_renderGoalRing('Workouts', report.workoutsCompleted, report.workoutsPlanned, 'var(--fire)')}
-      ${_renderGoalRing('Sleep 7h+', report.goodNights, 7, 'var(--steel)')}
-      ${_renderGoalRing('On Target', report.daysOnTarget, 7, 'var(--forge-green)')}
-      ${_renderGoalRing('Activity', Math.min(report.activeMinutes, 150), 150, 'var(--ember)')}
-    </div>
-  </div>
-  <div class="g3" style="gap:12px">
-    <div style="text-align:center;padding:12px;background:var(--bg-3);border-radius:var(--r-md)">
-      <div class="label" style="margin-bottom:4px">Workouts</div>
-      <div class="mono" style="font-size:20px;color:var(--fire)">${report.workoutsCompleted}<span class="muted fs12">/${report.workoutsPlanned}</span></div>
-    </div>
-    <div style="text-align:center;padding:12px;background:var(--bg-3);border-radius:var(--r-md)">
-      <div class="label" style="margin-bottom:4px">Avg sleep</div>
-      <div class="mono" style="font-size:20px;color:${report.avgSleepScore ? _scoreColor(report.avgSleepScore) : 'var(--text-3)'}">${report.avgSleepScore ?? '—'}<span class="muted fs12">/100</span></div>
-    </div>
-    <div style="text-align:center;padding:12px;background:var(--bg-3);border-radius:var(--r-md)">
-      <div class="label" style="margin-bottom:4px">Nutrition</div>
-      <div class="mono" style="font-size:20px;color:${report.calorieAdherence != null ? _scoreColor(report.calorieAdherence) : 'var(--text-3)'}">${report.calorieAdherence != null ? report.calorieAdherence + '%' : '—'}</div>
-    </div>
-    <div style="text-align:center;padding:12px;background:var(--bg-3);border-radius:var(--r-md)">
-      <div class="label" style="margin-bottom:4px">Fasting</div>
-      <div class="mono" style="font-size:20px;color:${report.fastingAdherence != null ? _scoreColor(report.fastingAdherence) : 'var(--text-3)'}">${report.fastingAdherence != null ? report.fastingAdherence + '%' : '—'}</div>
-    </div>
-    <div style="text-align:center;padding:12px;background:var(--bg-3);border-radius:var(--r-md)">
-      <div class="label" style="margin-bottom:4px">Active min</div>
-      <div class="mono" style="font-size:20px;color:${report.activeMinutes >= 150 ? 'var(--forge-green)' : 'var(--ember)'}">${report.activeMinutes}<span class="muted fs12">/150</span></div>
-    </div>
-  </div>
-</div>
+${_weekCard()}
 
 <!-- 4-IN-1 TREND CHART -->
 <div class="sec-head" style="margin-bottom:12px">30-Day Trends</div>

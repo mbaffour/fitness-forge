@@ -76,25 +76,18 @@ export function renderOnboarding(onComplete, onCancel) {
 <div class="onboard-wrap">
   <div class="onboard-card">
     <div class="onboard-top">
-      <div class="flex i-ctr j-btwn gap-3" style="margin-bottom:18px">
-        <div class="onboard-brand">
-          <div class="onboard-logo">🔥</div>
-          <div>
-            <div class="display" style="font-size:20px;">Fitness Forge</div>
-            <div class="label" style="margin-top:2px">Build your program</div>
-          </div>
-        </div>
+      <div class="onboard-bar">
+        <div class="onboard-brand"><div class="onboard-logo">🔥</div><b>Fitness Forge</b></div>
         ${onCancel
-          ? `<button class="btn btn-ghost btn-sm" onclick="quizCancel()" title="Keep your current program">✕ Cancel</button>`
-          : `<button class="btn btn-ghost btn-sm" onclick="quizQuickStart()" title="Skip every question, start with sensible defaults and change them later in Settings" style="white-space:nowrap">Use defaults</button>`}
+          ? `<button class="btn btn-ghost btn-sm" onclick="quizCancel()" title="Keep your current program">Cancel</button>`
+          : `<button class="btn btn-ghost btn-sm" onclick="quizQuickStart()" title="Skip every question, start with sensible defaults and change them later in Settings">Use defaults</button>`}
       </div>
-
-      <div class="label" style="margin-bottom:8px">Step ${currentStep + 1} of ${total}</div>
       <div class="quiz-progress">
         ${STEPS.map((_, i) => `
           <div class="quiz-pip ${i < currentStep ? 'done' : i === currentStep ? 'active' : ''}"></div>
         `).join('')}
       </div>
+      <div class="onboard-step">Step ${currentStep + 1} of ${total}</div>
     </div>
 
     <div class="onboard-body">

@@ -1620,34 +1620,6 @@ details[open] .ex-cues summary::before { transform: rotate(90deg); }
   transition: background 0.2s;
 }
 
-/* ── GOAL RINGS (ANALYTICS) ── */
-.goal-rings-row {
-  display: flex;
-  gap: 12px;
-  flex-wrap: wrap;
-  justify-content: center;
-  padding: 8px 0;
-}
-.goal-ring-wrap {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 6px;
-}
-/* On a phone the rings shared a line with the score, got ~100px, and stacked
-   one per row — a report card four screens tall. Give them their own row of
-   four, scaled to fit. */
-@media (max-width: 768px) {
-  .goal-rings-row { flex: 1 1 100% !important; display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
-  .goal-ring-wrap svg { width: 100%; height: auto; max-width: 90px; }
-}
-.goal-ring-label {
-  font-family: var(--ff-mono);
-  font-size: 11px;
-  color: var(--text-3);
-  text-align: center;
-  max-width: 72px;
-}
 
 /* ── DIET PROGRAM ACCORDION ── */
 details summary::-webkit-details-marker { display: none; }
@@ -3721,3 +3693,58 @@ body.session-active .mobile-topbar, body.session-active .stats-strip { display: 
 .gm-sum { padding: 0; margin: 0 0 16px; background: none; border: 0; } .gm-sum-xp { font-size: 15px; font-weight: 650; } .sum-acts { display: grid; gap: 8px; }
 @media (max-width: 768px) { .session-summary-toast { left: 0; right: 0; width: auto; max-width: none; border-radius: var(--r-xl) var(--r-xl) 0 0; padding-bottom: calc(20px + env(safe-area-inset-bottom, 0px)); } .session-summary-toast.show { bottom: 0; } }
 @media (prefers-reduced-motion: reduce) { .session-summary-toast { transition: none; } }
+
+/* ── v3.51 ──────────────────────────────────────────────────────────────── */
+/* Native controls (date and time pickers, checkboxes, scrollbars) draw for a
+   light page unless told otherwise, which left black icons on dark fields. */
+html { color-scheme: dark; accent-color: var(--fire); }
+html[data-theme="day"], html[data-theme="vivid"] { color-scheme: light; }
+
+/* Library: search, one Filters button, one row of muscles, then exercises */
+.lib-top { display: flex; gap: 8px; margin-bottom: 12px; } .lib-top .lib-search { flex: 1; min-width: 0; margin: 0; }
+.lib-filter-btn { flex: 0 0 auto; gap: 8px; } .lib-filter-btn b { display: grid; place-items: center; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 10px; background: var(--fire); color: var(--bg); font-size: 12px; font-weight: 700; }
+.lib-panel { margin-bottom: 12px; } .lib-panel[hidden] { display: none; } .lib-frow { margin-bottom: 16px; } .lib-frow .label { margin-bottom: 8px; }
+.lib-scroll { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 -16px; padding: 0 16px; } .lib-scroll::-webkit-scrollbar { display: none; } .lib-scroll .lib-chip { flex: 0 0 auto; }
+.lib-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 44px; margin: 6px 0 4px; font-size: 14px; color: var(--text-2); } .lib-bar .sec-link { margin-left: auto; }
+.lib-on { min-height: 36px; padding: 0 12px; border: 0; border-radius: 10px; background: var(--bg-3); color: var(--text); font: 500 13px var(--ff-body); cursor: pointer; }
+@media (min-width: 769px) { .lib-scroll { flex-wrap: wrap; margin: 0; padding: 0; } }
+
+/* Analytics: the week as it stands */
+.wkr-card { margin-bottom: 24px; } .wkr-list { display: grid; gap: 14px; margin-top: 20px; } .wkr { display: grid; grid-template-columns: 1fr auto; gap: 7px 12px; align-items: baseline; font-size: 14px; color: var(--text-2); }
+.wkr b { font-size: 15px; font-weight: 650; color: var(--text); font-variant-numeric: tabular-nums; } .wkr small { font-size: 13px; font-weight: 400; color: var(--text-2); }
+.wkr-bar { grid-column: 1 / -1; height: 6px; border-radius: 3px; background: var(--bg-4); overflow: hidden; } .wkr-bar u { display: block; height: 100%; border-radius: 3px; background: var(--fire); } .wkr-bar u.full { background: var(--green); }
+.wkr-more { margin: 16px 0 0; font-size: 14px; color: var(--text-2); } .wkr-more .sec-link { font-size: inherit; padding: 0; }
+
+.quiet-danger { display: block; margin: 20px auto 0; min-height: 44px; padding: 0 16px; background: none; border: 0; font: 500 14px var(--ff-body); color: var(--text-3); cursor: pointer; } .quiet-danger:hover { color: var(--danger); }
+
+/* Project 500 intro: four rows, the prose behind one tap */
+.p5-road { list-style: none; margin: 0; padding: 0; } .p5-road li { display: flex; align-items: center; gap: 14px; padding: 12px 0; } .p5-road li + li { border-top: 1px solid var(--border); }
+.p5-road i { display: grid; place-items: center; width: 32px; height: 32px; flex: 0 0 32px; border-radius: 50%; background: var(--bg-3); font: 650 14px var(--ff-body); color: var(--text-2); } .p5-road span { flex: 1; min-width: 0; } .p5-road b, .p5-road small { display: block; } .p5-road b { font-size: 15px; font-weight: 600; } .p5-road small { font-size: 13px; color: var(--text-2); }
+.p5-road em { font: 650 1.2rem var(--ff-body); font-stretch: 110%; font-variant-numeric: tabular-nums; }
+.p5-how { border-top: 1px solid var(--border); } .p5-how summary { min-height: 44px; display: flex; align-items: center; font-size: 14px; font-weight: 600; color: var(--text-2); cursor: pointer; } .p5-how summary::after { content: '›'; margin-left: auto; font-size: 18px; transition: transform .15s; } .p5-how[open] summary::after { transform: rotate(90deg); } .p5-how summary::-webkit-details-marker { display: none; } .p5-how p { margin: 0 0 10px; font-size: 14px; line-height: 1.5; color: var(--text-2); } .p5-how p b { color: var(--text); }
+
+/* First run: the question at the top, the way on under the thumb */
+.onboard-top { padding: 24px 28px 0; } .onboard-body { padding: 28px; }
+.onboard-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; } .onboard-bar .btn { white-space: nowrap; }
+.onboard-brand { margin: 0; white-space: nowrap; } .onboard-brand b { font-size: 17px; font-weight: 700; font-stretch: 110%; letter-spacing: -.01em; } .onboard-logo { width: 32px; height: 32px; border-radius: 9px; font-size: 17px; color: var(--bg); }
+.onboard-card .quiz-progress { height: auto; margin: 22px 0 0; background: none; overflow: visible; } .onboard-step { margin-top: 10px; font-size: 13px; color: var(--text-2); }
+.onboard-card .quiz-q { font-size: 1.75rem; font-weight: 700; font-stretch: 110%; letter-spacing: -.015em; line-height: 1.15; }
+@media (max-width: 768px) {
+  .onboard-wrap { padding: 0; align-items: stretch; min-height: 100dvh; } .onboard-card { display: flex; flex-direction: column; max-width: none; border-radius: 0; background: var(--bg); }
+  .onboard-top { padding: calc(16px + env(safe-area-inset-top, 0px)) 16px 0; } .onboard-body { flex: 1; display: flex; flex-direction: column; padding: 32px 16px calc(16px + env(safe-area-inset-bottom, 0px)); }
+  .onboard-body .quiz-nav { margin-top: auto; padding-top: 24px; } .onboard-body .quiz-nav .btn-fire { flex: 1; } .onboard-body .quiz-nav .btn[style*="hidden"] { display: none; }
+}
+
+/* Library on a phone: rows, so a screen shows several exercises instead of one */
+@media (max-width: 768px) {
+  .lib-grid { display: block; background: var(--bg-2); border-radius: var(--r-lg); padding: 4px 16px; }
+  .lib-card { display: flex; align-items: center; gap: 14px; padding: 10px 0; background: none; border-radius: 0; } .lib-card + .lib-card { border-top: 1px solid var(--border); } .lib-card:hover { background: none; }
+  .lib-card > .ex-gif-wrap.ex-gif-thumb { flex: 0 0 64px; width: 64px; height: 64px; min-height: 0; aspect-ratio: auto; margin: 0; padding: 0; border-radius: 10px; overflow: hidden; } .lib-card > .ex-gif-wrap.ex-gif-thumb img { width: 100%; height: 100%; object-fit: cover; }
+  .lib-card-body { flex: 1; min-width: 0; padding: 0; } .lib-card-name { font-size: 15px; } .lib-card-muscle { margin-bottom: 4px; font-size: 13px; } .lib-card .tag { padding: 0; background: none; color: var(--text-3); font-size: 13px; } .lib-card-tags { gap: 10px; }
+  .lib-card .lib-del-custom { position: static; flex: 0 0 44px; }
+}
+
+/* The strip shares its line with the page tabs. The Log hub has seven, so on a
+   laptop only the streak and level stay; on a narrow window it takes its own line. */
+@media (min-width: 769px) and (max-width: 1420px) { .stats-strip > .strip-item:not(:first-child):not(.gm-strip-lv) { display: none; } }
+@media (min-width: 769px) and (max-width: 1160px) { .stats-strip { position: static; padding-top: 16px; } .page { padding-top: 20px; } }

@@ -395,6 +395,20 @@ function weeklyStreak(days, today, goal) {
   return { ...out, current: run };
 }
 
+// The week containing `k` (a local day), as every page reports it: which days
+// were trained, the person's goal, and minutes moved. Today, Analytics and the
+// training-week streak each used to count this their own way and disagreed.
+export function trainingWeek(k = localDateStr()) {
+  const days = collectDays(), start = weekOf(k);
+  const trained = new Set(); let moveMin = 0;
+  for (let i = 0, d = start; i < 7; i++, d = addDays(d, 1)) {
+    const f = days.get(d); if (!f) continue;
+    if (isTraining(f)) trained.add(d);
+    moveMin += f.moveMin;
+  }
+  return { start, trained, count: trained.size, goal: weeklyGoal(), moveMin: Math.round(moveMin) };
+}
+
 export function weeklyGoal() {
   const g = Number(state.settings?.weeklyGoal) || Number(state.profile?.daysPerWeek) || 3;
   return Math.max(1, Math.min(7, Math.round(g)));
