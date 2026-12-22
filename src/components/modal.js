@@ -91,13 +91,25 @@ export function exPreviewHTML(ex, { variant = 'full' } = {}) {
   const cls = variant === 'thumb' ? 'ex-gif-wrap ex-gif-thumb' : 'ex-gif-wrap';
   const name = ex?.name || 'exercise';
   if (ex?.coached) return `<div class="${cls} ex-pattern-preview">${movementDiagram(ex)}</div>`;
-  if (variant === 'thumb' && ex?.id && EXERCISE_ANIM[ex.id]) {
+  if (variant === 'thumb' && !ex?.imgKey && ex?.id && EXERCISE_ANIM[ex.id]) {
     const art = EXERCISE_ANIM[ex.id];
     return `<div class="${cls} wg-anim"><img class="wf" style="opacity:1" src="${WG_BASE}${art.slug}/frame-1.svg" alt="${name} — start position" loading="lazy" onerror="this.closest('.ex-gif-wrap').style.display='none'"></div>`;
   }
   // Prefer the openly-licensed workout-guide animation (CC BY-SA 4.0) when matched;
   // it errors → the licensed GIF or static crossfade shows as the next fallback.
   const wg = variant === 'full' && ex?.id ? EXERCISE_ANIM[ex.id] : null;
+  // Photos and an animation both exist for most lifts: lead with the person,
+  // and keep the drawing, which shows the path better, one tap away.
+  if (wg && ex.imgKey) {
+    return `<div class="ex-media" data-view="photo">
+      <div class="ex-media-photo">${_staticPreview(ex, cls, name)}</div>
+      <div class="ex-media-anim">${exPreviewHTML({ ...ex, imgKey: null, youtubeId: null }, { variant })}</div>
+      <div class="seg ex-media-seg" role="group" aria-label="Demo type">
+        <button class="seg-btn active" aria-pressed="true" onclick="exMediaView(this,'photo')">Photos</button>
+        <button class="seg-btn" aria-pressed="false" onclick="exMediaView(this,'anim')">Animation</button>
+      </div>
+    </div>`;
+  }
   if (wg) {
     const fallback = (EXERCISE_GIFS[ex.id] || ex.imgKey || ex.youtubeId) ? _staticPreview(ex, cls, name) : '';
     const paused = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches || false;
@@ -124,6 +136,11 @@ export function exPreviewHTML(ex, { variant = 'full' } = {}) {
   }
   return _staticPreview(ex, cls, name);
 }
+
+window.exMediaView = (btn, view) => {
+  btn.closest('.ex-media').dataset.view = view;
+  btn.parentElement.querySelectorAll('.seg-btn').forEach((b) => { const on = b === btn; b.classList.toggle('active', on); b.setAttribute('aria-pressed', String(on)); });
+};
 
 // ── INTERACTIVE TUTORIAL ─────────────────────────────────────────────────────
 // Cues become a step-through walkthrough instead of a wall of bullets: one step
@@ -182,11 +199,13 @@ window.tutStep = (d) => {
 export function exThumbHTML(ex) {
   if (!ex?.id) return '';
   if (ex.coached) return `<span class="ex-thumb is-pattern">${movementDiagram(ex, true)}</span>`;
-  const wg = EXERCISE_ANIM[ex.id];
+  // A real photograph first: it reads at 50px and shows the kit. The line
+  // drawings and GIFs follow for movements that have no photo.
+  const wg = ex.imgKey ? null : EXERCISE_ANIM[ex.id];
   let src = '';
-  if (wg) src = `${WG_BASE}${wg.slug}/frame-1.svg`;
+  if (ex.imgKey) src = `${GIF_CDN}/${ex.imgKey}/0.jpg`;
+  else if (wg) src = `${WG_BASE}${wg.slug}/frame-1.svg`;
   else if (EXERCISE_GIFS[ex.id]) src = `${GIF_BASE}${EXERCISE_GIFS[ex.id]}`;
-  else if (ex.imgKey) src = `${GIF_CDN}/${ex.imgKey}/0.jpg`;
   else if (ex.img?.src) src = _creditedSrc(ex);
   if (!src) return '<span class="ex-thumb ex-thumb-none" aria-hidden="true"></span>';
   // The URL of a SECOND frame, if the movement has one — workout-guide ships
@@ -195,9 +214,9 @@ export function exThumbHTML(ex) {
   // roughly 10 MB. main.js fetches it on hover and crossfades.
   let f2 = '';
   if (wg && wg.frames > 1) f2 = `${WG_BASE}${wg.slug}/frame-2.svg`;
-  else if (!wg && !EXERCISE_GIFS[ex.id] && ex.imgKey) f2 = `${GIF_CDN}/${ex.imgKey}/1.jpg`;
+  else if (ex.imgKey) f2 = `${GIF_CDN}/${ex.imgKey}/1.jpg`;
   else if (!wg && !EXERCISE_GIFS[ex.id] && ex.img?.src2) f2 = _creditedSrc(ex, 1);
-  return `<span class="ex-thumb${wg ? ' is-wg' : ''}"${f2 ? ` data-f2="${f2}"` : ''}><img src="${src}" alt="" loading="lazy"
+  return `<span class="ex-thumb${wg ? ' is-wg' : ex.imgKey ? ' is-photo' : ''}"${f2 ? ` data-f2="${f2}"` : ''}><img src="${src}" alt="" loading="lazy"
     onerror="this.closest('.ex-thumb')?.classList.add('ex-thumb-none');this.remove()"></span>`;
 }
 
@@ -233,13 +252,8 @@ export function showExerciseModal(ex) {
   <!-- ── HEADER ────────────────────────── -->
   <div class="modal-head">
     <div style="flex:1;min-width:0">
-      <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:6px">
-        <span class="tag ${ex.type === 'compound' ? 't-fire' : 't-steel'}">${ex.type || 'exercise'}</span>
-        <span class="tag t-dim">${ex.diff === 'beg' ? 'Beginner' : ex.diff === 'int' ? 'Intermediate' : 'Advanced'}</span>
-        ${isCali ? `<span class="tag t-cali">Calisthenics</span>` : ''}
-      </div>
-      <div class="display" style="font-size:1.4rem;line-height:1.15;word-break:break-word">${ex.name.toUpperCase()}</div>
-      <div style="font-size:0.8rem;color:var(--text-2);margin-top:4px;font-family:var(--ff-mono)">${ex.muscle}</div>
+      <h2 class="modal-title">${ex.name}</h2>
+      <div class="modal-sub">${[ex.muscle, ex.type && ex.type[0].toUpperCase() + ex.type.slice(1), ex.diff === 'beg' ? 'Beginner' : ex.diff === 'int' ? 'Intermediate' : 'Advanced', isCali ? 'Calisthenics' : ''].filter(Boolean).join(' · ')}</div>
     </div>
     <button class="modal-close" onclick="closeExModal()" aria-label="Close">✕</button>
   </div>
@@ -250,8 +264,8 @@ export function showExerciseModal(ex) {
     ${(ex.id && (EXERCISE_ANIM[ex.id] || EXERCISE_GIFS[ex.id])) || ex.imgKey || ex.img?.src || ex.coached ? `
     ${exPreviewHTML(ex)}
     <div class="ex-gif-source">${
-      ex.coached ? 'Original Fitness Forge pattern diagram · use the technique steps below' : ex.id && EXERCISE_ANIM[ex.id]
-        ? `Animation <a href="${WG_ATTRIBUTION_URL}" target="_blank" rel="noopener" style="color:inherit">${WG_ATTRIBUTION} ↗</a>`
+      ex.coached ? 'No photo for this one yet: the figure shows the muscle it trains. Follow the steps below.' : ex.id && EXERCISE_ANIM[ex.id]
+        ? `${ex.imgKey ? 'Photos: free-exercise-db · public domain. ' : ''}Animation <a href="${WG_ATTRIBUTION_URL}" target="_blank" rel="noopener" style="color:inherit">${WG_ATTRIBUTION} ↗</a>`
         : ex.id && EXERCISE_GIFS[ex.id] ? `Animation ${GIF_ATTRIBUTION}`
         : !ex.imgKey && ex.img?.credit ? imgCreditHTML(ex)
         : 'Images: free-exercise-db · public domain'
@@ -260,23 +274,9 @@ export function showExerciseModal(ex) {
 
     <!-- ── MUSCLES TRAINED ─────────────── -->
     ${(primary.length || secondary.length || stabilizers.length) ? `
-    <div class="sec-head" style="margin-bottom:12px">Muscles Trained</div>
+    <div class="sec-head" style="margin-bottom:12px">Muscles</div>
     <div style="margin-bottom:20px">
-      ${primary.length ? `
-        <div class="label" style="margin-bottom:6px;color:var(--fire)">Primary</div>
-        <div style="display:flex;flex-wrap:wrap;gap:4px;margin-bottom:10px">
-          ${primary.map(m => `<span class="muscle-pill muscle-primary">${m}</span>`).join('')}
-        </div>` : ''}
-      ${secondary.length ? `
-        <div class="label" style="margin-bottom:6px;color:var(--steel)">Secondary</div>
-        <div style="display:flex;flex-wrap:wrap;gap:4px;margin-bottom:10px">
-          ${secondary.map(m => `<span class="muscle-pill muscle-secondary">${m}</span>`).join('')}
-        </div>` : ''}
-      ${stabilizers.length ? `
-        <div class="label" style="margin-bottom:6px;color:var(--text-3)">Stabilizers</div>
-        <div style="display:flex;flex-wrap:wrap;gap:4px">
-          ${stabilizers.map(m => `<span class="muscle-pill muscle-stab">${m}</span>`).join('')}
-        </div>` : ''}
+      <dl class="mus-list">${[['Primary', primary], ['Secondary', secondary], ['Stabilizers', stabilizers]].filter(([, l]) => l.length).map(([k, l]) => `<div><dt>${k}</dt><dd>${l.join(', ')}</dd></div>`).join('')}</dl>
     </div>
     ` : ''}
 
@@ -299,11 +299,11 @@ export function showExerciseModal(ex) {
 
     <!-- ── COMMON MISTAKES ────────────── -->
     ${ex.commonErrors?.length ? `
-    <div class="sec-head" style="margin-bottom:12px">Avoid These Mistakes</div>
+    <div class="sec-head" style="margin-bottom:12px">Common mistakes</div>
     <div style="margin-bottom:20px">
       ${ex.commonErrors.map(err => `
         <div class="error-item">
-          <span style="color:var(--danger);font-size:14px;margin-top:1px;flex-shrink:0">✗</span>
+          <span style="color:var(--danger);font-size:15px;margin-top:1px;flex-shrink:0">✗</span>
           <span>${err}</span>
         </div>
       `).join('')}
@@ -316,8 +316,8 @@ export function showExerciseModal(ex) {
     ${ex.exrxSlug ? `
     <div>
       <a href="https://exrx.net/${ex.exrxSlug}" target="_blank" rel="noopener"
-         style="display:inline-flex;align-items:center;gap:6px;font-family:var(--ff-mono);font-size:0.7rem;color:var(--steel);text-decoration:none;border:1px solid rgba(122,179,200,0.25);padding:6px 12px;border-radius:var(--r-sm);background:rgba(122,179,200,0.05);letter-spacing:0.06em">
-        📖 FULL GUIDE ON EXRX.NET ↗
+         style="display:inline-flex;align-items:center;gap:6px;font-family:var(--ff-mono);font-size:0.8rem;color:var(--steel);text-decoration:none;border:1px solid rgba(122,179,200,0.25);padding:6px 12px;border-radius:var(--r-sm);background:rgba(122,179,200,0.05);">
+        Full guide on ExRx.net ↗
       </a>
     </div>
     ` : ''}

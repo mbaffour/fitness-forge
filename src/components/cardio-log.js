@@ -25,11 +25,11 @@ export function renderCardioLog() {
 <button class="card rt-cta" onclick="navigate('run')"><span aria-hidden="true">📍</span><span><b>Track an activity live</b><span class="muted fs12">Run, walk, hike or ride — GPS, track laps or treadmill, with a map and splits</span></span><span class="rt-cta-go" aria-hidden="true">›</span></button>
 
 <!-- ADD CARDIO FORM -->
-<div class="sec-head" style="margin-bottom:12px">Log Cardio Session</div>
+<div class="sec-head" style="margin-bottom:12px">Log cardio session</div>
 <div class="card mb24" style="margin-bottom:24px">
   <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:12px">
     <div>
-      <label class="label">Activity Type</label>
+      <label class="label">Activity type</label>
       <select id="cardio-type" class="form-input" style="width:100%;margin-top:4px">
         ${CARDIO_TYPES.map(t => `<option value="${t.id}">${t.icon} ${t.label}</option>`).join('')}
       </select>
@@ -59,7 +59,7 @@ export function renderCardioLog() {
 <!-- CARDIO HISTORY -->
 ${cardioLog.length > 0 ? `
   ${cardioLog.length >= 3 ? `
-    <div class="sec-head" style="margin-bottom:12px">Distance History</div>
+    <div class="sec-head" style="margin-bottom:12px">Distance history</div>
     <div class="card mb24" style="margin-bottom:24px">
       <div class="chart-wrap" style="height:160px">
         <canvas id="cardio-chart"></canvas>
@@ -78,7 +78,7 @@ ${cardioLog.length > 0 ? `
       <div class="cardio-entry-row">
         <div class="cardio-icon">${type?.icon || '⚡'}</div>
         <div style="flex:1">
-          <div style="font-weight:500;font-size:13px">${type?.label || e.type}</div>
+          <div style="font-weight:500;font-size:14px">${type?.label || e.type}</div>
           <div class="muted fs11 mt4" style="margin-top:3px">
             ${e.distanceMiles ? toDisplayDist(e.distanceMiles) + ' ' + distUnitLabel() : ''}
             ${e.distanceMiles && dur !== '—' ? ' · ' : ''}
@@ -98,7 +98,7 @@ ${cardioLog.length > 0 ? `
 ` : `
   <div class="card tc" style="padding:48px">
     <div style="font-size:40px;margin-bottom:12px">🏃</div>
-    <div class="display" style="font-size:24px;margin-bottom:8px">NO CARDIO YET</div>
+    <div class="display" style="font-size:24px;margin-bottom:8px">No cardio yet</div>
     <div class="dim fs13">Log your first cardio session above.</div>
   </div>
 `}

@@ -20,7 +20,7 @@ import { state, save, addCardioEntry, distUnitLabel, localDateStr } from '../sto
 import * as T from '../engine/run-tracker.js';
 import { fmtTime, parseTime } from '../engine/project500.js';
 import { pageHeader, segGroup, sectionHead, toast } from './ui.js';
-import { cue, acquireWakeLock, releaseWakeLock, fxBurst, reducedMotion } from './feedback.js';
+import { cue, acquireWakeLock, releaseWakeLock, reducedMotion } from './feedback.js';
 
 const esc = (v) => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const KM = 1000, MI = T.M_PER_MI;
@@ -181,9 +181,9 @@ function handle(events) {
     if (ev.type === 'finish') finish(true);
   }
 }
-function finish(auto) {
+function finish(auto, at = Date.now()) {
   if (!RUN) return;
-  if (!auto) T.finishNow(RUN, Date.now());
+  if (!auto) T.finishNow(RUN, at);
   PHASE = 'done';
   clearInterval(_iv); stopGPS(); releaseWakeLock(); titleMirror(null); mini(null);
   const r = T.result(RUN);
@@ -191,7 +191,6 @@ function finish(auto) {
   cue(pr ? 'pr' : 'finish');
   say(`Finished. ${r.distM >= 100 ? `${fmtDist(r.distM)} ${imperial() ? 'miles' : 'kilometres'} in ` : ''}${spoken(r.sec)}.${pr ? ' A new best.' : ''}`);
   saveDraft(true); render();
-  setTimeout(() => { const el = document.querySelector('.rt-done-time'); if (el && !reducedMotion()) fxBurst(el, { kind: pr ? 'confetti' : 'sparks', count: pr ? 80 : 30 }); }, 120);
 }
 function isPR(r) {
   if (!RUN || META.goal.kind !== 'distance' || !META.goal.id || !r.goalDone) return false;
@@ -257,7 +256,7 @@ function setupHTML() {
 ${Object.keys(B).length ? `${sectionHead('Your bests')}<div class="card rt-bests">${Object.entries(B).map(([k, b]) => { const [id, src, a] = k.split(':'); const A = T.activityOf(a || 'run'); return `<div><span class="label">${A.icon} ${esc(T.ALL_DISTANCES.find((d) => d.id === id)?.label || id)} · ${srcLabel(src)}</span><b class="mono">${fmtTime(b.sec)}</b></div>`; }).join('')}</div>` : ''}
 ${routes.length ? `${sectionHead(routes.length > 1 ? 'Your heatmap' : 'Your route')}<div class="card rt-heat">${mapBlock(routes.map((e) => e.route), `${routes.length} route${routes.length === 1 ? '' : 's'}`, { heat: routes.length > 1 })}
   <div class="rt-heat-foot"><span class="muted fs12">${routes.length} route${routes.length === 1 ? '' : 's'} · the 20 most recent GPS activities keep theirs</span><button class="btn btn-secondary btn-sm" onclick="rtPhoto('heat')">📷 Put it on a photo</button></div></div>` : ''}
-${recent.length ? `${sectionHead('Recent tracked runs')}<div class="card rt-recent">${recent.map((e) => `<button class="rt-recent-row" onclick="rtView(${Number(e.id) || 0})" aria-label="Open this activity: map, splits and export"><span>${T.activityOf(actOfEntry(e)).icon} ${esc(localDateStr(new Date(e.date)))}</span><span class="mono">${fmtDist(entryDistM(e))} ${u()}</span><span class="mono">${fmtTime(e.timeSec)}</span><span class="muted fs11">${e.source === 'gps' ? (e.route ? '🗺' : '📍') : e.source === 'track' ? '🏟' : '⚙'} ›</span></button>`).join('')}</div>` : ''}`;
+${recent.length ? `${sectionHead('Recent tracked runs')}<div class="card rt-recent">${recent.map((e) => `<button class="rt-recent-row" onclick="rtView(${Number(e.id) || 0})" aria-label="Open this activity: map, splits and export"><span>${T.activityOf(actOfEntry(e)).icon} ${esc(new Date(e.date).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' }))}</span><span class="mono">${fmtDist(entryDistM(e))} ${u()}</span><span class="mono">${fmtTime(e.timeSec)}</span><span class="muted fs11">${srcLabel(e.source)}</span></button>`).join('')}</div>` : ''}`;
 }
 const entryDistM = (e) => (Number(e.distM) > 0 ? Number(e.distM) : (Number(e.distanceMiles) || 0) * MI);
 const srcLabel = (s) => (s === 'gps' ? 'GPS' : s === 'track' ? 'track' : 'treadmill');
@@ -288,8 +287,8 @@ function runHTML() {
     ${tread ? `<div class="rt-speed"><button class="btn btn-ghost btn-sm" onclick="rtSpeed(-0.1)" aria-label="Slower">−</button><b class="mono" id="rt-belt">${fromMps(RUN?.speed?.mps || cfg().speed)} ${speedUnit()}</b><button class="btn btn-ghost btn-sm" onclick="rtSpeed(0.1)" aria-label="Faster">＋</button></div>
     <div class="rt-speed"><button class="btn btn-ghost btn-sm" onclick="rtIncline(-0.5)" aria-label="Less incline">−</button><b class="mono" id="rt-incl">${(RUN?.incline ?? cfg().incline).toFixed(1)}%</b><button class="btn btn-ghost btn-sm" onclick="rtIncline(0.5)" aria-label="More incline">＋</button></div>` : ''}
     <button class="btn btn-ghost" id="rt-pause" onclick="rtPause()">⏸ Pause</button>
-    <button class="btn btn-secondary" onclick="rtFinish()">■ Finish</button>
-    <button class="btn btn-danger btn-sm" onclick="rtDiscard()">Discard</button>
+    ${PHASE === 'running' ? `<button class="btn btn-secondary" data-hold="rtFinish" data-hold-ask="Finish now?" data-hold-yes="Finish">■ Hold to finish</button>
+    <button class="btn btn-danger btn-sm" data-hold="rtDiscard" data-hold-ask="Discard without saving?" data-hold-yes="Discard">Hold to discard</button>` : '<button class="btn btn-secondary" onclick="rtCancel()">✕ Cancel</button>'}
   </div>
   <div class="rt-splits" id="rt-splits"></div>
 </div>`;
@@ -374,7 +373,7 @@ function doneHTML() {
   ${META.saved ? '<div class="rt-saved">✓ Saved to your Cardio log</div>' : `
   <label class="rt-field rt-wide">Notes<input id="rt-notes" class="p5-in" maxlength="300" placeholder="Route, weather, how it felt"></label>
   ${p500 ? `<label class="p5-check"><input type="checkbox" id="rt-p500" checked> Record as my Project 500 2-mile result${RUN.source === 'gps' ? ' (GPS-measured — an estimate, not an official course)' : ''}</label>` : ''}
-  <div class="p5-btns"><button class="btn btn-fire" onclick="rtSave()">Save run</button><button class="btn btn-danger btn-sm" onclick="rtDiscard()">Discard</button></div>`}
+  <div class="p5-btns"><button class="btn btn-fire" onclick="rtSave()">Save run</button><button class="btn btn-danger btn-sm" data-hold="rtDiscard" data-hold-ask="Discard without saving?" data-hold-yes="Discard">Hold to discard</button></div>`}
   ${META.saved ? '<div class="p5-btns"><button class="btn btn-fire" onclick="rtAgain()">Run again</button><button class="btn btn-ghost" onclick="navigate(\'cardio\')">Cardio log →</button></div>' : ''}
   ${exportHTML(RUN.source === 'gps' && RUN.route.length > 1)}
 </div>`;
@@ -612,19 +611,14 @@ window.rtPause = () => {
   if (RUN.pausedAt == null) { T.pause(RUN, Date.now()); say('Paused'); } else { T.resume(RUN, Date.now()); say('Resumed'); }
   cue('select'); saveDraft(true); paint();
 };
-window.rtFinish = () => {
-  if (PHASE === 'locating' || PHASE === 'countdown') { reset(); return render(); }
-  if (PHASE !== 'running' || !RUN) return;
-  const g = RUN.goal;
-  const short = g.kind === 'distance' && RUN.source !== 'track' && RUN.dist < g.m * 0.98;
-  if (short && !confirm(`Finish now at ${fmtDist(RUN.dist)} ${u()}? The goal was ${goalLabel(g)}.`)) return;
-  finish(false);
-};
+// Both are held, not tapped (ui.js), so a stray touch cannot end a run and no
+// dialog box stops the clock. `t0` is when the press began: that is the finish.
+window.rtFinish = (t0) => { if (PHASE === 'running' && RUN) finish(false, Number(t0) || Date.now()); };
 window.rtDiscard = () => {
-  if (PHASE === 'running' && !confirm('Discard this run? Nothing will be saved.')) return;
-  if (PHASE === 'done' && !META?.saved && !confirm('Discard this run without saving?')) return;
+  if (PHASE !== 'running' && !(PHASE === 'done' && !META?.saved)) return;
   reset(); render();
 };
+window.rtCancel = () => { if (PHASE === 'locating' || PHASE === 'countdown') { reset(); render(); } };
 window.rtAgain = () => { reset(); render(); };
 window.rtSave = () => {
   if (PHASE !== 'done' || !RUN || META.saved) return;
@@ -767,8 +761,8 @@ async function drawPhoto() {
   const css = getComputedStyle(document.documentElement);
   const tok = (n, d) => css.getPropertyValue(n).trim() || d;
   const ink = tok('--photo-ink', 'white'), ink2 = tok('--photo-ink-2', 'silver'), fire = tok('--fire', 'orange'), bg = tok('--photo-bg', 'black');
-  try { await document.fonts?.load?.('700 64px "Fira Code"'); } catch { /* offline: monospace */ }
-  const font = (w, px) => `${w} ${px}px "Fira Code", ui-monospace, monospace`;
+  try { await document.fonts?.load?.('700 64px Archivo'); } catch { /* offline: monospace */ }
+  const font = (w, px) => `${w} ${px}px Archivo, system-ui, sans-serif`;
   ctx.clearRect(0, 0, W, H);
   // Background: the photo, cropped to fill, or the forge's own panel colour.
   if (PH.img) {
@@ -782,7 +776,7 @@ async function drawPhoto() {
   // Wordmark.
   ctx.fillStyle = fire; ctx.font = font(700, 30); ctx.textBaseline = 'alphabetic'; ctx.textAlign = 'left';
   if ('letterSpacing' in ctx) ctx.letterSpacing = '6px';
-  ctx.fillText('FITNESS FORGE', 64, 96);
+  ctx.fillText('Fitness Forge', 64, 96);
   if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
   // Route(s).
   const statsH = PH.showStats ? 380 : 0;
@@ -808,12 +802,12 @@ async function drawPhoto() {
     const y0 = H - statsH + 60;
     ctx.fillStyle = ink2; ctx.font = font(600, 30);
     if ('letterSpacing' in ctx) ctx.letterSpacing = '4px';
-    ctx.fillText(`${PH.title}`.toUpperCase().slice(0, 40), 64, y0);
-    ctx.font = font(400, 28); ctx.fillText(PH.sub.toUpperCase().slice(0, 48), 64, y0 + 46);
+    ctx.fillText(`${PH.title}`.slice(0, 40), 64, y0);
+    ctx.font = font(400, 28); ctx.fillText(PH.sub.slice(0, 48), 64, y0 + 46);
     const colW = (W - 128) / PH.stats.length;
     PH.stats.forEach(([label, value], i) => {
       const x = 64 + i * colW;
-      ctx.fillStyle = ink2; ctx.font = font(600, 24); ctx.fillText(label.toUpperCase(), x, y0 + 140);
+      ctx.fillStyle = ink2; ctx.font = font(600, 24); ctx.fillText(label, x, y0 + 140);
       if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
       ctx.fillStyle = ink; let px = 72; ctx.font = font(700, px);
       while (ctx.measureText(value).width > colW - 24 && px > 34) { px -= 4; ctx.font = font(700, px); }

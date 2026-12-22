@@ -159,7 +159,7 @@ window.libOpenCreate = () => {
   overlay.innerHTML = `
 <div class="modal" style="max-width:440px" onclick="event.stopPropagation()">
   <div class="modal-head">
-    <div><div class="label" style="margin-bottom:4px">Your Library</div><div class="display" style="font-size:1.3rem">CREATE EXERCISE</div></div>
+    <div><div class="label" style="margin-bottom:4px">Your library</div><div class="display" style="font-size:1.3rem">Create exercise</div></div>
     <button class="modal-close" onclick="libCloseCreate()" aria-label="Close">✕</button>
   </div>
   <div class="modal-body">
@@ -189,7 +189,7 @@ window.libOpenCreate = () => {
     </select>
     <label class="label">Muscle groups</label>
     <div id="create-grps" class="lib-chips" style="margin-top:6px">
-      ${MUSCLE_GROUPS.map(g => `<button class="lib-chip" data-grp="${g.id}" style="--chip:${g.color}" onclick="libToggleCreateGrp('${g.id}')">${g.icon} ${g.label}</button>`).join('')}
+      ${MUSCLE_GROUPS.map(g => `<button class="lib-chip" data-grp="${g.id}" style="--chip:${g.color}" onclick="libToggleCreateGrp('${g.id}')">${g.label}</button>`).join('')}
     </div>
     <button class="btn btn-fire btn-lg w100" style="margin-top:18px" onclick="libSaveCreate()">Save Exercise</button>
   </div>
@@ -223,7 +223,7 @@ ${pageHeader('Exercise Library', { eyebrow: 'Reference', sub: `${total} exercise
   <div id="lib-equip-seg" class="seg" style="margin-bottom:10px">
     <button class="seg-btn ${_equip === 'all' ? 'active' : ''}" data-equip="all" onclick="libSetEquip('all')">All Equipment</button>
     ${EQUIPMENT_OPTIONS.map(o => `
-      <button class="seg-btn ${_equip === o.id ? 'active' : ''}" data-equip="${o.id}" onclick="libSetEquip('${o.id}')">${o.icon} ${o.label}</button>`).join('')}
+      <button class="seg-btn ${_equip === o.id ? 'active' : ''}" data-equip="${o.id}" onclick="libSetEquip('${o.id}')">${o.label}</button>`).join('')}
   </div>
   <div id="lib-diff-seg" class="seg" style="margin-bottom:10px">
     ${DIFF_OPTIONS.map(o => `
@@ -232,7 +232,7 @@ ${pageHeader('Exercise Library', { eyebrow: 'Reference', sub: `${total} exercise
   <div id="lib-grp-chips" class="lib-chips">
     <button class="lib-chip ${_grp === 'all' ? 'active' : ''}" data-grp="all" onclick="libSetGrp('all')">All</button>
     ${MUSCLE_GROUPS.map(g => `
-      <button class="lib-chip ${_grp === g.id ? 'active' : ''}" data-grp="${g.id}" style="--chip:${g.color}" onclick="libSetGrp('${g.id}')">${g.icon} ${g.label}</button>`).join('')}
+      <button class="lib-chip ${_grp === g.id ? 'active' : ''}" data-grp="${g.id}" style="--chip:${g.color}" onclick="libSetGrp('${g.id}')">${g.label}</button>`).join('')}
   </div>
 </div>
 

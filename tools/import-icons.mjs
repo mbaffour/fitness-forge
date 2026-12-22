@@ -64,9 +64,12 @@ const inner = (svg) => svg
   .replace(/\s{2,}/g, ' ')
   .trim();
 
+// Used by name through icon('…'), with no emoji behind them.
+const NAMED = ['menu', 'chevron-left', 'chevron-right', 'ellipsis', 'plus', 'trash-2', 'repeat-2', 'link-2', 'list-checks', 'circle-play', 'calculator'];
+
 const icons = {};
 const missing = [];
-for (const name of new Set(Object.values(MAP))) {
+for (const name of new Set([...Object.values(MAP), ...NAMED])) {
   const f = path.join(DIR, `${name}.svg`);
   if (!fs.existsSync(f)) { missing.push(name); continue; }
   const body = inner(fs.readFileSync(f, 'utf8'));

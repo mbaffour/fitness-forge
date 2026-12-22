@@ -68,7 +68,7 @@ export function renderEquipment() {
         ${exPreviewHTML(meta, { variant: 'thumb' }) || `<div class="ov-ex-noimg">${meta.type === 'compound' ? '🏋️' : '💪'}</div>`}
       </div>
       <div class="ov-ex-body">
-        <div class="ov-ex-name" onclick="openExDetail('${ex.id}')">${ex.name} <span style="font-size:9px;color:var(--fire);opacity:0.7">↗</span></div>
+        <div class="ov-ex-name" onclick="openExDetail('${ex.id}')">${ex.name} <span style="font-size:11px;color:var(--fire);opacity:0.7">↗</span></div>
         <div class="ov-ex-chips">${(meta.groups || []).map(muscleChip).join('')}</div>
         <div class="ov-ex-scheme"><span class="mono fire">${ex.sets}</span> sets · <span class="mono">${ex.reps}</span> reps · <span class="mono muted">${ex.rest}</span> rest</div>
         <div class="ov-target"><span class="ov-target-tag ov-tag-${t.tag}">${t.tag}</span><span class="mono ov-target-load">${t.load}</span><span class="ov-target-why">${t.why}</span></div>
@@ -100,14 +100,14 @@ export function renderEquipment() {
   return `
 <div class="page-header">
   <div class="label mb-2">Equipment Workout</div>
-  <h1 class="display page-title">TRAIN WITH WHAT YOU HAVE</h1>
+  <h1 class="display page-title">Train with what you have</h1>
   <div class="page-sub">Pick your gear — every exercise shown is one you can actually do.</div>
 </div>
 
-${sectionHead('Quick Setups')}
+${sectionHead('Quick setups')}
 <div class="eq-grid mb-4">${presetChips}</div>
 
-${sectionHead('Your Equipment')}
+${sectionHead('Your equipment')}
 <div class="eq-grid">${itemChips}</div>
 <div class="flex f-wrap gap-2 mt-4">
   <button class="btn btn-ghost btn-sm" onclick="equipSaveProfile()">💾 Save as Gym Profile</button>
@@ -130,7 +130,7 @@ ${sectionHead('Session')}
   <div class="ov-ex-list">${rows}</div>
 </div>
 
-${sectionHead('Coverage With This Equipment')}
+${sectionHead('Coverage with this equipment')}
 <div class="page-sub mb-3" style="margin-top:-8px">${hit}/${MUSCLE_GROUPS.length} muscle groups trainable · number = exercises available</div>
 <div class="cov-grid">${coverageGrid}</div>
 `;

@@ -11,7 +11,6 @@ import { toast } from './ui.js';
 import { cue } from './feedback.js';
 import { exThumbHTML } from './modal.js';
 import { programProgress as progress, sessionKey, requiredItems, sessionMinutes, prescribedSession } from './program-tools.js';
-import { programArt } from './program-art.js';
 import { programVisualsHTML } from './program-visuals.js';
 import { programSuggestion, programProfile } from './program-coach.js';
 
@@ -25,6 +24,13 @@ let _peek = null;        // program id expanded in the catalog
 
 // ── ACTIVE PROGRAM STATE ─────────────────────────────────────────────────────
 // state.goalProgram = { id, startedAt, done: ['w1d0', 'w1d1', …] }
+// The program's own first movement with a photo.
+function coverHTML(prog) {
+  const ids = (prog.sessions || []).flatMap((x) => (x.exercises || x.ex || []).map((e) => e.id || e.exId || e[0] || e));
+  const id = ids.find((k) => EXERCISES[k]?.imgKey) || ids.find((k) => EXERCISES[k]);
+  return id ? exThumbHTML({ ...EXERCISES[id], id }) : '';
+}
+
 function trainingProfile() { return programProfile(state.profile || {}, state.bodyLog || []); }
 function active() { return state.goalProgram || null; }
 
@@ -78,7 +84,7 @@ function activeHTML() {
     <div class="pg-active-head">
       <div>
         <div class="label" style="margin-bottom:4px">Active program</div>
-        <div class="pg-active-name">${prog.icon} ${prog.name.toUpperCase()}</div>
+        <div class="pg-active-name">${prog.name}</div>
         <div class="dim fs12" style="margin-top:4px">Goal — ${prog.goal}</div>
       </div>
       <button class="btn btn-ghost btn-sm" onclick="programQuit()">Change</button>
@@ -203,7 +209,7 @@ function cardHTML(prog) {
   <div class="card pg-card ${open ? 'is-open' : ''}">
     <div class="pg-card-head" onclick="programPeek('${prog.id}')" role="button" tabindex="0" aria-expanded="${open}" aria-controls="pg-detail-${prog.id}"
          onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();programPeek('${prog.id}')}">
-      <div class="pg-art-wrap">${programArt(prog.cat)}</div>
+      <div class="pg-cover">${coverHTML(prog)}</div>
       <div class="pg-card-main">
         <div class="pg-card-name">${prog.name}</div>
         <div class="pg-card-meta">${prog.weeks} weeks · ${prog.days}×/week · ~${sessionMinutes(prescribedSession(prog, 0, 1, trainingProfile()))} min</div>
@@ -216,7 +222,7 @@ function cardHTML(prog) {
     <div class="pg-card-actions">
       ${isActive
         ? `<button class="btn btn-secondary btn-sm" disabled>Currently active</button>`
-        : `<button class="btn btn-fire btn-sm" onclick="programStart('${prog.id}')">Start ${prog.weeks}-week program</button>`}
+        : `<button class="btn btn-secondary btn-sm w100" onclick="programStart('${prog.id}')">Start ${prog.weeks}-week program</button>`}
     </div>
   </div>`;
 }
@@ -244,7 +250,7 @@ function challengeHTML() {
         <div class="pg-active-head">
           <div>
             <div class="label" style="margin-bottom:4px">Active challenge</div>
-            <div class="pg-active-name">${c.icon} ${c.name.toUpperCase()}</div>
+            <div class="pg-active-name">${c.name}</div>
           </div>
           <button class="btn btn-ghost btn-sm" onclick="challengeQuit()">Quit</button>
         </div>
@@ -281,16 +287,16 @@ function challengeHTML() {
     ${CHALLENGES.map(c => `
       <div class="card pg-card">
         <div class="pg-card-head" style="cursor:default">
-          <div class="pg-icon">${c.icon}</div>
+          <div class="pg-cover">${c.exId && EXERCISES[c.exId] ? exThumbHTML({ ...EXERCISES[c.exId], id: c.exId }) : `<span class="ex-thumb log-ic">${c.icon}</span>`}</div>
           <div class="pg-card-main">
             <div class="pg-card-name">${c.name}</div>
             <div class="pg-card-meta">${c.days} days · ends at ${challengeTarget(c, c.days - 1)} ${c.unit}</div>
             <div class="pg-card-blurb">${c.blurb}</div>
-            <div class="ch-reward">🏅 ${c.reward}</div>
+            <div class="ch-reward">Earns “${c.reward}”</div>
           </div>
         </div>
         <div class="pg-card-actions">
-          <button class="btn btn-fire btn-sm" onclick="challengeStart('${c.id}')">Start ${c.days}-day challenge</button>
+          <button class="btn btn-secondary btn-sm w100" onclick="challengeStart('${c.id}')">Start ${c.days}-day challenge</button>
         </div>
       </div>`).join('')}
   </div>`;
@@ -330,18 +336,18 @@ window.programsTab = (t) => { _tab = t; rerender(); };
 export function renderPrograms() {
   const list = filteredPrograms();
   const chips = [{ id: 'all', label: 'All', icon: '◆' }, ...PROGRAM_CATEGORIES].map(c => `
-    <button class="seg-btn ${_cat === c.id ? 'active' : ''}" onclick="programFilter('${c.id}')">${c.icon} ${c.label}</button>`).join('');
+    <button class="seg-btn ${_cat === c.id ? 'active' : ''}" onclick="programFilter('${c.id}')">${c.label}</button>`).join('');
 
   return `
   <div class="page-header pg-header">
     <div class="label" style="margin-bottom:6px">Train with a target</div>
-    <h1 class="display page-title">PROGRAMS</h1>
+    <h1 class="display page-title">Programs</h1>
     <div class="page-sub">Build a routine around your goal, your equipment and your week. Preview the sessions, then train with a clear next step.</div>
   </div>
 
   <div class="seg" style="margin-bottom:16px">
-    <button class="seg-btn ${_tab === 'programs' ? 'active' : ''}" onclick="programsTab('programs')">🗺 Programs</button>
-    <button class="seg-btn ${_tab === 'challenges' ? 'active' : ''}" onclick="programsTab('challenges')">🏅 Challenges</button>
+    <button class="seg-btn ${_tab === 'programs' ? 'active' : ''}" onclick="programsTab('programs')">Programs</button>
+    <button class="seg-btn ${_tab === 'challenges' ? 'active' : ''}" onclick="programsTab('challenges')">Challenges</button>
   </div>
 
   ${_tab === 'challenges' ? challengeHTML() : `
@@ -432,7 +438,7 @@ window.programStartSession = (idx, week = null) => {
   }));
   // Progress is earned only when working sets are saved.
   const key = sessionKey(viewWeek, idx);
-  window.startActiveWorkout(`program-${prog.id}-${key}`, `${prog.name.toUpperCase()} · ${sess.label.toUpperCase()}`, exercises, 'strength', prog.overload ? {
+  window.startActiveWorkout(`program-${prog.id}-${key}`, `${prog.name} · ${sess.label}`, exercises, 'strength', prog.overload ? {
     programId: prog.id, programWeek: viewWeek, programDeload: sess.deload,
     programProgression: prog.overload, programRestSeconds: prog.restSeconds,
   } : null);

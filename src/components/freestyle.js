@@ -4,6 +4,7 @@
 //   → personalised session with weight suggestions
 // ════════════════════════════════════════
 
+import { muscleFigure } from './analytics.js';
 import { MUSCLE_GROUPS, getExercisesForGroup, rankedForGroup, EXERCISES } from '../data/exercises.js';
 import { state, formatWeight, weightUnitLabel } from '../store.js';
 import { suggestNextSet } from '../engine/overload.js';
@@ -53,7 +54,7 @@ export function renderFreestyle() {
   return `
 <div class="page-header">
   <div class="label" style="margin-bottom:6px">Build a Session</div>
-  <h1 class="display page-title">FREESTYLE</h1>
+  <h1 class="display page-title">Freestyle</h1>
   <div class="page-sub">Pick your targets → get a custom session on the spot</div>
 </div>
 
@@ -68,24 +69,21 @@ ${!hasProfile ? `
 ` : ''}
 
 <!-- STEP 1: MUSCLE GROUPS -->
-<div class="sec-head" style="margin-bottom:16px">Step 1 — Pick muscle groups to train</div>
+<div class="sec-head" style="margin-bottom:16px">Muscles</div>
 <div class="muscle-grid" id="muscle-grid">
   ${MUSCLE_GROUPS.map(g => `
-    <div class="muscle-tile ${selectedGroups.includes(g.id) ? 'selected' : ''}"
-         onclick="toggleMuscle('${g.id}')"
-         style="${selectedGroups.includes(g.id) ? `border-color:${g.color};background:rgba(${hexToRgb(g.color)},0.1)` : ''}">
-      <div class="tile-icon">${g.icon}</div>
-      <div class="tile-label">${g.label}</div>
-    </div>
+    <button class="muscle-tile ${selectedGroups.includes(g.id) ? 'selected' : ''}" aria-pressed="${selectedGroups.includes(g.id)}" onclick="toggleMuscle('${g.id}')">
+      ${muscleFigure(g.id)}<span class="tile-label">${g.label}</span>
+    </button>
   `).join('')}
 </div>
 
 <!-- STEP 2: INTENSITY -->
-<div class="sec-head" style="margin-bottom:14px">Step 2 — Intensity</div>
+<div class="sec-head" style="margin-bottom:14px">Intensity</div>
 <div class="intensity-btns mb24" style="margin-bottom:24px">
   ${Object.entries(SCHEMES).map(([key, s]) => `
     <button class="int-btn ${selectedIntensity === key ? 'active' : ''}" onclick="setIntensity('${key}')">
-      ${key} <span style="opacity:0.6;font-size:9px">(${s.repRange} reps)</span>
+      ${key[0].toUpperCase() + key.slice(1)} <span style="opacity:0.6;font-size:11px">(${s.repRange} reps)</span>
     </button>
   `).join('')}
 </div>
@@ -93,7 +91,7 @@ ${!hasProfile ? `
 <!-- GENERATE BUTTON -->
 <div style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:32px">
   <button class="btn btn-fire btn-lg" onclick="generateFreestyle()">
-    🔥 Generate Session
+    Build session
   </button>
   ${selectedGroups.length > 0 ? `
     <button class="btn btn-ghost" onclick="clearFreestyle()">Clear</button>
@@ -103,13 +101,6 @@ ${!hasProfile ? `
 <!-- GENERATED SESSION -->
 <div id="freestyle-result"></div>
 `;
-}
-
-function hexToRgb(hex) {
-  const r = parseInt(hex.slice(1,3),16);
-  const g = parseInt(hex.slice(3,5),16);
-  const b = parseInt(hex.slice(5,7),16);
-  return `${r},${g},${b}`;
 }
 
 function buildFreestyleSession(groups, intensity, profile) {
@@ -162,7 +153,7 @@ function renderResult(exercises, intensity) {
   }
 
   return `
-<div class="sec-head" style="margin-bottom:16px">Your Session — ${exercises.length} exercises</div>
+<div class="sec-head" style="margin-bottom:16px">Your session — ${exercises.length} exercises</div>
 
 <div class="alert alert-neutral mb24" style="margin-bottom:16px">
   <span>📋</span>
@@ -176,20 +167,20 @@ function renderResult(exercises, intensity) {
       ${exThumbHTML(ex)}
       <div style="flex:1">
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-          <div style="font-weight:500;font-size:14px">${ex.name}</div>
-          <span class="tag ${ex.type==='compound'?'t-fire':'t-steel'}" style="font-size:8px">${ex.type}</span>
+          <div style="font-weight:500;font-size:15px">${ex.name}</div>
+          <span class="tag ${ex.type==='compound'?'t-fire':'t-steel'}" style="font-size:11px">${ex.type}</span>
         </div>
         <div class="muted fs12 mt4" style="margin-top:4px">${ex.muscle}</div>
         ${ex.suggestion ? `
-          <div style="font-family:var(--ff-mono);font-size:10px;color:var(--forge-green);margin-top:4px">
+          <div style="font-family:var(--ff-mono);font-size:12px;color:var(--forge-green);margin-top:4px">
             💡 ${ex.suggestion.text}
           </div>
         ` : ''}
       </div>
       <div style="text-align:right;min-width:90px">
-        <div class="mono fire" style="font-size:13px;font-weight:600">${ex.sets} × ${ex.reps}</div>
-        <div class="mono muted" style="font-size:10px;margin-top:2px">${ex.rest} rest</div>
-        <div class="muted" style="font-size:10px;margin-top:4px">Tap for form →</div>
+        <div class="mono fire" style="font-size:14px;font-weight:600">${ex.sets} × ${ex.reps}</div>
+        <div class="mono muted" style="font-size:12px;margin-top:2px">${ex.rest} rest</div>
+        <div class="muted" style="font-size:12px;margin-top:4px">Tap for form →</div>
       </div>
     </div>
   `).join('')}

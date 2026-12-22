@@ -138,16 +138,16 @@ export function renderCalisthenics() {
   return `
 <!-- ── HEADER ────────────────────────────────────── -->
 <div class="page-header">
-  <div class="label" style="margin-bottom:6px">Bodyweight Training</div>
-  <h1 class="display page-title">CALISTHENICS</h1>
+  <div class="label" style="margin-bottom:6px">Bodyweight training</div>
+  <h1 class="display page-title">Calisthenics</h1>
   <div class="page-sub">Master your bodyweight — anywhere, no equipment needed</div>
 </div>
 
 <!-- ── LEVEL SELECTOR ───────────────────────────── -->
-<div class="sec-head" style="margin-bottom:14px">Training Level</div>
+<div class="sec-head" style="margin-bottom:14px">Training level</div>
 <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:32px">
   ${['beginner','intermediate','advanced'].map(lvl => `
-    <button class="btn ${selectedLevel === lvl ? 'btn-fire' : 'btn-ghost'}"
+    <button class="seg-btn ${selectedLevel === lvl ? 'active' : ''}"
             onclick="setCaliLevel('${lvl}')">
       ${lvl === 'beginner' ? '🌱' : lvl === 'intermediate' ? '📈' : '🏆'}
       ${lvl.charAt(0).toUpperCase() + lvl.slice(1)}
@@ -168,14 +168,14 @@ export function renderCalisthenics() {
       <div style="flex:1;min-width:0">
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:5px">
           <span style="font-family:var(--ff-mono);font-size:0.85rem;font-weight:600;color:var(--text)">${c.label}</span>
-          <span class="tag ${c.diff==='beg'?'t-dim':c.diff==='int'?'t-steel':'t-fire'}" style="font-size:8px">${lvl}</span>
-          <span style="font-family:var(--ff-mono);font-size:0.7rem;color:var(--text-3)">${c.rounds} rounds</span>
+          <span class="tag ${c.diff==='beg'?'t-dim':c.diff==='int'?'t-steel':'t-fire'}" style="font-size:11px">${lvl}</span>
+          <span style="font-family:var(--ff-mono);font-size:0.8rem;color:var(--text-3)">${c.rounds} rounds</span>
         </div>
-        <div style="font-family:var(--ff-mono);font-size:0.72rem;color:var(--text-2);margin-bottom:8px">${c.desc}</div>
+        <div style="font-family:var(--ff-mono);font-size:0.8rem;color:var(--text-2);margin-bottom:8px">${c.desc}</div>
         <div style="display:flex;flex-wrap:wrap;gap:4px">
           ${c.exercises.map(id => {
             const ex = EXERCISES[id];
-            return ex ? `<span class="tag t-dim" style="font-size:8px">${ex.name}</span>` : '';
+            return ex ? `<span class="tag t-dim" style="font-size:11px">${ex.name}</span>` : '';
           }).join('')}
         </div>
       </div>
@@ -187,7 +187,7 @@ export function renderCalisthenics() {
 </div>
 
 <!-- ── EXERCISE LIBRARY ──────────────────────────── -->
-<div class="sec-head" style="margin-bottom:20px">Exercise Library</div>
+<div class="sec-head" style="margin-bottom:20px">Exercise library</div>
 ${CALI_CATEGORIES.map(cat => {
   const available = cat.ids
     .map(id => ({ id, ...(EXERCISES[id] || {}) }))
@@ -198,9 +198,9 @@ ${CALI_CATEGORIES.map(cat => {
 <div style="margin-bottom:28px">
   <div style="display:flex;align-items:center;gap:8px;margin-bottom:12px">
     <span style="font-size:15px">${cat.icon}</span>
-    <span style="font-family:var(--ff-mono);font-size:0.7rem;font-weight:600;letter-spacing:0.12em;text-transform:uppercase;color:var(--text-2)">${cat.label}</span>
-    <span style="font-family:var(--ff-mono);font-size:0.65rem;color:var(--text-3)">${cat.desc}</span>
-    <span style="font-family:var(--ff-mono);font-size:0.65rem;color:var(--text-3);padding:2px 6px;border:1px solid var(--border);border-radius:var(--r-sm);margin-left:auto">${available.length} exercises</span>
+    <span style="font-family:var(--ff-mono);font-size:0.8rem;font-weight:600;color:var(--text-2)">${cat.label}</span>
+    <span style="font-family:var(--ff-mono);font-size:0.75rem;color:var(--text-3)">${cat.desc}</span>
+    <span style="font-family:var(--ff-mono);font-size:0.75rem;color:var(--text-3);padding:2px 6px;border:1px solid var(--border);border-radius:var(--r-sm);margin-left:auto">${available.length} exercises</span>
   </div>
   <div style="display:flex;flex-direction:column;gap:6px">
     ${available.map(ex => `
@@ -209,19 +209,19 @@ ${CALI_CATEGORIES.map(cat => {
         <div style="flex:1;min-width:0">
           <div style="font-family:var(--ff-mono);font-size:0.85rem;font-weight:600;color:var(--text);margin-bottom:4px">${ex.name}</div>
           <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap">
-            <span class="tag ${ex.diff==='adv'?'t-fire':ex.diff==='int'?'t-steel':'t-dim'}" style="font-size:8px">
+            <span class="tag ${ex.diff==='adv'?'t-fire':ex.diff==='int'?'t-steel':'t-dim'}" style="font-size:11px">
               ${ex.diff==='beg'?'Beginner':ex.diff==='int'?'Intermediate':'Advanced'}
             </span>
-            ${ex.type ? `<span class="tag t-dim" style="font-size:8px">${ex.type}</span>` : ''}
-            ${ex.caliOnly ? `<span class="tag t-cali" style="font-size:8px">skill</span>` : ''}
-            <span style="font-family:var(--ff-mono);font-size:0.7rem;color:var(--text-2)">${ex.muscle || ''}</span>
+            ${ex.type ? `<span class="tag t-dim" style="font-size:11px">${ex.type}</span>` : ''}
+            ${ex.caliOnly ? `<span class="tag t-cali" style="font-size:11px">skill</span>` : ''}
+            <span style="font-family:var(--ff-mono);font-size:0.8rem;color:var(--text-2)">${ex.muscle || ''}</span>
           </div>
         </div>
         <div style="text-align:right;flex-shrink:0;display:flex;flex-direction:column;align-items:flex-end;justify-content:center;gap:4px;max-width:180px">
-          <div style="font-family:var(--ff-mono);font-size:0.8rem;color:var(--fire);font-weight:600">${caliTarget(ex.id).text}</div>
+          <div style="font-family:var(--ff-mono);font-size:0.875rem;color:var(--fire);font-weight:600">${caliTarget(ex.id).text}</div>
           ${caliTarget(ex.id).why
-            ? `<div style="font-family:var(--ff-mono);font-size:0.62rem;color:var(--text-2);line-height:1.35">${caliTarget(ex.id).why}</div>`
-            : `<div style="font-family:var(--ff-mono);font-size:0.65rem;color:var(--text-3)">Tap for form ↗</div>`}
+            ? `<div style="font-family:var(--ff-mono);font-size:0.72rem;color:var(--text-2);line-height:1.35">${caliTarget(ex.id).why}</div>`
+            : `<div style="font-family:var(--ff-mono);font-size:0.75rem;color:var(--text-3)">Tap for form ↗</div>`}
         </div>
       </div>
     `).join('')}
@@ -231,15 +231,15 @@ ${CALI_CATEGORIES.map(cat => {
 }).join('')}
 
 <!-- ── SKILL PROGRESSIONS ─────────────────────────── -->
-<div class="sec-head" style="margin-bottom:14px">Skill Progressions</div>
+<div class="sec-head" style="margin-bottom:14px">Skill progressions</div>
 <div style="display:flex;flex-direction:column;gap:8px;margin-bottom:32px">
   ${PROGRESSIONS.map((p, i) => `
   <div class="card" style="padding:14px 16px">
     <div style="display:flex;align-items:flex-start;gap:12px">
-      <div style="width:24px;height:24px;border-radius:50%;background:var(--fire-dim);border:1px solid var(--fire);display:flex;align-items:center;justify-content:center;font-family:var(--ff-mono);font-size:10px;color:var(--fire);font-weight:700;flex-shrink:0;margin-top:1px">${i+1}</div>
+      <div style="width:24px;height:24px;border-radius:50%;background:var(--fire-dim);border:1px solid var(--fire);display:flex;align-items:center;justify-content:center;font-family:var(--ff-mono);font-size:12px;color:var(--fire);font-weight:700;flex-shrink:0;margin-top:1px">${i+1}</div>
       <div>
         <div style="font-family:var(--ff-mono);font-size:0.82rem;font-weight:600;color:var(--text);margin-bottom:5px">${p.skill}</div>
-        <div style="font-family:var(--ff-mono);font-size:0.72rem;color:var(--text-2);line-height:1.6">${p.steps[0]}</div>
+        <div style="font-family:var(--ff-mono);font-size:0.8rem;color:var(--text-2);line-height:1.6">${p.steps[0]}</div>
       </div>
     </div>
   </div>
@@ -248,7 +248,7 @@ ${CALI_CATEGORIES.map(cat => {
 
 <!-- ── RECENT SESSIONS ───────────────────────────── -->
 ${recentSessions.length ? `
-<div class="sec-head" style="margin-bottom:14px">Recent Sessions</div>
+<div class="sec-head" style="margin-bottom:14px">Recent sessions</div>
 <div style="display:flex;flex-direction:column;gap:6px;margin-bottom:32px">
   ${recentSessions.map(s => {
     const d = new Date(s.date);
@@ -259,9 +259,9 @@ ${recentSessions.length ? `
   <div class="card" style="padding:12px 14px;display:flex;align-items:center;gap:12px">
     <div style="flex:1;min-width:0">
       <div style="font-family:var(--ff-mono);font-size:0.82rem;font-weight:600;color:var(--text);margin-bottom:2px">${s.workoutLabel || 'Calisthenics'}</div>
-      <div style="font-family:var(--ff-mono);font-size:0.7rem;color:var(--text-2)">${dateStr}${exCount ? ` · ${exCount} exercises` : ''}${dur ? ` · ${dur}` : ''}</div>
+      <div style="font-family:var(--ff-mono);font-size:0.8rem;color:var(--text-2)">${dateStr}${exCount ? ` · ${exCount} exercises` : ''}${dur ? ` · ${dur}` : ''}</div>
     </div>
-    <span class="tag t-cali" style="font-size:8px;flex-shrink:0">DONE</span>
+    <span class="tag t-cali" style="font-size:11px;flex-shrink:0">Done</span>
   </div>
     `;
   }).join('')}

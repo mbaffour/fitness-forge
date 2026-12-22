@@ -10,9 +10,9 @@ import { programSuggestion, programProfile } from './program-coach.js';
 
 import { state, logSession, saveOk, recordPR, clampReps, clampSeconds, MAX_WEIGHT_LB, MAX_REPS, updateStreak, checkFirstSession, formatWeight, weightUnitLabel, toStoredWeight, toDisplayWeight, weightInputStep } from '../store.js';
 import { suggestNextSet, detectPR, computeSessionVolume, estimateOneRepMax } from '../engine/overload.js';
-import { EXERCISES, isStretch, subOf, rankedForGroup } from '../data/exercises.js';
-import { cue, acquireWakeLock, releaseWakeLock, notify, countUp, sparkBurst } from './feedback.js';
-import { toast } from './ui.js';
+import { EXERCISES, MUSCLE_GROUPS, isStretch, subOf, rankedForGroup } from '../data/exercises.js';
+import { cue, acquireWakeLock, releaseWakeLock, notify, countUp, reducedMotion } from './feedback.js';
+import { toast, hideToast, icon } from './ui.js';
 
 let sessionState = null;  // current in-progress session
 let timerInterval = null;
@@ -34,42 +34,91 @@ function isUnilateral(exId, exData) {
 }
 
 // ── REST TIMER ──
-let restInterval  = null;
-let restTimeLeft  = 0;
-let restPaused    = false;
-let restNextUp    = '';   // "next up" label shown in the rest bar
+// Time comes from the clock, not from counting ticks: a locked phone or a
+// background tab runs a one-second interval late or not at all, so a counted
+// 90 s rest could last several minutes. The bar is built once and only its
+// text changes, so a tap never lands on a button that was just replaced.
+let _rest = null;   // { endAt, total, pausedLeft (ms, or null), ex, iv, shown }
+let _restGone = null;
 
-function startRestTimer(seconds, nextUp = '') {
-  clearInterval(restInterval);
-  restTimeLeft = seconds;
-  restPaused   = false;
-  restNextUp   = nextUp;
-  renderRestBar();
-  restInterval = setInterval(tickRest, 1000);
+const _restMs = () => (_rest ? (_rest.pausedLeft ?? _rest.endAt - Date.now()) : 0);
+const _restTxt = (s) => (s >= 60 ? `${Math.floor(s / 60)}:${pad(s % 60)}` : String(s));
+
+// `ex` is the exercise just done; what comes next is worked out from it, so
+// deleting a set or swapping an exercise mid-rest keeps the label right.
+function startRestTimer(seconds, ex) {
+  stopRestTimer();
+  if (!(seconds > 0)) return;
+  _rest = { endAt: Date.now() + seconds * 1000, total: seconds * 1000, pausedLeft: null, ex, shown: null };
+  _rest.iv = setInterval(tickRest, 250);
+  const bar = document.createElement('div');
+  bar.id = 'rest-timer-bar';
+  bar.className = 'rest-timer-bar';
+  bar.setAttribute('role', 'group');
+  bar.setAttribute('aria-label', 'Rest timer');
+  bar.innerHTML = `
+    <div class="rest-track"><i id="rest-fill"></i></div>
+    <div class="rest-main">
+      <div class="rest-countdown" id="rest-cd" role="timer"></div>
+      <div class="rest-text"><div class="rest-label" id="rest-state">Rest</div><div class="rest-next" id="rest-next"></div></div>
+    </div>
+    <div class="rest-controls">
+      <button class="rest-btn" onclick="adjustRest(-15)" aria-label="15 seconds less">−15s</button>
+      <button class="rest-btn" onclick="adjustRest(30)" aria-label="30 seconds more">+30s</button>
+      <button class="rest-btn" id="rest-pause" onclick="toggleRestPause()">Pause</button>
+      <button class="rest-btn" onclick="skipRest()">Skip</button>
+    </div>`;
+  document.body.appendChild(bar);
+  _paintNextUp();
+  tickRest();
+  _restSpace();
+}
+
+const _restNext = () => { const i = sessionState?.exercises.indexOf(_rest?.ex) ?? -1; return i < 0 ? '' : _nextUpLabel(i); };
+function _paintNextUp() {
+  const el = document.getElementById('rest-next');
+  if (el && _rest) el.textContent = _restNext();
+}
+
+// Room for the bar: messages sit above it and the page can scroll clear of it.
+function _restSpace() {
+  const h = document.getElementById('rest-timer-bar')?.offsetHeight || 0;
+  document.documentElement.style.setProperty('--rest-h', `${h}px`);
 }
 
 function tickRest() {
-  if (restPaused) return;
-  restTimeLeft--;
-  if (restTimeLeft <= 0) {
-    clearInterval(restInterval);
-    restInterval = null;
-    cue('finish');
-    // Local notification when the app is backgrounded (opt-in). Offline-safe.
-    if (document.hidden && state.settings?.restNotify) {
-      notify('Rest complete 🔥', restNextUp ? `Next: ${restNextUp}` : 'Time for your next set.');
-    }
-    _restoreTitle();
-    const bar = document.getElementById('rest-timer-bar');
-    if (bar) {
-      bar.innerHTML = `<span class="rest-done-flash">REST DONE — GO! 🔥</span>`;
-      setTimeout(() => bar?.remove(), 1800);
-    }
-    return;
-  }
-  if (restTimeLeft <= 3) cue('tick');  // soft countdown ticks for the last 3s
-  updateRestBar();
+  if (!_rest) return;
+  const ms = _restMs(), left = Math.max(0, Math.ceil(ms / 1000));
+  if (ms <= 0) return _restDone(-ms);
+  const fill = document.getElementById('rest-fill');
+  if (fill) fill.style.transform = `scaleX(${Math.min(1, ms / _rest.total).toFixed(4)})`;
+  if (left === _rest.shown) return;
+  // Soft ticks for the last 3 s — not when a nudge or a resume lands there.
+  if (left <= 3 && _rest.shown === left + 1 && _rest.pausedLeft == null) cue('tick');
+  _rest.shown = left;
+  const cd = document.getElementById('rest-cd');
+  if (cd) cd.textContent = _restTxt(left);
+  document.getElementById('rest-timer-bar')?.classList.toggle('urgent', left <= 10);
   updateTitleCountdown();
+}
+
+function _restDone(overMs) {
+  const nextUp = _restNext();
+  clearInterval(_rest.iv);
+  _rest = null;
+  cue('finish');
+  // Local notification when the app is backgrounded (opt-in). Offline-safe.
+  if (document.hidden && state.settings?.restNotify) {
+    notify('Rest complete 🔥', nextUp ? `Next: ${nextUp}` : 'Time for your next set.');
+  }
+  _restoreTitle();
+  const bar = document.getElementById('rest-timer-bar');
+  if (!bar) return;
+  const over = Math.round(overMs / 1000);
+  bar.classList.add('is-done');
+  bar.innerHTML = `<div class="rest-main"><div class="rest-done-flash" role="status">Rest done${over > 4 ? ` · ${_restTxt(over)}${over < 60 ? 's' : ''} ago` : ''}</div>${nextUp ? `<div class="rest-next">${nextUp}</div>` : ''}</div>`;
+  _restSpace();
+  _restGone = setTimeout(stopRestTimer, 2500);
 }
 
 // ── Tab-title countdown ──
@@ -78,64 +127,41 @@ function tickRest() {
 const _origTitle = document.title;
 
 function updateTitleCountdown() {
-  if (!document.hidden) { _restoreTitle(); return; }
-  const m = Math.floor(restTimeLeft / 60);
-  const s = restTimeLeft % 60;
-  document.title = `⏱ ${m > 0 ? `${m}:${pad(s)}` : `${restTimeLeft}s`} rest — Fitness Forge`;
+  if (!document.hidden || !_rest) { _restoreTitle(); return; }
+  document.title = `⏱ ${_restTxt(_rest.shown)}${_rest.shown < 60 ? 's' : ''} rest — Fitness Forge`;
 }
 
 function _restoreTitle() {
-  if (document.title !== _origTitle) document.title = _origTitle;
+  if (document.title !== _origTitle && document.title.startsWith('⏱')) document.title = _origTitle;
 }
-
-function renderRestBar() {
-  let bar = document.getElementById('rest-timer-bar');
-  if (!bar) {
-    bar = document.createElement('div');
-    bar.id = 'rest-timer-bar';
-    bar.className = 'rest-timer-bar';
-    document.body.appendChild(bar);
-  }
-  updateRestBar();
-}
-
-function updateRestBar() {
-  const bar = document.getElementById('rest-timer-bar');
-  if (!bar) return;
-  const urgent = restTimeLeft <= 10;
-  bar.className = 'rest-timer-bar' + (urgent ? ' urgent' : '');
-  const m = Math.floor(restTimeLeft / 60);
-  const s = restTimeLeft % 60;
-  const display = m > 0 ? `${m}:${pad(s)}` : `${restTimeLeft}`;
-  bar.innerHTML = `
-    <div>
-      <div class="rest-label">Rest Timer${restNextUp ? ` · <span class="rest-next">Next: ${restNextUp}</span>` : ''}</div>
-      <div class="rest-countdown" id="rest-cd">${display}</div>
-    </div>
-    <div class="rest-controls">
-      <button class="rest-btn" onclick="toggleRestPause()">${restPaused ? '▶ Resume' : '⏸ Pause'}</button>
-      <button class="rest-btn" onclick="adjustRest(30)">+30s</button>
-      <button class="rest-btn" onclick="adjustRest(-15)">−15s</button>
-      <button class="rest-btn rest-skip" onclick="skipRest()">Skip ✕</button>
-    </div>
-  `;
-}
+document.addEventListener('visibilitychange', () => { if (_rest) { tickRest(); updateTitleCountdown(); } });
 
 function stopRestTimer() {
-  clearInterval(restInterval);
-  restInterval = null;
+  if (_rest) clearInterval(_rest.iv);
+  clearTimeout(_restGone);
+  _rest = null;
   _restoreTitle();
   document.getElementById('rest-timer-bar')?.remove();
+  document.documentElement.style.removeProperty('--rest-h');
 }
 
-
 window.toggleRestPause = () => {
-  restPaused = !restPaused;
-  updateRestBar();
+  if (!_rest) return;
+  if (_rest.pausedLeft == null) _rest.pausedLeft = Math.max(1, _rest.endAt - Date.now());
+  else { _rest.endAt = Date.now() + _rest.pausedLeft; _rest.pausedLeft = null; }
+  const paused = _rest.pausedLeft != null;
+  const b = document.getElementById('rest-pause'), l = document.getElementById('rest-state');
+  if (b) b.textContent = paused ? 'Resume' : 'Pause';
+  if (l) l.textContent = paused ? 'Paused' : 'Rest';
+  tickRest();
 };
 window.adjustRest = (delta) => {
-  restTimeLeft = Math.max(1, restTimeLeft + delta);
-  updateRestBar();
+  if (!_rest) return;
+  const ms = Math.max(1000, _restMs() + delta * 1000);
+  if (_rest.pausedLeft != null) _rest.pausedLeft = ms; else _rest.endAt = Date.now() + ms;
+  _rest.total = Math.max(_rest.total, ms);
+  _rest.shown = null;
+  tickRest();
 };
 window.skipRest = () => stopRestTimer();
 
@@ -155,6 +181,7 @@ export function startActiveWorkout(workoutId, workoutLabel, exercises, workoutTy
   }
 
   startTime = Date.now();
+  document.querySelector('.session-summary-toast')?.remove();   // the last workout's card
 
   sessionState = {
     workoutId,
@@ -245,10 +272,12 @@ export function resumeActiveWorkout() {
 
 function startTimer() {
   clearInterval(timerInterval);
-  timerInterval = setInterval(() => {
+  const tick = () => {
     const el = document.getElementById('session-timer');
-    if (el) el.textContent = formatDuration(Date.now() - startTime);
-  }, 1000);
+    if (el && startTime) el.textContent = formatDuration(Date.now() - startTime);
+  };
+  tick();
+  timerInterval = setInterval(tick, 1000);
 }
 
 function formatDuration(ms) {
@@ -275,32 +304,29 @@ function renderOverlay() {
   overlay.className = 'active-session-overlay';
   overlay.innerHTML = buildOverlayHTML();
   mainArea.appendChild(overlay);
+  _bindBlocks();
+  _startSwipe(overlay);
   document.body.classList.add('session-active');  // focus mode: hide nav chrome
   window.scrollTo(0, 0);   // started from low on a page — open at the header
+  updateVolumeDisplay();
 }
 
 function buildOverlayHTML() {
   const s = sessionState;
   return `
-<div class="session-header">
-  <div>
-    <div class="label" style="margin-bottom:4px">Active Session</div>
-    <div class="display" style="font-size:28px">${s.workoutLabel.toUpperCase()}</div>
-  </div>
-  <div style="display:flex;align-items:center;gap:16px">
-    <div class="session-timer-wrap">
-      <div class="label">Time</div>
-      <div class="mono fire" id="session-timer" style="font-size:22px;font-weight:600">00:00</div>
+<div class="session-bar">
+  <div class="session-bar-row">
+    <div class="session-bar-main">
+      <h1 class="session-title">${s.workoutLabel}</h1>
+      <div class="session-meta">
+        <span id="session-timer" class="session-clock" role="timer" aria-label="Session time">00:00</span>
+        <span><b id="session-sets-done">0</b>/<span id="session-sets-total">0</span> sets</span>
+        <span id="session-volume" hidden>${formatWeight(0)}</span>
+      </div>
     </div>
-    <button class="btn btn-danger btn-sm" onclick="cancelActiveWorkout()">✕ Cancel</button>
+    <button type="button" class="btn btn-secondary btn-sm session-finish" id="session-finish"></button>
   </div>
-</div>
-
-<div class="session-volume-bar">
-  <span class="label">Total Volume:</span>
-  <span class="mono fire" id="session-volume">${formatWeight(0)}</span>
-  <span class="label" style="margin-left:16px">Sets Done:</span>
-  <span class="mono" id="session-sets-done">0</span>
+  <div class="session-prog" aria-hidden="true"><i id="session-prog"></i></div>
 </div>
 
 <div id="session-exercises">
@@ -310,14 +336,14 @@ function buildOverlayHTML() {
 <button class="btn btn-ghost w100" style="margin-top:8px" onclick="addExerciseToSession()">+ Add Exercise</button>
 
 <div class="session-notes-wrap">
-  <label class="label">Session Notes (optional)</label>
+  <label class="label">Session notes (optional)</label>
   <textarea id="session-notes" oninput="saveSessionDraft()" placeholder="How did it feel? Any PRs, pain points, notes..."
-    style="width:100%;margin-top:8px;padding:10px;background:var(--bg-2);border:1px solid var(--border);color:var(--text);font-family:var(--ff-body);font-size:13px;border-radius:4px;resize:vertical;min-height:60px;box-sizing:border-box"></textarea>
+    style="width:100%;margin-top:8px;padding:10px;background:var(--bg-2);border:1px solid var(--border);color:var(--text);font-family:var(--ff-body);font-size:14px;border-radius:4px;resize:vertical;min-height:60px;box-sizing:border-box"></textarea>
 </div>
 
-<div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:24px;padding-bottom:40px">
-  <button class="btn btn-fire btn-lg" onclick="finishActiveWorkout()">✓ Finish &amp; Save Session</button>
-  <button class="btn btn-ghost btn-lg" onclick="cancelActiveWorkout()">✕ Discard</button>
+<div class="session-end">
+  <button class="btn btn-fire btn-lg" onclick="finishActiveWorkout()">✓ Finish &amp; save</button>
+  <button class="btn btn-danger btn-lg" data-hold="discardActiveWorkout" data-hold-ask="Discard this session and its sets?" data-hold-yes="Discard">Hold to discard</button>
 </div>
 `;
 }
@@ -331,35 +357,41 @@ function renderExerciseBlock(ex, exIdx) {
   const isBodyweight = suggestion.isBodyweight;
   const exData = EXERCISES[ex.exId];
 
-  // Ghosted "last session" performance — confirm-not-type (Hevy/Strong pattern).
-  const lastPerf = (() => {
-    for (const s of (state.sessions || [])) {
-      const e = s.exercises?.find(x => x.exId === ex.exId);
-      const done = e?.sets?.filter(x => x.completed) || [];
-      if (done.length) {
-        const mw = Math.max(...done.map(x => x.weight || 0));
-        const top = done.find(x => (x.weight || 0) === mw) || done[0];
-        return isBodyweight ? `${top.reps} reps` : `${formatWeight(mw)} × ${top.reps}`;
-      }
+  // What this lift did last time, set by set: the number to match or beat.
+  const prevSets = (() => {
+    for (const x of (state.sessions || [])) {
+      const done = x.exercises?.find(e => e.exId === ex.exId)?.sets?.filter(e => e.completed && !e.warmup) || [];
+      if (done.length) return done;
     }
-    return null;
+    return [];
   })();
+  const prevCell = (k) => {
+    const p = prevSets[k];
+    if (!p) return '–';
+    if (p.timed) return `${p.seconds}s`;
+    return isBodyweight || !(p.weight > 0) ? `${p.reps}` : `${formatWeight(p.weight, false)} × ${p.reps}`;
+  };
+  // Working sets are numbered; warm-ups are not.
+  let wk = 0;
 
   // Build existing sets
-  const existingSets = ex.sets.map((set, setIdx) => renderSetRow(exIdx, setIdx, set, isBodyweight)).join('');
+  const existingSets = ex.sets.map((set, setIdx) => renderSetRow(exIdx, setIdx, set, isBodyweight, set.warmup ? null : ++wk, set.warmup ? '' : prevCell(wk - 1))).join('');
 
-  // Next set input row
-  const nextSetNum = ex.sets.length;
-  const setsLeft = ex.targetSets - ex.sets.filter(s => s.completed && !s.warmup).length;
+  // The next set starts from the one just done: a weight you changed for set 1
+  // used to snap back to the suggestion for set 2.
+  const lastSet = [...ex.sets].reverse().find((x) => x.completed && !x.warmup);
+  const nextW = toDisplayWeight(lastSet ? lastSet.weight : ex.prescribed?.weight || suggestion.weight) || '';
+  const nextR = ex.timed ? '' : lastSet?.reps || (/^\d+$/.test(ex.prescribed?.reps || '') ? Number(ex.prescribed.reps) : 0) || suggestion.reps || '';
 
-  // Muscle tags
-  const primaryMuscles  = exData?.musclesFull?.primary  || [];
-  const secondaryMuscles = exData?.musclesFull?.secondary || [];
-  const muscleTagsHTML = primaryMuscles.length ? `
-    <div class="ex-muscles-row">
-      ${primaryMuscles.map(m => `<span class="muscle-tag">${m}</span>`).join('')}
-      ${secondaryMuscles.slice(0,2).map(m => `<span class="muscle-tag secondary">${m}</span>`).join('')}
-    </div>` : '';
+  const doneSets = ex.sets.filter(s => s.completed && !s.warmup).length;
+  const upcoming = Math.max(0, ex.targetSets - doneSets - 1);
+  const muscles = (exData?.groups || []).slice(0, 2).map(g => MUSCLE_GROUPS.find(m => m.id === g)?.label).filter(Boolean).join(', ');
+  const target = ex.prescribed
+    ? `${ex.prescribed.sets ? `${ex.prescribed.sets} × ` : ''}${ex.prescribed.reps || ex.targetReps}${ex.prescribed.weight ? ` at ${formatWeight(ex.prescribed.weight)}` : ''}${ex.prescribed.rir ? `, ${ex.prescribed.rir} reps in reserve` : ''}${ex.prescribed.sub ? ' (substitute)' : ''}${ex.prescribed.note ? `. ${ex.prescribed.note}` : ''}`
+    : '';
+  const advice = ex.prescribed?.weight ? '' : suggestion.isColdStart
+    ? (suggestion.weight && !isBodyweight ? `Start around ${formatWeight(suggestion.weight)}` : '')
+    : `${isBodyweight ? `${suggestion.reps} reps` : `${formatWeight(suggestion.weight)} × ${suggestion.reps}`}. ${suggestion.rationale}`;
 
   // Form cues
   const cuesHTML = exData?.cues?.length ? `
@@ -374,100 +406,96 @@ function renderExerciseBlock(ex, exIdx) {
   const inSuperset = !!(groupedAbove || groupedBelow);
 
   return `
-<div class="session-ex-block${inSuperset ? ' in-superset' : ''}" id="ex-block-${exIdx}" data-group="${ex.groupId || ''}">
-  ${inSuperset && !groupedAbove ? `<div class="superset-label">⛓ Superset</div>` : ''}
-  <div class="session-ex-header">
-    <div style="flex:1">
-      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-<div class="session-ex-name">${exThumbHTML({ id: ex.exId, ...(EXERCISES[ex.exId] || {}) })}<span>${ex.exName}</span></div>
-        <span class="tag t-dim" style="font-size:9px">${ex.targetSets}×${ex.timed ? 'time' : ex.targetReps}</span>
-        ${ex.timed ? `<span class="tag t-steel" style="font-size:9px">⏱ timed</span>` : ''}
-        ${ex.unilateral ? `<span class="tag t-steel" style="font-size:9px">↔ per side</span>` : ''}
-        ${pr ? `<span class="tag t-green" style="font-size:9px" title="1RM ~${formatWeight(pr.e1rm)}">PR: ${formatWeight(pr.weight, false)}×${pr.reps}</span>` : ''}
-      </div>
-      ${muscleTagsHTML}
-      ${ex.prescribed ? `<div class="overload-suggest p5-presc">🎯 Prescribed: ${ex.prescribed.sets ? `${ex.prescribed.sets} × ` : ''}${ex.prescribed.reps || ex.targetReps}${ex.prescribed.weight ? ` @ ${formatWeight(ex.prescribed.weight)}` : ''}${ex.prescribed.rir ? ` · ${ex.prescribed.rir} reps in reserve` : ''}${ex.prescribed.sub ? ' · substitute' : ''}${ex.prescribed.note ? `<span class="muted"> — ${ex.prescribed.note}</span>` : ''}</div>` : ''}
-      ${suggestion && !suggestion.isColdStart && !ex.prescribed?.weight ? `
-        <div class="overload-suggest">
-          💡 ${isBodyweight
-            ? `Target: ${suggestion.reps} reps — ${suggestion.rationale}`
-            : `${formatWeight(suggestion.weight)} × ${suggestion.reps} — ${suggestion.rationale}`
-          }
-        </div>
-      ` : suggestion.isColdStart && suggestion.weight && !ex.prescribed?.weight ? `
-        <div class="overload-suggest">💡 Start ~${isBodyweight ? 'Bodyweight' : formatWeight(suggestion.weight)}</div>
-      ` : ''}
-      ${cuesHTML}
-    </div>
-    <div class="ex-actions">
-      <button class="ex-act-btn" title="How to do it — demo, step-by-step walkthrough and video" onclick="openExDetail('${ex.exId}')">▶</button>
-      ${exIdx > 0 ? `<button class="ex-act-btn" title="${groupedAbove ? 'Un-superset' : 'Superset with exercise above'}" onclick="toggleSuperset(${exIdx})">${groupedAbove ? '⛓✕' : '⛓'}</button>` : ''}
-      <button class="ex-act-btn" title="Swap for a similar exercise" onclick="swapExercise(${exIdx})">⇄</button>
-      <button class="ex-act-btn" title="Remove exercise" onclick="removeExerciseFromSession(${exIdx})">🗑</button>
-      ${!ex.timed ? `<button class="ex-act-btn" title="Log all remaining sets with the shown weight × reps" onclick="logRemainingSets(${exIdx})">✓✓</button>` : ''}
-      <button class="btn btn-ghost btn-sm" onclick="addSetRow(${exIdx})">+ Set</button>
-    </div>
+<section class="session-ex-block${inSuperset ? ' in-superset' : ''}${isBodyweight ? ' is-bw' : ''}" id="ex-block-${exIdx}" data-group="${ex.groupId || ''}" aria-label="${ex.exName}">
+  ${inSuperset && !groupedAbove ? `<div class="superset-label">Superset</div>` : ''}
+  <header class="sx-head">
+    <button class="sx-open" onclick="openExDetail('${ex.exId}')" title="How to do it">
+      ${exThumbHTML({ id: ex.exId, ...(EXERCISES[ex.exId] || {}) })}
+      <span class="ex-row-main"><span class="ex-row-name">${ex.exName}</span>
+        <span class="ex-row-sub">${[muscles, ex.unilateral ? 'per side' : '', pr ? `best ${formatWeight(pr.weight, false)} × ${pr.reps}` : ''].filter(Boolean).join(' · ')}</span></span>
+    </button>
+    <button class="sx-more" aria-label="More for ${ex.exName}" aria-expanded="false" aria-controls="sx-menu-${exIdx}" onclick="toggleExMenu(${exIdx})">${icon('ellipsis')}</button>
+  </header>
+  <div class="sx-menu" id="sx-menu-${exIdx}" hidden>
+    <button onclick="openExDetail('${ex.exId}')">${icon('circle-play')} How to do it</button>
+    <button onclick="swapExercise(${exIdx})">${icon('repeat-2')} Swap exercise</button>
+    ${exIdx > 0 ? `<button onclick="toggleSuperset(${exIdx})">${icon('link-2')} ${groupedAbove ? 'Remove from superset' : 'Superset with the one above'}</button>` : ''}
+    ${!ex.timed ? `<button onclick="logRemainingSets(${exIdx})">${icon('list-checks')} Log all remaining sets</button>` : ''}
+    <button class="is-danger" onclick="removeExerciseFromSession(${exIdx})">${icon('trash-2')} Remove exercise</button>
   </div>
+  ${target ? `<p class="sx-note"><b>Prescribed</b> ${target}</p>` : ''}
+  ${advice ? `<p class="sx-note">${advice}</p>` : ''}
+  ${cuesHTML}
 
-  <div class="set-rows-header">
-    <span class="label" style="width:32px">#</span>
-    ${isBodyweight ? '' : `<span class="label" style="flex:1">Weight (${weightUnitLabel()})</span>`}
-    <span class="label" style="flex:1">${ex.timed ? 'Time (s)' : ex.unilateral ? 'Reps/side' : 'Reps'}</span>
-    <span class="label" style="width:90px">RIR</span>
-    <span style="width:60px"></span>
+  <div class="set-rows-header set-grid">
+    <span>Set</span><span>Previous</span>${isBodyweight ? '' : `<span>${weightUnitLabel()}</span>`}<span>${ex.timed ? 'Seconds' : ex.unilateral ? 'Reps/side' : 'Reps'}</span><span></span>
   </div>
 
   <div id="set-rows-${exIdx}">
     ${existingSets}
   </div>
 
-  ${lastPerf ? `<div class="set-prev mt-2">↩ Last session: ${lastPerf}</div>` : ''}
-
-  ${nextSetNum < ex.targetSets + 3 ? `
+  ${doneSets < ex.targetSets ? `
   <div class="set-input-row" id="next-set-${exIdx}">
-    <span class="set-num">${nextSetNum + 1}</span>
-    ${isBodyweight ? '' : `<input type="number" class="set-input" id="wi-${exIdx}" placeholder="${toDisplayWeight(suggestion.weight) || ''}" min="0" step="${weightInputStep()}" value="${toDisplayWeight(ex.prescribed?.weight || suggestion.weight) || ''}" onkeydown="if(event.key==='Enter')logSet(${exIdx})"><button class="plate-calc-btn" title="Plate calculator" aria-label="Plate calculator" onclick="openPlateCalc(document.getElementById('wi-${exIdx}')?.value)">🏋</button>`}
-    <input type="number" class="set-input" id="ri-${exIdx}" placeholder="${ex.timed ? '30' : (suggestion.reps || ex.targetReps.split('–')[0] || 8)}" min="1" step="1" value="${ex.timed ? '' : ((/^\d+$/.test(ex.prescribed?.reps || '') ? Number(ex.prescribed.reps) : 0) || suggestion.reps || '')}" onkeydown="if(event.key==='Enter')logSet(${exIdx})">
-    ${ex.timed ? `<button class="ex-act-btn" id="tmr-${exIdx}" title="Hold timer" onclick="toggleSetTimer(${exIdx})">⏱</button>` : ''}
-    <div class="rir-selector" id="rir-${exIdx}">
-      ${[0,1,2,3,4,5].map(r => `<button class="rir-btn" data-rir="${r}" onclick="setRIR(${exIdx}, ${r})">${r}</button>`).join('')}
+    <div class="set-grid">
+      <button class="warmup-toggle" id="wu-${exIdx}" data-n="${doneSets + 1}" aria-pressed="false" title="Mark as a warm-up (left out of volume and records)" aria-label="Set ${doneSets + 1}, mark as warm-up" onclick="toggleWarmup(${exIdx})">${doneSets + 1}</button>
+      <span class="set-prevcell">${prevCell(doneSets)}</span>
+      ${isBodyweight ? '' : `<input type="number" class="set-input" id="wi-${exIdx}" placeholder="${toDisplayWeight(suggestion.weight) || ''}" min="0" step="${weightInputStep()}" value="${nextW}" aria-label="Weight in ${weightUnitLabel()}, set ${doneSets + 1}" inputmode="decimal" onkeydown="if(event.key==='Enter')logSet(${exIdx})">`}
+      <input type="number" class="set-input" id="ri-${exIdx}" placeholder="${ex.timed ? '30' : (suggestion.reps || ex.targetReps.split('–')[0] || 8)}" min="1" step="1" value="${nextR}" aria-label="${ex.timed ? 'Seconds' : 'Reps'}, set ${doneSets + 1}" inputmode="numeric" onkeydown="if(event.key==='Enter')logSet(${exIdx})">
+      <button class="btn-log-set" aria-label="Log set ${doneSets + 1}" onclick="logSet(${exIdx})">✓</button>
     </div>
-    <button class="warmup-toggle" id="wu-${exIdx}" title="Mark as warm-up set (excluded from volume & PRs)" onclick="toggleWarmup(${exIdx})">W</button>
-    <button class="btn-log-set" aria-label="Log set" onclick="logSet(${exIdx})">✓</button>
+    <div class="set-extra">
+      <div class="rir-selector" id="rir-${exIdx}" role="group" aria-label="Reps in reserve: how many more you could have done">
+        <span class="rir-cap" aria-hidden="true">Reps left</span>
+        ${[0,1,2,3,4,5].map(r => `<button class="rir-btn" data-rir="${r}" aria-pressed="false" aria-label="${r === 5 ? '5 or more' : r} left" onclick="setRIR(${exIdx}, ${r})">${r === 5 ? '5+' : r}</button>`).join('')}
+      </div>
+      ${ex.timed ? `<button class="sx-tool" id="tmr-${exIdx}" title="Hold timer" aria-label="Hold timer" onclick="toggleSetTimer(${exIdx})">⏱</button>` : ''}
+      ${isBodyweight ? '' : `<button class="sx-tool" title="Plate calculator" aria-label="Plate calculator" onclick="openPlateCalc(document.getElementById('wi-${exIdx}')?.value)">${icon('calculator')}</button>`}
+    </div>
   </div>
-  ` : `<div class="muted fs12" style="padding:8px 0">All target sets logged — use + Set for more.</div>`}
-</div>
+  ${Array.from({ length: upcoming }, (_, k) => `<div class="set-grid set-next"><span>${doneSets + 2 + k}</span><span class="set-prevcell">${prevCell(doneSets + 1 + k)}</span>${isBodyweight ? '' : `<span>${nextW || '–'}</span>`}<span>${nextR || (ex.timed ? '–' : ex.targetReps)}</span><i></i></div>`).join('')}` : ''}
+  <button class="sx-add" onclick="addSetRow(${exIdx})">${icon('plus')} Add set</button>
+</section>
 `;
 }
 
-function renderSetRow(exIdx, setIdx, set, isBodyweight) {
+function renderSetRow(exIdx, setIdx, set, isBodyweight, num, prev) {
+  const n = num ?? 'W';
+  const val = set.timed ? `${set.seconds ?? '–'}s` : `${set.reps || '–'}`;
   // Inline edit mode for this row?
   if (editingSet && editingSet.exIdx === exIdx && editingSet.setIdx === setIdx) {
     return `
-<div class="set-row set-row-edit" id="set-row-${exIdx}-${setIdx}">
-  <span class="set-num">${setIdx + 1}</span>
-  ${isBodyweight ? '' : `<input type="number" class="set-input" id="edit-w-${exIdx}-${setIdx}" value="${toDisplayWeight(set.weight) || ''}" min="0" step="${weightInputStep()}">`}
-  <input type="number" class="set-input" id="edit-r-${exIdx}-${setIdx}" value="${set.timed ? (set.seconds ?? '') : (set.reps ?? '')}" min="1" step="1">
-  <button class="btn-log-set" title="Save" aria-label="Save set" onclick="saveEditSet(${exIdx},${setIdx})">✓</button>
-  <button class="ex-act-btn" title="Cancel" onclick="cancelEditSet(${exIdx})">✕</button>
+<div class="set-row-edit" id="set-row-${exIdx}-${setIdx}">
+  <div class="set-grid">
+    <span class="set-num">${n}</span>
+    <button class="set-link" onclick="cancelEditSet(${exIdx})">Cancel</button>
+    ${isBodyweight ? '' : `<input type="number" class="set-input" id="edit-w-${exIdx}-${setIdx}" value="${toDisplayWeight(set.weight) || ''}" min="0" step="${weightInputStep()}" inputmode="decimal" aria-label="Weight">`}
+    <input type="number" class="set-input" id="edit-r-${exIdx}-${setIdx}" value="${set.timed ? (set.seconds ?? '') : (set.reps ?? '')}" min="1" step="1" inputmode="numeric" aria-label="${set.timed ? 'Seconds' : 'Reps'}">
+    <button class="btn-log-set" title="Save" aria-label="Save set" onclick="saveEditSet(${exIdx},${setIdx})">✓</button>
+  </div>
+  <button class="set-link is-danger" onclick="deleteSet(${exIdx},${setIdx})">Delete set</button>
 </div>`;
   }
-  const cls = set.completed ? 'set-row set-row-done' : 'set-row';
-  const rirLabel = set.rir != null ? set.rir : '–';
-  const valDisplay = set.timed ? `${set.seconds ?? '–'}s` : `${set.reps || '–'}${set.perSide ? '/side' : ''}`;
+  // Tap a row to edit or delete it; swiping left deletes it directly.
   return `
-<div class="${cls}${set.warmup ? ' set-row-warmup' : ''}" id="set-row-${exIdx}-${setIdx}">
-  <span class="set-num">${set.warmup ? 'W' : setIdx + 1}</span>
-  ${isBodyweight ? '' : `<span class="set-val">${set.weight ? formatWeight(set.weight) : '–'}</span>`}
-  <span class="set-val">${valDisplay}</span>
-  <span class="set-rir">${rirLabel !== '–' ? 'RIR ' + rirLabel : '–'}</span>
-  <span class="set-row-acts">
-    <button class="ex-act-btn" title="Edit set" onclick="startEditSet(${exIdx},${setIdx})">✎</button>
-    <button class="ex-act-btn" title="Delete set" onclick="deleteSet(${exIdx},${setIdx})">🗑</button>
-  </span>
+<div class="set-swipe" data-ex="${exIdx}" data-set="${setIdx}">
+<button class="set-row set-grid${set.completed ? ' set-row-done' : ''}${set.warmup ? ' set-row-warmup' : ''}" id="set-row-${exIdx}-${setIdx}" onclick="startEditSet(${exIdx},${setIdx})" aria-label="${num ? `Set ${num}` : 'Warm-up'}: ${isBodyweight ? '' : `${formatWeight(set.weight || 0)}, `}${val}${set.timed ? '' : ' reps'}. Edit or delete">
+  <span class="set-num">${n}</span>
+  <span class="set-prevcell">${prev || ''}</span>
+  ${isBodyweight ? '' : `<span class="set-val">${set.weight ? formatWeight(set.weight, false) : '–'}</span>`}
+  <span class="set-val">${val}${set.rir != null ? `<small>${set.rir === 5 ? '5+' : set.rir} left</small>` : ''}</span>
+  <span class="set-check">✓</span>
+</button>
 </div>
 `;
 }
+
+window.toggleExMenu = (exIdx) => {
+  const m = document.getElementById(`sx-menu-${exIdx}`);
+  if (!m) return;
+  m.hidden = !m.hidden;
+  document.querySelector(`#ex-block-${exIdx} .sx-more`)?.setAttribute('aria-expanded', String(!m.hidden));
+};
 
 // ── GLOBAL HANDLERS ──
 
@@ -479,7 +507,9 @@ window.addSetRow = (exIdx) => {
 
 window.setRIR = (exIdx, rir) => {
   document.querySelectorAll(`#rir-${exIdx} .rir-btn`).forEach(btn => {
-    btn.classList.toggle('active', parseInt(btn.dataset.rir) === rir);
+    const on = parseInt(btn.dataset.rir) === rir;
+    btn.classList.toggle('active', on);
+    btn.setAttribute('aria-pressed', String(on));
   });
   // Store pending RIR
   const block = document.getElementById(`ex-block-${exIdx}`);
@@ -492,20 +522,28 @@ window.toggleWarmup = (exIdx) => {
   if (!block) return;
   const on = block.dataset.pendingWarmup === '1';
   block.dataset.pendingWarmup = on ? '' : '1';
-  document.getElementById(`wu-${exIdx}`)?.classList.toggle('active', !on);
+  const b = document.getElementById(`wu-${exIdx}`);
+  if (b) { b.classList.toggle('active', !on); b.setAttribute('aria-pressed', String(!on)); b.textContent = on ? b.dataset.n : 'W'; }
 };
 
 // Inline count-up timer that fills the seconds field for timed holds/carries.
+// It follows the exercise, not the input node: the block can be rebuilt or
+// move up the list while a plank is running.
 let _setTimer = null;
 window.toggleSetTimer = (exIdx) => {
+  const ex = sessionState?.exercises[exIdx];
   const input = document.getElementById(`ri-${exIdx}`);
-  const btn   = document.getElementById(`tmr-${exIdx}`);
-  if (!input) return;
-  if (_setTimer && _setTimer.exIdx === exIdx) { _stopSetTimer(); btn?.classList.remove('active'); return; }
+  if (!ex || !input) return;
+  const mine = _setTimer?.ex === ex;
   _stopSetTimer();
-  let sec = parseInt(input.value) || 0;
-  btn?.classList.add('active');
-  _setTimer = { exIdx, iv: setInterval(() => { sec++; input.value = sec; }, 1000) };
+  if (mine) { document.getElementById(`tmr-${exIdx}`)?.classList.remove('active'); return; }
+  document.querySelectorAll('[id^="tmr-"].active').forEach((b) => b.classList.remove('active'));
+  const t0 = Date.now() - (parseInt(input.value) || 0) * 1000;
+  document.getElementById(`tmr-${exIdx}`)?.classList.add('active');
+  _setTimer = { ex, iv: setInterval(() => {
+    const el = document.getElementById(`ri-${sessionState?.exercises.indexOf(ex)}`);
+    if (el) el.value = Math.floor((Date.now() - t0) / 1000);
+  }, 250) };
 };
 function _stopSetTimer() { if (_setTimer) { clearInterval(_setTimer.iv); _setTimer = null; } }
 
@@ -527,11 +565,13 @@ function _nextInSuperset(exIdx) {
 }
 
 function _nextUpLabel(exIdx) {
-  const ex = sessionState.exercises[exIdx];
-  const done = ex.sets.filter(s => s.completed && !s.warmup).length;
-  if (done < ex.targetSets) return `${ex.exName} · set ${done + 1}`;
-  const nx = sessionState.exercises[exIdx + 1];
-  return nx ? `${nx.exName} · set 1` : 'Last exercise — finish strong';
+  const list = sessionState.exercises;
+  const done = (e) => e.sets.filter(s => s.completed && !s.warmup).length;
+  // This exercise first, then the ones below it, then any skipped above.
+  for (const e of [...list.slice(exIdx), ...list.slice(0, exIdx)]) {
+    if (done(e) < e.targetSets) return `${e.exName} · set ${done(e) + 1}`;
+  }
+  return 'All sets done';
 }
 
 // Read a typed weight in the display unit. `null` = reject and re-prompt:
@@ -615,7 +655,9 @@ window.logSet = (exIdx) => {
   let wasPR = false;
   if (!warmup && !ex.timed && !isBodyweight && weight > 0) {
     const best = _bestE1rm(ex.exId, setData);
-    const { isPR } = detectPR(ex.exId, weight, count, best ? { [ex.exId]: { e1rm: best } } : {});
+    // A first-ever set has nothing to beat, so it is not announced as a record
+    // (it is still stored as the mark to beat when the session is saved).
+    const { isPR } = best ? detectPR(ex.exId, weight, count, { [ex.exId]: { e1rm: best } }) : { isPR: false };
     if (isPR) {
       wasPR = true;
       showPRToast(ex.exName, weight, count, estimateOneRepMax(weight, count));
@@ -623,12 +665,14 @@ window.logSet = (exIdx) => {
     }
   }
   if (!wasPR && !_quickLog) cue(warmup ? 'warmup' : 'setDone');
-  // Sparks off the anvil where the set landed.
-  if (!_quickLog) sparkBurst(document.querySelector(`#ex-block-${exIdx} .btn-log-set`));
 
-  if (block) block.dataset.pendingWarmup = '';   // warm-up is per-set, reset after logging
-  updateVolumeDisplay();
-  refreshExerciseBlock(exIdx);
+  // A new input row: what was typed for this set does not carry to the next.
+  const hadFocus = block?.contains(document.activeElement);
+  refreshExerciseBlock(exIdx, { fresh: true });
+  const row = document.getElementById(`set-row-${exIdx}-${ex.sets.length - 1}`);
+  if (row && !_quickLog) row.classList.add('is-new');
+  // Keyboard users stay in the row; a phone keyboard is left to close.
+  if (hadFocus && !_quickLog && matchMedia('(pointer: fine)').matches) document.querySelector(`#next-set-${exIdx} .btn-log-set`)?.focus({ preventScroll: true });
 
   // Rest handling. Warm-ups don't trigger a rest; quick-log batches rest once at
   // the end. In a superset, alternate to the paired exercise with no rest;
@@ -640,13 +684,13 @@ window.logSet = (exIdx) => {
     scrollToExercise(ss);
   } else {
     const restSecs = sessionState?.programRestSeconds ?? state.settings?.restSeconds ?? 90;
-    startRestTimer(restSecs, _nextUpLabel(exIdx));
+    startRestTimer(restSecs, ex);
   }
 };
 
 // ── QUICK-LOG: one tap logs every remaining target set with the shown values ──
-// (confirm-not-type: the inputs re-render with the suggested weight × reps after
-// each log, so each pass logs the suggestion unless the user typed otherwise.)
+// (confirm-not-type: each new input row starts from the set just logged, so every
+// pass logs what was on screen when the button was pressed.)
 let _quickLog = false;
 window.logRemainingSets = (exIdx) => {
   if (!sessionState) return;
@@ -655,6 +699,7 @@ window.logRemainingSets = (exIdx) => {
   const remaining = () => ex.targetSets - ex.sets.filter(s => s.completed && !s.warmup).length;
   if (remaining() <= 0) return;
   _quickLog = true;
+  const had = ex.sets.length;
   let guard = 12;                       // hard stop if validation ever fails
   let before;
   do {
@@ -662,13 +707,15 @@ window.logRemainingSets = (exIdx) => {
     window.logSet(exIdx);
   } while (remaining() > 0 && ex.sets.length > before && guard-- > 0);
   _quickLog = false;
+  if (ex.sets.length === had) return;   // the input was rejected — nothing to rest from
+  for (let i = had; i < ex.sets.length; i++) document.getElementById(`set-row-${exIdx}-${i}`)?.classList.add('is-new');
   cue('setDone');
   const restSecs = sessionState?.programRestSeconds ?? state.settings?.restSeconds ?? 90;
-  startRestTimer(restSecs, _nextUpLabel(exIdx));
+  startRestTimer(restSecs, ex);
 };
 
 // ── EDIT / DELETE LOGGED SETS ──
-window.startEditSet = (exIdx, setIdx) => { editingSet = { exIdx, setIdx }; refreshExerciseBlock(exIdx); };
+window.startEditSet = (exIdx, setIdx) => { const old = editingSet?.exIdx; editingSet = { exIdx, setIdx }; if (old != null && old !== exIdx) refreshExerciseBlock(old); refreshExerciseBlock(exIdx); };
 window.cancelEditSet = (exIdx) => { editingSet = null; refreshExerciseBlock(exIdx); };
 window.saveEditSet = (exIdx, setIdx) => {
   const ex = sessionState?.exercises[exIdx];
@@ -689,15 +736,96 @@ window.saveEditSet = (exIdx, setIdx) => {
   refreshExerciseBlock(exIdx);
   // PRs are written at finish from the sets as they stand, so an edit counts.
 };
+// Deleting is instant and can be taken back. Undo holds the exercise itself,
+// not its position, so it still lands right after a swap or a removal.
 window.deleteSet = (exIdx, setIdx) => {
   const ex = sessionState?.exercises[exIdx];
-  if (!ex) return;
+  const set = ex?.sets[setIdx];
+  if (!set) return;
+  const h = document.getElementById(`set-row-${exIdx}-${setIdx}`)?.parentElement.offsetHeight || 0;
   ex.sets.splice(setIdx, 1);
-  ex.sets.forEach((s, i) => s.setNum = i + 1);
+  _renumber(ex);
   if (editingSet && editingSet.exIdx === exIdx) editingSet = null;
-  updateVolumeDisplay();
   refreshExerciseBlock(exIdx);
+  _closeGap(exIdx, setIdx, h);
+  toast(`Set ${setIdx + 1} deleted`, { action: { label: 'Undo', fn: () => {
+    const i = sessionState?.exercises.indexOf(ex) ?? -1;
+    if (i < 0) return;
+    ex.sets.splice(Math.min(setIdx, ex.sets.length), 0, set);
+    _renumber(ex);
+    editingSet = null;
+    refreshExerciseBlock(i);
+    document.getElementById(`set-row-${i}-${ex.sets.indexOf(set)}`)?.classList.add('is-new');
+  } } });
 };
+function _renumber(ex) { ex.sets.forEach((s, i) => { s.setNum = i + 1; }); }
+
+// The rows below slide up instead of jumping.
+function _closeGap(exIdx, setIdx, h) {
+  const host = document.getElementById(`set-rows-${exIdx}`);
+  if (!host || !h || reducedMotion()) return;
+  const gap = document.createElement('div');
+  gap.className = 'set-gap';
+  gap.setAttribute('aria-hidden', 'true');
+  host.insertBefore(gap, host.querySelectorAll(':scope > .set-swipe, :scope > .set-row-edit')[setIdx] || null);
+  const a = gap.animate([{ height: `${h}px` }, { height: '0px' }], { duration: 180, easing: 'cubic-bezier(.2,.8,.2,1)' });
+  a.onfinish = a.oncancel = () => gap.remove();
+}
+
+// ── SWIPE A SET AWAY ──
+// The row follows the finger once the movement is clearly sideways; vertical
+// scrolling is never taken over. Past 40% of the row, or on a quick flick, it
+// goes; otherwise it springs back.
+const SWIPE_LOCK = 8, SWIPE_COMMIT = 0.4, SWIPE_FLICK = 0.5 /* px per ms */;
+function _startSwipe(overlay) {
+  let g = null;
+  const row = () => g.el.firstElementChild;
+  overlay.addEventListener('pointerdown', (e) => {
+    const el = e.target.closest?.('.set-swipe');
+    if (!el || e.button > 0 || g) return;
+    g = { el, id: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, on: false, px: e.clientX, pt: e.timeStamp, v: 0 };
+  });
+  overlay.addEventListener('pointermove', (e) => {
+    if (!g || e.pointerId !== g.id) return;
+    const dx = e.clientX - g.x, dy = e.clientY - g.y;
+    if (!g.on) {
+      if (Math.abs(dy) > SWIPE_LOCK && Math.abs(dy) >= Math.abs(dx)) { g = null; return; }
+      if (dx > -SWIPE_LOCK || Math.abs(dx) < Math.abs(dy) * 1.2) return;
+      g.on = true;
+      try { g.el.setPointerCapture(e.pointerId); } catch { /* pointer already gone */ }
+      g.el.classList.add('is-swiping');
+    }
+    const dt = e.timeStamp - g.pt;
+    if (dt > 0) { g.v = (e.clientX - g.px) / dt; g.px = e.clientX; g.pt = e.timeStamp; }
+    g.dx = Math.min(0, dx);
+    row().style.transform = `translateX(${g.dx}px)`;
+    const past = -g.dx > g.el.offsetWidth * SWIPE_COMMIT;
+    if (past !== g.past) { g.past = past; g.el.classList.toggle('is-past', past); if (past) cue('select'); }
+  });
+  const end = (e, ok) => {
+    if (!g || e.pointerId !== g.id) return;
+    const s = g, r = row();
+    g = null;
+    if (!s.on) return;
+    // The lift would otherwise click whichever button the swipe began on.
+    const eat = (c) => { c.stopPropagation(); c.preventDefault(); };
+    window.addEventListener('click', eat, { capture: true, once: true });
+    setTimeout(() => window.removeEventListener('click', eat, { capture: true }), 50);
+    const flick = s.v < -SWIPE_FLICK && s.dx < -40 && e.timeStamp - s.pt < 80;
+    const go = ok && s.el.isConnected && (s.past || flick);
+    const from = `translateX(${s.dx}px)`;
+    const done = () => {
+      if (go) { if (s.el.isConnected) window.deleteSet(Number(s.el.dataset.ex), Number(s.el.dataset.set)); return; }
+      s.el.classList.remove('is-swiping', 'is-past');
+    };
+    r.style.transform = go ? 'translateX(-100%)' : '';
+    if (reducedMotion()) return done();
+    const a = r.animate([{ transform: from }, { transform: go ? 'translateX(-100%)' : 'none' }], { duration: go ? 140 : 200, easing: 'cubic-bezier(.2,.8,.2,1)' });
+    a.onfinish = done;
+  };
+  overlay.addEventListener('pointerup', (e) => end(e, true));
+  overlay.addEventListener('pointercancel', (e) => end(e, false));
+}
 
 // ── SUPERSETS ──
 window.toggleSuperset = (exIdx) => {
@@ -709,18 +837,22 @@ window.toggleSuperset = (exIdx) => {
   } else {
     ex.groupId = prev.groupId || (prev.groupId = Date.now() + '_' + exIdx);
   }
-  refreshAllExercises();
+  _rebuild();
 };
 
 // ── ADD / REMOVE EXERCISE MID-SESSION ──
 window.removeExerciseFromSession = (exIdx) => {
-  if (!sessionState) return;
-  const ex = sessionState.exercises[exIdx];
-  const hasLogged = ex.sets.some(s => s.completed);
-  if (hasLogged && !confirm(`Remove ${ex.exName}? Its logged sets will be discarded.`)) return;
-  sessionState.exercises.splice(exIdx, 1);
-  refreshAllExercises();
-  updateVolumeDisplay();
+  const ex = sessionState?.exercises[exIdx];
+  if (!ex) return;
+  if (_setTimer?.ex === ex) _stopSetTimer();
+  const s = sessionState;
+  _rebuild(() => { s.exercises.splice(exIdx, 1); });
+  toast(`${ex.exName} removed`, { action: { label: 'Undo', fn: () => {
+    if (sessionState !== s || s.exercises.includes(ex)) return;
+    const at = Math.min(exIdx, s.exercises.length);
+    _rebuild(() => { s.exercises.splice(at, 0, ex); });
+    scrollToExercise(at);
+  } } });
 };
 
 window.addExerciseToSession = (exId) => {
@@ -730,17 +862,26 @@ window.addExerciseToSession = (exId) => {
   // Swap mode: replace the targeted exercise instead of appending.
   if (_swapIdx != null) {
     const i = _swapIdx; _swapIdx = null;
-    const cur = sessionState.exercises[i];
-    if (cur) {
-      cur.exId = exId;
-      cur.exName = exData.name || exId;
-      cur.timed = isTimed(exId, exData);
-      cur.unilateral = isUnilateral(exId, exData);
-      cur.sets = [];   // different lift → start fresh
-    }
+    const s = sessionState, cur = s.exercises[i];
     closeExercisePicker();
-    refreshAllExercises();
-    updateVolumeDisplay();
+    if (cur) {
+      if (_setTimer?.ex === cur) _stopSetTimer();
+      const was = { ...cur };
+      _pending.delete(cur);
+      _rebuild(() => Object.assign(cur, {
+        exId,
+        exName: exData.name || exId,
+        timed: isTimed(exId, exData),
+        unilateral: isUnilateral(exId, exData),
+        sets: [],   // different lift → start fresh
+        // The prescribed load was for the other lift.
+        prescribed: cur.prescribed ? { ...cur.prescribed, weight: null, sub: true } : null,
+      }), cur);
+      toast(`Swapped to ${cur.exName}`, { action: { label: 'Undo', fn: () => {
+        if (sessionState !== s || !s.exercises.includes(cur)) return;
+        _rebuild(() => Object.assign(cur, was), cur);
+      } } });
+    }
     return;
   }
   sessionState.exercises.push({
@@ -750,20 +891,23 @@ window.addExerciseToSession = (exId) => {
     groupId: null, sets: [],
   });
   closeExercisePicker();
-  refreshAllExercises();
+  _rebuild();
   scrollToExercise(sessionState.exercises.length - 1);
 };
 
-window.cancelActiveWorkout = () => {
-  if (confirm('Discard this session? All logged sets will be lost.')) {
-    closeOverlay();
-  }
+window.discardActiveWorkout = () => {
+  if (!sessionState) return;
+  closeOverlay();
+  toast('Session discarded');
 };
 
-window.finishActiveWorkout = () => {
+window.finishActiveWorkout = (opts) => {
   if (!sessionState) return;
   const totalSets = sessionState.exercises.reduce((s, ex) => s + ex.sets.filter(x => x.completed && !x.warmup).length, 0);
-  if (totalSets === 0 && !confirm('No working sets logged. Save anyway?')) return;
+  if (totalSets === 0 && !opts?.empty) {
+    toast('No working sets logged', { action: { label: 'Save anyway', fn: () => window.finishActiveWorkout({ empty: true }) }, focus: true });
+    return;
+  }
 
   clearInterval(timerInterval);
   const durationMs = Date.now() - startTime;
@@ -811,21 +955,56 @@ window.finishActiveWorkout = () => {
 
 // ── HELPERS ──
 
-function refreshExerciseBlock(exIdx) {
+// A block is rebuilt whenever its sets change. What was half-typed for the
+// next set (weight, reps, reps left, warm-up) is put back afterwards; it used
+// to vanish when you deleted a set or edited one further up.
+const _pending = new WeakMap();   // exercise → { w, r, rir, wu }
+function _keepTyped(block) {
+  const ex = block?._ex;
+  if (!ex) return;
+  const [w, r] = ['wi', 'ri'].map((k) => { const el = block.querySelector(`[id^="${k}-"]`); return el && el.value !== el.defaultValue ? el.value : null; });
+  _pending.set(ex, { w, r, rir: block.dataset.pendingRir || null, wu: block.dataset.pendingWarmup === '1' });
+}
+function _bindBlocks() {
+  sessionState?.exercises.forEach((ex, i) => _bindBlock(ex, i));
+}
+function _bindBlock(ex, i) {
+  const block = document.getElementById(`ex-block-${i}`);
+  if (!block) return;
+  block._ex = ex;
+  const p = _pending.get(ex);
+  _pending.delete(ex);
+  if (_setTimer?.ex === ex) document.getElementById(`tmr-${i}`)?.classList.add('active');
+  if (!p) return;
+  const w = document.getElementById(`wi-${i}`), r = document.getElementById(`ri-${i}`);
+  if (w && p.w != null) w.value = p.w;
+  if (r && p.r != null) r.value = p.r;
+  if (p.rir != null) window.setRIR(i, Number(p.rir));
+  if (p.wu) window.toggleWarmup(i);
+}
+
+function refreshExerciseBlock(exIdx, { fresh = false } = {}) {
   const ex = sessionState.exercises[exIdx];
   const block = document.getElementById(`ex-block-${exIdx}`);
   if (!block) return;
+  if (!fresh) _keepTyped(block);
   block.outerHTML = renderExerciseBlock(ex, exIdx);
+  _bindBlock(ex, exIdx);
   updateVolumeDisplay();
 }
 
 // Rebuild the whole exercise list (after add/remove/superset changes so every
-// block's index and grouping context is correct).
-function refreshAllExercises() {
+// block's index and grouping context is correct). `change` edits the list;
+// `swapped` is an exercise whose typed values belong to another lift.
+function _rebuild(change, swapped = null) {
   const host = document.getElementById('session-exercises');
   if (!host || !sessionState) return;
+  host.querySelectorAll('.session-ex-block').forEach((b) => { if (b._ex !== swapped) _keepTyped(b); });
+  editingSet = null;
+  change?.();
   host.innerHTML = sessionState.exercises.map((ex, i) => renderExerciseBlock(ex, i)).join('');
-  _saveDraft();
+  _bindBlocks();
+  updateVolumeDisplay();
 }
 
 function scrollToExercise(exIdx) {
@@ -858,7 +1037,7 @@ window.swapExercise = (exIdx) => {
     _renderPickerResults();
   }
   const title = document.querySelector('#exercise-picker .display');
-  if (title) title.textContent = 'SWAP EXERCISE';
+  if (title) title.textContent = 'Swap exercise';
 };
 
 function _pickerList() {
@@ -900,7 +1079,7 @@ function openExercisePicker() {
   overlay.innerHTML = `
 <div class="modal" style="max-width:460px" onclick="event.stopPropagation()">
   <div class="modal-head">
-    <div><div class="label" style="margin-bottom:4px">Mid-session</div><div class="display" style="font-size:1.3rem">ADD EXERCISE</div></div>
+    <div><div class="label" style="margin-bottom:4px">Mid-session</div><div class="display" style="font-size:1.3rem">Add exercise</div></div>
     <button class="modal-close" onclick="closeExercisePicker()" aria-label="Close">✕</button>
   </div>
   <div class="modal-body">
@@ -923,16 +1102,36 @@ window.closeExercisePicker = closeExercisePicker;
 
 function updateVolumeDisplay() {
   if (!sessionState) return;
-  const vol  = computeSessionVolume(sessionState);
-  const sets = sessionState.exercises.reduce((s, ex) => s + ex.sets.filter(x => x.completed && !x.warmup).length, 0);
-  const volEl  = document.getElementById('session-volume');
-  const setsEl = document.getElementById('session-sets-done');
-  if (volEl) countUp(volEl, vol, { format: (n) => formatWeight(Math.round(n)) });
-  if (setsEl) setsEl.textContent = sets;
+  const vol = computeSessionVolume(sessionState);
+  let sets = 0, total = 0;
+  for (const ex of sessionState.exercises) {
+    const n = ex.sets.filter(x => x.completed && !x.warmup).length;
+    sets += n; total += Math.max(ex.targetSets, n);
+  }
+  const $ = (id) => document.getElementById(id);
+  const volEl = $('session-volume');
+  if (volEl) { volEl.hidden = !(vol > 0); countUp(volEl, vol, { format: (n) => formatWeight(Math.round(n)) }); }
+  if ($('session-sets-done')) $('session-sets-done').textContent = sets;
+  if ($('session-sets-total')) $('session-sets-total').textContent = total;
+  if ($('session-prog')) $('session-prog').style.transform = `scaleX(${total ? sets / total : 0})`;
+  _paintNextUp();
+  // One tap ends a workout that is finished; one with sets left asks for a
+  // hold, since the button is always under the thumb.
+  const fin = $('session-finish');
+  const done = sets > 0 && sessionState.exercises.every((ex) => ex.sets.filter(x => x.completed && !x.warmup).length >= ex.targetSets);
+  if (fin && fin.dataset.state !== (done ? 'done' : 'open')) {
+    fin.dataset.state = done ? 'done' : 'open';
+    fin.textContent = done ? '✓ Finish' : 'Hold to finish';
+    fin.classList.toggle('btn-fire', done);
+    fin.classList.toggle('btn-secondary', !done);
+    if (done) { fin.removeAttribute('data-hold'); fin.onclick = () => window.finishActiveWorkout(); }
+    else { fin.onclick = null; fin.dataset.hold = 'finishActiveWorkout'; fin.dataset.holdAsk = 'Finish with sets left?'; fin.dataset.holdYes = 'Finish'; }
+  }
   _saveDraft();   // every set change funnels through here
 }
 
 function closeOverlay() {
+  hideToast();   // an Undo or a question about this session must not outlive it
   clearInterval(timerInterval);
   stopRestTimer();
   releaseWakeLock();
@@ -960,30 +1159,11 @@ function closeOverlay() {
 
 function showPRToast(exName, weight, reps, e1rm) {
   const toast = document.createElement('div');
-  toast.className = 'pr-toast pr-celebrate';
-  toast.innerHTML = `🏆 NEW PR — ${exName}: ${formatWeight(weight)} × ${reps} (est. 1RM: ${formatWeight(e1rm)})`;
+  toast.className = 'pr-toast';
+  toast.innerHTML = `<b>New record</b><span>${exName}, ${formatWeight(weight)} × ${reps}. Estimated 1RM ${formatWeight(e1rm)}</span>`;
   document.body.appendChild(toast);
   setTimeout(() => toast.classList.add('show'), 50);
   setTimeout(() => { toast.classList.remove('show'); setTimeout(() => toast.remove(), 400); }, 3500);
-  fireConfetti();
-}
-
-// Celebratory confetti burst in the design-system accent colors.
-function fireConfetti() {
-  const layer = document.createElement('div');
-  layer.className = 'pr-confetti';
-  const colors = ['var(--fire)', 'var(--forge-green)', 'var(--steel)', 'var(--ember)'];
-  for (let i = 0; i < 60; i++) {
-    const bit = document.createElement('i');
-    bit.style.left = Math.random() * 100 + 'vw';
-    bit.style.background = colors[i % colors.length];
-    bit.style.animationDuration = (1.6 + Math.random() * 1.4) + 's';
-    bit.style.animationDelay = (Math.random() * 0.5) + 's';
-    bit.style.width = bit.style.height = (5 + Math.random() * 6) + 'px';
-    layer.appendChild(bit);
-  }
-  document.body.appendChild(layer);
-  setTimeout(() => layer.remove(), 3600);
 }
 
 // ── PLATE CALCULATOR + WARM-UP RAMP ──
@@ -1038,7 +1218,7 @@ function _pcOutHTML(target, bar, unit) {
   ].map(s => ({ ...s, w: _roundLoadable(s.w, unit, bar) }));
 
   return `
-  <div class="sec-head" style="margin-bottom:4px">Per Side</div>
+  <div class="sec-head" style="margin-bottom:4px">Per side</div>
   <div class="plate-rows">${plateRows}</div>
   ${bd.leftover ? `<div class="dim fs11" style="margin-bottom:12px">≈ ${bd.leftover.toFixed(1)} ${unit}/side not loadable with standard plates — closest is <strong style="color:var(--fire)">${loadable} ${unit}</strong>.</div>` : ''}
   <div class="sec-head" style="margin:16px 0 4px">Warm-Up Ramp</div>
@@ -1084,13 +1264,13 @@ window.openPlateCalc = (weightDisp = null) => {
 <div class="modal" style="max-width:420px" onclick="event.stopPropagation()">
   <div class="modal-head">
     <div>
-      <div class="label" style="margin-bottom:4px">Barbell Loading</div>
-      <div class="display" style="font-size:1.3rem">PLATE CALCULATOR</div>
+      <div class="label" style="margin-bottom:4px">Barbell loading</div>
+      <div class="display" style="font-size:1.3rem">Plate calculator</div>
     </div>
     <button class="modal-close" onclick="closePlateCalc()" aria-label="Close">✕</button>
   </div>
   <div class="modal-body">
-    <label class="label">Target Weight (${unit})</label>
+    <label class="label">Target weight (${unit})</label>
     <input type="number" class="set-input" id="pc-weight" style="width:100%;box-sizing:border-box;margin:8px 0 14px"
            min="0" step="${unit === 'kg' ? 2.5 : 5}" value="${!isNaN(initial) && initial > 0 ? initial : ''}"
            oninput="pcUpdate()" placeholder="e.g. ${unit === 'kg' ? 60 : 135}">
@@ -1130,19 +1310,16 @@ function showSessionSummary(session, persisted = true, xpBefore = null) {
 
   const toast = document.createElement('div');
   toast.className = 'session-summary-toast';
+  toast.setAttribute('role', 'dialog');
+  toast.setAttribute('aria-label', 'Workout summary');
   toast.innerHTML = `
-<div style="display:flex;align-items:center;gap:8px;margin-bottom:4px">
-  <span style="font-family:var(--ff-display);font-size:20px">${persisted ? 'SESSION COMPLETE 🔥' : 'SESSION NOT SAVED'}</span>
+<div class="sum-head">${persisted ? '<span class="sum-ok">✓ Saved</span>' : '<span class="sum-bad">Not saved: storage is full</span>'}
+  <h2 class="sum-title">${session.workoutLabel || 'Workout'}</h2></div>
+<div class="sum-stats">
+  <div><b>${dur}</b><span>min</span></div><div><b>${sets}</b><span>set${sets === 1 ? '' : 's'}</span></div>
+  ${vol > 0 ? `<div><b>${formatWeight(vol, false)}</b><span>${weightUnitLabel()}</span></div>` : ''}
 </div>
-<div style="font-family:var(--ff-mono);font-size:10px;color:var(--${persisted ? 'forge-green' : 'danger'});margin-bottom:12px;letter-spacing:0.12em">
-  ${persisted ? '✓ SAVED TO YOUR LOG' : '⚠ NOT SAVED — STORAGE FULL'}
-</div>
-<div style="display:flex;gap:20px;flex-wrap:wrap;margin-bottom:8px">
-  <div><div class="label">Sets</div><div class="mono fire">${sets}</div></div>
-  <div><div class="label">Volume</div><div class="mono fire">${vol > 0 ? formatWeight(vol) : '—'}</div></div>
-  <div><div class="label">Duration</div><div class="mono fire">${dur}m</div></div>
-</div>
-${prs.length ? `<div class="fs12" style="color:var(--forge-green);margin-bottom:8px">🏆 ${prs.length} PR${prs.length > 1 ? 's' : ''} this session!</div>` : ''}
+${prs.length ? `<div class="sum-prs">${prs.map((id) => { const st = (session.exercises.find((e) => e.exId === id)?.sets || []).filter((x) => x.completed && !x.warmup && x.weight > 0).sort((x, y) => (estimateOneRepMax(y.weight, y.reps) || 0) - (estimateOneRepMax(x.weight, x.reps) || 0))[0]; return `<div><span>${EXERCISES[id]?.name || id}</span><b>${st ? `${formatWeight(st.weight)} × ${st.reps}` : ''}</b><em>Record</em></div>`; }).join('')}</div>` : ''}
 ${persisted && xpBefore != null ? (() => {
   const G = gamifySummary();
   const gain = Math.max(0, G.xp - xpBefore);
@@ -1151,16 +1328,14 @@ ${persisted && xpBefore != null ? (() => {
   const before = levelFor(xpBefore);
   const fromPct = before.level === G.level ? before.pct : 0;
   return `<div class="gm-sum" data-gain="${gain}" data-to="${(G.pct * 100).toFixed(1)}">
-    <div class="gm-sum-row"><span class="mono fire gm-sum-xp" data-count-from="0">+0 XP</span><span class="muted fs11">Level ${G.level} · ${G.rank.name}</span></div>
+    <div class="gm-sum-row"><span class="gm-sum-xp" data-count-from="0">+0 XP</span><span class="muted fs11">Level ${G.level} · ${G.rank.name}</span></div>
     <div class="gm-bar"><i style="width:${(fromPct * 100).toFixed(1)}%;transition:width 1.2s cubic-bezier(.2,.8,.2,1) .35s"></i></div>
-    <div class="muted fs11">🔥 ${G.daily.current}-day fire · 🗓️ ${Math.min(G.weekly.thisWeek, G.weekly.goal)}/${G.weekly.goal} this week</div>
+    <div class="muted fs11">${G.daily.current}-day streak · ${Math.min(G.weekly.thisWeek, G.weekly.goal)} of ${G.weekly.goal} days this week</div>
   </div>`;
 })() : ''}
-<div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">
-  ${worked.length ? `<button class="btn btn-secondary btn-sm" onclick="this.closest('.session-summary-toast').remove();bodyMapStretchFor(${JSON.stringify(worked).replace(/"/g, "'")})"
-     title="A short hold routine for the muscles you just trained">🧘 Stretch what you trained</button>` : ''}
-  <button class="btn btn-fire btn-sm" onclick="navigate('cardio');this.closest('.session-summary-toast').remove()">View Log →</button>
-  <button class="btn btn-ghost btn-sm" onclick="this.closest('.session-summary-toast').remove()">Close</button>
+<div class="sum-acts">
+  <button class="btn btn-fire btn-lg w100" onclick="this.closest('.session-summary-toast').remove()">Done</button>
+  ${worked.length ? `<button class="btn btn-secondary w100" onclick="this.closest('.session-summary-toast').remove();bodyMapStretchFor(${JSON.stringify(worked).replace(/"/g, "'")})" title="A short hold routine for the muscles you just trained">Stretch what you trained</button>` : ''}
 </div>
 `;
   document.body.appendChild(toast);

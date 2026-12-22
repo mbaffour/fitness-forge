@@ -238,7 +238,7 @@ window.openImportDialog = () => {
   overlay.innerHTML = `
 <div class="modal" style="max-width:440px" onclick="event.stopPropagation()">
   <div class="modal-head">
-    <div><div class="label" style="margin-bottom:4px">Migrate</div><div class="display" style="font-size:1.3rem">IMPORT WORKOUTS</div></div>
+    <div><div class="label" style="margin-bottom:4px">Migrate</div><div class="display" style="font-size:1.3rem">Import workouts</div></div>
     <button class="modal-close" onclick="closeImportDialog()" aria-label="Close">✕</button>
   </div>
   <div class="modal-body">

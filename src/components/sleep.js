@@ -102,10 +102,10 @@ function _renderHeatmap(sleepLog) {
   return `
 <div>
   <div style="display:grid;grid-template-columns:repeat(7,1fr);gap:3px;margin-bottom:4px">
-    ${DOW_LABELS.map(d => `<div style="font-size:9px;text-align:center;color:var(--text-3);font-family:var(--ff-mono);letter-spacing:0.1em">${d}</div>`).join('')}
+    ${DOW_LABELS.map(d => `<div style="font-size:11px;text-align:center;color:var(--text-3);font-family:var(--ff-mono);">${d}</div>`).join('')}
   </div>
   <div class="sleep-heatmap">${cells.join('')}</div>
-  <div style="display:flex;gap:12px;margin-top:8px;font-size:10px;font-family:var(--ff-mono)">
+  <div style="display:flex;gap:12px;margin-top:8px;font-size:12px;font-family:var(--ff-mono)">
     <span style="display:flex;align-items:center;gap:4px"><span style="width:10px;height:10px;border-radius:2px;background:color-mix(in srgb, var(--forge-green) 50%, transparent);display:inline-block"></span>≥80</span>
     <span style="display:flex;align-items:center;gap:4px"><span style="width:10px;height:10px;border-radius:2px;background:color-mix(in srgb, var(--ember) 50%, transparent);display:inline-block"></span>60–79</span>
     <span style="display:flex;align-items:center;gap:4px"><span style="width:10px;height:10px;border-radius:2px;background:color-mix(in srgb, var(--danger) 50%, transparent);display:inline-block"></span>&lt;60</span>
@@ -124,13 +124,13 @@ export function renderSleep() {
 
   return `
 <div class="page-header">
-  <div class="label" style="margin-bottom:6px">Recovery Tracking</div>
-  <h1 class="display page-title">SLEEP</h1>
+  <div class="label" style="margin-bottom:6px">Recovery tracking</div>
+  <h1 class="display page-title">Sleep</h1>
   <div class="page-sub">Log sleep, track quality &amp; manage recovery debt</div>
 </div>
 
 <!-- LOG FORM -->
-<div class="sec-head" style="margin-bottom:12px">Log Sleep</div>
+<div class="sec-head" style="margin-bottom:12px">Log sleep</div>
 <div class="card" style="margin-bottom:24px">
   <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:12px;margin-bottom:16px">
     <div>
@@ -138,7 +138,7 @@ export function renderSleep() {
       <input type="time" id="sleep-bed" class="form-input" value="23:00" style="width:100%;margin-top:4px;box-sizing:border-box">
     </div>
     <div>
-      <label class="label">Wake Time</label>
+      <label class="label">Wake time</label>
       <input type="time" id="sleep-wake" class="form-input" value="07:00" style="width:100%;margin-top:4px;box-sizing:border-box">
     </div>
     <div>
@@ -148,10 +148,10 @@ export function renderSleep() {
   </div>
 
   <div style="margin-bottom:16px">
-    <label class="label" style="margin-bottom:8px;display:block">Sleep Quality</label>
+    <label class="label" style="margin-bottom:8px;display:block">Sleep quality</label>
     <div id="sleep-quality-stars" style="display:flex;gap:8px">
       ${[1,2,3,4,5].map(n => `
-      <button onclick="setSleepQuality(${n})" style="font-size:22px;background:none;border:none;cursor:pointer;padding:4px;opacity:${n <= _sleepQuality ? 1 : 0.3};transition:opacity 0.2s" title="${n} star${n>1?'s':''}">★</button>
+      <button onclick="setSleepQuality(${n})" style="font-size:24px;color:var(--ember);background:none;border:none;cursor:pointer;padding:4px;opacity:${n <= _sleepQuality ? 1 : 0.3};transition:opacity 0.2s" title="${n} star${n>1?'s':''}">★</button>
       `).join('')}
     </div>
   </div>
@@ -160,7 +160,7 @@ export function renderSleep() {
     <label class="label" style="margin-bottom:8px;display:block">How did you feel on waking?</label>
     <div id="sleep-feeling-btns" style="display:flex;gap:8px;flex-wrap:wrap">
       ${FEELINGS.map((emoji, i) => `
-      <button onclick="setSleepFeeling(${i+1})" style="padding:8px 12px;border-radius:var(--r-md);border:1px solid ${_sleepFeeling === i+1 ? 'var(--fire)' : 'var(--border)'};background:${_sleepFeeling === i+1 ? 'var(--fire-dim)' : 'var(--bg-2)'};cursor:pointer;font-size:18px" title="${FEELING_LABELS[i]}">${emoji}</button>
+      <button class="seg-btn ${_sleepFeeling === i+1 ? 'active' : ''}" aria-label="${FEELING_LABELS[i]}" onclick="setSleepFeeling(${i+1})" style="font-size:20px" title="${FEELING_LABELS[i]}">${emoji}</button>
       `).join('')}
     </div>
   </div>
@@ -180,7 +180,7 @@ ${todayEntry ? `
     <div class="label">Duration</div>
     <div class="display" style="font-size:22px;margin-top:6px">${_fmtDuration(todayEntry.durationHours)}</div>
   </div>
-  <div class="stat" style="border-top:3px solid ${_scoreColor(todayEntry.score)}">
+  <div class="stat">
     <div class="label">Score</div>
     <div class="display" style="font-size:28px;margin-top:6px;color:${_scoreColor(todayEntry.score)}">${todayEntry.score}</div>
   </div>
@@ -189,7 +189,7 @@ ${todayEntry ? `
     <div class="display" style="font-size:22px;margin-top:6px">~${Math.floor(todayEntry.durationHours / 1.5)}</div>
   </div>
   <div class="stat ${debt > 4 ? 's-fire' : 's-ember'}">
-    <div class="label">Sleep Debt</div>
+    <div class="label">Sleep debt</div>
     <div class="display" style="font-size:22px;margin-top:6px">${debt}h</div>
   </div>
 </div>
@@ -204,15 +204,15 @@ ${insights ? `
 <!-- INSIGHT CARDS -->
 <div class="g4 mb24" style="margin-bottom:24px">
   <div class="stat">
-    <div class="label">Avg Score (7d)</div>
+    <div class="label">Avg score (7d)</div>
     <div class="display" style="font-size:28px;margin-top:6px;color:${insights.avgScore ? _scoreColor(insights.avgScore) : 'var(--text-3)'}">${insights.avgScore ?? '—'}</div>
   </div>
   <div class="stat">
-    <div class="label">Best Day</div>
+    <div class="label">Best day</div>
     <div class="display" style="font-size:16px;margin-top:6px">${insights.bestDOW ?? '—'}</div>
   </div>
   <div class="stat">
-    <div class="label">Avg Bedtime</div>
+    <div class="label">Avg bedtime</div>
     <div class="display" style="font-size:20px;margin-top:6px">${insights.avgBedtime ?? '—'}</div>
   </div>
   <div class="stat">
@@ -238,12 +238,12 @@ ${sleepLog.length >= 3 ? `
 
 ${sleepLog.length > 0 ? `
 <!-- HISTORY LIST -->
-<div class="sec-head" style="margin-bottom:12px">Recent Entries</div>
+<div class="sec-head" style="margin-bottom:12px">Recent entries</div>
 <div class="card" style="margin-bottom:24px">
   ${sleepLog.slice(0, 14).map(e => `
   <div style="display:flex;align-items:center;justify-content:space-between;padding:12px 0;border-bottom:1px solid var(--border)">
     <div>
-      <div style="font-size:13px;font-weight:500">${e.date} <span style="font-size:11px;color:var(--text-3);margin-left:4px">${e.bedtime || "—"} → ${e.wakeTime || "—"}</span></div>
+      <div style="font-size:14px;font-weight:500">${e.date} <span style="font-size:13px;color:var(--text-3);margin-left:4px">${e.bedtime || "—"} → ${e.wakeTime || "—"}</span></div>
       <div class="muted fs11" style="margin-top:3px">${_fmtDuration(e.durationHours)} · ${FEELINGS[e.feeling-1] || ''} ${FEELING_LABELS[(e.feeling||3)-1] || ""}${e.notes ? ' · ' + e.notes.slice(0,40) : ''}</div>
     </div>
     <div style="display:flex;align-items:center;gap:8px">

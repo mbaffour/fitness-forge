@@ -46,7 +46,7 @@ Every program adapts to:
 
 - Vanilla JS (ES modules) — **zero build step, zero dependencies**, no server, no accounts
 - CSS custom properties (design tokens + 8 themes)
-- Fira Code (Google Fonts)
+- Archivo (SIL OFL 1.1), bundled in `src/vendor/`
 - Chart.js (vendored locally for offline use)
 - localStorage for all persistence; service worker for offline
 

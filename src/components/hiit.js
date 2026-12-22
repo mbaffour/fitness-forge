@@ -2,6 +2,7 @@
 //   FITNESS FORGE — HIIT Tracker
 // ═══════════════════════════════════════════
 
+import { exThumbHTML } from './modal.js';
 import { state, save } from '../store.js';
 import { cue, acquireWakeLock, releaseWakeLock } from './feedback.js';
 import { toast } from './ui.js';
@@ -53,44 +54,43 @@ const HIIT_EX = {
 // ── 4-WEEK PROGRAM ─────────────────────────
 const HIIT_PROGRAM = [
   { week:1, theme:'Foundation Burn', days:[
-    { day:'Monday',    type:'burn',   label:'FULL BURN',     duration:22, exercises:['burpees','mountainClimbers','jumpingJacks','highKnees','squat','pushUps'] },
-    { day:'Tuesday',   type:'core',   label:'CORE BLAST',    duration:20, exercises:['plank','bicycleCrunches','legRaises','deadBugs','supermanHold','mountainClimbers'] },
-    { day:'Wednesday', type:'rest',   label:'REST',          duration:0,  exercises:[] },
-    { day:'Thursday',  type:'cardio', label:'CARDIO',        duration:25, exercises:['highKnees','jumpingJacks','sprintInPlace','lateralJumps','inchWorms','jumpingJacks'] },
-    { day:'Friday',    type:'power',  label:'POWER',         duration:22, exercises:['squat','jumpingLunges','burpees','pushUps','starJumps','mountainClimbers'] },
-    { day:'Saturday',  type:'core',   label:'CORE & FLEX',   duration:18, exercises:['deadBugs','plank','legRaises','bicycleCrunches','supermanHold'] },
-    { day:'Sunday',    type:'rest',   label:'REST',          duration:0,  exercises:[] },
+    { day:'Monday',    type:'burn',   label:'Full burn',     duration:22, exercises:['burpees','mountainClimbers','jumpingJacks','highKnees','squat','pushUps'] },
+    { day:'Tuesday',   type:'core',   label:'Core blast',    duration:20, exercises:['plank','bicycleCrunches','legRaises','deadBugs','supermanHold','mountainClimbers'] },
+    { day:'Wednesday', type:'rest',   label:'Rest',          duration:0,  exercises:[] },
+    { day:'Thursday',  type:'cardio', label:'Cardio',        duration:25, exercises:['highKnees','jumpingJacks','sprintInPlace','lateralJumps','inchWorms','jumpingJacks'] },
+    { day:'Friday',    type:'power',  label:'Power',         duration:22, exercises:['squat','jumpingLunges','burpees','pushUps','starJumps','mountainClimbers'] },
+    { day:'Saturday',  type:'core',   label:'Core & flex',   duration:18, exercises:['deadBugs','plank','legRaises','bicycleCrunches','supermanHold'] },
+    { day:'Sunday',    type:'rest',   label:'Rest',          duration:0,  exercises:[] },
   ]},
   { week:2, theme:'Intensity Up', days:[
-    { day:'Monday',    type:'burn',   label:'HIIT BLAST',    duration:25, exercises:['burpees','sprintInPlace','jumpingLunges','highKnees','starJumps','pushUps'] },
-    { day:'Tuesday',   type:'core',   label:'ABS FIRE',      duration:20, exercises:['bicycleCrunches','legRaises','deadBugs','mountainClimbers','plank','supermanHold'] },
-    { day:'Wednesday', type:'cardio', label:'SPEED DAY',     duration:25, exercises:['sprintInPlace','lateralJumps','highKnees','jumpingJacks','inchWorms','starJumps'] },
-    { day:'Thursday',  type:'rest',   label:'REST',          duration:0,  exercises:[] },
-    { day:'Friday',    type:'power',  label:'LOWER POWER',   duration:22, exercises:['squat','jumpingLunges','lateralJumps','highKnees','starJumps','squat'] },
-    { day:'Saturday',  type:'burn',   label:'FULL BURN',     duration:28, exercises:['burpees','mountainClimbers','pushUps','squat','jumpingJacks','highKnees','legRaises'] },
-    { day:'Sunday',    type:'rest',   label:'REST',          duration:0,  exercises:[] },
+    { day:'Monday',    type:'burn',   label:'Hiit blast',    duration:25, exercises:['burpees','sprintInPlace','jumpingLunges','highKnees','starJumps','pushUps'] },
+    { day:'Tuesday',   type:'core',   label:'Abs fire',      duration:20, exercises:['bicycleCrunches','legRaises','deadBugs','mountainClimbers','plank','supermanHold'] },
+    { day:'Wednesday', type:'cardio', label:'Speed day',     duration:25, exercises:['sprintInPlace','lateralJumps','highKnees','jumpingJacks','inchWorms','starJumps'] },
+    { day:'Thursday',  type:'rest',   label:'Rest',          duration:0,  exercises:[] },
+    { day:'Friday',    type:'power',  label:'Lower power',   duration:22, exercises:['squat','jumpingLunges','lateralJumps','highKnees','starJumps','squat'] },
+    { day:'Saturday',  type:'burn',   label:'Full burn',     duration:28, exercises:['burpees','mountainClimbers','pushUps','squat','jumpingJacks','highKnees','legRaises'] },
+    { day:'Sunday',    type:'rest',   label:'Rest',          duration:0,  exercises:[] },
   ]},
   { week:3, theme:'Pyramid Surge', days:[
-    { day:'Monday',    type:'burn',   label:'PYRAMID',       duration:26, exercises:['jumpingJacks','burpees','mountainClimbers','squat','jumpingLunges','starJumps','highKnees'] },
-    { day:'Tuesday',   type:'core',   label:'DEEP CORE',     duration:20, exercises:['plank','deadBugs','legRaises','bicycleCrunches','supermanHold'] },
-    { day:'Wednesday', type:'cardio', label:'INTERVALS',     duration:25, exercises:['sprintInPlace','inchWorms','lateralJumps','highKnees','jumpingJacks','starJumps'] },
-    { day:'Thursday',  type:'power',  label:'POWER',         duration:22, exercises:['squat','pushUps','jumpingLunges','burpees','mountainClimbers'] },
-    { day:'Friday',    type:'rest',   label:'REST',          duration:0,  exercises:[] },
-    { day:'Saturday',  type:'burn',   label:'WEEKEND BURN',  duration:30, exercises:['burpees','highKnees','pushUps','squat','starJumps','jumpingLunges','mountainClimbers','jumpingJacks'] },
-    { day:'Sunday',    type:'core',   label:'RECOVERY CORE', duration:15, exercises:['deadBugs','plank','supermanHold','legRaises'] },
+    { day:'Monday',    type:'burn',   label:'Pyramid',       duration:26, exercises:['jumpingJacks','burpees','mountainClimbers','squat','jumpingLunges','starJumps','highKnees'] },
+    { day:'Tuesday',   type:'core',   label:'Deep core',     duration:20, exercises:['plank','deadBugs','legRaises','bicycleCrunches','supermanHold'] },
+    { day:'Wednesday', type:'cardio', label:'Intervals',     duration:25, exercises:['sprintInPlace','inchWorms','lateralJumps','highKnees','jumpingJacks','starJumps'] },
+    { day:'Thursday',  type:'power',  label:'Power',         duration:22, exercises:['squat','pushUps','jumpingLunges','burpees','mountainClimbers'] },
+    { day:'Friday',    type:'rest',   label:'Rest',          duration:0,  exercises:[] },
+    { day:'Saturday',  type:'burn',   label:'Weekend burn',  duration:30, exercises:['burpees','highKnees','pushUps','squat','starJumps','jumpingLunges','mountainClimbers','jumpingJacks'] },
+    { day:'Sunday',    type:'core',   label:'Recovery core', duration:15, exercises:['deadBugs','plank','supermanHold','legRaises'] },
   ]},
   { week:4, theme:'Peak Performance', days:[
-    { day:'Monday',    type:'burn',   label:'PEAK BURN',     duration:28, exercises:['burpees','sprintInPlace','jumpingLunges','mountainClimbers','highKnees','starJumps','pushUps'] },
-    { day:'Tuesday',   type:'core',   label:'ABS PEAK',      duration:22, exercises:['bicycleCrunches','legRaises','plank','deadBugs','mountainClimbers','supermanHold'] },
-    { day:'Wednesday', type:'power',  label:'POWER DAY',     duration:25, exercises:['squat','jumpingLunges','burpees','lateralJumps','starJumps','pushUps'] },
-    { day:'Thursday',  type:'rest',   label:'REST',          duration:0,  exercises:[] },
-    { day:'Friday',    type:'cardio', label:'SPRINT DAY',    duration:25, exercises:['sprintInPlace','highKnees','lateralJumps','jumpingJacks','inchWorms','starJumps','sprintInPlace'] },
-    { day:'Saturday',  type:'burn',   label:'FINAL BOSS',    duration:30, exercises:['burpees','mountainClimbers','squat','jumpingLunges','pushUps','highKnees','bicycleCrunches','starJumps'] },
+    { day:'Monday',    type:'burn',   label:'Peak burn',     duration:28, exercises:['burpees','sprintInPlace','jumpingLunges','mountainClimbers','highKnees','starJumps','pushUps'] },
+    { day:'Tuesday',   type:'core',   label:'Abs peak',      duration:22, exercises:['bicycleCrunches','legRaises','plank','deadBugs','mountainClimbers','supermanHold'] },
+    { day:'Wednesday', type:'power',  label:'Power day',     duration:25, exercises:['squat','jumpingLunges','burpees','lateralJumps','starJumps','pushUps'] },
+    { day:'Thursday',  type:'rest',   label:'Rest',          duration:0,  exercises:[] },
+    { day:'Friday',    type:'cardio', label:'Sprint day',    duration:25, exercises:['sprintInPlace','highKnees','lateralJumps','jumpingJacks','inchWorms','starJumps','sprintInPlace'] },
+    { day:'Saturday',  type:'burn',   label:'Final boss',    duration:30, exercises:['burpees','mountainClimbers','squat','jumpingLunges','pushUps','highKnees','bicycleCrunches','starJumps'] },
     { day:'Sunday',    type:'rest',   label:'WELL DONE 🎉',  duration:0,  exercises:[] },
   ]},
 ];
 
-const TYPE_COLOR = { burn:'var(--fire)', core:'var(--ember)', cardio:'var(--steel)', power:'var(--forge-green)', rest:'var(--text-3)' };
 
 // ── MODULE STATE ──────────────────────────
 let _view = 'program';
@@ -154,7 +154,7 @@ function _tabs(active) {
 
 function _pageHead(sub) {
   return `<div class="page-header">
-    <div class="label" style="margin-bottom:6px">No Equipment · Home · Fat Burn</div>
+    <div class="label" style="margin-bottom:6px">No equipment · Home · Fat Burn</div>
     <h1 class="display page-title">HIIT</h1>
     <div class="page-sub">${sub}</div>
   </div>`;
@@ -182,7 +182,7 @@ ${_tabs('program')}
 </div>
 
 <div class="hiit-week-switcher" style="margin-bottom:16px">
-  ${HIIT_PROGRAM.map((w,i) => `<button class="hiit-wk-btn${h.currentWeek===i?' active':''}" onclick="hiitSwitchWeek(${i})">WK ${w.week}: ${w.theme}</button>`).join('')}
+  ${HIIT_PROGRAM.map((w,i) => `<button class="hiit-wk-btn${h.currentWeek===i?' active':''}" onclick="hiitSwitchWeek(${i})">Week ${w.week}: ${w.theme}</button>`).join('')}
 </div>
 
 <div class="hiit-day-grid" style="margin-bottom:24px">
@@ -191,7 +191,6 @@ ${_tabs('program')}
     const isDone = !!h.completedWorkouts[key];
     const isToday = dowMap[day.day] === todayDow;
     const isRest  = day.type === 'rest';
-    const tc      = TYPE_COLOR[day.type] || 'var(--text-2)';
 
     const exRows = isRest ? '' : `<div class="hiit-ex-list">
       ${day.exercises.map(id => {
@@ -200,31 +199,32 @@ ${_tabs('program')}
         const done = !!h.completedExercises[ek];
         return `<div class="hiit-ex-item">
           <div class="hiit-ex-chk${done?' on':''}" role="checkbox" tabindex="0" aria-checked="${done}" aria-label="${ex.name} done" onclick="hiitToggleEx('${ek}',this)"></div>
+          ${exThumbHTML({ ...(EXERCISES[ex.exId] || {}), id: ex.exId })}
           <div class="hiit-ex-info">
-            <div class="hiit-ex-name">${ex.icon} ${ex.name}</div>
+            <div class="hiit-ex-name">${ex.name}</div>
             <div class="hiit-ex-meta">${ex.workSecs}s work · ${ex.restSecs}s rest</div>
           </div>
-          <button class="hiit-demo-btn" onclick="hiitOpenDemo('${id}')">▶ DEMO</button>
+          <button class="hiit-demo-btn" onclick="hiitOpenDemo('${id}')">Demo</button>
         </div>`;
       }).join('')}
     </div>`;
 
     const restBody = isRest
-      ? `<div class="hiit-rest-body">😴 Recovery Day<br><span class="muted fs11">Stretch, hydrate, sleep well.</span></div>`
+      ? `<div class="hiit-rest-body">Recovery day<br><span class="muted fs11">Stretch, hydrate, sleep well.</span></div>`
       : '';
 
     const footer = isRest ? '' : `<div class="hiit-day-foot">
       <span class="muted fs11">⏱ ${day.duration} min · ${day.exercises.length} exercises</span>
       ${isDone
-        ? `<button class="hiit-done-btn" onclick="hiitStartWorkout(${h.currentWeek},${di})">✓ DONE — REDO</button>`
-        : `<button class="btn btn-fire hiit-start-btn" onclick="hiitStartWorkout(${h.currentWeek},${di})">▶ START</button>`
+        ? `<button class="hiit-done-btn" onclick="hiitStartWorkout(${h.currentWeek},${di})">✓ Done, redo</button>`
+        : `<button class="btn btn-fire hiit-start-btn" onclick="hiitStartWorkout(${h.currentWeek},${di})">Start</button>`
       }
     </div>`;
 
     return `<div class="hiit-day-card${isToday?' is-today':''}${isDone?' is-done':''}">
       <div class="hiit-day-hdr">
-        <span class="hiit-day-name">${day.day.toUpperCase()}</span>
-        <span class="hiit-type-tag" style="color:${tc};background:${tc}22">${day.label}</span>
+        <span class="hiit-day-name">${day.day}</span>
+        <span class="hiit-type-tag" >${day.label}</span>
       </div>
       ${exRows}${restBody}${footer}
     </div>`;
@@ -235,7 +235,7 @@ ${_tabs('program')}
   <div class="sec-head" style="margin-bottom:12px">Week ${wk.week} — ${wk.theme}</div>
   <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px">
     ${[[wk.days.filter(d=>d.type!=='rest').length,'Workout Days'],[wk.days.filter(d=>d.type==='rest').length,'Rest Days'],[wk.days.filter((_,i)=>h.completedWorkouts[wKey(h.currentWeek,i)]).length,'Done'],[wk.days.reduce((s,d)=>s+(d.duration||0),0),'Total Min']]
-    .map(([v,k])=>`<div class="card" style="text-align:center;padding:10px 8px"><div style="font-size:22px;font-weight:700;color:var(--fire);font-family:var(--ff-mono)">${v}</div><div class="label" style="font-size:9px;margin-top:2px">${k}</div></div>`).join('')}
+    .map(([v,k])=>`<div class="card" style="text-align:center;padding:10px 8px"><div style="font-size:22px;font-weight:700;color:var(--fire);font-family:var(--ff-mono)">${v}</div><div class="label" style="font-size:11px;margin-top:2px">${k}</div></div>`).join('')}
   </div>
 </div>`;
 }
@@ -251,18 +251,17 @@ ${_pageHead('Pick exercises · set timing · go')}
 ${_tabs('build')}
 
 <div class="alert alert-fire" style="margin-bottom:16px">
-  <span>🔥</span>
-  <div>Select exercises below, set your work/rest timing, then hit <strong>START</strong>. Mix and match any combination.</div>
+  <div>Select exercises below, set your work/rest timing, then hit <strong>Start</strong>. Mix and match any combination.</div>
 </div>
 
-<div class="sec-head" style="margin-bottom:10px">Choose Exercises</div>
+<div class="sec-head" style="margin-bottom:10px">Choose exercises</div>
 <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin-bottom:20px">
   ${allIds.map(id => {
     const ex  = HIIT_EX[id];
     const sel = !!_customSel[id];
     const ord = _customOrder.indexOf(id);
     return `<div class="hiit-pick-card${sel?' selected':''}" onclick="hiitTogglePick('${id}')">
-      <div class="hiit-pick-icon">${ex.icon}</div>
+      <div class="hiit-pick-icon">${exThumbHTML({ ...(EXERCISES[ex.exId] || {}), id: ex.exId })}</div>
       <div class="hiit-pick-name">${ex.name}</div>
       <div class="hiit-pick-meta">${ex.workSecs}s / ${ex.restSecs}s</div>
       ${sel ? `<div class="hiit-pick-badge">${ord+1}</div>` : ''}
@@ -272,9 +271,9 @@ ${_tabs('build')}
 
 <div class="sec-head" style="margin-bottom:10px">Timing &amp; Rounds</div>
 <div class="card" style="margin-bottom:16px">
-  <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:16px;align-items:center">
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(132px,1fr));gap:16px;align-items:center">
     <div>
-      <label class="label" style="display:block;margin-bottom:6px">Work Time</label>
+      <label class="label" style="display:block;margin-bottom:6px">Work time</label>
       <div style="display:flex;align-items:center;gap:8px">
         <button class="btn" aria-label="Less work time" style="padding:4px 10px;font-size:16px" onclick="hiitAdjust('work',-5)">−</button>
         <span id="hiit-work-disp" style="font-size:22px;font-weight:700;color:var(--fire);font-family:var(--ff-mono);min-width:44px;text-align:center">${_customWorkSecs}s</span>
@@ -282,7 +281,7 @@ ${_tabs('build')}
       </div>
     </div>
     <div>
-      <label class="label" style="display:block;margin-bottom:6px">Rest Time</label>
+      <label class="label" style="display:block;margin-bottom:6px">Rest time</label>
       <div style="display:flex;align-items:center;gap:8px">
         <button class="btn" aria-label="Less rest time" style="padding:4px 10px;font-size:16px" onclick="hiitAdjust('rest',-5)">−</button>
         <span id="hiit-rest-disp" style="font-size:22px;font-weight:700;color:var(--steel);font-family:var(--ff-mono);min-width:44px;text-align:center">${_customRestSecs}s</span>
@@ -300,31 +299,31 @@ ${_tabs('build')}
   </div>
 </div>
 
-<div class="sec-head" style="margin-bottom:10px">Workout Preview ${selCount ? `<span class="muted" style="font-weight:400;text-transform:none">— ${selCount} exercises × ${_customRounds} round${_customRounds!==1?'s':''} · ~${estMins} min</span>` : ''}</div>
+<div class="sec-head" style="margin-bottom:10px">Workout preview ${selCount ? `<span class="muted" style="font-weight:400;text-transform:none">— ${selCount} exercises × ${_customRounds} round${_customRounds!==1?'s':''} · ~${estMins} min</span>` : ''}</div>
 <div class="card" style="margin-bottom:20px;min-height:60px">
   ${selCount === 0
-    ? `<div style="text-align:center;padding:20px;color:var(--text-3);font-size:13px">No exercises selected yet. Tap cards above to add them.</div>`
+    ? `<div style="text-align:center;padding:20px;color:var(--text-3);font-size:14px">No exercises selected yet. Tap cards above to add them.</div>`
     : `<div style="display:flex;flex-direction:column;gap:6px">
         ${_customOrder.map((id, i) => {
           const ex = HIIT_EX[id];
           return `<div style="display:flex;align-items:center;gap:10px;padding:8px 10px;background:var(--bg-2);border-radius:var(--r-md)">
-            <span style="font-size:10px;font-family:var(--ff-mono);color:var(--text-3);min-width:16px">${i+1}</span>
+            <span style="font-size:12px;font-family:var(--ff-mono);color:var(--text-3);min-width:16px">${i+1}</span>
             <span style="font-size:18px">${ex.icon}</span>
-            <span style="flex:1;font-size:13px;font-weight:500">${ex.name}</span>
-            <span style="font-size:11px;color:var(--fire);font-family:var(--ff-mono)">${_customWorkSecs}s</span>
-            <span style="font-size:11px;color:var(--text-3)">+</span>
-            <span style="font-size:11px;color:var(--steel);font-family:var(--ff-mono)">${_customRestSecs}s</span>
-            <button style="border:none;background:none;color:var(--text-3);cursor:pointer;padding:2px 6px;font-size:14px" onclick="hiitRemovePick('${id}')">✕</button>
+            <span style="flex:1;font-size:14px;font-weight:500">${ex.name}</span>
+            <span style="font-size:13px;color:var(--fire);font-family:var(--ff-mono)">${_customWorkSecs}s</span>
+            <span style="font-size:13px;color:var(--text-3)">+</span>
+            <span style="font-size:13px;color:var(--steel);font-family:var(--ff-mono)">${_customRestSecs}s</span>
+            <button style="border:none;background:none;color:var(--text-3);cursor:pointer;padding:2px 6px;font-size:15px" onclick="hiitRemovePick('${id}')">✕</button>
           </div>`;
         }).join('')}
       </div>
-      ${_customRounds > 1 ? `<div style="margin-top:8px;font-size:11px;color:var(--text-2);text-align:center">↑ Repeats ${_customRounds}× = ${selCount*_customRounds} total exercises</div>` : ''}`
+      ${_customRounds > 1 ? `<div style="margin-top:8px;font-size:13px;color:var(--text-2);text-align:center">↑ Repeats ${_customRounds}× = ${selCount*_customRounds} total exercises</div>` : ''}`
   }
 </div>
 
 <div style="display:flex;gap:10px;margin-bottom:32px">
-  <button class="btn btn-fire" style="flex:1;padding:14px;font-size:14px;letter-spacing:0.08em" onclick="hiitStartCustom()" ${selCount===0?'disabled':''}>
-    ▶ START CUSTOM WORKOUT ${selCount?`(${selCount*_customRounds} exercises)`:''}
+  <button class="btn btn-fire" style="flex:1;padding:14px;font-size:15px;" onclick="hiitStartCustom()" ${selCount===0?'disabled':''}>
+    Start custom workout ${selCount?`(${selCount*_customRounds} exercises)`:''}
   </button>
   ${selCount ? `<button class="btn" style="padding:14px 18px" onclick="hiitClearPicks()">Clear</button>` : ''}
 </div>`;
@@ -340,7 +339,7 @@ ${_tabs('library')}
 
 <div class="alert" style="background:color-mix(in srgb, var(--steel) 8%, transparent);border:1px solid color-mix(in srgb, var(--steel) 20%, transparent);margin-bottom:16px;display:flex;gap:10px;align-items:flex-start;padding:12px 14px;border-radius:var(--r-md)">
   <span style="color:var(--steel)">▶</span>
-  <div style="font-size:12px;color:var(--text-2)">Tap <strong style="color:var(--text)">▶ Play Video</strong> on any exercise to watch the demo inline. Tap <strong style="color:var(--text)">Add to Workout</strong> to queue it in the Build tab.</div>
+  <div style="font-size:13px;color:var(--text-2)">Tap <strong style="color:var(--text)">▶ Play Video</strong> on any exercise to watch the demo inline. Tap <strong style="color:var(--text)">Add to Workout</strong> to queue it in the Build tab.</div>
 </div>
 
 <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:12px;margin-bottom:32px">
@@ -353,15 +352,15 @@ ${_tabs('library')}
         <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px">
           <div style="font-size:30px;line-height:1;flex-shrink:0">${ex.icon}</div>
           <div style="flex:1;min-width:0">
-            <div style="font-weight:700;font-size:13px;letter-spacing:0.04em;text-transform:uppercase">${ex.name}</div>
-            <div style="font-size:10px;color:var(--text-2);margin-top:2px;display:flex;gap:10px">
+            <div style="font-weight:700;font-size:14px;">${ex.name}</div>
+            <div style="font-size:12px;color:var(--text-2);margin-top:2px;display:flex;gap:10px">
               <span style="color:var(--fire)">${ex.workSecs}s work</span>
               <span style="color:var(--steel)">${ex.restSecs}s rest</span>
             </div>
           </div>
           ${count ? `<span class="hiit-freq-badge">${count}×</span>` : ''}
         </div>
-        <div style="font-size:11px;color:var(--text-2);line-height:1.6">${ex.cues}</div>
+        <div style="font-size:13px;color:var(--text-2);line-height:1.6">${ex.cues}</div>
       </div>
 
       ${isOpen ? `
@@ -377,12 +376,12 @@ ${_tabs('library')}
         </div>` : ''}
 
       <div style="padding:8px 14px 12px;display:flex;gap:6px;border-top:1px solid var(--border)">
-        <button class="btn${isOpen?' btn-fire':''}" style="flex:1;font-size:11px;padding:6px 8px" onclick="hiitLibExpand('${id}')">
+        <button class="btn${isOpen?' btn-fire':''}" style="flex:1;font-size:13px;padding:6px 8px" onclick="hiitLibExpand('${id}')">
           ${isOpen ? '⏹ Hide Video' : '▶ Play Video'}
         </button>
-        <button class="btn" style="font-size:11px;padding:6px 10px" onclick="hiitOpenDemo('${id}')">Demo</button>
-        ${ex.exId ? `<button class="btn" style="font-size:11px;padding:6px 10px" title="Full guide — step-by-step walkthrough, muscles and video" onclick="openExDetail('${ex.exId}')">Guide</button>` : ''}
-        <button class="btn" style="font-size:11px;padding:6px 10px;${_customSel[id]?'color:var(--fire);border-color:var(--fire)':''}" onclick="hiitLibAdd('${id}')">
+        <button class="btn" style="font-size:13px;padding:6px 10px" onclick="hiitOpenDemo('${id}')">Demo</button>
+        ${ex.exId ? `<button class="btn" style="font-size:13px;padding:6px 10px" title="Full guide — step-by-step walkthrough, muscles and video" onclick="openExDetail('${ex.exId}')">Guide</button>` : ''}
+        <button class="btn" style="font-size:13px;padding:6px 10px;${_customSel[id]?'color:var(--fire);border-color:var(--fire)':''}" onclick="hiitLibAdd('${id}')">
           ${_customSel[id]?'✓ Added':'+ Add'}
         </button>
       </div>
@@ -416,27 +415,27 @@ ${_tabs('progress')}
 
 <div class="g2" style="margin-bottom:24px">
   <div class="card">
-    <div class="label" style="margin-bottom:12px">This Week</div>
+    <div class="label" style="margin-bottom:12px">This week</div>
     ${_buildWeekBarsHTML()}
   </div>
   <div class="card">
-    <div class="label" style="margin-bottom:12px">Overall Stats</div>
+    <div class="label" style="margin-bottom:12px">Overall stats</div>
     ${_buildOverallStats()}
   </div>
   <div class="card">
-    <div class="label" style="margin-bottom:12px">Weight Trend</div>
+    <div class="label" style="margin-bottom:12px">Weight trend</div>
     <div style="height:90px"><canvas id="hiit-weight-chart" style="width:100%;height:90px"></canvas></div>
-    <div id="hiit-weight-delta" style="margin-top:6px;font-size:11px;color:var(--text-2)"></div>
+    <div id="hiit-weight-delta" style="margin-top:6px;font-size:13px;color:var(--text-2)"></div>
   </div>
   <div class="card">
     <div class="label" style="margin-bottom:12px">Energy &amp; Effort</div>
     <div style="height:90px"><canvas id="hiit-energy-chart" style="width:100%;height:90px"></canvas></div>
-    <div id="hiit-energy-insight" style="margin-top:6px;font-size:11px;color:var(--text-2)"></div>
+    <div id="hiit-energy-insight" style="margin-top:6px;font-size:13px;color:var(--text-2)"></div>
   </div>
 </div>
 
 ${topEx.length ? `
-<div class="sec-head" style="margin-bottom:12px">Top Exercises</div>
+<div class="sec-head" style="margin-bottom:12px">Top exercises</div>
 <div class="card" style="margin-bottom:24px">
   <div style="display:flex;flex-direction:column;gap:8px">
     ${topEx.map(([id, count]) => {
@@ -445,7 +444,7 @@ ${topEx.length ? `
       return `<div style="display:flex;align-items:center;gap:10px">
         <span style="font-size:16px;width:22px">${ex.icon}</span>
         <div style="flex:1">
-          <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:3px">
+          <div style="display:flex;justify-content:space-between;font-size:13px;margin-bottom:3px">
             <span>${ex.name}</span><span class="mono" style="color:var(--fire)">${count}×</span>
           </div>
           <div style="height:4px;background:var(--border);border-radius:2px;overflow:hidden">
@@ -461,7 +460,7 @@ ${topEx.length ? `
 <div class="sec-head" style="margin-bottom:12px">30-Day Activity</div>
 <div class="card" style="margin-bottom:24px">${_buildHeatmap()}</div>
 
-<div class="sec-head" style="margin-bottom:12px">Log Session</div>
+<div class="sec-head" style="margin-bottom:12px">Log session</div>
 <div class="card" style="margin-bottom:24px">
   <div class="food-form-grid">
     <div>
@@ -507,11 +506,11 @@ ${topEx.length ? `
   <button class="btn btn-fire w100" style="margin-top:12px" onclick="hiitSubmitLog()">💾 Save Session</button>
 </div>
 
-<div class="sec-head" style="margin-bottom:12px">Session History</div>
+<div class="sec-head" style="margin-bottom:12px">Session history</div>
 <div class="card" style="margin-bottom:24px">
   <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
     <span class="muted fs11">${h.logs.length} sessions logged</span>
-    ${h.logs.length ? `<button class="btn" style="font-size:11px;padding:4px 10px;color:var(--danger)" onclick="hiitClearLogs()">Clear All</button>` : ''}
+    ${h.logs.length ? `<button class="btn" style="font-size:13px;padding:4px 10px;color:var(--danger)" onclick="hiitClearLogs()">Clear All</button>` : ''}
   </div>
   ${_buildLogList()}
 </div>`;
@@ -531,9 +530,9 @@ function _buildWeekBarsHTML() {
   const maxMins = Math.max(...data.map(d=>d.mins), 1);
   return `<div style="display:flex;align-items:flex-end;gap:4px;height:60px">
     ${data.map(d=>`<div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:2px">
-      <div style="font-size:8px;color:var(--text-2);font-family:var(--ff-mono)">${d.mins||''}</div>
+      <div style="font-size:11px;color:var(--text-2);font-family:var(--ff-mono)">${d.mins||''}</div>
       <div style="width:100%;background:${d.mins?'var(--fire)':'var(--border)'};height:${Math.max((d.mins/maxMins)*40,d.mins?3:1)}px;border-radius:2px 2px 0 0;opacity:${d.mins?1:0.3}"></div>
-      <div style="font-size:9px;color:var(--text-3)">${d.day}</div>
+      <div style="font-size:11px;color:var(--text-3)">${d.day}</div>
     </div>`).join('')}
   </div>`;
 }
@@ -548,7 +547,7 @@ function _buildOverallStats() {
   const exDone = Object.values(h.completedExercises).filter(Boolean).length;
   return `<div style="display:flex;flex-direction:column;gap:6px">
     ${[['Sessions',total],['Total Mins',mins],['~Cals Burned',cals.toLocaleString()],['Exercises Done',exDone],['Avg Effort',avg+'/5'],['Streak 🔥',h.streak+' days']]
-      .map(([k,v])=>`<div style="display:flex;justify-content:space-between;font-size:12px;padding:4px 0;border-bottom:1px solid var(--border)">
+      .map(([k,v])=>`<div style="display:flex;justify-content:space-between;font-size:13px;padding:4px 0;border-bottom:1px solid var(--border)">
         <span class="muted">${k}</span><span class="mono">${v}</span>
       </div>`).join('')}
   </div>`;
@@ -566,36 +565,36 @@ function _buildHeatmap() {
     return `<div class="hiit-hm-cell ${w}" title="${ds}${log?': '+log.mins+'min':''}"></div>`;
   });
   return `<div style="display:grid;grid-template-columns:repeat(7,1fr);gap:2px;margin-bottom:4px">
-    ${['S','M','T','W','T','F','S'].map(l=>`<div style="font-size:8px;color:var(--text-3);text-align:center;font-family:var(--ff-mono)">${l}</div>`).join('')}
+    ${['S','M','T','W','T','F','S'].map(l=>`<div style="font-size:11px;color:var(--text-3);text-align:center;font-family:var(--ff-mono)">${l}</div>`).join('')}
   </div>
   <div style="display:grid;grid-template-columns:repeat(7,1fr);gap:3px">${cells.join('')}</div>
   <div style="display:flex;gap:6px;align-items:center;margin-top:8px">
-    <span style="font-size:10px;color:var(--text-3)">Less</span>
+    <span style="font-size:12px;color:var(--text-3)">Less</span>
     ${['w0','w1','w2','w3','w4'].map(c=>`<div class="hiit-hm-cell ${c}" style="width:12px;height:12px;border-radius:2px;flex-shrink:0"></div>`).join('')}
-    <span style="font-size:10px;color:var(--text-3)">More</span>
+    <span style="font-size:12px;color:var(--text-3)">More</span>
   </div>`;
 }
 
 function _buildLogList() {
   const h = H();
-  if (!h.logs.length) return `<div style="text-align:center;padding:24px;color:var(--text-2);font-size:13px">No sessions logged yet. Complete a workout! 🔥<div style="margin-top:14px"><button class="btn btn-fire btn-sm" onclick="hiitSwitchView('program')">Browse HIIT Workouts →</button></div></div>`;
+  if (!h.logs.length) return `<div style="text-align:center;padding:24px;color:var(--text-2);font-size:14px">No sessions logged yet. Complete a workout! 🔥<div style="margin-top:14px"><button class="btn btn-fire btn-sm" onclick="hiitSwitchView('program')">Browse HIIT Workouts →</button></div></div>`;
   return h.logs.slice(0,30).map(l=>{
     const d = new Date(l.date+'T12:00:00');
     const stars = '★'.repeat(l.effort||0)+'☆'.repeat(5-(l.effort||0));
     return `<div style="display:flex;gap:12px;padding:10px 0;border-bottom:1px solid var(--border);align-items:flex-start">
       <div style="text-align:center;width:38px;flex-shrink:0">
         <div style="font-size:20px;font-weight:700;color:var(--fire);line-height:1">${d.getDate()}</div>
-        <div style="font-size:9px;color:var(--text-2);letter-spacing:1px">${d.toLocaleString('default',{month:'short'}).toUpperCase()}</div>
+        <div style="font-size:11px;color:var(--text-2);">${d.toLocaleString('default',{month:'short'})}</div>
       </div>
       <div style="flex:1">
-        <div style="font-size:13px;font-weight:500;margin-bottom:3px">${l.type}</div>
-        <div style="font-size:11px;color:var(--text-2);display:flex;gap:10px;flex-wrap:wrap">
+        <div style="font-size:14px;font-weight:500;margin-bottom:3px">${l.type}</div>
+        <div style="font-size:13px;color:var(--text-2);display:flex;gap:10px;flex-wrap:wrap">
           <span>⏱ ${l.mins} min</span><span>🔥 ~${l.cals} cal</span>
           ${l.weight?`<span>⚖️ ${l.weight}</span>`:''}
           ${l.energy?`<span>⚡ ${l.energy}/5</span>`:''}
           <span style="color:var(--ember)">${stars}</span>
         </div>
-        ${l.notes?`<div style="font-size:11px;color:var(--text-2);margin-top:3px;font-style:italic">"${l.notes}"</div>`:''}
+        ${l.notes?`<div style="font-size:13px;color:var(--text-2);margin-top:3px;font-style:italic">"${l.notes}"</div>`:''}
       </div>
     </div>`;
   }).join('');
@@ -627,11 +626,11 @@ const _MODAL_HTML = `
   <div class="hiit-modal">
     <div style="padding:16px 18px 0">
       <div class="label" id="hiit-modal-prog">Exercise 1 / 6</div>
-      <div id="hiit-modal-name" style="font-size:22px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:var(--fire);margin-top:4px;line-height:1.1">BURPEES</div>
-      <div id="hiit-modal-cue" style="font-size:12px;color:var(--text-2);margin-top:6px;margin-bottom:10px;line-height:1.5"></div>
+      <div id="hiit-modal-name" style="font-size:22px;font-weight:700;color:var(--fire);margin-top:4px;line-height:1.1">BURPEES</div>
+      <div id="hiit-modal-cue" style="font-size:13px;color:var(--text-2);margin-top:6px;margin-bottom:10px;line-height:1.5"></div>
     </div>
     <div style="display:flex;gap:4px;padding:0 18px;flex-wrap:wrap">
-      <button class="hiit-vtab active" id="hiit-vtab-video" onclick="hiitSetVTab('video')">▶ VIDEO</button>
+      <button class="hiit-vtab active" id="hiit-vtab-video" onclick="hiitSetVTab('video')">▶ Video</button>
       <button class="hiit-vtab" id="hiit-vtab-gif" onclick="hiitSetVTab('gif')">🎞 GIF</button>
       <a id="hiit-yt-link" href="#" target="_blank" rel="noopener" class="hiit-vtab" style="text-decoration:none;margin-left:auto">↗ YouTube</a>
     </div>
@@ -639,15 +638,15 @@ const _MODAL_HTML = `
       <div style="text-align:center;padding:30px;color:var(--text-2)">🔥 Loading…</div>
     </div>
     <div style="padding:14px 18px 18px;text-align:center">
-      <div class="label" id="hiit-t-label">WORK — GO!</div>
+      <div class="label" id="hiit-t-label">Work</div>
       <div id="hiit-t-display" style="font-size:64px;font-weight:700;line-height:1;margin:4px 0;color:var(--ember);font-family:var(--ff-mono)">40</div>
       <div style="height:4px;background:var(--border);border-radius:2px;overflow:hidden;margin:8px 0 14px">
         <div id="hiit-t-bar" style="height:100%;background:var(--fire);border-radius:2px;width:100%;transition:width 0.1s linear"></div>
       </div>
       <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap">
-        <button class="btn btn-fire" id="hiit-mbtn-start" onclick="hiitModalStart()">START</button>
-        <button class="btn" id="hiit-mbtn-skip" onclick="hiitModalSkip()">SKIP →</button>
-        <button class="btn" onclick="hiitModalClose()">✕ CLOSE</button>
+        <button class="btn btn-fire" id="hiit-mbtn-start" onclick="hiitModalStart()">Start</button>
+        <button class="btn" id="hiit-mbtn-skip" onclick="hiitModalSkip()">Skip</button>
+        <button class="btn" onclick="hiitModalClose()">Close</button>
       </div>
     </div>
   </div>
@@ -703,7 +702,7 @@ function _loadExInModal(exId, withTimer) {
 
   document.getElementById('hiit-modal-prog').textContent =
     withTimer ? `Exercise ${_curExIdx+1} / ${_curExList.length}` : 'Exercise Preview';
-  document.getElementById('hiit-modal-name').textContent = ex.name.toUpperCase();
+  document.getElementById('hiit-modal-name').textContent = ex.name;
   document.getElementById('hiit-modal-cue').textContent  = ex.cues;
   const ytLink = document.getElementById('hiit-yt-link');
   if (ytLink) ytLink.href = hiitVideoId(ex)
@@ -721,18 +720,18 @@ function _loadExInModal(exId, withTimer) {
 function _buildExCard(ex) {
   return `<div style="padding:24px 20px;text-align:center;width:100%">
     <div style="font-size:56px;margin-bottom:10px;animation:workout-pulse 1.6s ease-in-out infinite">${ex.icon}</div>
-    <div style="font-size:15px;font-weight:700;letter-spacing:0.06em;color:var(--text);text-transform:uppercase;margin-bottom:12px">${ex.name}</div>
+    <div style="font-size:15px;font-weight:700;color:var(--text);margin-bottom:12px">${ex.name}</div>
     <div style="display:flex;justify-content:center;gap:12px;margin-bottom:14px">
       <div style="background:var(--fire-dim);border:1px solid color-mix(in srgb, var(--fire) 30%, transparent);border-radius:var(--r-sm);padding:6px 14px">
         <div style="font-size:20px;font-weight:700;color:var(--fire);font-family:var(--ff-mono)">${_inCustom?_customWorkSecs:ex.workSecs}s</div>
-        <div style="font-size:9px;color:var(--text-2);letter-spacing:0.1em">WORK</div>
+        <div style="font-size:11px;color:var(--text-2);">Work</div>
       </div>
       <div style="background:color-mix(in srgb, var(--steel) 10%, transparent);border:1px solid color-mix(in srgb, var(--steel) 25%, transparent);border-radius:var(--r-sm);padding:6px 14px">
         <div style="font-size:20px;font-weight:700;color:var(--steel);font-family:var(--ff-mono)">${_inCustom?_customRestSecs:ex.restSecs}s</div>
-        <div style="font-size:9px;color:var(--text-2);letter-spacing:0.1em">REST</div>
+        <div style="font-size:11px;color:var(--text-2);">Rest</div>
       </div>
     </div>
-    <p style="font-size:12px;color:var(--text-2);line-height:1.6;max-width:310px;margin:0 auto 14px">${ex.cues}</p>
+    <p style="font-size:13px;color:var(--text-2);line-height:1.6;max-width:310px;margin:0 auto 14px">${ex.cues}</p>
     <a href="${hiitVideoId(ex) ? `https://www.youtube.com/watch?v=${hiitVideoId(ex)}` : `https://www.youtube.com/results?search_query=${encodeURIComponent(ex.name + ' proper form')}`}" target="_blank" rel="noopener"
       class="btn btn-fire" style="text-decoration:none;display:inline-block">▶ Watch on YouTube</a>
   </div>`;

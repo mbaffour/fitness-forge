@@ -88,10 +88,10 @@ function _renderHeatmap(activityLog) {
   return `
 <div>
   <div style="display:grid;grid-template-columns:repeat(7,1fr);gap:3px;margin-bottom:4px">
-    ${DOW.map(d => `<div style="font-size:9px;text-align:center;color:var(--text-3);font-family:var(--ff-mono)">${d}</div>`).join('')}
+    ${DOW.map(d => `<div style="font-size:11px;text-align:center;color:var(--text-3);font-family:var(--ff-mono)">${d}</div>`).join('')}
   </div>
   <div class="sleep-heatmap">${cells.join('')}</div>
-  <div style="display:flex;gap:12px;margin-top:8px;font-size:10px;font-family:var(--ff-mono)">
+  <div style="display:flex;gap:12px;margin-top:8px;font-size:12px;font-family:var(--ff-mono)">
     <span style="display:flex;align-items:center;gap:4px"><span style="width:10px;height:10px;border-radius:2px;background:color-mix(in srgb, var(--fire) 70%, transparent);display:inline-block"></span>60+ min</span>
     <span style="display:flex;align-items:center;gap:4px"><span style="width:10px;height:10px;border-radius:2px;background:color-mix(in srgb, var(--steel) 70%, transparent);display:inline-block"></span>31-60 min</span>
     <span style="display:flex;align-items:center;gap:4px"><span style="width:10px;height:10px;border-radius:2px;background:color-mix(in srgb, var(--steel) 30%, transparent);display:inline-block"></span>1-30 min</span>
@@ -122,17 +122,17 @@ export function renderActivity() {
 
   return `
 <div class="page-header">
-  <div class="label" style="margin-bottom:6px">Lifestyle Activity</div>
-  <h1 class="display page-title">ACTIVITY</h1>
+  <div class="label" style="margin-bottom:6px">Lifestyle activity</div>
+  <h1 class="display page-title">Activity</h1>
   <div class="page-sub">Log any physical activity outside structured training</div>
 </div>
 
 <!-- LOG FORM -->
-<div class="sec-head" style="margin-bottom:12px">Log Activity</div>
+<div class="sec-head" style="margin-bottom:12px">Log activity</div>
 <div class="card" style="margin-bottom:24px">
   <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:12px;margin-bottom:16px">
     <div>
-      <label class="label">Activity Type</label>
+      <label class="label">Activity type</label>
       <select id="act-type" class="form-input" style="width:100%;margin-top:4px" onchange="updateCalPreview()">
         ${ACTIVITY_TYPES.map(a => `<option value="${a.id}">${a.icon} ${a.id}</option>`).join('')}
       </select>
@@ -177,7 +177,7 @@ export function renderActivity() {
 <!-- WEEKLY SUMMARY -->
 <div class="g4 mb24" style="margin-bottom:24px">
   <div class="stat s-fire">
-    <div class="label">Active Min (7d)</div>
+    <div class="label">Active min (7d)</div>
     <div class="display" style="font-size:24px;margin-top:6px">${weekStats.totalMin}</div>
   </div>
   <div class="stat s-steel">
@@ -189,14 +189,14 @@ export function renderActivity() {
     <div class="display" style="font-size:24px;margin-top:6px">${weekStats.totalCal}</div>
   </div>
   <div class="stat ${weekStats.totalMin >= 150 ? 's-green' : 's-fire'}">
-    <div class="label">WHO Target</div>
+    <div class="label">WHO target</div>
     <div class="display" style="font-size:20px;margin-top:6px">${weekStats.totalMin}/150m</div>
   </div>
 </div>
 
 ${activityLog.length > 0 ? `
 <!-- RECENT ACTIVITY -->
-<div class="sec-head" style="margin-bottom:12px">Recent Activity</div>
+<div class="sec-head" style="margin-bottom:12px">Recent activity</div>
 <div class="card" style="margin-bottom:24px">
   ${Object.entries(grouped).map(([date, entries]) => `
   <div style="padding:10px 0;border-bottom:1px solid var(--border)">
@@ -206,7 +206,7 @@ ${activityLog.length > 0 ? `
       <div style="display:flex;align-items:center;gap:10px">
         <span style="font-size:20px">${_getIcon(e.type)}</span>
         <div>
-          <div style="font-size:13px;font-weight:500">${e.type}</div>
+          <div style="font-size:14px;font-weight:500">${e.type}</div>
           <div class="muted fs11">${e.durationMin}min · ${e.intensity} · ${e.calories} cal${e.distance ? ' · ' + toDisplayDist(e.distance) + ' ' + distUnitLabel() : ''}${e.hr ? ' · ' + e.hr + 'bpm' : ''}</div>
         </div>
       </div>
@@ -223,21 +223,21 @@ ${activityLog.length > 0 ? `
 
 ${activityLog.length >= 2 ? `
 <!-- WEEKLY CHART -->
-<div class="sec-head" style="margin-bottom:12px">Weekly Minutes (8 weeks)</div>
+<div class="sec-head" style="margin-bottom:12px">Weekly minutes (8 weeks)</div>
 <div class="card mb24" style="margin-bottom:24px">
   <div class="chart-wrap" style="height:200px"><canvas id="activity-stacked-chart"></canvas></div>
 </div>
 ` : ''}
 
 <!-- HEATMAP -->
-<div class="sec-head" style="margin-bottom:12px">Activity Heatmap (35 days)</div>
+<div class="sec-head" style="margin-bottom:12px">Activity heatmap (35 days)</div>
 <div class="card mb24" style="margin-bottom:24px">
   ${_renderHeatmap(activityLog)}
 </div>
 
 ${bestKeys.length > 0 ? `
 <!-- PERSONAL BESTS -->
-<div class="sec-head" style="margin-bottom:12px">Personal Bests</div>
+<div class="sec-head" style="margin-bottom:12px">Personal bests</div>
 <div class="card" style="margin-bottom:24px;overflow-x:auto">
   <table class="tbl w100">
     <thead><tr><th>Activity</th><th>Longest Session</th><th>Most Calories</th><th>Best Distance</th></tr></thead>

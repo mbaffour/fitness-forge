@@ -184,7 +184,7 @@ function stretchSectionHTML(groupId) {
   <div class="bm-sec">
     <div class="bm-sec-head">
       <div>
-        <div class="bm-panel-title">${g.icon} ${g.label}</div>
+        <div class="bm-panel-title">${g.label}</div>
         <div class="bm-recov bm-fresh">${all.length} stretch${all.length === 1 ? '' : 'es'}</div>
       </div>
       <button class="btn btn-ghost btn-sm" onclick="bodyMapTap('${groupId}')">Remove</button>
@@ -245,7 +245,7 @@ function groupSectionHTML(groupId) {
   if (!all.length) {
     return `
     <div class="bm-sec">
-      <div class="bm-sec-head"><span class="bm-panel-title">${g.icon} ${g.label}</span></div>
+      <div class="bm-sec-head"><span class="bm-panel-title">${g.label}</span></div>
       <div class="dim fs13 tc p-4">No exercises with your current equipment.
         <div class="mt-3"><button class="btn btn-secondary btn-sm" onclick="navigate('equipment')">Edit equipment →</button></div>
       </div>
@@ -255,7 +255,7 @@ function groupSectionHTML(groupId) {
   <div class="bm-sec">
     <div class="bm-sec-head">
       <div>
-        <div class="bm-panel-title">${g.icon} ${g.label}</div>
+        <div class="bm-panel-title">${g.label}</div>
         <div class="bm-recov bm-${rec.tone}">${rec.label}</div>
       </div>
       <button class="btn btn-ghost btn-sm" onclick="bodyMapTap('${groupId}')">Remove</button>
@@ -269,12 +269,10 @@ function panelHTML() {
   if (!chosen.length) {
     return _mode === 'stretch' ? `
     <div class="card tc p-6 bm-empty">
-      <div style="font-size:34px;margin-bottom:10px">🧘</div>
       <div class="fs13" style="margin-bottom:4px">Tap any muscle to stretch it</div>
       <div class="dim fs12">Pick what feels tight — or what you just trained — and get a timed hold routine.</div>
     </div>` : `
     <div class="card tc p-6 bm-empty">
-      <div style="font-size:34px;margin-bottom:10px">🎯</div>
       <div class="fs13" style="margin-bottom:4px">Tap any muscle to target it</div>
       <div class="dim fs12">Pick as many as you like — chest + triceps + shoulders builds one push session.</div>
     </div>`;
@@ -347,14 +345,14 @@ export function renderBodyMap() {
     <div class="bm-chips">
       ${chosen.map(id => {
         const g = GROUP(id);
-        return `<button class="bm-chip" onclick="bodyMapTap('${id}')" title="Remove ${g?.label}">${g?.icon} ${g?.label} ✕</button>`;
+        return `<button class="bm-chip" onclick="bodyMapTap('${id}')" title="Remove ${g?.label}">${g?.label} ✕</button>`;
       }).join('')}
     </div>` : '';
 
   return `
   <div class="page-header">
     <div class="label" style="margin-bottom:6px">${_mode === 'stretch' ? 'Stretch by target' : 'Train by target'}</div>
-    <h1 class="display page-title">BODY MAP</h1>
+    <h1 class="display page-title">Body Map</h1>
     <div class="page-sub">${_mode === 'stretch'
       ? 'Tap muscles to stretch them — every stretch has a photo or animation, holds get a timer.'
       : 'Tap muscles to target them — stack as many as you like, with a weight for every set.'}</div>
@@ -424,8 +422,8 @@ window.bodyMapStartSel = () => {
   const exercises = selectedExercises();
   if (!exercises.length) return;
   const label = chosen.length === 1
-    ? `${GROUP(chosen[0])?.label.toUpperCase()} FOCUS`
-    : chosen.map(id => GROUP(id)?.label.toUpperCase()).join(' + ');
+    ? `${GROUP(chosen[0])?.label} FOCUS`
+    : chosen.map(id => GROUP(id)?.label).join(' + ');
   state.bodyMapSel = [];
   save();
   window.startActiveWorkout(`bodymap-${chosen.join('-')}`, label, exercises, 'strength');
@@ -468,8 +466,8 @@ window.bodyMapStartStretch = () => {
   const routine = selectedStretches();
   if (!routine.length) { toast('No stretches available for those muscles.'); return; }
   const label = chosen.length === 1
-    ? `${GROUP(chosen[0])?.label.toUpperCase()} STRETCH`
-    : `STRETCH · ${chosen.map(id => GROUP(id)?.label.toUpperCase()).join(' + ')}`;
+    ? `${GROUP(chosen[0])?.label} STRETCH`
+    : `Stretch · ${chosen.map(id => GROUP(id)?.label).join(' + ')}`;
   state.bodyMapSel = [];
   save();
   window.startActiveWorkout(`stretch-${chosen.join('-')}`, label, routine, 'mobility');

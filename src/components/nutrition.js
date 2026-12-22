@@ -14,8 +14,8 @@ export function renderNutrition() {
 
   return `
 <div class="page-header">
-  <div class="label" style="margin-bottom:6px">Daily Tracking</div>
-  <h1 class="display page-title">NUTRITION</h1>
+  <div class="label" style="margin-bottom:6px">Daily tracking</div>
+  <h1 class="display page-title">Nutrition</h1>
   <div class="page-sub">Calories, macros &amp; hydration</div>
 </div>
 
@@ -51,7 +51,7 @@ ${!hasBMR ? `
   <div class="card">
     <div class="label mb16" style="margin-bottom:12px">Hydration</div>
     ${renderWaterTracker(today.water)}
-    <div class="label" style="margin-top:20px;margin-bottom:12px">Macro Stats</div>
+    <div class="label" style="margin-top:20px;margin-bottom:12px">Macro stats</div>
     <div style="display:flex;flex-direction:column;gap:6px">
       ${[
         ['Calories', today.calories + (today.target?.calories ? ' / ' + today.target.calories : '')],
@@ -59,7 +59,7 @@ ${!hasBMR ? `
         ['Carbs',    today.carbs   + 'g' + (today.target?.carbs   ? ' / ' + today.target.carbs   + 'g' : '')],
         ['Fat',      today.fat     + 'g' + (today.target?.fat     ? ' / ' + today.target.fat     + 'g' : '')],
       ].map(([k,v]) => `
-        <div style="display:flex;justify-content:space-between;font-size:12px;padding:5px 0;border-bottom:1px solid var(--border)">
+        <div style="display:flex;justify-content:space-between;font-size:13px;padding:5px 0;border-bottom:1px solid var(--border)">
           <span class="muted">${k}</span><span class="mono">${v}</span>
         </div>
       `).join('')}
@@ -68,11 +68,11 @@ ${!hasBMR ? `
 </div>
 
 <!-- ADD FOOD FORM -->
-<div class="sec-head" style="margin-bottom:12px">Log Food</div>
+<div class="sec-head" style="margin-bottom:12px">Log food</div>
 <div class="card mb24" style="margin-bottom:24px">
   <div class="food-form-grid" id="food-form">
     <div>
-      <label class="label">Food Name</label>
+      <label class="label">Food name</label>
       <input type="text" id="food-name" class="form-input" placeholder="e.g. Chicken breast 4oz" style="width:100%;box-sizing:border-box">
     </div>
     <div>
@@ -116,8 +116,8 @@ ${today.entries.length > 0 ? `
     <div class="food-entry-row">
       <div style="flex:1">
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-          <span style="font-weight:500;font-size:13px">${e.name || 'Food item'}</span>
-          ${e.meal ? `<span class="tag t-dim" style="font-size:9px">${e.meal}</span>` : ''}
+          <span style="font-weight:500;font-size:14px">${e.name || 'Food item'}</span>
+          ${e.meal ? `<span class="tag t-dim" style="font-size:11px">${e.meal}</span>` : ''}
         </div>
         <div class="muted fs11 mt4" style="margin-top:3px">${e.time || ''} · ${e.calories || 0} kcal · ${e.protein || 0}g P · ${e.carbs || 0}g C · ${e.fat || 0}g F</div>
       </div>
@@ -150,7 +150,7 @@ ${nutritionLog.length > 1 ? `
 ` : ''}
 
 <!-- DIET PROGRAM GUIDE -->
-<div class="sec-head" style="margin-bottom:12px">Diet Program Guide</div>
+<div class="sec-head" style="margin-bottom:12px">Diet program guide</div>
 <div class="card mb24" style="margin-bottom:24px">
   ${renderDietAccordion()}
 </div>
@@ -173,7 +173,7 @@ function renderMacroBar(label, current, target, color) {
   <div class="pbar-wrap">
     <div class="pbar" style="width:${pct}%;background:${barColor};transition:width 0.4s"></div>
   </div>
-  ${statusText ? `<div style="font-size:9px;font-family:var(--ff-mono);letter-spacing:0.08em;margin-top:3px;color:${barColor}">${statusText}</div>` : ''}
+  ${statusText ? `<div style="font-size:11px;font-family:var(--ff-mono);margin-top:3px;color:${barColor}">${statusText}</div>` : ''}
 </div>
 `;
 }
@@ -203,7 +203,7 @@ function renderDietAccordion() {
   ];
   return programs.map(p => `
 <details style="border-bottom:1px solid var(--border);padding:12px 0">
-  <summary style="cursor:pointer;display:flex;align-items:center;gap:10px;list-style:none;font-weight:600;font-size:13px;outline:none">
+  <summary style="cursor:pointer;display:flex;align-items:center;gap:10px;list-style:none;font-weight:600;font-size:14px;outline:none">
     <span style="font-size:18px">${p.icon}</span>
     <span>${p.label}</span>
     <span class="muted fs11" style="margin-left:auto">▼</span>
@@ -211,7 +211,7 @@ function renderDietAccordion() {
   <div style="margin-top:12px;padding-left:28px">
     <div class="dim fs13" style="margin-bottom:10px;line-height:1.6">${p.desc}</div>
     <ul style="list-style:none;display:flex;flex-direction:column;gap:6px">
-      ${p.points.map(pt => `<li style="font-size:12px;display:flex;gap:8px"><span style="color:var(--fire)">◆</span><span>${pt}</span></li>`).join('')}
+      ${p.points.map(pt => `<li style="font-size:13px;display:flex;gap:8px"><span style="color:var(--fire)">◆</span><span>${pt}</span></li>`).join('')}
     </ul>
   </div>
 </details>`).join('');
@@ -224,8 +224,7 @@ function renderWaterTracker(current) {
   <div class="label" style="margin-bottom:8px">Water — ${current} / ${goal} glasses</div>
   <div class="water-glasses">
     ${Array.from({ length: goal }, (_, i) => `
-      <button class="water-glass ${i < current ? 'filled' : ''}" onclick="setWater(${i + 1 === current ? i : i + 1})" title="${i + 1 === current ? 'Tap to undo' : `${i + 1} glass${i > 0 ? 'es' : ''}`}">
-        ${i < current ? '🥤' : '🫙'}
+      <button class="water-glass ${i < current ? 'filled' : ''}" onclick="setWater(${i + 1 === current ? i : i + 1})" aria-label="${i + 1} of ${goal} glasses" title="${i + 1 === current ? 'Tap to undo' : `${i + 1} glass${i > 0 ? 'es' : ''}`}">
       </button>
     `).join('')}
   </div>
@@ -287,9 +286,7 @@ export function scheduleNutritionCharts() {
 function scheduleCharts() {
   setTimeout(() => {
     const today = getTodayNutrition();
-    if (today.protein || today.carbs || today.fat) {
-      initMacroDonut('macro-donut', { protein: today.protein, carbs: today.carbs, fat: today.fat });
-    }
+    initMacroDonut('macro-donut', { protein: today.protein || 0, carbs: today.carbs || 0, fat: today.fat || 0 });
     if (state.nutritionLog.length > 1) {
       initCalorieChart('calorie-chart', state.nutritionLog);
       initMacroStackedChart('macro-stacked-chart', state.nutritionLog);

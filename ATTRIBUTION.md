@@ -124,6 +124,14 @@ that exercise falls back to a "Watch a tutorial" search link. Video ids are
 facts about public URLs, not creative content — no licence is claimed over them,
 and playback happens on YouTube's own player under YouTube's terms.
 
+## Typeface: Archivo (SIL OFL 1.1)
+
+[Archivo](https://github.com/Omnibus-Type/Archivo), © 2020 The Archivo Project
+Authors, SIL Open Font License 1.1. The latin variable file (weight and width)
+is bundled unmodified as `src/vendor/archivo.woff2`, from
+`@fontsource-variable/archivo` 5.3.1; the licence is in
+`src/vendor/archivo-OFL.txt`.
+
 ## Icons — Lucide (ISC)
 
 The interface icons are from [Lucide](https://lucide.dev) (lucide-static 1.91.0),
