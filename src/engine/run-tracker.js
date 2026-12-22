@@ -342,7 +342,9 @@ export function checkTime(run, now) {
 export function finishNow(run, now) {
   if (run.finish) return run.finish;
   if (run.source === 'treadmill') treadmillTick(run, now);
-  const e = elapsed(run, now);
+  // `now` can be a moment ago (the start of a held press), but never before
+  // the last split or lap.
+  const e = Math.max(elapsed(run, now), run.splits[run.splits.length - 1]?.e || 0, run.laps?.[run.laps.length - 1] || 0);
   const atMark = run.source === 'track' && run.goal.kind === 'distance' && run.dist < run.goal.m && run.goal.m - run.dist < run.lapM;
   run.finish = { e, d: atMark ? run.goal.m : run.dist, auto: false };
   return run.finish;

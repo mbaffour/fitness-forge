@@ -11,8 +11,8 @@ import { programSuggestion, programProfile } from './program-coach.js';
 import { state, logSession, saveOk, recordPR, clampReps, clampSeconds, MAX_WEIGHT_LB, MAX_REPS, updateStreak, checkFirstSession, formatWeight, weightUnitLabel, toStoredWeight, toDisplayWeight, weightInputStep } from '../store.js';
 import { suggestNextSet, detectPR, computeSessionVolume, estimateOneRepMax } from '../engine/overload.js';
 import { EXERCISES, isStretch, subOf, rankedForGroup } from '../data/exercises.js';
-import { cue, acquireWakeLock, releaseWakeLock, notify, countUp, sparkBurst } from './feedback.js';
-import { toast } from './ui.js';
+import { cue, acquireWakeLock, releaseWakeLock, notify, countUp, sparkBurst, reducedMotion } from './feedback.js';
+import { toast, hideToast } from './ui.js';
 
 let sessionState = null;  // current in-progress session
 let timerInterval = null;
@@ -34,42 +34,91 @@ function isUnilateral(exId, exData) {
 }
 
 // ── REST TIMER ──
-let restInterval  = null;
-let restTimeLeft  = 0;
-let restPaused    = false;
-let restNextUp    = '';   // "next up" label shown in the rest bar
+// Time comes from the clock, not from counting ticks: a locked phone or a
+// background tab runs a one-second interval late or not at all, so a counted
+// 90 s rest could last several minutes. The bar is built once and only its
+// text changes, so a tap never lands on a button that was just replaced.
+let _rest = null;   // { endAt, total, pausedLeft (ms, or null), ex, iv, shown }
+let _restGone = null;
 
-function startRestTimer(seconds, nextUp = '') {
-  clearInterval(restInterval);
-  restTimeLeft = seconds;
-  restPaused   = false;
-  restNextUp   = nextUp;
-  renderRestBar();
-  restInterval = setInterval(tickRest, 1000);
+const _restMs = () => (_rest ? (_rest.pausedLeft ?? _rest.endAt - Date.now()) : 0);
+const _restTxt = (s) => (s >= 60 ? `${Math.floor(s / 60)}:${pad(s % 60)}` : String(s));
+
+// `ex` is the exercise just done; what comes next is worked out from it, so
+// deleting a set or swapping an exercise mid-rest keeps the label right.
+function startRestTimer(seconds, ex) {
+  stopRestTimer();
+  if (!(seconds > 0)) return;
+  _rest = { endAt: Date.now() + seconds * 1000, total: seconds * 1000, pausedLeft: null, ex, shown: null };
+  _rest.iv = setInterval(tickRest, 250);
+  const bar = document.createElement('div');
+  bar.id = 'rest-timer-bar';
+  bar.className = 'rest-timer-bar';
+  bar.setAttribute('role', 'group');
+  bar.setAttribute('aria-label', 'Rest timer');
+  bar.innerHTML = `
+    <div class="rest-track"><i id="rest-fill"></i></div>
+    <div class="rest-main">
+      <div class="rest-countdown" id="rest-cd" role="timer"></div>
+      <div class="rest-text"><div class="rest-label" id="rest-state">Rest</div><div class="rest-next" id="rest-next"></div></div>
+    </div>
+    <div class="rest-controls">
+      <button class="rest-btn" onclick="adjustRest(-15)" aria-label="15 seconds less">−15s</button>
+      <button class="rest-btn" onclick="adjustRest(30)" aria-label="30 seconds more">+30s</button>
+      <button class="rest-btn" id="rest-pause" onclick="toggleRestPause()">Pause</button>
+      <button class="rest-btn" onclick="skipRest()">Skip</button>
+    </div>`;
+  document.body.appendChild(bar);
+  _paintNextUp();
+  tickRest();
+  _restSpace();
+}
+
+const _restNext = () => { const i = sessionState?.exercises.indexOf(_rest?.ex) ?? -1; return i < 0 ? '' : _nextUpLabel(i); };
+function _paintNextUp() {
+  const el = document.getElementById('rest-next');
+  if (el && _rest) el.textContent = _restNext();
+}
+
+// Room for the bar: messages sit above it and the page can scroll clear of it.
+function _restSpace() {
+  const h = document.getElementById('rest-timer-bar')?.offsetHeight || 0;
+  document.documentElement.style.setProperty('--rest-h', `${h}px`);
 }
 
 function tickRest() {
-  if (restPaused) return;
-  restTimeLeft--;
-  if (restTimeLeft <= 0) {
-    clearInterval(restInterval);
-    restInterval = null;
-    cue('finish');
-    // Local notification when the app is backgrounded (opt-in). Offline-safe.
-    if (document.hidden && state.settings?.restNotify) {
-      notify('Rest complete 🔥', restNextUp ? `Next: ${restNextUp}` : 'Time for your next set.');
-    }
-    _restoreTitle();
-    const bar = document.getElementById('rest-timer-bar');
-    if (bar) {
-      bar.innerHTML = `<span class="rest-done-flash">REST DONE — GO! 🔥</span>`;
-      setTimeout(() => bar?.remove(), 1800);
-    }
-    return;
-  }
-  if (restTimeLeft <= 3) cue('tick');  // soft countdown ticks for the last 3s
-  updateRestBar();
+  if (!_rest) return;
+  const ms = _restMs(), left = Math.max(0, Math.ceil(ms / 1000));
+  if (ms <= 0) return _restDone(-ms);
+  const fill = document.getElementById('rest-fill');
+  if (fill) fill.style.transform = `scaleX(${Math.min(1, ms / _rest.total).toFixed(4)})`;
+  if (left === _rest.shown) return;
+  // Soft ticks for the last 3 s — not when a nudge or a resume lands there.
+  if (left <= 3 && _rest.shown === left + 1 && _rest.pausedLeft == null) cue('tick');
+  _rest.shown = left;
+  const cd = document.getElementById('rest-cd');
+  if (cd) cd.textContent = _restTxt(left);
+  document.getElementById('rest-timer-bar')?.classList.toggle('urgent', left <= 10);
   updateTitleCountdown();
+}
+
+function _restDone(overMs) {
+  const nextUp = _restNext();
+  clearInterval(_rest.iv);
+  _rest = null;
+  cue('finish');
+  // Local notification when the app is backgrounded (opt-in). Offline-safe.
+  if (document.hidden && state.settings?.restNotify) {
+    notify('Rest complete 🔥', nextUp ? `Next: ${nextUp}` : 'Time for your next set.');
+  }
+  _restoreTitle();
+  const bar = document.getElementById('rest-timer-bar');
+  if (!bar) return;
+  const over = Math.round(overMs / 1000);
+  bar.classList.add('is-done');
+  bar.innerHTML = `<div class="rest-main"><div class="rest-done-flash" role="status">Rest done${over > 4 ? ` · ${_restTxt(over)}${over < 60 ? 's' : ''} ago` : ''}</div>${nextUp ? `<div class="rest-next">${nextUp}</div>` : ''}</div>`;
+  _restSpace();
+  _restGone = setTimeout(stopRestTimer, 2500);
 }
 
 // ── Tab-title countdown ──
@@ -78,64 +127,41 @@ function tickRest() {
 const _origTitle = document.title;
 
 function updateTitleCountdown() {
-  if (!document.hidden) { _restoreTitle(); return; }
-  const m = Math.floor(restTimeLeft / 60);
-  const s = restTimeLeft % 60;
-  document.title = `⏱ ${m > 0 ? `${m}:${pad(s)}` : `${restTimeLeft}s`} rest — Fitness Forge`;
+  if (!document.hidden || !_rest) { _restoreTitle(); return; }
+  document.title = `⏱ ${_restTxt(_rest.shown)}${_rest.shown < 60 ? 's' : ''} rest — Fitness Forge`;
 }
 
 function _restoreTitle() {
-  if (document.title !== _origTitle) document.title = _origTitle;
+  if (document.title !== _origTitle && document.title.startsWith('⏱')) document.title = _origTitle;
 }
-
-function renderRestBar() {
-  let bar = document.getElementById('rest-timer-bar');
-  if (!bar) {
-    bar = document.createElement('div');
-    bar.id = 'rest-timer-bar';
-    bar.className = 'rest-timer-bar';
-    document.body.appendChild(bar);
-  }
-  updateRestBar();
-}
-
-function updateRestBar() {
-  const bar = document.getElementById('rest-timer-bar');
-  if (!bar) return;
-  const urgent = restTimeLeft <= 10;
-  bar.className = 'rest-timer-bar' + (urgent ? ' urgent' : '');
-  const m = Math.floor(restTimeLeft / 60);
-  const s = restTimeLeft % 60;
-  const display = m > 0 ? `${m}:${pad(s)}` : `${restTimeLeft}`;
-  bar.innerHTML = `
-    <div>
-      <div class="rest-label">Rest Timer${restNextUp ? ` · <span class="rest-next">Next: ${restNextUp}</span>` : ''}</div>
-      <div class="rest-countdown" id="rest-cd">${display}</div>
-    </div>
-    <div class="rest-controls">
-      <button class="rest-btn" onclick="toggleRestPause()">${restPaused ? '▶ Resume' : '⏸ Pause'}</button>
-      <button class="rest-btn" onclick="adjustRest(30)">+30s</button>
-      <button class="rest-btn" onclick="adjustRest(-15)">−15s</button>
-      <button class="rest-btn rest-skip" onclick="skipRest()">Skip ✕</button>
-    </div>
-  `;
-}
+document.addEventListener('visibilitychange', () => { if (_rest) { tickRest(); updateTitleCountdown(); } });
 
 function stopRestTimer() {
-  clearInterval(restInterval);
-  restInterval = null;
+  if (_rest) clearInterval(_rest.iv);
+  clearTimeout(_restGone);
+  _rest = null;
   _restoreTitle();
   document.getElementById('rest-timer-bar')?.remove();
+  document.documentElement.style.removeProperty('--rest-h');
 }
 
-
 window.toggleRestPause = () => {
-  restPaused = !restPaused;
-  updateRestBar();
+  if (!_rest) return;
+  if (_rest.pausedLeft == null) _rest.pausedLeft = Math.max(1, _rest.endAt - Date.now());
+  else { _rest.endAt = Date.now() + _rest.pausedLeft; _rest.pausedLeft = null; }
+  const paused = _rest.pausedLeft != null;
+  const b = document.getElementById('rest-pause'), l = document.getElementById('rest-state');
+  if (b) b.textContent = paused ? 'Resume' : 'Pause';
+  if (l) l.textContent = paused ? 'Paused' : 'Rest';
+  tickRest();
 };
 window.adjustRest = (delta) => {
-  restTimeLeft = Math.max(1, restTimeLeft + delta);
-  updateRestBar();
+  if (!_rest) return;
+  const ms = Math.max(1000, _restMs() + delta * 1000);
+  if (_rest.pausedLeft != null) _rest.pausedLeft = ms; else _rest.endAt = Date.now() + ms;
+  _rest.total = Math.max(_rest.total, ms);
+  _rest.shown = null;
+  tickRest();
 };
 window.skipRest = () => stopRestTimer();
 
@@ -155,6 +181,7 @@ export function startActiveWorkout(workoutId, workoutLabel, exercises, workoutTy
   }
 
   startTime = Date.now();
+  document.querySelector('.session-summary-toast')?.remove();   // the last workout's card
 
   sessionState = {
     workoutId,
@@ -245,10 +272,12 @@ export function resumeActiveWorkout() {
 
 function startTimer() {
   clearInterval(timerInterval);
-  timerInterval = setInterval(() => {
+  const tick = () => {
     const el = document.getElementById('session-timer');
-    if (el) el.textContent = formatDuration(Date.now() - startTime);
-  }, 1000);
+    if (el && startTime) el.textContent = formatDuration(Date.now() - startTime);
+  };
+  tick();
+  timerInterval = setInterval(tick, 1000);
 }
 
 function formatDuration(ms) {
@@ -275,32 +304,29 @@ function renderOverlay() {
   overlay.className = 'active-session-overlay';
   overlay.innerHTML = buildOverlayHTML();
   mainArea.appendChild(overlay);
+  _bindBlocks();
+  _startSwipe(overlay);
   document.body.classList.add('session-active');  // focus mode: hide nav chrome
   window.scrollTo(0, 0);   // started from low on a page — open at the header
+  updateVolumeDisplay();
 }
 
 function buildOverlayHTML() {
   const s = sessionState;
   return `
-<div class="session-header">
-  <div>
-    <div class="label" style="margin-bottom:4px">Active Session</div>
-    <div class="display" style="font-size:28px">${s.workoutLabel.toUpperCase()}</div>
-  </div>
-  <div style="display:flex;align-items:center;gap:16px">
-    <div class="session-timer-wrap">
-      <div class="label">Time</div>
-      <div class="mono fire" id="session-timer" style="font-size:22px;font-weight:600">00:00</div>
+<div class="session-bar">
+  <div class="session-bar-row">
+    <div class="session-bar-main">
+      <h1 class="session-title">${s.workoutLabel}</h1>
+      <div class="session-meta">
+        <span id="session-timer" class="session-clock" role="timer" aria-label="Session time">00:00</span>
+        <span><b id="session-sets-done">0</b>/<span id="session-sets-total">0</span> sets</span>
+        <span id="session-volume" hidden>${formatWeight(0)}</span>
+      </div>
     </div>
-    <button class="btn btn-danger btn-sm" onclick="cancelActiveWorkout()">✕ Cancel</button>
+    <button type="button" class="btn btn-secondary btn-sm session-finish" id="session-finish"></button>
   </div>
-</div>
-
-<div class="session-volume-bar">
-  <span class="label">Total Volume:</span>
-  <span class="mono fire" id="session-volume">${formatWeight(0)}</span>
-  <span class="label" style="margin-left:16px">Sets Done:</span>
-  <span class="mono" id="session-sets-done">0</span>
+  <div class="session-prog" aria-hidden="true"><i id="session-prog"></i></div>
 </div>
 
 <div id="session-exercises">
@@ -315,9 +341,9 @@ function buildOverlayHTML() {
     style="width:100%;margin-top:8px;padding:10px;background:var(--bg-2);border:1px solid var(--border);color:var(--text);font-family:var(--ff-body);font-size:13px;border-radius:4px;resize:vertical;min-height:60px;box-sizing:border-box"></textarea>
 </div>
 
-<div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:24px;padding-bottom:40px">
-  <button class="btn btn-fire btn-lg" onclick="finishActiveWorkout()">✓ Finish &amp; Save Session</button>
-  <button class="btn btn-ghost btn-lg" onclick="cancelActiveWorkout()">✕ Discard</button>
+<div class="session-end">
+  <button class="btn btn-fire btn-lg" onclick="finishActiveWorkout()">✓ Finish &amp; save</button>
+  <button class="btn btn-danger btn-lg" data-hold="discardActiveWorkout" data-hold-ask="Discard this session and its sets?" data-hold-yes="Discard">Hold to discard</button>
 </div>
 `;
 }
@@ -347,6 +373,12 @@ function renderExerciseBlock(ex, exIdx) {
 
   // Build existing sets
   const existingSets = ex.sets.map((set, setIdx) => renderSetRow(exIdx, setIdx, set, isBodyweight)).join('');
+
+  // The next set starts from the one just done: a weight you changed for set 1
+  // used to snap back to the suggestion for set 2.
+  const lastSet = [...ex.sets].reverse().find((x) => x.completed && !x.warmup);
+  const nextW = toDisplayWeight(lastSet ? lastSet.weight : ex.prescribed?.weight || suggestion.weight) || '';
+  const nextR = ex.timed ? '' : lastSet?.reps || (/^\d+$/.test(ex.prescribed?.reps || '') ? Number(ex.prescribed.reps) : 0) || suggestion.reps || '';
 
   // Next set input row
   const nextSetNum = ex.sets.length;
@@ -410,11 +442,11 @@ function renderExerciseBlock(ex, exIdx) {
   </div>
 
   <div class="set-rows-header">
-    <span class="label" style="width:32px">#</span>
-    ${isBodyweight ? '' : `<span class="label" style="flex:1">Weight (${weightUnitLabel()})</span>`}
+    <span class="set-num label">#</span>
+    ${isBodyweight ? '' : `<span class="label" style="flex:1">${weightUnitLabel()}</span>`}
     <span class="label" style="flex:1">${ex.timed ? 'Time (s)' : ex.unilateral ? 'Reps/side' : 'Reps'}</span>
-    <span class="label" style="width:90px">RIR</span>
-    <span style="width:60px"></span>
+    <span class="label set-rir">Left</span>
+    <span class="set-row-acts"></span>
   </div>
 
   <div id="set-rows-${exIdx}">
@@ -426,14 +458,15 @@ function renderExerciseBlock(ex, exIdx) {
   ${nextSetNum < ex.targetSets + 3 ? `
   <div class="set-input-row" id="next-set-${exIdx}">
     <span class="set-num">${nextSetNum + 1}</span>
-    ${isBodyweight ? '' : `<input type="number" class="set-input" id="wi-${exIdx}" placeholder="${toDisplayWeight(suggestion.weight) || ''}" min="0" step="${weightInputStep()}" value="${toDisplayWeight(ex.prescribed?.weight || suggestion.weight) || ''}" onkeydown="if(event.key==='Enter')logSet(${exIdx})"><button class="plate-calc-btn" title="Plate calculator" aria-label="Plate calculator" onclick="openPlateCalc(document.getElementById('wi-${exIdx}')?.value)">🏋</button>`}
-    <input type="number" class="set-input" id="ri-${exIdx}" placeholder="${ex.timed ? '30' : (suggestion.reps || ex.targetReps.split('–')[0] || 8)}" min="1" step="1" value="${ex.timed ? '' : ((/^\d+$/.test(ex.prescribed?.reps || '') ? Number(ex.prescribed.reps) : 0) || suggestion.reps || '')}" onkeydown="if(event.key==='Enter')logSet(${exIdx})">
+    ${isBodyweight ? '' : `<input type="number" class="set-input" id="wi-${exIdx}" placeholder="${toDisplayWeight(suggestion.weight) || ''}" min="0" step="${weightInputStep()}" value="${nextW}" aria-label="Weight in ${weightUnitLabel()}, set ${nextSetNum + 1}" inputmode="decimal" onkeydown="if(event.key==='Enter')logSet(${exIdx})"><button class="plate-calc-btn" title="Plate calculator" aria-label="Plate calculator" onclick="openPlateCalc(document.getElementById('wi-${exIdx}')?.value)">🏋</button>`}
+    <input type="number" class="set-input" id="ri-${exIdx}" placeholder="${ex.timed ? '30' : (suggestion.reps || ex.targetReps.split('–')[0] || 8)}" min="1" step="1" value="${nextR}" aria-label="${ex.timed ? 'Seconds' : 'Reps'}, set ${nextSetNum + 1}" inputmode="numeric" onkeydown="if(event.key==='Enter')logSet(${exIdx})">
     ${ex.timed ? `<button class="ex-act-btn" id="tmr-${exIdx}" title="Hold timer" onclick="toggleSetTimer(${exIdx})">⏱</button>` : ''}
-    <div class="rir-selector" id="rir-${exIdx}">
-      ${[0,1,2,3,4,5].map(r => `<button class="rir-btn" data-rir="${r}" onclick="setRIR(${exIdx}, ${r})">${r}</button>`).join('')}
+    <div class="rir-selector" id="rir-${exIdx}" role="group" aria-label="Reps in reserve: how many more you could have done">
+      <span class="rir-cap" aria-hidden="true">Reps left</span>
+      ${[0,1,2,3,4,5].map(r => `<button class="rir-btn" data-rir="${r}" aria-pressed="false" aria-label="${r === 5 ? '5 or more' : r} left" onclick="setRIR(${exIdx}, ${r})">${r}</button>`).join('')}
     </div>
     <button class="warmup-toggle" id="wu-${exIdx}" title="Mark as warm-up set (excluded from volume & PRs)" onclick="toggleWarmup(${exIdx})">W</button>
-    <button class="btn-log-set" aria-label="Log set" onclick="logSet(${exIdx})">✓</button>
+    <button class="btn-log-set" aria-label="Log set ${nextSetNum + 1}" onclick="logSet(${exIdx})">✓</button>
   </div>
   ` : `<div class="muted fs12" style="padding:8px 0">All target sets logged — use + Set for more.</div>`}
 </div>
@@ -455,16 +488,19 @@ function renderSetRow(exIdx, setIdx, set, isBodyweight) {
   const cls = set.completed ? 'set-row set-row-done' : 'set-row';
   const rirLabel = set.rir != null ? set.rir : '–';
   const valDisplay = set.timed ? `${set.seconds ?? '–'}s` : `${set.reps || '–'}${set.perSide ? '/side' : ''}`;
+  // Swipe left to delete; the bin does the same for a mouse or a keyboard.
   return `
+<div class="set-swipe" data-ex="${exIdx}" data-set="${setIdx}">
 <div class="${cls}${set.warmup ? ' set-row-warmup' : ''}" id="set-row-${exIdx}-${setIdx}">
   <span class="set-num">${set.warmup ? 'W' : setIdx + 1}</span>
   ${isBodyweight ? '' : `<span class="set-val">${set.weight ? formatWeight(set.weight) : '–'}</span>`}
   <span class="set-val">${valDisplay}</span>
-  <span class="set-rir">${rirLabel !== '–' ? 'RIR ' + rirLabel : '–'}</span>
+  <span class="set-rir">${rirLabel !== '–' ? `${rirLabel} left` : '–'}</span>
   <span class="set-row-acts">
-    <button class="ex-act-btn" title="Edit set" onclick="startEditSet(${exIdx},${setIdx})">✎</button>
-    <button class="ex-act-btn" title="Delete set" onclick="deleteSet(${exIdx},${setIdx})">🗑</button>
+    <button class="ex-act-btn" title="Edit set" aria-label="Edit set ${setIdx + 1}" onclick="startEditSet(${exIdx},${setIdx})">✎</button>
+    <button class="ex-act-btn" title="Delete set" aria-label="Delete set ${setIdx + 1}" onclick="deleteSet(${exIdx},${setIdx})">🗑</button>
   </span>
+</div>
 </div>
 `;
 }
@@ -479,7 +515,9 @@ window.addSetRow = (exIdx) => {
 
 window.setRIR = (exIdx, rir) => {
   document.querySelectorAll(`#rir-${exIdx} .rir-btn`).forEach(btn => {
-    btn.classList.toggle('active', parseInt(btn.dataset.rir) === rir);
+    const on = parseInt(btn.dataset.rir) === rir;
+    btn.classList.toggle('active', on);
+    btn.setAttribute('aria-pressed', String(on));
   });
   // Store pending RIR
   const block = document.getElementById(`ex-block-${exIdx}`);
@@ -496,16 +534,23 @@ window.toggleWarmup = (exIdx) => {
 };
 
 // Inline count-up timer that fills the seconds field for timed holds/carries.
+// It follows the exercise, not the input node: the block can be rebuilt or
+// move up the list while a plank is running.
 let _setTimer = null;
 window.toggleSetTimer = (exIdx) => {
+  const ex = sessionState?.exercises[exIdx];
   const input = document.getElementById(`ri-${exIdx}`);
-  const btn   = document.getElementById(`tmr-${exIdx}`);
-  if (!input) return;
-  if (_setTimer && _setTimer.exIdx === exIdx) { _stopSetTimer(); btn?.classList.remove('active'); return; }
+  if (!ex || !input) return;
+  const mine = _setTimer?.ex === ex;
   _stopSetTimer();
-  let sec = parseInt(input.value) || 0;
-  btn?.classList.add('active');
-  _setTimer = { exIdx, iv: setInterval(() => { sec++; input.value = sec; }, 1000) };
+  if (mine) { document.getElementById(`tmr-${exIdx}`)?.classList.remove('active'); return; }
+  document.querySelectorAll('[id^="tmr-"].active').forEach((b) => b.classList.remove('active'));
+  const t0 = Date.now() - (parseInt(input.value) || 0) * 1000;
+  document.getElementById(`tmr-${exIdx}`)?.classList.add('active');
+  _setTimer = { ex, iv: setInterval(() => {
+    const el = document.getElementById(`ri-${sessionState?.exercises.indexOf(ex)}`);
+    if (el) el.value = Math.floor((Date.now() - t0) / 1000);
+  }, 250) };
 };
 function _stopSetTimer() { if (_setTimer) { clearInterval(_setTimer.iv); _setTimer = null; } }
 
@@ -527,11 +572,13 @@ function _nextInSuperset(exIdx) {
 }
 
 function _nextUpLabel(exIdx) {
-  const ex = sessionState.exercises[exIdx];
-  const done = ex.sets.filter(s => s.completed && !s.warmup).length;
-  if (done < ex.targetSets) return `${ex.exName} · set ${done + 1}`;
-  const nx = sessionState.exercises[exIdx + 1];
-  return nx ? `${nx.exName} · set 1` : 'Last exercise — finish strong';
+  const list = sessionState.exercises;
+  const done = (e) => e.sets.filter(s => s.completed && !s.warmup).length;
+  // This exercise first, then the ones below it, then any skipped above.
+  for (const e of [...list.slice(exIdx), ...list.slice(0, exIdx)]) {
+    if (done(e) < e.targetSets) return `${e.exName} · set ${done(e) + 1}`;
+  }
+  return 'All sets done';
 }
 
 // Read a typed weight in the display unit. `null` = reject and re-prompt:
@@ -626,9 +673,13 @@ window.logSet = (exIdx) => {
   // Sparks off the anvil where the set landed.
   if (!_quickLog) sparkBurst(document.querySelector(`#ex-block-${exIdx} .btn-log-set`));
 
-  if (block) block.dataset.pendingWarmup = '';   // warm-up is per-set, reset after logging
-  updateVolumeDisplay();
-  refreshExerciseBlock(exIdx);
+  // A new input row: what was typed for this set does not carry to the next.
+  const hadFocus = block?.contains(document.activeElement);
+  refreshExerciseBlock(exIdx, { fresh: true });
+  const row = document.getElementById(`set-row-${exIdx}-${ex.sets.length - 1}`);
+  if (row && !_quickLog) row.classList.add('is-new');
+  // Keyboard users stay in the row; a phone keyboard is left to close.
+  if (hadFocus && !_quickLog && matchMedia('(pointer: fine)').matches) document.querySelector(`#next-set-${exIdx} .btn-log-set`)?.focus({ preventScroll: true });
 
   // Rest handling. Warm-ups don't trigger a rest; quick-log batches rest once at
   // the end. In a superset, alternate to the paired exercise with no rest;
@@ -640,13 +691,13 @@ window.logSet = (exIdx) => {
     scrollToExercise(ss);
   } else {
     const restSecs = sessionState?.programRestSeconds ?? state.settings?.restSeconds ?? 90;
-    startRestTimer(restSecs, _nextUpLabel(exIdx));
+    startRestTimer(restSecs, ex);
   }
 };
 
 // ── QUICK-LOG: one tap logs every remaining target set with the shown values ──
-// (confirm-not-type: the inputs re-render with the suggested weight × reps after
-// each log, so each pass logs the suggestion unless the user typed otherwise.)
+// (confirm-not-type: each new input row starts from the set just logged, so every
+// pass logs what was on screen when the button was pressed.)
 let _quickLog = false;
 window.logRemainingSets = (exIdx) => {
   if (!sessionState) return;
@@ -655,6 +706,7 @@ window.logRemainingSets = (exIdx) => {
   const remaining = () => ex.targetSets - ex.sets.filter(s => s.completed && !s.warmup).length;
   if (remaining() <= 0) return;
   _quickLog = true;
+  const had = ex.sets.length;
   let guard = 12;                       // hard stop if validation ever fails
   let before;
   do {
@@ -662,9 +714,11 @@ window.logRemainingSets = (exIdx) => {
     window.logSet(exIdx);
   } while (remaining() > 0 && ex.sets.length > before && guard-- > 0);
   _quickLog = false;
+  if (ex.sets.length === had) return;   // the input was rejected — nothing to rest from
+  for (let i = had; i < ex.sets.length; i++) document.getElementById(`set-row-${exIdx}-${i}`)?.classList.add('is-new');
   cue('setDone');
   const restSecs = sessionState?.programRestSeconds ?? state.settings?.restSeconds ?? 90;
-  startRestTimer(restSecs, _nextUpLabel(exIdx));
+  startRestTimer(restSecs, ex);
 };
 
 // ── EDIT / DELETE LOGGED SETS ──
@@ -689,15 +743,96 @@ window.saveEditSet = (exIdx, setIdx) => {
   refreshExerciseBlock(exIdx);
   // PRs are written at finish from the sets as they stand, so an edit counts.
 };
+// Deleting is instant and can be taken back. Undo holds the exercise itself,
+// not its position, so it still lands right after a swap or a removal.
 window.deleteSet = (exIdx, setIdx) => {
   const ex = sessionState?.exercises[exIdx];
-  if (!ex) return;
+  const set = ex?.sets[setIdx];
+  if (!set) return;
+  const h = document.getElementById(`set-row-${exIdx}-${setIdx}`)?.parentElement.offsetHeight || 0;
   ex.sets.splice(setIdx, 1);
-  ex.sets.forEach((s, i) => s.setNum = i + 1);
+  _renumber(ex);
   if (editingSet && editingSet.exIdx === exIdx) editingSet = null;
-  updateVolumeDisplay();
   refreshExerciseBlock(exIdx);
+  _closeGap(exIdx, setIdx, h);
+  toast(`Set ${setIdx + 1} deleted`, { action: { label: 'Undo', fn: () => {
+    const i = sessionState?.exercises.indexOf(ex) ?? -1;
+    if (i < 0) return;
+    ex.sets.splice(Math.min(setIdx, ex.sets.length), 0, set);
+    _renumber(ex);
+    editingSet = null;
+    refreshExerciseBlock(i);
+    document.getElementById(`set-row-${i}-${ex.sets.indexOf(set)}`)?.classList.add('is-new');
+  } } });
 };
+function _renumber(ex) { ex.sets.forEach((s, i) => { s.setNum = i + 1; }); }
+
+// The rows below slide up instead of jumping.
+function _closeGap(exIdx, setIdx, h) {
+  const host = document.getElementById(`set-rows-${exIdx}`);
+  if (!host || !h || reducedMotion()) return;
+  const gap = document.createElement('div');
+  gap.className = 'set-gap';
+  gap.setAttribute('aria-hidden', 'true');
+  host.insertBefore(gap, host.querySelectorAll(':scope > .set-swipe, :scope > .set-row-edit')[setIdx] || null);
+  const a = gap.animate([{ height: `${h}px` }, { height: '0px' }], { duration: 180, easing: 'cubic-bezier(.2,.8,.2,1)' });
+  a.onfinish = a.oncancel = () => gap.remove();
+}
+
+// ── SWIPE A SET AWAY ──
+// The row follows the finger once the movement is clearly sideways; vertical
+// scrolling is never taken over. Past 40% of the row, or on a quick flick, it
+// goes; otherwise it springs back.
+const SWIPE_LOCK = 8, SWIPE_COMMIT = 0.4, SWIPE_FLICK = 0.5 /* px per ms */;
+function _startSwipe(overlay) {
+  let g = null;
+  const row = () => g.el.firstElementChild;
+  overlay.addEventListener('pointerdown', (e) => {
+    const el = e.target.closest?.('.set-swipe');
+    if (!el || e.button > 0 || g) return;
+    g = { el, id: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, on: false, px: e.clientX, pt: e.timeStamp, v: 0 };
+  });
+  overlay.addEventListener('pointermove', (e) => {
+    if (!g || e.pointerId !== g.id) return;
+    const dx = e.clientX - g.x, dy = e.clientY - g.y;
+    if (!g.on) {
+      if (Math.abs(dy) > SWIPE_LOCK && Math.abs(dy) >= Math.abs(dx)) { g = null; return; }
+      if (dx > -SWIPE_LOCK || Math.abs(dx) < Math.abs(dy) * 1.2) return;
+      g.on = true;
+      try { g.el.setPointerCapture(e.pointerId); } catch { /* pointer already gone */ }
+      g.el.classList.add('is-swiping');
+    }
+    const dt = e.timeStamp - g.pt;
+    if (dt > 0) { g.v = (e.clientX - g.px) / dt; g.px = e.clientX; g.pt = e.timeStamp; }
+    g.dx = Math.min(0, dx);
+    row().style.transform = `translateX(${g.dx}px)`;
+    const past = -g.dx > g.el.offsetWidth * SWIPE_COMMIT;
+    if (past !== g.past) { g.past = past; g.el.classList.toggle('is-past', past); if (past) cue('select'); }
+  });
+  const end = (e, ok) => {
+    if (!g || e.pointerId !== g.id) return;
+    const s = g, r = row();
+    g = null;
+    if (!s.on) return;
+    // The lift would otherwise click whichever button the swipe began on.
+    const eat = (c) => { c.stopPropagation(); c.preventDefault(); };
+    window.addEventListener('click', eat, { capture: true, once: true });
+    setTimeout(() => window.removeEventListener('click', eat, { capture: true }), 50);
+    const flick = s.v < -SWIPE_FLICK && s.dx < -40 && e.timeStamp - s.pt < 80;
+    const go = ok && s.el.isConnected && (s.past || flick);
+    const from = `translateX(${s.dx}px)`;
+    const done = () => {
+      if (go) { if (s.el.isConnected) window.deleteSet(Number(s.el.dataset.ex), Number(s.el.dataset.set)); return; }
+      s.el.classList.remove('is-swiping', 'is-past');
+    };
+    r.style.transform = go ? 'translateX(-100%)' : '';
+    if (reducedMotion()) return done();
+    const a = r.animate([{ transform: from }, { transform: go ? 'translateX(-100%)' : 'none' }], { duration: go ? 140 : 200, easing: 'cubic-bezier(.2,.8,.2,1)' });
+    a.onfinish = done;
+  };
+  overlay.addEventListener('pointerup', (e) => end(e, true));
+  overlay.addEventListener('pointercancel', (e) => end(e, false));
+}
 
 // ── SUPERSETS ──
 window.toggleSuperset = (exIdx) => {
@@ -709,18 +844,22 @@ window.toggleSuperset = (exIdx) => {
   } else {
     ex.groupId = prev.groupId || (prev.groupId = Date.now() + '_' + exIdx);
   }
-  refreshAllExercises();
+  _rebuild();
 };
 
 // ── ADD / REMOVE EXERCISE MID-SESSION ──
 window.removeExerciseFromSession = (exIdx) => {
-  if (!sessionState) return;
-  const ex = sessionState.exercises[exIdx];
-  const hasLogged = ex.sets.some(s => s.completed);
-  if (hasLogged && !confirm(`Remove ${ex.exName}? Its logged sets will be discarded.`)) return;
-  sessionState.exercises.splice(exIdx, 1);
-  refreshAllExercises();
-  updateVolumeDisplay();
+  const ex = sessionState?.exercises[exIdx];
+  if (!ex) return;
+  if (_setTimer?.ex === ex) _stopSetTimer();
+  const s = sessionState;
+  _rebuild(() => { s.exercises.splice(exIdx, 1); });
+  toast(`${ex.exName} removed`, { action: { label: 'Undo', fn: () => {
+    if (sessionState !== s || s.exercises.includes(ex)) return;
+    const at = Math.min(exIdx, s.exercises.length);
+    _rebuild(() => { s.exercises.splice(at, 0, ex); });
+    scrollToExercise(at);
+  } } });
 };
 
 window.addExerciseToSession = (exId) => {
@@ -730,17 +869,26 @@ window.addExerciseToSession = (exId) => {
   // Swap mode: replace the targeted exercise instead of appending.
   if (_swapIdx != null) {
     const i = _swapIdx; _swapIdx = null;
-    const cur = sessionState.exercises[i];
-    if (cur) {
-      cur.exId = exId;
-      cur.exName = exData.name || exId;
-      cur.timed = isTimed(exId, exData);
-      cur.unilateral = isUnilateral(exId, exData);
-      cur.sets = [];   // different lift → start fresh
-    }
+    const s = sessionState, cur = s.exercises[i];
     closeExercisePicker();
-    refreshAllExercises();
-    updateVolumeDisplay();
+    if (cur) {
+      if (_setTimer?.ex === cur) _stopSetTimer();
+      const was = { ...cur };
+      _pending.delete(cur);
+      _rebuild(() => Object.assign(cur, {
+        exId,
+        exName: exData.name || exId,
+        timed: isTimed(exId, exData),
+        unilateral: isUnilateral(exId, exData),
+        sets: [],   // different lift → start fresh
+        // The prescribed load was for the other lift.
+        prescribed: cur.prescribed ? { ...cur.prescribed, weight: null, sub: true } : null,
+      }), cur);
+      toast(`Swapped to ${cur.exName}`, { action: { label: 'Undo', fn: () => {
+        if (sessionState !== s || !s.exercises.includes(cur)) return;
+        _rebuild(() => Object.assign(cur, was), cur);
+      } } });
+    }
     return;
   }
   sessionState.exercises.push({
@@ -750,20 +898,23 @@ window.addExerciseToSession = (exId) => {
     groupId: null, sets: [],
   });
   closeExercisePicker();
-  refreshAllExercises();
+  _rebuild();
   scrollToExercise(sessionState.exercises.length - 1);
 };
 
-window.cancelActiveWorkout = () => {
-  if (confirm('Discard this session? All logged sets will be lost.')) {
-    closeOverlay();
-  }
+window.discardActiveWorkout = () => {
+  if (!sessionState) return;
+  closeOverlay();
+  toast('Session discarded');
 };
 
-window.finishActiveWorkout = () => {
+window.finishActiveWorkout = (opts) => {
   if (!sessionState) return;
   const totalSets = sessionState.exercises.reduce((s, ex) => s + ex.sets.filter(x => x.completed && !x.warmup).length, 0);
-  if (totalSets === 0 && !confirm('No working sets logged. Save anyway?')) return;
+  if (totalSets === 0 && !opts?.empty) {
+    toast('No working sets logged', { action: { label: 'Save anyway', fn: () => window.finishActiveWorkout({ empty: true }) }, focus: true });
+    return;
+  }
 
   clearInterval(timerInterval);
   const durationMs = Date.now() - startTime;
@@ -811,21 +962,56 @@ window.finishActiveWorkout = () => {
 
 // ── HELPERS ──
 
-function refreshExerciseBlock(exIdx) {
+// A block is rebuilt whenever its sets change. What was half-typed for the
+// next set (weight, reps, reps left, warm-up) is put back afterwards; it used
+// to vanish when you deleted a set or edited one further up.
+const _pending = new WeakMap();   // exercise → { w, r, rir, wu }
+function _keepTyped(block) {
+  const ex = block?._ex;
+  if (!ex) return;
+  const [w, r] = ['wi', 'ri'].map((k) => { const el = block.querySelector(`[id^="${k}-"]`); return el && el.value !== el.defaultValue ? el.value : null; });
+  _pending.set(ex, { w, r, rir: block.dataset.pendingRir || null, wu: block.dataset.pendingWarmup === '1' });
+}
+function _bindBlocks() {
+  sessionState?.exercises.forEach((ex, i) => _bindBlock(ex, i));
+}
+function _bindBlock(ex, i) {
+  const block = document.getElementById(`ex-block-${i}`);
+  if (!block) return;
+  block._ex = ex;
+  const p = _pending.get(ex);
+  _pending.delete(ex);
+  if (_setTimer?.ex === ex) document.getElementById(`tmr-${i}`)?.classList.add('active');
+  if (!p) return;
+  const w = document.getElementById(`wi-${i}`), r = document.getElementById(`ri-${i}`);
+  if (w && p.w != null) w.value = p.w;
+  if (r && p.r != null) r.value = p.r;
+  if (p.rir != null) window.setRIR(i, Number(p.rir));
+  if (p.wu) window.toggleWarmup(i);
+}
+
+function refreshExerciseBlock(exIdx, { fresh = false } = {}) {
   const ex = sessionState.exercises[exIdx];
   const block = document.getElementById(`ex-block-${exIdx}`);
   if (!block) return;
+  if (!fresh) _keepTyped(block);
   block.outerHTML = renderExerciseBlock(ex, exIdx);
+  _bindBlock(ex, exIdx);
   updateVolumeDisplay();
 }
 
 // Rebuild the whole exercise list (after add/remove/superset changes so every
-// block's index and grouping context is correct).
-function refreshAllExercises() {
+// block's index and grouping context is correct). `change` edits the list;
+// `swapped` is an exercise whose typed values belong to another lift.
+function _rebuild(change, swapped = null) {
   const host = document.getElementById('session-exercises');
   if (!host || !sessionState) return;
+  host.querySelectorAll('.session-ex-block').forEach((b) => { if (b._ex !== swapped) _keepTyped(b); });
+  editingSet = null;
+  change?.();
   host.innerHTML = sessionState.exercises.map((ex, i) => renderExerciseBlock(ex, i)).join('');
-  _saveDraft();
+  _bindBlocks();
+  updateVolumeDisplay();
 }
 
 function scrollToExercise(exIdx) {
@@ -923,16 +1109,36 @@ window.closeExercisePicker = closeExercisePicker;
 
 function updateVolumeDisplay() {
   if (!sessionState) return;
-  const vol  = computeSessionVolume(sessionState);
-  const sets = sessionState.exercises.reduce((s, ex) => s + ex.sets.filter(x => x.completed && !x.warmup).length, 0);
-  const volEl  = document.getElementById('session-volume');
-  const setsEl = document.getElementById('session-sets-done');
-  if (volEl) countUp(volEl, vol, { format: (n) => formatWeight(Math.round(n)) });
-  if (setsEl) setsEl.textContent = sets;
+  const vol = computeSessionVolume(sessionState);
+  let sets = 0, total = 0;
+  for (const ex of sessionState.exercises) {
+    const n = ex.sets.filter(x => x.completed && !x.warmup).length;
+    sets += n; total += Math.max(ex.targetSets, n);
+  }
+  const $ = (id) => document.getElementById(id);
+  const volEl = $('session-volume');
+  if (volEl) { volEl.hidden = !(vol > 0); countUp(volEl, vol, { format: (n) => formatWeight(Math.round(n)) }); }
+  if ($('session-sets-done')) $('session-sets-done').textContent = sets;
+  if ($('session-sets-total')) $('session-sets-total').textContent = total;
+  if ($('session-prog')) $('session-prog').style.transform = `scaleX(${total ? sets / total : 0})`;
+  _paintNextUp();
+  // One tap ends a workout that is finished; one with sets left asks for a
+  // hold, since the button is always under the thumb.
+  const fin = $('session-finish');
+  const done = sets > 0 && sessionState.exercises.every((ex) => ex.sets.filter(x => x.completed && !x.warmup).length >= ex.targetSets);
+  if (fin && fin.dataset.state !== (done ? 'done' : 'open')) {
+    fin.dataset.state = done ? 'done' : 'open';
+    fin.textContent = done ? '✓ Finish' : 'Hold to finish';
+    fin.classList.toggle('btn-fire', done);
+    fin.classList.toggle('btn-secondary', !done);
+    if (done) { fin.removeAttribute('data-hold'); fin.onclick = () => window.finishActiveWorkout(); }
+    else { fin.onclick = null; fin.dataset.hold = 'finishActiveWorkout'; fin.dataset.holdAsk = 'Finish with sets left?'; fin.dataset.holdYes = 'Finish'; }
+  }
   _saveDraft();   // every set change funnels through here
 }
 
 function closeOverlay() {
+  hideToast();   // an Undo or a question about this session must not outlive it
   clearInterval(timerInterval);
   stopRestTimer();
   releaseWakeLock();
@@ -960,7 +1166,7 @@ function closeOverlay() {
 
 function showPRToast(exName, weight, reps, e1rm) {
   const toast = document.createElement('div');
-  toast.className = 'pr-toast pr-celebrate';
+  toast.className = 'pr-toast';
   toast.innerHTML = `🏆 NEW PR — ${exName}: ${formatWeight(weight)} × ${reps} (est. 1RM: ${formatWeight(e1rm)})`;
   document.body.appendChild(toast);
   setTimeout(() => toast.classList.add('show'), 50);

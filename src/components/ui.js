@@ -8,6 +8,7 @@
 
 import { MUSCLE_GROUPS } from '../data/exercises.js';
 import { ICONS, EMOJI_ICON } from '../data/icons.js';
+import { cue, reducedMotion } from './feedback.js';
 
 const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
@@ -96,14 +97,35 @@ export function emptyState(icon, msg, cta = '') {
 // One transient bottom toast for lightweight confirmations. Rich celebration
 // cards (PR / session summary) stay bespoke; this replaces the ad-hoc inline
 // toasts. type: 'fire' (default) | 'green' | 'danger'.
-export function toast(msg, { type = 'fire', ms = 3000 } = {}) {
+// `action: { label, fn }` adds one button (Undo, Finish…). Such a toast stays
+// longer and takes taps; `focus` moves the keyboard to it when it is the
+// answer to what the person just pressed.
+export function toast(msg, { type = 'fire', ms, action = null, focus = false } = {}) {
   let t = document.getElementById('forge-toast');
-  if (!t) { t = document.createElement('div'); t.id = 'forge-toast'; t.className = 'forge-toast'; document.body.appendChild(t); }
+  if (!t) { t = document.createElement('div'); t.id = 'forge-toast'; t.className = 'forge-toast'; t.setAttribute('role', 'status'); document.body.appendChild(t); }
   t.dataset.type = type;
   t.textContent = msg;
+  t.classList.toggle('has-action', !!action);
+  if (action) {
+    document.querySelectorAll('.pr-toast').forEach((x) => x.remove());   // same spot; the one with a button wins
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'toast-act'; b.textContent = action.label;
+    b.onclick = () => { hideToast(); action.fn(); };
+    t.append(b);
+    if (focus) b.focus({ preventScroll: true });
+  }
   requestAnimationFrame(() => t.classList.add('show'));
   clearTimeout(t._hideTimer);
-  t._hideTimer = setTimeout(() => t.classList.remove('show'), ms);
+  t._hideTimer = setTimeout(hideToast, ms ?? (action ? 6000 : 3000));
+}
+/** Take the message down now: whatever its button was about is over. */
+export function hideToast() {
+  const t = document.getElementById('forge-toast');
+  if (!t) return;
+  clearTimeout(t._hideTimer);
+  t.classList.remove('show');
+  const b = t.querySelector('button');
+  if (b) { b.onclick = null; b.tabIndex = -1; }
 }
 if (typeof window !== 'undefined') window.forgeToast = toast;
 
@@ -177,4 +199,73 @@ export function startIconizer() {
     }
   });
   _iconObserver.observe(document.body, { childList: true, subtree: true, characterData: true });
+}
+
+// ── HOLD TO CONFIRM ──────────────────────────────────────────────────────────
+// Ending a run or a workout is one tap away from a sweaty thumb, and the
+// browser's confirm() box that guarded it froze the page (GPS and clock with
+// it) and asked for aim. A button with data-hold="fn" fills while it is held
+// and calls window.fn(t0) once full, where t0 is when the press BEGAN, so the
+// hold never adds time to a finish. A plain tap, or Enter/Space, changes
+// nothing: it offers the same action as a button in a toast, for anyone who
+// cannot hold.
+export const HOLD_MS = 650;
+const HOLD_SEL = '[data-hold]';
+let _hold = null;
+function endHold() { if (!_hold) return; clearTimeout(_hold.t); _hold.b.classList.remove('is-holding'); _hold = null; }
+export function startHolds() {
+  document.addEventListener('pointerdown', (e) => {
+    const b = e.target.closest?.(HOLD_SEL);
+    if (!b || e.button > 0 || b.disabled) return;
+    endHold();
+    const t0 = Date.now();
+    b._held = false;
+    b.classList.add('is-holding');
+    _hold = { b, id: e.pointerId, t: setTimeout(() => { endHold(); if (!b.isConnected || b.dataset.hold == null) return; b._held = true; hideToast(); cue('select'); window[b.dataset.hold]?.(t0); }, HOLD_MS) };
+  });
+  const cancel = (e) => { if (_hold && e.pointerId === _hold.id) endHold(); };
+  document.addEventListener('pointerup', cancel);
+  document.addEventListener('pointercancel', cancel);
+  document.addEventListener('pointermove', (e) => {
+    if (!_hold || e.pointerId !== _hold.id) return;
+    const r = _hold.b.getBoundingClientRect();          // sliding off lets go
+    if (e.clientX < r.left - 12 || e.clientX > r.right + 12 || e.clientY < r.top - 12 || e.clientY > r.bottom + 12) endHold();
+  });
+  document.addEventListener('contextmenu', (e) => { if (e.target.closest?.(HOLD_SEL)) e.preventDefault(); });
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest?.(HOLD_SEL);
+    if (!b) return;
+    if (b._held) { b._held = false; return; }           // the click that ends a completed hold
+    const fn = b.dataset.hold;
+    toast(b.dataset.holdAsk || 'Hold the button to confirm', { action: { label: b.dataset.holdYes || 'Confirm', fn: () => { if (b.isConnected && b.dataset.hold === fn) window[fn]?.(Date.now()); } }, focus: e.detail === 0 });
+  });
+}
+
+// ── SLIDING TAB INDICATOR ────────────────────────────────────────────────────
+// The active mark travels from the old tab to the new one, so the eye follows
+// the change. Pages re-render their tab rows from scratch, so the old position
+// is measured on the tap and the new mark is animated from there (transform
+// only). The selection itself is already committed: interrupting this changes
+// nothing.
+const SLIDE_SEL = '.hub-tab, .hub-group, .seg-btn';
+const rowSig = (row) => [...row.children].map((c) => c.textContent.trim()).join('|');
+export function startSliders() {
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest?.(SLIDE_SEL);
+    const row = b?.parentElement, was = row?.querySelector(':scope > .active');
+    if (!was || was === b || reducedMotion() || row.querySelectorAll(':scope > .active').length > 1) return;
+    const at = (el, box) => { const r = el.getBoundingClientRect(), o = box.getBoundingClientRect(); return { x: r.left - o.left + box.scrollLeft, y: r.top - o.top, w: r.width }; };
+    const from = at(was, row), sig = rowSig(row), cls = row.classList[0];
+    requestAnimationFrame(() => {
+      const next = [...document.getElementsByClassName(cls)].find((r) => r.offsetParent && rowSig(r) === sig);
+      const now = next?.querySelector(':scope > .active');
+      if (!now) return;
+      const to = at(now, next);
+      if (Math.abs(to.x - from.x) < 1 && Math.abs(to.y - from.y) < 1) return;
+      try {
+        now.animate([{ transformOrigin: '0 50%', transform: `translate(${from.x - to.x}px, ${from.y - to.y}px) scaleX(${from.w / to.w})` }, { transformOrigin: '0 50%', transform: 'none' }],
+          { duration: 220, easing: 'cubic-bezier(.2,.8,.2,1)', pseudoElement: '::after' });
+      } catch { /* no pseudo-element animation: it simply appears */ }
+    });
+  }, true);
 }

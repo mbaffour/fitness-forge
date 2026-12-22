@@ -1,5 +1,5 @@
 import { renderOnboarding, renderBuilder } from './components/onboarding.js';
-import { startIconizer, icon } from './components/ui.js';
+import { startIconizer, startHolds, startSliders, icon } from './components/ui.js';
 import {
   renderDashboard, renderWorkout, renderSchedule,
   renderProgress, renderLog, renderSettings,
@@ -870,6 +870,8 @@ function _startStripTimer() { if (!_stripTimer) _stripTimer = setInterval(_updat
 
 function boot() {
   startIconizer();                   // colour emoji → monochrome icons, app-wide (ui.js)
+  startHolds();                      // hold-to-confirm buttons
+  startSliders();                    // sliding tab indicators
   initGamifyCelebrations();
   if (!state.onboarded || !state.program) {
     renderOnboarding(() => {

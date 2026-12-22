@@ -181,9 +181,9 @@ function handle(events) {
     if (ev.type === 'finish') finish(true);
   }
 }
-function finish(auto) {
+function finish(auto, at = Date.now()) {
   if (!RUN) return;
-  if (!auto) T.finishNow(RUN, Date.now());
+  if (!auto) T.finishNow(RUN, at);
   PHASE = 'done';
   clearInterval(_iv); stopGPS(); releaseWakeLock(); titleMirror(null); mini(null);
   const r = T.result(RUN);
@@ -288,8 +288,8 @@ function runHTML() {
     ${tread ? `<div class="rt-speed"><button class="btn btn-ghost btn-sm" onclick="rtSpeed(-0.1)" aria-label="Slower">−</button><b class="mono" id="rt-belt">${fromMps(RUN?.speed?.mps || cfg().speed)} ${speedUnit()}</b><button class="btn btn-ghost btn-sm" onclick="rtSpeed(0.1)" aria-label="Faster">＋</button></div>
     <div class="rt-speed"><button class="btn btn-ghost btn-sm" onclick="rtIncline(-0.5)" aria-label="Less incline">−</button><b class="mono" id="rt-incl">${(RUN?.incline ?? cfg().incline).toFixed(1)}%</b><button class="btn btn-ghost btn-sm" onclick="rtIncline(0.5)" aria-label="More incline">＋</button></div>` : ''}
     <button class="btn btn-ghost" id="rt-pause" onclick="rtPause()">⏸ Pause</button>
-    <button class="btn btn-secondary" onclick="rtFinish()">■ Finish</button>
-    <button class="btn btn-danger btn-sm" onclick="rtDiscard()">Discard</button>
+    ${PHASE === 'running' ? `<button class="btn btn-secondary" data-hold="rtFinish" data-hold-ask="Finish now?" data-hold-yes="Finish">■ Hold to finish</button>
+    <button class="btn btn-danger btn-sm" data-hold="rtDiscard" data-hold-ask="Discard without saving?" data-hold-yes="Discard">Hold to discard</button>` : '<button class="btn btn-secondary" onclick="rtCancel()">✕ Cancel</button>'}
   </div>
   <div class="rt-splits" id="rt-splits"></div>
 </div>`;
@@ -374,7 +374,7 @@ function doneHTML() {
   ${META.saved ? '<div class="rt-saved">✓ Saved to your Cardio log</div>' : `
   <label class="rt-field rt-wide">Notes<input id="rt-notes" class="p5-in" maxlength="300" placeholder="Route, weather, how it felt"></label>
   ${p500 ? `<label class="p5-check"><input type="checkbox" id="rt-p500" checked> Record as my Project 500 2-mile result${RUN.source === 'gps' ? ' (GPS-measured — an estimate, not an official course)' : ''}</label>` : ''}
-  <div class="p5-btns"><button class="btn btn-fire" onclick="rtSave()">Save run</button><button class="btn btn-danger btn-sm" onclick="rtDiscard()">Discard</button></div>`}
+  <div class="p5-btns"><button class="btn btn-fire" onclick="rtSave()">Save run</button><button class="btn btn-danger btn-sm" data-hold="rtDiscard" data-hold-ask="Discard without saving?" data-hold-yes="Discard">Hold to discard</button></div>`}
   ${META.saved ? '<div class="p5-btns"><button class="btn btn-fire" onclick="rtAgain()">Run again</button><button class="btn btn-ghost" onclick="navigate(\'cardio\')">Cardio log →</button></div>' : ''}
   ${exportHTML(RUN.source === 'gps' && RUN.route.length > 1)}
 </div>`;
@@ -612,19 +612,14 @@ window.rtPause = () => {
   if (RUN.pausedAt == null) { T.pause(RUN, Date.now()); say('Paused'); } else { T.resume(RUN, Date.now()); say('Resumed'); }
   cue('select'); saveDraft(true); paint();
 };
-window.rtFinish = () => {
-  if (PHASE === 'locating' || PHASE === 'countdown') { reset(); return render(); }
-  if (PHASE !== 'running' || !RUN) return;
-  const g = RUN.goal;
-  const short = g.kind === 'distance' && RUN.source !== 'track' && RUN.dist < g.m * 0.98;
-  if (short && !confirm(`Finish now at ${fmtDist(RUN.dist)} ${u()}? The goal was ${goalLabel(g)}.`)) return;
-  finish(false);
-};
+// Both are held, not tapped (ui.js), so a stray touch cannot end a run and no
+// dialog box stops the clock. `t0` is when the press began: that is the finish.
+window.rtFinish = (t0) => { if (PHASE === 'running' && RUN) finish(false, Number(t0) || Date.now()); };
 window.rtDiscard = () => {
-  if (PHASE === 'running' && !confirm('Discard this run? Nothing will be saved.')) return;
-  if (PHASE === 'done' && !META?.saved && !confirm('Discard this run without saving?')) return;
+  if (PHASE !== 'running' && !(PHASE === 'done' && !META?.saved)) return;
   reset(); render();
 };
+window.rtCancel = () => { if (PHASE === 'locating' || PHASE === 'countdown') { reset(); render(); } };
 window.rtAgain = () => { reset(); render(); };
 window.rtSave = () => {
   if (PHASE !== 'done' || !RUN || META.saved) return;
