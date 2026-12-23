@@ -23,6 +23,43 @@ export function leave(el) {
   setTimeout(() => el.remove(), 170);
 }
 
+// A dialog: a sheet from the bottom on a phone, a card on a desktop. Focus goes
+// in, stays in, and returns to what opened it; Escape and the backdrop close it.
+// `foot` stays in view under a body that scrolls.
+export function sheet({ id, title, body = '', foot = '', width = 480, cls = '', onClose = null }) {
+  document.getElementById(id)?._close?.();
+  const el = document.createElement('div'), back = document.activeElement, overflow = document.body.style.overflow;
+  el.id = id; el.className = `modal-overlay sheet-ov ${cls}`;
+  el.innerHTML = `<div class="modal sheet" style="max-width:${width}px" role="dialog" aria-modal="true" aria-labelledby="${id}-t">
+    <div class="modal-head"><h2 class="modal-title" id="${id}-t">${title}</h2><button class="modal-close" aria-label="Close" onclick="closeSheet('${id}')">✕</button></div>
+    <div class="modal-body">${body}</div>${foot ? `<div class="sheet-foot">${foot}</div>` : ''}</div>`;
+  el._close = () => {
+    if (!el.id) return;
+    document.removeEventListener('keydown', esc, true);
+    leave(el); document.body.style.overflow = overflow; onClose?.();
+    if (back?.isConnected) back.focus?.({ preventScroll: true });
+  };
+  el.addEventListener('click', (e) => { if (e.target === el) el._close(); });
+  // On the document, because redrawing the body can take the focused button away
+  // and leave the keys going nowhere. Only the dialog on top answers.
+  const esc = (e) => {
+    if (e.key !== 'Escape' || [...document.querySelectorAll('.modal-overlay:not(.is-leaving)')].at(-1) !== el) return;
+    e.preventDefault(); e.stopPropagation(); el._close();
+  };
+  document.addEventListener('keydown', esc, true);
+  el.addEventListener('keydown', (e) => {
+    if (e.key !== 'Tab') return;
+    const f = [...el.querySelectorAll('button, input, select, textarea, a[href], [tabindex]')].filter((x) => !x.disabled && !x.hidden && x.tabIndex >= 0 && x.offsetParent !== null);
+    if (!f.length) return;
+    if (e.shiftKey && document.activeElement === f[0]) { e.preventDefault(); f.at(-1).focus(); }
+    else if (!e.shiftKey && document.activeElement === f.at(-1)) { e.preventDefault(); f[0].focus(); }
+  });
+  document.body.appendChild(el); document.body.style.overflow = 'hidden';
+  el.querySelector('.modal-close').focus({ preventScroll: true });
+  return el;
+}
+if (typeof window !== 'undefined') window.closeSheet = (id) => document.getElementById(id)?._close?.();
+
 // A ring of 60 ticks, like a watch bezel: a quarter turn reads as fifteen
 // without counting. The ticks are a mask, so the arc under it stays one stroke.
 export const tickMask = (id) => `<mask id="${id}" maskUnits="userSpaceOnUse" x="0" y="0" width="240" height="240"><circle cx="120" cy="120" r="108" fill="none" stroke="#fff" stroke-width="24" pathLength="300" stroke-dasharray="1.8 3.2" stroke-dashoffset="0.9" transform="rotate(-90 120 120)"/></mask>`;

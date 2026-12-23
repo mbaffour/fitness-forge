@@ -1,0 +1,92 @@
+// ═══════════════════════════════════════════
+//   FITNESS FORGE — A month or a year, looked back on
+//   Totals, records and most-trained muscles between two local days, beside
+//   the same length of time before. Pure (tools/test-review.mjs).
+// ═══════════════════════════════════════════
+
+import { EXERCISES, regionOf, isStretch } from '../data/exercises.js';
+import { loads } from './recovery.js';
+import { estimateOneRepMax } from './overload.js';
+
+const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
+const pad = (n) => String(n).padStart(2, '0');
+export const dayKey = (d) => { if (/^\d{4}-\d{2}-\d{2}$/.test(String(d))) return d; const x = new Date(d); return Number.isFinite(x.getTime()) ? `${x.getFullYear()}-${pad(x.getMonth() + 1)}-${pad(x.getDate())}` : ''; };
+const add = (k, n) => { const [y, m, d] = k.split('-').map(Number); return dayKey(new Date(y, m - 1, d + n, 12)); };
+
+// '2026-11' or '2026' → { from, to } as local days, `to` not included, and the
+// name to show. The one before it is what it is compared with.
+export function periodOf(id) {
+  const [y, m] = String(id).split('-').map(Number);
+  if (!(y > 1970 && y < 3000)) return null;
+  if (!String(id).includes('-')) return { id: String(y), kind: 'year', from: `${y}-01-01`, to: `${y + 1}-01-01`, name: String(y), prev: String(y - 1), next: String(y + 1) };
+  if (!(m >= 1 && m <= 12)) return null;
+  const at = (n) => { const d = new Date(y, m - 1 + n, 1, 12); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}`; };
+  return { id: at(0), kind: 'month', from: `${at(0)}-01`, to: `${at(1)}-01`, name: new Date(y, m - 1, 1, 12).toLocaleDateString('en-US', { month: 'long', year: 'numeric' }), prev: at(-1), next: at(1) };
+}
+
+const working = (e) => (e?.sets || []).filter((x) => x?.completed && !x.warmup);
+const e1 = (x) => (x.weight > 0 && !x.timed && x.reps >= 1 && x.reps <= 30 ? estimateOneRepMax(x.weight, x.reps) || 0 : 0);
+
+function totals(data, from, to) {
+  const inside = (d) => { const k = dayKey(d); return k >= from && k < to; };
+  const logs = (data.workoutLog || []).filter((l) => l && l.type !== 'rest' && inside(l.date));
+  const cardio = (data.cardioLog || []).filter((c) => c && inside(c.date)), active = (data.activityLog || []).filter((a) => a && inside(a.date)), hiit = (data.hiit || []).filter((h) => h && inside(h.date));
+  const sessions = (data.sessions || []).filter((s) => s && inside(s.date));
+  const days = new Set([...logs, ...cardio, ...active, ...hiit].map((x) => dayKey(x.date)));
+  let sets = 0, reps = 0;
+  for (const s of sessions) if (s.workoutType !== 'mobility') for (const e of s.exercises || []) for (const x of working(e)) { if (!x.drop) sets++; if (!x.timed) reps += num(x.reps); }
+  const miles = cardio.reduce((a, c) => a + (num(c.distM) > 0 ? num(c.distM) / 1609.344 : num(c.distanceMiles)), 0);
+  const minutes = logs.reduce((a, l) => a + Math.min(300, num(l.duration)), 0) + cardio.reduce((a, c) => a + Math.min(600, num(c.durationMinutes)), 0) + active.reduce((a, c) => a + Math.min(600, num(c.durationMin)), 0) + hiit.reduce((a, h) => a + Math.min(240, num(h.mins)), 0);
+  return { days: days.size, workouts: logs.length, minutes: Math.round(minutes), volume: logs.reduce((a, l) => a + num(l.totalVolume), 0), sets, reps, miles, sessions, logs, dayset: days };
+}
+
+// → null when nothing was done in the period. `through` is the last day to
+// count, for one still running: it is then compared with the same number of
+// days of the one before.
+export function review(data, id, today = dayKey(new Date())) {
+  const p = periodOf(id); if (!p || p.from > today) return null;
+  const running = today < p.to, end = running ? add(today, 1) : p.to, q = periodOf(p.prev);
+  const a = totals(data, p.from, end);
+  if (!a.days) return null;
+  let span = 0; for (let k = p.from; k < end && span < 400; k = add(k, 1)) span++;
+  const cut = running ? add(q.from, span) : q.to, b = totals(data, q.from, cut < q.to ? cut : q.to);
+
+  // The best set of each lift now, and what stood before the period began.
+  const best = {}, before = {}, count = {};
+  for (const s of data.sessions || []) {
+    const k = dayKey(s?.date); if (!k || k >= end) continue;
+    for (const e of s.exercises || []) {
+      if (!EXERCISES[e?.exId] || isStretch({ id: e.exId, ...EXERCISES[e.exId] })) continue;
+      const w = working(e); if (!w.length) continue;
+      if (k >= p.from) count[e.exId] = (count[e.exId] || 0) + 1;
+      for (const x of w) {
+        const v = e1(x); if (!v) continue;
+        if (k < p.from) before[e.exId] = Math.max(before[e.exId] || 0, v);
+        else if (v > (best[e.exId]?.v || 0)) best[e.exId] = { v, set: x, date: k };
+      }
+    }
+  }
+  const lifts = Object.entries(best).map(([ex, x]) => ({ id: ex, name: EXERCISES[ex].name, times: count[ex], ...x, gain: before[ex] ? Math.round((x.v / before[ex] - 1) * 100) : null, record: !!before[ex] && x.v > before[ex] * 1.0001 }))
+    .sort((x, y) => y.times - x.times || y.v - x.v);
+  const sum = {};
+  for (const { t, load } of loads({ sessions: a.sessions, exercises: EXERCISES, flat: true })) for (const [g, n] of Object.entries(load)) if (t) sum[g] = (sum[g] || 0) + n;
+  const muscles = Object.entries(sum).sort((x, y) => y[1] - x[1]).map(([g, n]) => ({ id: g, label: regionOf(g)?.label || g, sets: Math.round(n) })).filter((m) => m.sets > 0);
+  const top = Object.entries(count).sort((x, y) => y[1] - x[1])[0];
+  // Active days for each month (a year) or each week-row (a month).
+  const bars = p.kind === 'year' ? Array.from({ length: 12 }, (_, i) => ({ label: 'JFMAMJJASOND'[i], n: [...a.dayset].filter((k) => Number(k.slice(5, 7)) === i + 1).length })) : null;
+  const biggest = a.logs.filter((l) => num(l.totalVolume) > 0).sort((x, y) => num(y.totalVolume) - num(x.totalVolume))[0] || null;
+  // Sets, muscles and lifts come from the detailed log, which keeps the newest
+  // workouts only; say so when the period reaches further back than it does.
+  const detailed = (data.sessions || []).reduce((m, s) => { const k = dayKey(s?.date); return k && k < m ? k : m; }, '9999');
+  const partial = a.logs.some((l) => l.totalVolume > 0 && dayKey(l.date) < detailed);
+  const { sessions, logs, dayset, ...now } = a, was = b.days ? { days: b.days, workouts: b.workouts, minutes: b.minutes, volume: b.volume, sets: b.sets, miles: b.miles } : null;
+  return { period: p, running, span, now, was, trainedOn: [...dayset].sort(), lifts, records: lifts.filter((l) => l.record).sort((x, y) => y.gain - x.gain), muscles, favourite: top ? { id: top[0], name: EXERCISES[top[0]].name, times: top[1] } : null, bars, biggest: biggest ? { label: biggest.label, volume: num(biggest.totalVolume), date: dayKey(biggest.date) } : null, partial };
+}
+
+// Every month and year with something in it, newest first.
+export function periodsWith(data) {
+  const months = new Set();
+  for (const l of [...(data.workoutLog || []), ...(data.cardioLog || []), ...(data.activityLog || []), ...(data.hiit || [])]) { const k = dayKey(l?.date); if (k) months.add(k.slice(0, 7)); }
+  const m = [...months].sort().reverse();
+  return { months: m, years: [...new Set(m.map((x) => x.slice(0, 4)))] };
+}

@@ -1,0 +1,16 @@
+import { encodeShare, decodeShare, codeIn } from '../src/engine/share-link.js';
+let n = 0, bad = 0; const eq = (m, a, b) => { n++; if (JSON.stringify(a) !== JSON.stringify(b)) { bad++; console.log('FAIL', m, JSON.stringify(a), '≠', JSON.stringify(b)); } };
+const ex = [{ id: 'bench_bb', sets: 4, reps: '6–8' }, { id: 'row_db', sets: 3, reps: '10–12', pair: 1 }, { id: 'curl_db', sets: 3, reps: '12', pair: 1 }];
+const w = { kind: 'workout', name: 'Åsa’s push “day” 💪', exercises: ex }, c = await encodeShare(w), back = await decodeShare(c);
+eq('workout', [back.kind, back.exercises], ['workout', ex]); eq('name keeps accents', back.name, 'Åsa’s push “day” 💪');
+const plan = { kind: 'plan', name: 'Mine', weeks: 8, easyEvery: 4, progress: 'linear', rest: 120, days: [{ label: 'A', exercises: ex }, { label: 'B', exercises: ex.slice(0, 1) }] };
+const p = await decodeShare(await encodeShare(plan)); eq('plan', { ...p, custom: undefined }, { ...plan, custom: undefined });
+eq('in a message', codeIn(`Try this https://x.io/f/#add=${c} it is good`), c); eq('bare', codeIn(c), c); eq('not ours', [codeIn('hello there'), codeIn('#dashboard'), codeIn('')], [null, null, null]);
+const plain = (o) => `1${Buffer.from(JSON.stringify(o)).toString('base64url')}`;
+const h = await decodeShare(plain({ k: 'w', n: '<img src=x onerror=alert(1)>"', e: [["x');alert(1)//", 3, '8'], ['ok_1', 1e99, '<b>8</b>', 'x'], ['ok_2', -4, null], null, 7, ['__proto__', 3, '8'], ['constructor', 3, '8']], __proto__: { a: 1 } }));
+eq('hostile ids and text', h, { kind: 'workout', name: 'img src=x onerror=alert(1)', exercises: [{ id: 'ok_1', sets: 10, reps: 'b8/b' }, { id: 'ok_2', sets: 1, reps: '8–12' }], custom: {} });
+for (const [m, v] of [['empty', plain({ k: 'w', e: [] })], ['no days', plain({ k: 'p', s: [] })], ['other kind', plain({ k: 'z' })], ['null', plain(null)], ['cut short', c.slice(0, 20)], ['noise', '1' + 'A'.repeat(300)], ['number', 5], ['undefined', undefined]]) eq(m, await decodeShare(v), null);
+const bomb = '2' + Buffer.from(new Uint8Array(await new Response(new Blob([JSON.stringify({ k: 'w', n: 'a'.repeat(5e6), e: ex.map((e) => [e.id, 3, '8']) })]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer())).toString('base64url'); eq('a bomb is refused', await decodeShare(bomb), null);
+eq('lone pair dropped', (await decodeShare(plain({ k: 'w', n: 'x', e: [['a', 3, '8', 2], ['b', 3, '8']] }))).exercises, [{ id: 'a', sets: 3, reps: '8' }, { id: 'b', sets: 3, reps: '8' }]);
+const big = { ...plan, days: Array.from({ length: 7 }, (_, d) => ({ label: `Day ${d}`, exercises: Array.from({ length: 10 }, (_, i) => ({ id: `fx_Some_Quite_Long_Exercise_Name_${(d * 10 + i) % 23}`, sets: 3, reps: '8–12' })) })) }, L = await encodeShare(big); eq('a big plan stays short', L.length < 1500, true);
+console.log(`${n - bad}/${n} passed`); process.exit(bad ? 1 : 0);

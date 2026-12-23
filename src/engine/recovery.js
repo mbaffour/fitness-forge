@@ -63,7 +63,7 @@ export function loads({ sessions = [], cardioLog = [], exercises = {}, flat = fa
     for (const e of s.exercises || []) {
       const ex = exercises[e?.exId] ? { id: e.exId, ...exercises[e.exId] } : null;
       if (!ex || isStretch(ex)) continue;
-      const n = (e.sets || []).reduce((a, st) => a + (st?.completed && !st.warmup ? (flat ? 1 : effortOf(st)) : 0), 0);
+      const n = (e.sets || []).reduce((a, st) => a + (st?.completed && !st.warmup ? (flat ? 1 : effortOf(st)) * (st.drop ? 0.5 : 1) : 0), 0);
       if (!n) continue;
       const main = subOf(ex);
       if (main) load[main] = (load[main] || 0) + n;

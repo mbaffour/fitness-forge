@@ -601,7 +601,14 @@ export const PROGRAMS = [
   },
 ];
 
-export const getProgram = (id) => PROGRAMS.find(p => p.id === id) || null;
+// Plans a person made (state.myPlans), in the shape of the ones here, so they
+// run through the same page, logger and progress.
+let OWN = [];
+const asProgram = (p) => ({ id: p.id, own: true, name: p.name, cat: 'own', icon: '📋', weeks: p.weeks, days: p.days.length, requires: [], blurb: '', goal: '',
+  sessions: p.days.map((d) => ({ label: d.label, exercises: d.exercises.map((e) => ({ ...e })) })).filter((d) => d.exercises.length), overload: p.progress, deloadEvery: p.easyEvery || 0, restSeconds: p.rest,
+  schedule: '', progression: p.progress === 'linear' ? 'Add weight each time you hit your reps.' : 'Add reps until you reach the top of the range, then add weight.', milestones: [] });
+export const setOwnPlans = (plans) => { OWN = (plans || []).map(asProgram).filter((p) => p.sessions.length); };
+export const getProgram = (id) => OWN.find(p => p.id === id) || PROGRAMS.find(p => p.id === id) || null;
 export const programsByCategory = (cat) => PROGRAMS.filter(p => p.cat === cat);
 
 // ═══════════════════════════════════════════

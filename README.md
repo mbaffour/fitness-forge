@@ -6,16 +6,21 @@ A personalized fitness web app for everyone — from beginners to advanced athle
 
 - **Onboarding Quiz** → Answer 7 questions, get a fully generated 12–16 week program (or one-tap Skip setup)
 - **Manual Builder** → Design your own weekly split and get exercises generated to match
+- **My plans** → Build your own week exercise by exercise, or make any program yours; send a workout or plan as a link
+- **Check-ins** → Say how a workout went and the next one gets a set more or fewer; an easier week is offered when lifts drop
 - **Live Workout Logger** → Set-by-set logging with edit/delete, warm-up sets, **supersets**, per-side & time-based logging, a plate calculator, a rest timer, and mid-session add/remove exercises. Screen stays awake; optional local rest-timer notifications
 - **Exercise Library** → 900+ exercises (public-domain data) with cues, mistakes and demos — searchable/filterable, plus **create your own** custom exercises
 - **Progressive Overload, Equipment, Freestyle, Calisthenics & HIIT** modes
 - **Strength Analytics** → Weekly training-volume trend, estimated-1RM progression, PR timeline, and a muscle map (Balance / Fatigue / Strength)
 - **Progress** → Strength benchmarks, a GitHub-style training-consistency heatmap, and per-lift charts
+- **In review** → Any month or year added up, with a picture to share
+- **Progress photos** → Side by side over time, kept only on your device
 - **Recovery & nutrition** → Nutrition, fasting, sleep, activity & body-stats tracking with a weekly report card
 - **Import** → Bring your history in from **Strong, Hevy or FitNotes** (CSV)
 - **Units** → Full kg / lbs support (inputs convert correctly; data stored canonically)
 - **Installable PWA** → Add to home screen, fully offline, 16 themes
-- **Settings** → Backup/restore JSON, per-log CSV export, reset, redo quiz, replay tour
+- **Your data** → One-tap backup, a copy of each of the last seven days on the device, and restore
+- **Settings** → per-log CSV export, reset, redo quiz, replay tour
 
 ## What gets personalized
 

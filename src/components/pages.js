@@ -8,10 +8,13 @@ import { calcBMR, calcTDEE, calcMacros, ACTIVITY_MULTIPLIERS } from '../engine/b
 import { renderCardioLog } from './cardio-log.js';
 import { initStrengthChart, initVolumeChart, initWeeklyFrequencyChart, initMuscleFrequencyChart } from './charts.js';
 import { exPhotoURL, exThumbHTML } from './modal.js';
-import { exRowsHTML, exListHTML, sessionBriefHTML, sessionFactsHTML, sessionStatsHTML, fitNoteHTML, fitToday, forLogger, saveSession, muscleTileHTML, recoveryNow, weekNow } from './session-view.js';
+import { exRowsHTML, exListHTML, sessionBriefHTML, sessionFactsHTML, sessionStatsHTML, fitNoteHTML, fitToday, forLogger, saveSession, easyOfferHTML, muscleTileHTML, recoveryNow, weekNow } from './session-view.js';
 import { estMinutes } from '../engine/session-fit.js';
 import { freshSplit, byFreshness } from '../engine/recovery.js';
-import { photoLayer, pageHeader, toast } from './ui.js';
+import { photoLayer, pageHeader, toast, sheet } from './ui.js';
+import { keepCardHTML, keepCopy, backupNudgeHTML } from './vault.js';
+import { nextSession } from './programs.js';
+import { reviewNudgeHTML } from './review.js';
 import { requestNotifyPermission, setting, ALARMS, canRingSilent, applyAudioSettings, ring, hush, cue, speak } from './feedback.js';
 
 // [id, name, page, card, accent, second colour, third]. The colours repeat the
@@ -68,7 +71,7 @@ function logRowHTML(l, acts = false) {
     ${first && EXERCISES[first] ? exThumbHTML({ ...EXERCISES[first], id: first }) : `<span class="ex-thumb log-ic">${l.type === 'cardio' ? '🏃' : l.type === 'mobility' ? '🧘' : '🏋'}</span>`}
     <div class="ex-row-main">
       <div class="ex-row-name">${l.label}</div>
-      <div class="ex-row-sub">${[l.duration ? `${l.duration} min` : '', l.totalVolume ? formatWeight(l.totalVolume) : '', s ? `${s.exercises.reduce((a, e) => a + e.sets.filter((x) => x.completed && !x.warmup).length, 0)} sets` : ''].filter(Boolean).join(' · ') || `Phase ${l.phase} · Week ${l.week}`}</div>
+      <div class="ex-row-sub">${[l.duration ? `${l.duration} min` : '', l.totalVolume ? formatWeight(l.totalVolume) : '', s ? `${s.exercises.reduce((a, e) => a + e.sets.filter((x) => x.completed && !x.warmup && !x.drop).length, 0)} sets` : ''].filter(Boolean).join(' · ') || `Phase ${l.phase} · Week ${l.week}`}</div>
       ${l.notes ? `<div class="ex-row-sub">${l.notes}</div>` : ''}
       ${acts && s && Number.isFinite(s.id) ? `<div class="saved-acts"><button class="sec-link" onclick="sessionAgain(${s.id})">Do it again</button><button class="sec-link" onclick="sessionSave(${s.id})">Save</button><button class="sec-link" onclick="sessionPicture(${s.id})">Share</button></div>` : ''}
     </div>
@@ -83,7 +86,8 @@ export function renderDashboard() {
   return `
 <div class="dash">
   <div class="dash-main">
-    ${_todayCardHTML()}
+    ${easyOfferHTML()}${_todayCardHTML()}
+    ${backupNudgeHTML() || reviewNudgeHTML()}
     ${p500DashCardHTML()}
     ${rankWidgetHTML()}
   </div>
@@ -105,9 +109,11 @@ export function renderDashboard() {
 function _todayCardHTML() {
   const { program, currentPhase, currentWeek, workoutLog } = state;
   const now = new Date(), dayName = DAYS[now.getDay()];
-  const sched = (program.splitDays || []).find((d) => d.day === dayName);
-  const plan = program.phaseWorkouts?.[phaseKey(currentPhase)]?.[dayName];
-  const fit = plan?.exercises?.length ? fitToday(plan.exercises) : null;
+  // A plan the person put first leads with its next session, whatever the day.
+  const next = nextSession();
+  const sched = next ? { label: next.session.label, type: 'strength' } : (program.splitDays || []).find((d) => d.day === dayName);
+  const plan = next ? next.session : program.phaseWorkouts?.[phaseKey(currentPhase)]?.[dayName];
+  const fit = next ? next.fit : plan?.exercises?.length ? fitToday(plan.exercises, { grow: true }) : null;
   const w = fit ? { ...plan, exercises: fit.list } : plan;
   const has = !!w?.exercises?.length;
   const done = (workoutLog || []).find((l) => l?.date && l.type !== 'rest' && localDateStr(new Date(l.date)) === localDateStr());
@@ -115,17 +121,17 @@ function _todayCardHTML() {
   const doneIds = done ? (state.sessions || []).find((x) => x.date === done.date)?.exercises?.map((e) => e.exId) : null;
   const photoEx = (doneIds || (has && !done ? w.exercises.map((e) => e.id) : [])).map((id) => EXERCISES[id]).find((e) => e?.imgKey) || null;
   const title = done ? done.label : sched?.label || 'Rest day';
-  const when = `${now.toLocaleDateString('en-US', { weekday: 'long' })} · Week ${currentWeek} of ${program.totalWeeks}`;
+  const when = next ? `${next.prog.name} · Week ${next.week} of ${next.prog.weeks}, session ${next.index + 1} of ${next.of}` : `${now.toLocaleDateString('en-US', { weekday: 'long' })} · Week ${currentWeek} of ${program.totalWeeks}`;
   const stat = (v, l) => `<div><b>${v}</b><span>${l}</span></div>`;
   let stats = '', list = '', cta = '';
   if (done) {
     const s = (state.sessions || []).find((x) => x.date === done.date);
-    const sets = s ? s.exercises.reduce((a, e) => a + e.sets.filter((x) => x.completed && !x.warmup).length, 0) : 0;
+    const sets = s ? s.exercises.reduce((a, e) => a + e.sets.filter((x) => x.completed && !x.warmup && !x.drop).length, 0) : 0;
     stats = [done.duration ? stat(done.duration, 'min') : '', sets ? stat(sets, 'sets') : '', done.totalVolume ? stat(formatWeight(done.totalVolume, false), `${weightUnitLabel()} lifted`) : ''].join('');
     cta = `<div class="today-two"><button class="btn btn-secondary btn-lg" onclick="navigate('workout')">View session</button>${sets && Number.isFinite(s.id) ? `<button class="btn btn-secondary btn-lg" onclick="sessionPicture(${s.id})">Share a picture</button>` : ''}</div>`;
   } else if (has) {
-    list = `${sessionBriefHTML(w.exercises)}<h3 class="brief-h">Exercises</h3><div class="today-list">${exRowsHTML(w.exercises.slice(0, 3))}${w.exercises.length > 3 ? `<button class="today-more" onclick="navigate('workout')">${w.exercises.length - 3} more</button>` : ''}</div>`;
-    cta = `${fitNoteHTML(fit)}<button class="btn btn-fire btn-lg w100" onclick='${startCall(w, dayName, currentPhase)}'>Start workout</button>`;
+    list = `${sessionBriefHTML(w.exercises)}<h3 class="brief-h">Exercises</h3><div class="today-list">${exRowsHTML(w.exercises.slice(0, 3))}${w.exercises.length > 3 ? `<button class="today-more" onclick="navigate('${next ? 'programs' : 'workout'}')">${w.exercises.length - 3} more</button>` : ''}</div>`;
+    cta = `${fitNoteHTML(fit)}<button class="btn btn-fire btn-lg w100" onclick='${next ? `programStartSession(${next.index}, ${next.week})` : startCall(w, dayName, currentPhase)}'>Start workout</button>`;
   } else if (sched?.type === 'cardio') {
     cta = '<button class="btn btn-fire btn-lg w100" onclick="navigate(\'run\')">Start activity</button>';
   } else {
@@ -255,7 +261,7 @@ ${todaySchedule?.type === 'cardio' && program.cardioPrescriptions?.length ? rend
 
 function renderExerciseCard(plan, sched, currentPhase, dayName) {
   if (!plan?.exercises?.length) return '<div class="card tc" style="padding:40px"><div class="dim">No exercises defined for this session.</div></div>';
-  const fit = fitToday(plan.exercises), workout = { ...plan, exercises: fit.list };
+  const fit = fitToday(plan.exercises, { grow: true }), workout = { ...plan, exercises: fit.list };
   return `
 <section class="card wo-card">
   ${sessionStatsHTML(workout.exercises)}
@@ -278,7 +284,7 @@ function _savedHTML() {
     ${_renaming === w.id ? `<form onsubmit="event.preventDefault();savedRename(${w.id}, this.elements.n.value)"><input name="n" class="saved-in" value="${w.name}" maxlength="60" aria-label="Name"><button class="btn btn-secondary btn-sm">Save</button></form>`
     : `<div class="saved-top"><div><div class="ex-row-name">${w.name}</div><div class="ex-row-sub">${w.exercises.length} exercises · ${estMinutes(fitToday(w.exercises).list)} min</div></div><button class="btn btn-secondary" onclick="savedStart(${w.id})" aria-label="Start ${w.name}">Start</button></div>`}
     ${sessionFactsHTML(w.exercises)}
-    <div class="saved-acts"><button class="sec-link" onclick="savedRename(${w.id})">Rename</button><button class="sec-link" onclick="savedDelete(${w.id})">Delete</button></div>
+    <div class="saved-acts"><button class="sec-link" onclick="savedRename(${w.id})">Rename</button><button class="sec-link" onclick="savedSend(${w.id})">Send link</button><button class="sec-link" onclick="savedDelete(${w.id})">Delete</button></div>
   </div>`).join('')}
 </section>`;
 }
@@ -296,7 +302,7 @@ window.savedStart = (id) => {
 // weights worked out from it.
 const _again = (id) => {
   const s = (state.sessions || []).find((x) => x.id === id);
-  const list = (s?.exercises || []).filter((e) => EXERCISES[e.exId]).map((e) => ({ id: e.exId, sets: Math.max(1, (e.sets || []).filter((x) => x.completed && !x.warmup).length || e.targetSets || 3), reps: e.targetReps || '8–12' }));
+  const list = (s?.exercises || []).filter((e) => EXERCISES[e.exId]).map((e) => ({ id: e.exId, sets: Math.max(1, (e.sets || []).filter((x) => x.completed && !x.warmup && !x.drop).length || e.targetSets || 3), reps: e.targetReps || '8–12' }));
   return list.length ? { s, list } : null;
 };
 window.sessionAgain = (id) => { const x = _again(id); if (x) window.startActiveWorkout(`again-${Date.now()}`, x.s.workoutLabel || 'Workout', forLogger(fitToday(x.list).list), x.s.workoutType || 'strength'); };
@@ -655,26 +661,12 @@ function _goalsHTML(profile) {
 export function renderSettings() {
   const { profile } = state;
 
-  const lastExport = parseInt(localStorage.getItem('forge_last_export') || '0');
-  const daysSince  = lastExport ? (Date.now() - lastExport) / 86400000 : Infinity;
-  const showBackupReminder = daysSince > 7;
-
   return `
 <div class="page-header">
   <div class="label" style="margin-bottom:6px">Account</div>
   <h1 class="display page-title">Settings</h1>
   <div class="page-sub">Manage your program, profile &amp; data</div>
 </div>
-
-${showBackupReminder ? `
-<div class="alert alert-fire" style="margin-bottom:24px">
-  <span>⚠️</span>
-  <div>
-    <div style="font-weight:500;margin-bottom:2px">${lastExport === 0 ? 'No backup yet — your data only lives in this browser!' : `Last backup was ${Math.floor(daysSince)} days ago.`}</div>
-    <div class="fs12"><span style="cursor:pointer;text-decoration:underline;color:var(--fire)" onclick="exportData()">Export now →</span></div>
-  </div>
-</div>
-` : ''}
 
 ${(() => {
   // Install-to-phone card. Hidden once running as an installed app.
@@ -726,41 +718,17 @@ ${(() => {
       <button class="btn btn-ghost w100" onclick="navigate('equipment')">🎒 Edit Equipment / Gym Profiles</button>
       <button class="btn btn-ghost w100" onclick="navigate('onboard')">↺ Redo Quiz (New Program)</button>
       <button class="btn btn-ghost w100" onclick="navigate('builder')">✏ Manual Builder</button>
-      <button class="btn btn-danger w100" onclick="if(confirm('Reset everything? This cannot be undone.')) { resetProgram(); }">✕ Reset All Data</button>
+      <button class="btn btn-danger w100" onclick="resetAsk()">Reset all data</button>
     </div>
   </div>
 </div>
 
-<!-- BACKUP & RESTORE -->
+<!-- YOUR DATA -->
+${keepCardHTML()}
 <div class="card mb24" style="margin-bottom:24px">
-  <div class="sec-head" style="margin-bottom:10px">Backup &amp; Restore</div>
-  <p class="dim fs13" style="margin-bottom:16px;line-height:1.6">
-    Your data lives <strong style="color:var(--text)">only in this browser</strong>.
-    Download a backup file to keep your progress safe — and restore it anytime on any device.
-  </p>
-  <div class="backup-grid">
-    <button class="btn-backup" onclick="exportData()">
-      <div class="btn-backup-icon">📥</div>
-      <div class="btn-backup-label">Save Backup</div>
-      <div class="btn-backup-desc">Download all data as JSON</div>
-    </button>
-    <button class="btn-backup" onclick="document.getElementById('import-file').click()">
-      <div class="btn-backup-icon">📤</div>
-      <div class="btn-backup-label">Restore Backup</div>
-      <div class="btn-backup-desc">Load from a saved file</div>
-    </button>
-  </div>
-  <input type="file" id="import-file" accept=".json" style="display:none" onchange="importData(event)">
-  <button class="btn btn-ghost w100" style="margin-top:12px" onclick="openImportDialog()">Import from other apps</button>
+  <div class="sec-head" style="margin-bottom:10px">Import and export</div>
+  <button class="btn btn-secondary w100" onclick="openImportDialog()">Import from other apps</button>
   <div class="muted fs12" style="margin-top:8px">Apple Health, Strava, Garmin, Strong, Hevy, FitNotes</div>
-  <div class="muted fs11" id="last-export-label" style="margin-top:12px">
-    ${(() => {
-      const ts = localStorage.getItem('forge_last_export');
-      return ts
-        ? `✓ Last backup: ${new Date(parseInt(ts)).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'})}`
-        : '⚠ No backup yet — export your data!';
-    })()}
-  </div>
 
   <div style="margin-top:20px">
     <div class="label" style="margin-bottom:10px">Export CSV</div>
@@ -949,12 +917,14 @@ function _choicesCardHTML() {
   return `<div class="card mb24 snd-card" id="choices-card" style="margin-bottom:24px">
   <div class="sec-head">Building your workouts</div>
   <div class="snd-row"><div><div class="snd-name">Add warm-up sets</div><div class="snd-note">Lighter sets before your first heavy lift for each muscle</div></div><button class="switch" role="switch" aria-checked="${on}" aria-label="Add warm-up sets" onclick="setAutoWarmup(${!on})"><i></i></button></div>
+  <div class="snd-row"><div><div class="snd-name">Let check-ins change my sets</div><div class="snd-note">After a workout you say how much it was; your plan gets a set more or fewer</div></div><button class="switch" role="switch" aria-checked="${state.settings?.autoSets !== false}" aria-label="Let check-ins change my sets" onclick="setAutoSets(${state.settings?.autoSets === false})"><i></i></button></div>
   <div class="snd-row is-stack"><div><div class="snd-name">Exercise choices</div><div class="snd-note">${rows.length ? 'What you asked to see more, less or never.' : 'Open any exercise and choose More, Less or Never under “Suggest this”.'}</div></div>
   ${rows.map(([id, v]) => `<div class="pref-row"><button class="sec-link" onclick="openExDetail('${id}')">${EXERCISES[id].name}</button><span>${say[v]}</span><button class="btn btn-secondary btn-sm" onclick="choiceReset('${id}')" aria-label="Back to normal: ${EXERCISES[id].name}">Reset</button></div>`).join('')}</div>
 </div>`;
 }
 const _redrawChoices = () => { const el = document.getElementById('choices-card'); if (el) el.outerHTML = _choicesCardHTML(); };
 window.setAutoWarmup = (v) => { state.settings.autoWarmup = !!v; save(); cue('select'); _redrawChoices(); };
+window.setAutoSets = (v) => { state.settings.autoSets = !!v; save(); cue('select'); _redrawChoices(); };
 window.choiceReset = (id) => { setExPref(id, null); _redrawChoices(); };
 
 function _soundCardHTML() {
@@ -1060,21 +1030,6 @@ window.saveBMR = () => {
   }
 };
 
-window.exportData = () => {
-  const data = JSON.stringify(state, null, 2);
-  const blob = new Blob([data], { type: 'application/json' });
-  const url  = URL.createObjectURL(blob);
-  const a    = document.createElement('a');
-  a.href = url;
-  a.download = `fitness-forge-backup-${new Date().toISOString().slice(0,10)}.json`;
-  a.click();
-  URL.revokeObjectURL(url);
-  localStorage.setItem('forge_last_export', Date.now());
-  // Update label in place without full re-render
-  const label = document.getElementById('last-export-label');
-  if (label) label.textContent = `✓ Backup saved ${new Date().toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'})}`;
-};
-
 window.exportCSV = (type) => {
   // The LOCAL calendar day a timestamp falls on. Slicing the ISO string gives
   // the UTC day, so an 11pm weigh-in in California exported as tomorrow.
@@ -1166,7 +1121,7 @@ const BACKUP_KEYS = [
   // writes — so restoring a backup silently dropped the whole fasting history,
   // any fast in progress, HIIT progress and the Overload rotation.
   'fastingLog', 'activeFast', 'hiitState', 'overloadState',
-  'exPrefs', 'exNotes', 'savedWorkouts', 'recoveryAdj',
+  'exPrefs', 'exNotes', 'savedWorkouts', 'recoveryAdj', 'myPlans', 'easyWeek',
 ];
 function sanitizeBackup(parsed) {
   const out = {};
@@ -1185,33 +1140,35 @@ function sanitizeBackup(parsed) {
   return out;
 }
 
+// What is here now is copied first, so a wrong file is not the end of it.
+window.restoreText = async (text) => {
+  let parsed = null;
+  try { parsed = JSON.parse(text); } catch { /* said below */ }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed) || !parsed.onboarded) return toast('That is not a Fitness Forge backup.', { type: 'danger' });
+  // A backup is an UNTRUSTED file: it is a thing a user can be sent. Reducing
+  // it here means a hostile one is defused before it is stored; the boot scrub
+  // in store.js then catches anything an older build left in storage.
+  const safe = JSON.stringify(sanitizeBackup(parsed));
+  await keepCopy('restore');
+  try { localStorage.setItem('fitness_forge_v1', safe); } catch { return toast('There is not enough room to restore that.', { type: 'danger' }); }
+  window.location.reload();
+};
 window.importData = (evt) => {
   const file = evt.target.files?.[0];
-  // Clear the picker, or choosing the same file again (after cancelling the
-  // confirm, say) fires no change event and nothing happens.
+  // Clear the picker, or choosing the same file again fires no change event.
   evt.target.value = '';
   if (!file) return;
   const reader = new FileReader();
   reader.onload = (e) => {
-    try {
-      const parsed = JSON.parse(e.target.result);
-      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-        alert('Invalid backup file.'); return;
-      }
-      if (!parsed.onboarded) { alert('Invalid backup file.'); return; }
-      if (!confirm('This will replace ALL current data. Continue?')) return;
-      // A backup is an UNTRUSTED file — it is a thing a user can be sent. This
-      // path used to write whatever was in it straight to storage, so a
-      // crafted `prs` or `customExercises` key ran script in this origin on
-      // the next load, with access to every workout, measurement and note.
-      // Normalising here means a hostile file is defused before it is stored;
-      // the boot scrub in store.js then catches anything restored by an older
-      // build that is already sitting in storage.
-      localStorage.setItem('fitness_forge_v1', JSON.stringify(sanitizeBackup(parsed)));
-      window.location.reload();
-    } catch {
-      alert('Could not read file. Make sure it\'s a valid Fitness Forge backup.');
-    }
+    let n = -1;
+    try { const p = JSON.parse(e.target.result); if (p?.onboarded) n = Array.isArray(p.workoutLog) ? p.workoutLog.length : 0; } catch { /* not ours */ }
+    if (n < 0) return toast('That is not a Fitness Forge backup.', { type: 'danger' });
+    _restoring = e.target.result;
+    sheet({ id: 'restore-ask', title: 'Restore this backup?', body: `<p>It has ${n} workout${n === 1 ? '' : 's'}; the app has ${(state.workoutLog || []).length} now. It replaces everything here. What you have now is kept as a copy on this device, so you can go back.</p>`, foot: '<button class="btn btn-fire btn-lg w100" onclick="restoreGo()">Restore</button>', onClose: () => { _restoring = null; } });
   };
   reader.readAsText(file);
 };
+let _restoring = null;
+window.restoreGo = () => { if (_restoring) window.restoreText(_restoring); };
+
+window.resetAsk = () => sheet({ id: 'reset-ask', title: 'Delete everything?', body: '<p>Every workout, measurement, note and photo on this device goes, with the copies kept of them. A backup file you saved somewhere else is not touched.</p>', foot: '<button class="btn btn-danger btn-lg w100" onclick="closeSheet(\'reset-ask\');resetProgram()">Delete everything</button>' });

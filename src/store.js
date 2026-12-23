@@ -7,6 +7,9 @@
 import { upsertExercise, removeExercise, EQUIP_ITEMS, goalsOf, setExercisePrefs, regionOf } from './data/exercises.js';
 import { calcMacros } from './engine/bmr.js';
 import { sanitizeP500 } from './engine/project500.js';
+import { setOwnPlans } from './data/programs.js';
+import { cleanFeel } from './engine/checkin.js';
+import { cleanPlates } from './engine/plates.js';
 
 const KEY = 'fitness_forge_v1';
 
@@ -16,6 +19,7 @@ const KEY = 'fitness_forge_v1';
 // That exact ReferenceError once disabled the scrub silently (v3.35).
 const METRIC_DIRS = new Set(['up', 'down', 'none']);
 const METRIC_LOG_MAX = 5000;
+const PLANS_MAX = 20;
 const _idSeq = { n: 0 };
 
 const defaultState = {
@@ -73,6 +77,9 @@ const defaultState = {
   savedWorkouts: [],  // [{ id, name, exercises:[{ id, sets, reps }] }]
   recoveryAdj: {},    // { muscle: { t: ms, to: 'sore'|'fresh' } }, the person's own word
   todayMods:   null,  // { date, minutes, place, items, supersets }, for one day only
+  // ── v3.59 additions ──
+  myPlans:     [],    // [{ id:'my_…', name, weeks, easyEvery, progress, rest, days:[{ label, exercises:[{ id, sets, reps, pair? }] }] }]
+  easyWeek:    null,  // { from, until } in ms: an easier week the person took
   p500:        null,  // Project 500 — program, tests, log, readiness (engine/project500.js; sanitised on load)
 };
 
@@ -96,7 +103,7 @@ export const state = (() => {
       const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
       for (const k of ['workoutLog', 'sessions', 'cardioLog', 'nutritionLog', 'bodyLog',
                        'achievements', 'fastingLog', 'sleepLog', 'activityLog',
-                       'gymProfiles', 'bodyMapTray', 'bodyMapSel', 'metricLog', 'savedWorkouts']) {
+                       'gymProfiles', 'bodyMapTray', 'bodyMapSel', 'metricLog', 'savedWorkouts', 'myPlans']) {
         parsed[k] = arr(parsed[k]);
       }
       for (const k of ['prs', 'customExercises', 'metricDefs', 'gamify', 'exPrefs', 'exNotes', 'recoveryAdj']) parsed[k] = obj(parsed[k]);
@@ -196,6 +203,7 @@ function _deepClean(v, depth) {
     // Ids that reach single-quoted or unquoted inline handlers. Cleaning text
     // cannot help there — an apostrophe or a bracket is enough — so validate.
     state.sessions.forEach((s) => {
+      if (s && 'feel' in s) { const f = cleanFeel(s.feel); if (f) s.feel = f; else delete s.feel; }
       if (s && Array.isArray(s.exercises)) s.exercises = s.exercises.filter((x) => x && isValidId(x.exId));
     });
     state.bodyMapSel = state.bodyMapSel.filter(isValidId);
@@ -272,6 +280,12 @@ function _deepClean(v, depth) {
     // The Body Map kept one unnamed session waiting; it is a saved workout now.
     if (state.bodyMapTray.length) { state.savedWorkouts.unshift({ id: _uid(), name: 'Body map session', exercises: state.bodyMapTray }); state.bodyMapTray = []; }
     state.savedWorkouts = state.savedWorkouts.map(_cleanSaved).filter(Boolean).slice(0, 50);
+    // v3.59: plan ids and exercise ids reach inline handlers.
+    state.myPlans = state.myPlans.map(_cleanPlan).filter(Boolean).slice(0, PLANS_MAX);
+    const ew = state.easyWeek;
+    state.easyWeek = Number.isFinite(ew?.from) && Number.isFinite(ew?.until) && ew.until > ew.from && ew.until - ew.from < 15 * 864e5 ? { from: ew.from, until: ew.until } : null;
+    if (state.settings.plates) state.settings.plates = { lbs: cleanPlates(state.settings.plates.lbs, 'lbs'), kg: cleanPlates(state.settings.plates.kg, 'kg') };
+    if (state.goalProgram && !isValidId(state.goalProgram.id)) state.goalProgram = null;
     // Metric ids reach inline handlers just as exercise ids do.
     state.metricDefs = cleanMetricDefs(state.metricDefs);
     state.metricLog = cleanMetricLog(state.metricLog, state.metricDefs);
@@ -288,6 +302,7 @@ function _deepClean(v, depth) {
 // they show up everywhere (library, generator, active workout) like built-ins.
 for (const [id, ex] of Object.entries(state.customExercises || {})) upsertExercise(id, ex);
 setExercisePrefs(state.exPrefs);
+setOwnPlans(state.myPlans);
 
 // ── WHAT THE PERSON WANTS SUGGESTED ──
 export function setExPref(id, pref) {
@@ -327,6 +342,53 @@ export function deleteSavedWorkout(id) {
   const i = state.savedWorkouts.findIndex((x) => x.id === id); if (i < 0) return null;
   const [w] = state.savedWorkouts.splice(i, 1); save();
   return () => { state.savedWorkouts.splice(Math.min(i, state.savedWorkouts.length), 0, w); save(); };
+}
+
+// ── PLANS OF YOUR OWN ──
+// A function, not a const: the boot scrub above runs before this line does.
+function _pairsOf(list) { const n = {}; for (const e of list) if (e.pair) n[e.pair] = (n[e.pair] || 0) + 1; for (const e of list) if (e.pair && n[e.pair] !== 2) delete e.pair; return list; }
+function _cleanPlan(p) {
+  if (!p || typeof p !== 'object' || !Array.isArray(p.days)) return null;
+  const whole = (v, lo, hi, d) => { const n = Math.round(Number(v)); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d; };
+  const days = p.days.filter((d) => d && typeof d === 'object').slice(0, 7).map((d, i) => ({ label: cleanText(d.label, 40) || `Day ${i + 1}`,
+    exercises: _pairsOf((Array.isArray(d.exercises) ? d.exercises : []).filter((e) => isValidId(e?.id)).slice(0, 20).map((e) => ({
+      id: e.id, sets: whole(e.sets, 1, 10, 3), reps: cleanText(e.reps, 20) || '8–12', ...(Number.isInteger(e.pair) && e.pair > 0 ? { pair: e.pair } : {}) }))) }));
+  if (!days.length) return null;
+  return { id: /^my_\d{1,20}$/.test(p.id) ? p.id : `my_${_uid()}`, name: cleanText(p.name, 60) || 'My plan', weeks: whole(p.weeks, 1, 52, 8), easyEvery: whole(p.easyEvery, 0, 12, 0),
+           progress: p.progress === 'linear' ? 'linear' : 'double', rest: whole(p.rest, 30, 300, 90), days };
+}
+// Add or replace one. Returns the plan as stored, or null when there is no room.
+export function savePlan(plan) {
+  const p = _cleanPlan(plan); if (!p) return null;
+  const i = state.myPlans.findIndex((x) => x.id === p.id);
+  if (i < 0 && state.myPlans.length >= PLANS_MAX) return null;
+  if (i < 0) state.myPlans.unshift(p); else state.myPlans[i] = p;
+  setOwnPlans(state.myPlans);
+  return save() ? p : null;
+}
+// Returns a way back, with the run in progress if it was the one in use.
+export function deletePlan(id) {
+  const i = state.myPlans.findIndex((x) => x.id === id); if (i < 0) return null;
+  const [p] = state.myPlans.splice(i, 1), run = state.goalProgram?.id === id ? state.goalProgram : null;
+  if (run) state.goalProgram = null;
+  setOwnPlans(state.myPlans); save();
+  return () => { state.myPlans.splice(Math.min(i, state.myPlans.length), 0, p); if (run && !state.goalProgram) state.goalProgram = run; setOwnPlans(state.myPlans); save(); };
+}
+
+// ── AN EASIER WEEK ──
+export function easyNow(now = Date.now()) { const e = state.easyWeek; return e && now >= e.from && now < e.until ? e : null; }
+export function setEasyWeek(on) {
+  const now = Date.now();
+  if (on) state.easyWeek = { from: now, until: now + 7 * 864e5 }; else if (easyNow()) state.easyWeek = now - state.easyWeek.from < 864e5 ? null : { ...state.easyWeek, until: now };
+  return save();
+}
+
+// How a workout went, on the session itself.
+export function setFeel(sessionId, patch) {
+  const s = state.sessions.find((x) => x?.id === sessionId); if (!s) return null;
+  const f = cleanFeel({ load: null, sore: [], ...(s.feel || {}), ...patch });
+  if (f) s.feel = f; else delete s.feel;
+  save(); return f;
 }
 
 // ── JUST TODAY ──
@@ -589,7 +651,7 @@ export function logWorkout(entry) {
     if (entry.type  != null) entry.type  = cleanText(entry.type, 60);
   }
   state.workoutLog.unshift({ id: Date.now(), ...entry });
-  if (state.workoutLog.length > 500) state.workoutLog.length = 500;
+  if (state.workoutLog.length > 1000) state.workoutLog.length = 1000;
   save();
 }
 
@@ -602,6 +664,7 @@ export function resetAll() {
   for (const id of Object.keys(state.customExercises || {})) removeExercise(id);
   for (const k of Object.keys(state)) delete state[k];
   Object.assign(state, freshState());
+  setOwnPlans([]);
   try { localStorage.removeItem(KEY); } catch { /* storage blocked: state is reset in memory regardless */ }
 }
 
@@ -704,10 +767,11 @@ export function logSession(session) {
     ...session,
     workoutLabel: cleanText(session.workoutLabel, 120),
     notes: cleanText(session.notes, 2000),
-    exercises: (session.exercises || []).map((e) => ({ ...e, exName: cleanText(e.exName, 120) })),
+    exercises: (session.exercises || []).map((e) => ({ ...e, exName: cleanText(e.exName, 120), sets: (e.sets || []).map((x) => (x?.note != null ? { ...x, note: cleanText(x.note, 120) } : x)) })),
   };
   state.sessions.unshift({ id: Date.now(), ...safe });
-  if (state.sessions.length > 200) state.sessions.length = 200;
+  // Two years at four a week, about a megabyte.
+  if (state.sessions.length > 400) state.sessions.length = 400;
   // Also create a workoutLog entry
   logWorkout({
     date: session.date,
