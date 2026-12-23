@@ -1,5 +1,5 @@
 import { renderOnboarding, renderBuilder } from './components/onboarding.js';
-import { startIconizer, startHolds, startSliders, icon } from './components/ui.js';
+import { startIconizer, startHolds, startSliders, icon, toast } from './components/ui.js';
 import {
   renderDashboard, renderWorkout, renderSchedule,
   renderProgress, renderHistory, renderCardio, renderSettings,
@@ -38,6 +38,10 @@ import {
 } from './store.js';
 import { generateProgram } from './engine/generator.js';
 import { EXERCISES } from './data/exercises.js';
+import { guard, emptyVault } from './components/vault.js';
+import { renderMyPlans, openShared } from './components/my-plans.js';
+import { renderReview } from './components/review.js';
+import { codeIn } from './engine/share-link.js';
 import { startActiveWorkout, resumeActiveWorkout } from './components/active-workout.js';
 
 // ── THEME ──
@@ -105,7 +109,7 @@ window.isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) && !window.MS
 
 function refreshInstallUI() {
   const el = document.getElementById('page-settings');
-  if (el && el.innerHTML.trim()) { el.innerHTML = PAGES.settings.render(); el.querySelector('.theme-swatch.active')?.focus({ preventScroll: true }); }
+  if (el && el.innerHTML.trim()) el.innerHTML = PAGES.settings.render();
 }
 window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); _deferredInstall = e; refreshInstallUI(); });
 window.addEventListener('appinstalled', () => { _deferredInstall = null; refreshInstallUI(); });
@@ -192,6 +196,8 @@ const PAGE_META = {
   history:      { label: 'Workouts',     icon: '≡' },
   cardio:       { label: 'Cardio',       icon: '≡' },
   achievements: { label: 'Rank & Awards', icon: '★' },
+  review:       { label: 'In review',    icon: '◷' },
+  myplans:      { label: 'My plans',     icon: '✎' },
   analytics:    { label: 'Analytics',    icon: '◎' },
   progress:     { label: 'Progress',     icon: '↑' },
   settings:     { label: 'Settings',     icon: '⚙' },
@@ -205,12 +211,12 @@ const HUBS = [
   // and nothing said what they had in common. Three sections by intent —
   // follow a plan, build a session now, or reach for a tool.
   { id: 'train',    label: 'Train',    icon: 'dumbbell', groups: [
-      { id: 'plans', label: 'Plans', pages: ['workout','programs','project500','overload','schedule'] },
+      { id: 'plans', label: 'Plans', pages: ['workout','myplans','programs','project500','overload','schedule'] },
       { id: 'build', label: 'Build', pages: ['bodymap','stations','equipment','freestyle','calisthenics','hiit'] },
       { id: 'tools', label: 'Tools', pages: ['run','timer','library'] },
     ] },
   { id: 'log',      label: 'Log',      icon: 'clipboard-list', pages: ['history','cardio','activity','body','nutrition','sleep','fasting'] },
-  { id: 'progress', label: 'Progress', icon: 'trending-up', pages: ['progress','analytics','achievements'] },
+  { id: 'progress', label: 'Progress', icon: 'trending-up', pages: ['progress','analytics','review','achievements'] },
   { id: 'profile',  label: 'Profile',  icon: 'settings', pages: ['settings'] },
 ];
 
@@ -255,6 +261,8 @@ const PAGES = {
   analytics:    { render: renderAnalytics    },
   progress:     { render: renderProgress     },
   settings:     { render: renderSettings     },
+  myplans:      { render: renderMyPlans      },
+  review:       { render: renderReview       },
 };
 
 // Sub-tab bar for the hub containing `pageId` (empty for single-page hubs).
@@ -356,9 +364,28 @@ function syncHash(pageId) {
 
 window.addEventListener('hashchange', () => {
   if (_suppressHashEvent) { _suppressHashEvent = false; return; }
+  if (takeLink()) { showLink(); return; }
   const p = location.hash.slice(1);
   if (isPage(p) && p !== currentPage) navigate(p, false);
 });
+
+// A shared workout or plan arrives as …/#add=code. It is taken out of the
+// address at once, and shown when there is an app to show it in: someone new
+// answers the questions first.
+let _link = null;
+function takeLink() {
+  const code = location.hash.startsWith('#add=') ? codeIn(location.hash) : null;
+  if (!code) return false;
+  _link = code;
+  try { history.replaceState(null, '', location.pathname + location.search); } catch { /* it stays in the address */ }
+  return true;
+}
+function showLink() {
+  if (!_link || !state.onboarded || !state.program) return;
+  const code = _link; _link = null;
+  if (document.body.classList.contains('session-active')) { toast('Finish your workout, then open that link again'); return; }
+  openShared(code).then((ok) => { if (!ok) toast('That link is damaged or incomplete. Ask for it again.', { type: 'danger' }); });
+}
 
 // Initial page from the URL (only honored once onboarded, in boot()).
 function pageFromHash() {
@@ -384,6 +411,7 @@ const PAGE_LABELS = {
   history:      'Workouts',
   achievements: 'Rank & Awards', analytics:    'Analytics',
   progress:     'Progress',     settings:     'Settings',
+  myplans:      'My plans',     review:       'In review',
 };
 
 // ── DRAWER ──
@@ -698,8 +726,9 @@ window.clearWorkoutLog = () => {
   if (el) el.innerHTML = PAGES.history.render();
 };
 
-window.resetProgram = () => {
+window.resetProgram = async () => {
   resetAll();
+  await emptyVault();
   boot();
 };
 
@@ -872,6 +901,7 @@ let _stripTimer = null;
 function _startStripTimer() { if (!_stripTimer) _stripTimer = setInterval(_updateStatsStrip, 30000); }
 
 function boot() {
+  takeLink();
   startIconizer();                   // colour emoji → monochrome icons, app-wide (ui.js)
   startHolds();                      // hold-to-confirm buttons
   startSliders();                    // sliding tab indicators
@@ -883,16 +913,18 @@ function boot() {
       syncHash('dashboard');
       buildShell();
       _startStripTimer();
-      maybeShowTour();               // first-run product tour after onboarding
+      if (_link) showLink(); else maybeShowTour();   // first-run product tour after onboarding
     });
   } else {
     currentPage = pageFromHash();      // deep link / refresh restores the page
     syncHash(currentPage);
     buildShell();
     _startStripTimer();
-    maybeShowTour();
+    if (!_link) maybeShowTour();
     resumeActiveWorkout();           // a reload mid-session picks the workout back up
+    showLink();
   }
 }
 
 boot();
+guard();

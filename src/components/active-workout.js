@@ -1,5 +1,7 @@
 import { exThumbHTML } from './modal.js';
-import { exFacts } from './session-view.js';
+import { exFacts, feelChanges } from './session-view.js';
+import { plateSet, loadFor, PLATE_SIZES, BARS } from '../engine/plates.js';
+import { couldBeSore, trainedIn } from '../engine/checkin.js';
 import { summary as gamifySummary, enabled as gamifyEnabled, levelFor } from '../engine/gamify.js';
 import { getProgram } from '../data/programs.js';
 import { completedProgramKey } from './program-tools.js';
@@ -9,12 +11,12 @@ import { programSuggestion, programProfile } from './program-coach.js';
 //   Live set-by-set session overlay
 // ═══════════════════════════════════════════
 
-import { state, logSession, saveOk, recordPR, clampReps, clampSeconds, MAX_WEIGHT_LB, MAX_REPS, updateStreak, checkFirstSession, formatWeight, weightUnitLabel, toStoredWeight, toDisplayWeight, weightInputStep, todayMods, setExPref, setExNote } from '../store.js';
+import { state, logSession, saveOk, recordPR, clampReps, clampSeconds, MAX_WEIGHT_LB, MAX_REPS, updateStreak, checkFirstSession, formatWeight, weightUnitLabel, toStoredWeight, toDisplayWeight, weightInputStep, todayMods, setExPref, setExNote, save, easyNow, setFeel, cleanText, localDateStr } from '../store.js';
 import { detectPR, implementOf, computeSessionVolume, estimateOneRepMax } from '../engine/overload.js';
-import { warmupSets } from '../engine/session-fit.js';
-import { EXERCISES, isStretch, subOf, rankedForGroup } from '../data/exercises.js';
+import { warmupSets, estMinutes } from '../engine/session-fit.js';
+import { EXERCISES, isStretch, subOf, rankedForGroup, regionOf } from '../data/exercises.js';
 import { cue, ring, hush, queueCues, clearQueue, speak, setting, acquireWakeLock, releaseWakeLock, notify, countUp, reducedMotion } from './feedback.js';
-import { toast, hideToast, icon, leave } from './ui.js';
+import { toast, hideToast, icon, leave, sheet } from './ui.js';
 
 let sessionState = null;  // current in-progress session
 let timerInterval = null;
@@ -50,7 +52,7 @@ const _restTxt = (s) => (s >= 60 ? `${Math.floor(s / 60)}:${pad(s % 60)}` : Stri
 // deleting a set or swapping an exercise mid-rest keeps the label right.
 function startRestTimer(seconds, ex) {
   stopRestTimer();
-  if (!(seconds > 0)) return;
+  if (!(seconds > 0) || sessionState?.past) return;   // nobody is resting from last Tuesday
   _rest = { endAt: Date.now() + seconds * 1000, total: seconds * 1000, pausedLeft: null, ex, shown: null };
   _rest.iv = setInterval(tickRest, 250);
   const bar = document.createElement('div');
@@ -202,6 +204,7 @@ export function startActiveWorkout(workoutId, workoutLabel, exercises, workoutTy
     workoutId,
     workoutLabel,
     ...(programContext || {}),
+    ...(easyNow() && workoutType !== 'mobility' ? { easy: true } : {}),
     workoutType: workoutType || 'strength',
     date: new Date().toISOString(),
     exercises: exercises.map(ex => {
@@ -239,7 +242,7 @@ function _warmFor(ex) {
   if (state.settings?.autoWarmup === false || sessionState.workoutType === 'mobility' || d?.type !== 'compound' || ex.timed) return [];
   const w = ex.prescribed?.weight || _suggest(ex).weight;
   const m = todayMods().minutes;
-  return warmupSets(w, { impl: implementOf(ex.exId, d), kg: weightUnitLabel() === 'kg', short: !!m && m <= 30 });
+  return warmupSets(w, { impl: implementOf(ex.exId, d), kg: weightUnitLabel() === 'kg', short: !!m && m <= 30, load: _own() ? (x, bar) => _load(x, bar).total : null });
 }
 function _planWarmups() {
   const warm = new Set();
@@ -299,6 +302,7 @@ export function resumeActiveWorkout() {
   if (!fresh || !exercises.length) { _clearDraft(); return false; }
   sessionState = { ...s, exercises,
     workoutLabel: String(s.workoutLabel || 'Workout').replace(/[<>"]/g, ''),
+    past: _cleanPast(s.past),
     notes: typeof s.notes === 'string' ? s.notes : '' };
   startTime = d.startTime;
   renderOverlay();
@@ -315,6 +319,8 @@ function startTimer() {
   clearInterval(timerInterval);
   const tick = () => {
     const el = document.getElementById('session-timer');
+    // An earlier day has no clock to run, so its place says which day this is.
+    if (el && sessionState?.past) { el.textContent = new Date(`${sessionState.past.day}T12:00:00`).toLocaleDateString([], { month: 'short', day: 'numeric' }); return; }
     if (el && startTime) el.textContent = formatDuration(Date.now() - startTime);
   };
   tick();
@@ -382,12 +388,38 @@ function buildOverlayHTML() {
     style="width:100%;margin-top:8px;padding:10px;background:var(--bg-2);border:1px solid var(--border);color:var(--text);font-family:var(--ff-body);font-size:14px;border-radius:4px;resize:vertical;min-height:60px;box-sizing:border-box"></textarea>
 </div>
 
+${/^p500-/.test(s.workoutId || '') ? '' : `<div class="sx-past" id="sx-past">${_pastHTML()}</div>`}
+
 <div class="session-end">
   <button class="btn btn-fire btn-lg" onclick="finishActiveWorkout()">✓ Finish &amp; save</button>
   <button class="btn btn-danger btn-lg" data-hold="discardActiveWorkout" data-hold-ask="Discard this session and its sets?" data-hold-yes="Discard">Hold to discard</button>
 </div>
 `;
 }
+
+// ── AN EARLIER DAY ──
+// A workout written down afterwards: which day, and how long it took. The rest
+// timer stays off and the clock's own time is not used.
+function _cleanPast(p) {
+  if (!p || !/^\d{4}-\d{2}-\d{2}$/.test(p.day) || !Number.isFinite(Date.parse(p.day)) || p.day >= localDateStr()) return null;
+  const min = Math.round(Number(p.min));
+  return { day: p.day, min: min >= 1 && min <= 600 ? min : null };
+}
+function _pastHTML() {
+  const p = sessionState.past, y = new Date(); y.setDate(y.getDate() - 1);
+  if (!p) return `<button class="set-link" onclick="sessionPast('${localDateStr(y)}')">Did this on another day?</button>`;
+  return `<div class="sx-past-row"><label>Day<input type="date" class="input" value="${p.day}" max="${localDateStr()}" onchange="sessionPast(this.value)"></label><label>Minutes<input type="number" class="input" inputmode="numeric" min="1" max="600" placeholder="about ${estMinutes(sessionState.exercises.map((e) => ({ id: e.exId, sets: e.targetSets })))}" value="${p.min || ''}" onchange="sessionPast(null, this.value)"></label></div>
+  <p class="dim fs13">Saved under ${new Date(`${p.day}T12:00:00`).toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' })}. Rest timers are off. <button class="set-link" onclick="sessionPast('')">It was today</button></p>`;
+}
+window.sessionPast = (day, min) => {
+  if (!sessionState) return;
+  const now = sessionState.past;
+  sessionState.past = _cleanPast({ day: day ?? now?.day, min: min ?? now?.min });
+  if (sessionState.past) stopRestTimer();
+  startTimer();   // the header shows the day at once
+  const el = document.getElementById('sx-past'); if (el) el.innerHTML = _pastHTML();
+  _saveDraft();
+};
 
 function renderExerciseBlock(ex, exIdx) {
   const suggestion = _suggest(ex);
@@ -398,7 +430,7 @@ function renderExerciseBlock(ex, exIdx) {
   // What this lift did last time, set by set: the number to match or beat.
   const prevSets = (() => {
     for (const x of (state.sessions || [])) {
-      const done = x.exercises?.find(e => e.exId === ex.exId)?.sets?.filter(e => e.completed && !e.warmup) || [];
+      const done = x.exercises?.find(e => e.exId === ex.exId)?.sets?.filter(e => e.completed && !e.warmup && !e.drop) || [];
       if (done.length) return done;
     }
     return [];
@@ -413,15 +445,18 @@ function renderExerciseBlock(ex, exIdx) {
   let wk = 0;
 
   // Build existing sets
-  const existingSets = ex.sets.map((set, setIdx) => renderSetRow(exIdx, setIdx, set, isBodyweight, set.warmup ? null : ++wk, set.warmup ? '' : prevCell(wk - 1))).join('');
+  const existingSets = ex.sets.map((set, setIdx) => renderSetRow(exIdx, setIdx, set, isBodyweight, set.warmup || set.drop ? null : ++wk, set.warmup || set.drop ? '' : prevCell(wk - 1))).join('');
 
   // The next set starts from the one just done: a weight you changed for set 1
   // used to snap back to the suggestion for set 2.
-  const lastSet = [...ex.sets].reverse().find((x) => x.completed && !x.warmup);
-  const nextW = toDisplayWeight(lastSet ? lastSet.weight : ex.prescribed?.weight || suggestion.weight) || '';
-  const nextR = ex.timed ? '' : lastSet?.reps || (/^\d+$/.test(ex.prescribed?.reps || '') ? Number(ex.prescribed.reps) : 0) || suggestion.reps || '';
+  const lastSet = [...ex.sets].reverse().find((x) => x.completed && !x.warmup && !x.drop);
+  // A drop set starts about a fifth lighter than the set before it, whichever
+  // kind that was, and takes as many reps as it takes.
+  const dropping = !!ex.dropNext && !!lastSet, before = dropping ? [...ex.sets].reverse().find((x) => x.completed && !x.warmup) : null;
+  const nextW = toDisplayWeight(dropping ? _loadable(ex, before.weight * 0.8) : lastSet ? lastSet.weight : ex.prescribed?.weight || _loadable(ex, suggestion.weight, Math.max(0, ...prevSets.map((x) => x.weight || 0)))) || '';
+  const nextR = ex.timed ? '' : dropping ? before.reps : lastSet?.reps || (/^\d+$/.test(ex.prescribed?.reps || '') ? Number(ex.prescribed.reps) : 0) || suggestion.reps || '';
 
-  const doneSets = ex.sets.filter(s => s.completed && !s.warmup).length;
+  const doneSets = _doneSets(ex);
   const upcoming = Math.max(0, ex.targetSets - doneSets - 1);
   const target = ex.prescribed
     ? `${ex.prescribed.sets ? `${ex.prescribed.sets} × ` : ''}${ex.prescribed.reps || ex.targetReps}${ex.prescribed.weight ? ` at ${formatWeight(ex.prescribed.weight)}` : ''}${ex.prescribed.rir ? `, ${ex.prescribed.rir} reps in reserve` : ''}${ex.prescribed.sub ? ' (substitute)' : ''}${ex.prescribed.note ? `. ${ex.prescribed.note}` : ''}`
@@ -476,11 +511,12 @@ function renderExerciseBlock(ex, exIdx) {
   </div>
   ${!doneSets && ex.warm?.length ? `<div class="set-warms">${ex.warm.map((w, k) => `<div class="set-grid set-warm"><span>W</span><span class="set-prevcell">Warm-up</span><span>${formatWeight(w.w, false)}</span><span>${w.r}</span><button class="btn-warm" aria-label="Warm-up done: ${formatWeight(w.w)}, ${w.r} reps" onclick="warmDone(${exIdx},${k})">✓</button></div>`).join('')}<button class="set-link" onclick="warmSkip(${exIdx})">Skip warm-ups</button></div>` : ''}
 
-  ${doneSets < ex.targetSets ? `
-  <div class="set-input-row" id="next-set-${exIdx}">
+  ${doneSets < ex.targetSets || dropping ? `
+  <div class="set-input-row${dropping ? ' is-drop' : ''}" id="next-set-${exIdx}">
+    ${dropping ? '<p class="drop-say">Drop set: lighter, straight away, as many as you can</p>' : ''}
     <div class="set-grid">
-      <button class="warmup-toggle" id="wu-${exIdx}" data-n="${doneSets + 1}" aria-pressed="false" title="Mark as a warm-up (left out of volume and records)" aria-label="Set ${doneSets + 1}, mark as warm-up" onclick="toggleWarmup(${exIdx})">${doneSets + 1}</button>
-      <span class="set-prevcell">${prevCell(doneSets)}</span>
+      ${dropping ? '<span class="set-num set-d" aria-label="Drop set">D</span>' : `<button class="warmup-toggle" id="wu-${exIdx}" data-n="${doneSets + 1}" aria-pressed="false" title="Mark as a warm-up (left out of volume and records)" aria-label="Set ${doneSets + 1}, mark as warm-up" onclick="toggleWarmup(${exIdx})">${doneSets + 1}</button>`}
+      ${dropping ? `<button class="set-link" onclick="dropSet(${exIdx}, false)">Cancel</button>` : `<span class="set-prevcell">${prevCell(doneSets)}</span>`}
       ${isBodyweight ? '' : `<input type="number" class="set-input" id="wi-${exIdx}" placeholder="${toDisplayWeight(suggestion.weight) || ''}" min="0" step="${weightInputStep()}" value="${nextW}" aria-label="Weight in ${weightUnitLabel()}, set ${doneSets + 1}" inputmode="decimal" onkeydown="if(event.key==='Enter')logSet(${exIdx})">`}
       <input type="number" class="set-input" id="ri-${exIdx}" placeholder="${ex.timed ? '30' : (suggestion.reps || ex.targetReps.split('–')[0] || 8)}" min="1" step="1" value="${nextR}" aria-label="${ex.timed ? 'Seconds' : 'Reps'}, set ${doneSets + 1}" inputmode="numeric" onkeydown="if(event.key==='Enter')logSet(${exIdx})">
       <button class="btn-log-set" aria-label="Log set ${doneSets + 1}" onclick="logSet(${exIdx})">✓</button>
@@ -494,14 +530,14 @@ function renderExerciseBlock(ex, exIdx) {
       ${isBodyweight ? '' : `<button class="sx-tool" title="Plate calculator" aria-label="Plate calculator" onclick="openPlateCalc(document.getElementById('wi-${exIdx}')?.value)">${icon('calculator')}</button>`}
     </div>
   </div>
-  ${Array.from({ length: upcoming }, (_, k) => `<div class="set-grid set-next"><span>${doneSets + 2 + k}</span><span class="set-prevcell">${prevCell(doneSets + 1 + k)}</span>${isBodyweight ? '' : `<span>${nextW || '–'}</span>`}<span>${nextR || (ex.timed ? '–' : ex.targetReps)}</span><i></i></div>`).join('')}` : ''}
-  <button class="sx-add" onclick="addSetRow(${exIdx})">${icon('plus')} Add set</button>
+  ${Array.from({ length: doneSets < ex.targetSets ? upcoming + (dropping ? 1 : 0) : 0 }, (_, k) => `<div class="set-grid set-next"><span>${doneSets + (dropping ? 1 : 2) + k}</span><span class="set-prevcell">${prevCell(doneSets + (dropping ? 0 : 1) + k)}</span>${isBodyweight ? '' : `<span>${(dropping ? toDisplayWeight(lastSet.weight) : nextW) || '–'}</span>`}<span>${nextR || (ex.timed ? '–' : ex.targetReps)}</span><i></i></div>`).join('')}` : ''}
+  <div class="sx-adds"><button class="sx-add" onclick="addSetRow(${exIdx})">${icon('plus')} Add set</button>${lastSet && !dropping && !isBodyweight && !ex.timed ? `<button class="sx-add" onclick="dropSet(${exIdx})">Drop set</button>` : ''}</div>
 </section>
 `;
 }
 
 function renderSetRow(exIdx, setIdx, set, isBodyweight, num, prev) {
-  const n = num ?? 'W';
+  const n = num ?? (set.drop ? 'D' : 'W');
   const val = set.timed ? `${set.seconds ?? '–'}s` : `${set.reps || '–'}`;
   // Inline edit mode for this row?
   if (editingSet && editingSet.exIdx === exIdx && editingSet.setIdx === setIdx) {
@@ -514,18 +550,20 @@ function renderSetRow(exIdx, setIdx, set, isBodyweight, num, prev) {
     <input type="number" class="set-input" id="edit-r-${exIdx}-${setIdx}" value="${set.timed ? (set.seconds ?? '') : (set.reps ?? '')}" min="1" step="1" inputmode="numeric" aria-label="${set.timed ? 'Seconds' : 'Reps'}">
     <button class="btn-log-set" title="Save" aria-label="Save set" onclick="saveEditSet(${exIdx},${setIdx})">✓</button>
   </div>
+  <input class="set-note-in" id="edit-n-${exIdx}-${setIdx}" value="${_plain(set.note)}" maxlength="120" placeholder="Note on this set" aria-label="Note on this set" onkeydown="if(event.key==='Enter')saveEditSet(${exIdx},${setIdx})">
   <button class="set-link is-danger" onclick="deleteSet(${exIdx},${setIdx})">Delete set</button>
 </div>`;
   }
   // Tap a row to edit or delete it; swiping left deletes it directly.
   return `
 <div class="set-swipe" data-ex="${exIdx}" data-set="${setIdx}">
-<button class="set-row set-grid${set.completed ? ' set-row-done' : ''}${set.warmup ? ' set-row-warmup' : ''}" id="set-row-${exIdx}-${setIdx}" onclick="startEditSet(${exIdx},${setIdx})" aria-label="${num ? `Set ${num}` : 'Warm-up'}: ${isBodyweight ? '' : `${formatWeight(set.weight || 0)}, `}${val}${set.timed ? '' : ' reps'}. Edit or delete">
+<button class="set-row set-grid${set.completed ? ' set-row-done' : ''}${set.warmup ? ' set-row-warmup' : ''}${set.drop ? ' set-row-drop' : ''}" id="set-row-${exIdx}-${setIdx}" onclick="startEditSet(${exIdx},${setIdx})" aria-label="${num ? `Set ${num}` : set.drop ? 'Drop set' : 'Warm-up'}: ${isBodyweight ? '' : `${formatWeight(set.weight || 0)}, `}${val}${set.timed ? '' : ' reps'}. Edit or delete">
   <span class="set-num">${n}</span>
   <span class="set-prevcell">${prev || ''}</span>
   ${isBodyweight ? '' : `<span class="set-val">${set.weight ? formatWeight(set.weight, false) : '–'}</span>`}
   <span class="set-val">${val}${set.rir != null ? `<small>${set.rir === 5 ? '5+' : set.rir} left</small>` : ''}</span>
   <span class="set-check">✓</span>
+  ${set.note ? `<span class="set-note">${_plain(set.note)}</span>` : ''}
 </button>
 </div>
 `;
@@ -580,6 +618,17 @@ window.addSetRow = (exIdx) => {
   refreshExerciseBlock(exIdx);
 };
 
+// A drop set follows the one just done with no rest, so the rest timer stops.
+window.dropSet = (exIdx, on = true) => {
+  const ex = sessionState?.exercises[exIdx]; if (!ex) return;
+  ex.dropNext = on;
+  if (on) { stopRestTimer(); cue('select'); }
+  refreshExerciseBlock(exIdx, { fresh: true });
+  if (on && matchMedia('(pointer: fine)').matches) document.getElementById(`wi-${exIdx}`)?.select();
+  _saveDraft();
+};
+const _doneSets = (ex) => ex.sets.filter((s) => s.completed && !s.warmup && !s.drop).length;
+
 window.setRIR = (exIdx, rir) => {
   document.querySelectorAll(`#rir-${exIdx} .rir-btn`).forEach(btn => {
     const on = parseInt(btn.dataset.rir) === rir;
@@ -629,19 +678,19 @@ function _nextInSuperset(exIdx) {
   for (let j = exIdx + 1; j < sessionState.exercises.length; j++) {
     const e = sessionState.exercises[j];
     if (e.groupId !== ex.groupId) break;
-    if (e.sets.filter(s => s.completed && !s.warmup).length < e.targetSets) return j;
+    if (_doneSets(e) < e.targetSets) return j;
   }
   // wrap to the first group member if this was the last member
   for (let j = 0; j < exIdx; j++) {
     const e = sessionState.exercises[j];
-    if (e.groupId === ex.groupId && e.sets.filter(s => s.completed && !s.warmup).length < e.targetSets) return j;
+    if (e.groupId === ex.groupId && _doneSets(e) < e.targetSets) return j;
   }
   return null;
 }
 
 function _nextUpLabel(exIdx) {
   const list = sessionState.exercises;
-  const done = (e) => e.sets.filter(s => s.completed && !s.warmup).length;
+  const done = _doneSets;
   // This exercise first, then the ones below it, then any skipped above.
   for (const e of [...list.slice(exIdx), ...list.slice(0, exIdx)]) {
     if (done(e) < e.targetSets) return `${e.exName} · set ${done(e) + 1}`;
@@ -708,7 +757,8 @@ window.logSet = (exIdx) => {
   const count = _readCount(repsEl, ex.timed);
   if (!count || count < 1) { _flagInput(repsEl); return; }
 
-  const warmup     = block?.dataset.pendingWarmup === '1';
+  const drop       = !!ex.dropNext && !ex.timed && !isBodyweight;
+  const warmup     = !drop && block?.dataset.pendingWarmup === '1';
   const pendingRir = block?.dataset.pendingRir != null ? parseInt(block.dataset.pendingRir) : null;
 
   const setData = {
@@ -722,13 +772,15 @@ window.logSet = (exIdx) => {
     rir:       warmup ? null : pendingRir,
     completed: true,
     timestamp: Date.now(),
+    ...(drop ? { drop: true } : {}),
   };
+  ex.dropNext = false;
 
   ex.sets.push(setData);
 
   // PR only for real working sets: non-warmup, weighted, rep-based.
   let wasPR = false;
-  if (!warmup && !ex.timed && !isBodyweight && weight > 0) {
+  if (!warmup && !drop && !ex.timed && !isBodyweight && weight > 0) {
     const best = _bestE1rm(ex.exId, setData);
     // A first-ever set has nothing to beat, so it is not announced as a record
     // (it is still stored as the mark to beat when the session is saved).
@@ -771,7 +823,8 @@ window.logRemainingSets = (exIdx) => {
   if (!sessionState) return;
   const ex = sessionState.exercises[exIdx];
   if (!ex || ex.timed) return;
-  const remaining = () => ex.targetSets - ex.sets.filter(s => s.completed && !s.warmup).length;
+  ex.dropNext = false;
+  const remaining = () => ex.targetSets - _doneSets(ex);
   if (remaining() <= 0) return;
   _quickLog = true;
   const had = ex.sets.length;
@@ -805,6 +858,8 @@ window.saveEditSet = (exIdx, setIdx) => {
   const w = wEl ? _readWeight(wEl) : 0;
   if (w === null) { _flagInput(wEl); return; }
   if (wEl) set.weight = w;
+  const note = cleanText(document.getElementById(`edit-n-${exIdx}-${setIdx}`)?.value, 120);
+  if (note) set.note = note; else delete set.note;
   if (set.timed) set.seconds = count; else set.reps = count;
   editingSet = null;
   updateVolumeDisplay();
@@ -980,7 +1035,7 @@ window.discardActiveWorkout = () => {
 
 window.finishActiveWorkout = (opts) => {
   if (!sessionState) return;
-  const totalSets = sessionState.exercises.reduce((s, ex) => s + ex.sets.filter(x => x.completed && !x.warmup).length, 0);
+  const totalSets = sessionState.exercises.reduce((s, ex) => s + _doneSets(ex), 0);
   if (totalSets === 0 && !opts?.empty) {
     toast('No working sets logged', { action: { label: 'Save anyway', fn: () => window.finishActiveWorkout({ empty: true }) }, focus: true });
     return;
@@ -994,18 +1049,31 @@ window.finishActiveWorkout = (opts) => {
   sessionState.totalVolume = computeSessionVolume(sessionState);
   sessionState.durationMinutes = durationMinutes;
 
+  // For an earlier day: noon there, moved on a second at a time if another
+  // workout already has it, since the lists are matched by date.
+  const past = _cleanPast(sessionState.past);
+  sessionState.past = past;
+  if (past) {
+    const taken = new Set(state.workoutLog.map((l) => l?.date)); let at = new Date(`${past.day}T12:00:00`).getTime();
+    while (taken.has(new Date(at).toISOString())) at += 1000;
+    sessionState.date = new Date(at).toISOString();
+    sessionState.durationMinutes = past.min || estMinutes(sessionState.exercises.filter((e) => _doneSets(e)).map((e) => ({ id: e.exId, sets: _doneSets(e) })));
+    delete sessionState.easy;
+  } else delete sessionState.past;
+
   const sessionId = Date.now();
   sessionState.id = sessionId;
 
   // Records are written now, from the sets as they finally stand — edited,
   // deleted and discarded sets never reach the PR board. Which lifts beat
   // their previous best is worked out first, for the summary.
-  const prExIds = new Set();
+  // A first time has nothing to beat, so it is kept as the mark but is no record.
+  const prExIds = new Set(), had = new Set(Object.keys(state.prs).filter((id) => state.prs[id]?.e1rm > 0));
   for (const ex of sessionState.exercises) {
     for (const st of ex.sets) {
       if (!st.completed || st.warmup || st.timed || !(st.weight > 0)) continue;
-      if (detectPR(ex.exId, st.weight, st.reps, state.prs).isPR && recordPR(ex.exId, st.weight, st.reps)) {
-        prExIds.add(ex.exId);
+      if (detectPR(ex.exId, st.weight, st.reps, state.prs).isPR && recordPR(ex.exId, st.weight, st.reps, past ? sessionState.date : undefined)) {
+        if (had.has(ex.exId)) prExIds.add(ex.exId);
       }
     }
   }
@@ -1023,7 +1091,7 @@ window.finishActiveWorkout = (opts) => {
   // Programs that track their own history (Project 500) pick the session up here.
   if (persisted) window.dispatchEvent(new CustomEvent('forge:session-saved', { detail: { session: { ...sessionState } } }));
   if (!persisted && key) gp.done = previousDone;
-  updateStreak();
+  if (!past) updateStreak();
   checkFirstSession();
 
   showSessionSummary(sessionState, persisted, xpBefore);
@@ -1182,7 +1250,7 @@ function updateVolumeDisplay() {
   const vol = computeSessionVolume(sessionState);
   let sets = 0, total = 0;
   for (const ex of sessionState.exercises) {
-    const n = ex.sets.filter(x => x.completed && !x.warmup).length;
+    const n = _doneSets(ex);
     sets += n; total += Math.max(ex.targetSets, n);
   }
   const $ = (id) => document.getElementById(id);
@@ -1195,7 +1263,7 @@ function updateVolumeDisplay() {
   // One tap ends a workout that is finished; one with sets left asks for a
   // hold, since the button is always under the thumb.
   const fin = $('session-finish');
-  const done = sets > 0 && sessionState.exercises.every((ex) => ex.sets.filter(x => x.completed && !x.warmup).length >= ex.targetSets);
+  const done = sets > 0 && sessionState.exercises.every((ex) => _doneSets(ex) >= ex.targetSets);
   if (fin && fin.dataset.state !== (done ? 'done' : 'open')) {
     fin.dataset.state = done ? 'done' : 'open';
     fin.textContent = done ? '✓ Finish' : 'Hold to finish';
@@ -1247,127 +1315,113 @@ function showPRToast(exName, weight, reps, e1rm) {
 // Per-side plate breakdown for barbell loading, in the user's display unit.
 // Opened from the 🏋 button beside any weight input (prefilled with that value).
 
-const _PLATES = { lbs: [45, 35, 25, 10, 5, 2.5], kg: [25, 20, 15, 10, 5, 2.5, 1.25] };
-const _BARS   = { lbs: [45, 35, 15],             kg: [20, 15, 10] };
 let _pcBar = null;   // selected bar weight (in display unit)
 
 const _isKg = () => weightUnitLabel() === 'kg';
-
-// Round to the smallest achievable total increment (2 × smallest plate).
-function _roundLoadable(w, unit, bar) {
-  const inc = _PLATES[unit][_PLATES[unit].length - 1] * 2;
-  return Math.max(bar, Math.round(w / inc) * inc);
-}
-
-function _plateBreakdown(total, bar, unit) {
-  const perSide = (total - bar) / 2;
-  if (perSide < -0.01) return null;
-  const counts = [];
-  let rem = perSide + 1e-9;
-  for (const p of _PLATES[unit]) {
-    const n = Math.floor(rem / p);
-    if (n > 0) { counts.push([p, n]); rem -= n * p; }
-  }
-  return { counts, leftover: rem > 0.01 ? rem : 0 };
+const _unit = () => (_isKg() ? 'kg' : 'lbs');
+// The person's own plates, or null for a full gym's.
+const _own = () => state.settings?.plates?.[_unit()] || null;
+const _load = (total, bar) => loadFor(total, bar, plateSet(_own(), _unit()));
+// A suggested weight on a bar, moved to the nearest one their plates can make.
+// More than last time stays more: with no small plates, adding 2.5 would round
+// straight back and the lift would never move.
+function _loadable(ex, lbs, last = 0) {
+  if (!(lbs > 0) || !_own() || implementOf(ex.exId, EXERCISES[ex.exId]) !== 'barbell') return lbs;
+  const bar = BARS[_unit()][0], w = toDisplayWeight(lbs);
+  if (w < bar) return lbs;
+  let { total } = _load(w, bar);
+  const was = toDisplayWeight(last) || 0;
+  if (lbs > last && last > 0 && total <= was) for (let t = was + 0.5; t <= was + 60; t += 0.5) { const up = _load(t, bar).total; if (up > was) { total = up; break; } }
+  return toStoredWeight(total);
 }
 
 function _pcOutHTML(target, bar, unit) {
-  const bd = _plateBreakdown(target, bar, unit);
-  if (bd === null) {
-    return `<div class="dim fs12" style="padding:12px 0">Target is below the bar weight (${bar} ${unit}) — no plates needed. Lighter? Use dumbbells.</div>`;
-  }
-  const plateRows = bd.counts.length ? bd.counts.map(([p, n]) => `
-    <div class="plate-row">
-      <span class="plate-count">${n}×</span>
-      <span class="plate-label">${p} ${unit} plate${n > 1 ? 's' : ''}</span>
-      <span class="plate-viz">${Array.from({ length: n }, () =>
-        `<i style="height:${Math.round(14 + (p / _PLATES[unit][0]) * 22)}px"></i>`).join('')}</span>
-    </div>`).join('')
-    : `<div class="dim fs12" style="padding:8px 0">Empty bar — no plates.</div>`;
-
-  const loadable = Math.round((target - bd.leftover * 2) * 100) / 100;
-  const warmups = [
-    { label: 'Empty bar', w: bar,            reps: 10 },
-    { label: '55%',       w: loadable * 0.55, reps: 5 },
-    { label: '70%',       w: loadable * 0.70, reps: 3 },
-    { label: '85%',       w: loadable * 0.85, reps: 1 },
-    { label: 'Work',      w: loadable,        reps: null },
-  ].map(s => ({ ...s, w: _roundLoadable(s.w, unit, bar) }));
-
+  if (target < bar) return `<p class="dim fs14" style="padding:12px 0">That is less than the bar on its own (${bar} ${unit}).</p>`;
+  const { total, side } = _load(target, bar), big = PLATE_SIZES[unit][0], count = {};
+  side.forEach((p) => { count[p] = (count[p] || 0) + 1; });
+  const ramp = [['Empty bar', bar, 10], ['55%', total * 0.55, 5], ['70%', total * 0.7, 3], ['85%', total * 0.85, 1]].map(([l, w, r]) => [l, l === 'Empty bar' ? bar : _load(w, bar).total, r]).filter(([, w], k, a) => w < total && (!k || w > a[k - 1][1]));
   return `
-  <div class="sec-head" style="margin-bottom:4px">Per side</div>
-  <div class="plate-rows">${plateRows}</div>
-  ${bd.leftover ? `<div class="dim fs11" style="margin-bottom:12px">≈ ${bd.leftover.toFixed(1)} ${unit}/side not loadable with standard plates — closest is <strong style="color:var(--fire)">${loadable} ${unit}</strong>.</div>` : ''}
-  <div class="sec-head" style="margin:16px 0 4px">Warm-Up Ramp</div>
-  ${warmups.map(s => `
-    <div class="warmup-row">
-      <span class="warmup-pct">${s.label}</span>
-      <span class="warmup-w">${s.w} ${unit}</span>
-      <span class="warmup-scheme">${s.reps ? `× ${s.reps}` : 'your sets'}</span>
-    </div>`).join('')}`;
+  <h3 class="brief-h">Each side${Math.abs(total - target) > 0.01 ? `, for ${total} ${unit}` : ''}</h3>
+  ${side.length ? `<div class="pc-bar" aria-hidden="true"><i class="pc-sleeve"></i>${side.map((p) => `<i class="pc-plate" style="height:${Math.round(34 + (p / big) * 46)}px;width:${Math.round(10 + (p / big) * 8)}px"></i>`).join('')}<i class="pc-end"></i></div>
+  <p class="pc-say">${Object.keys(count).map(Number).sort((a, b) => b - a).map((p) => (count[p] > 1 ? `${count[p]} × ${p}` : `${p}`)).join(' + ')} ${unit}</p>` : '<p class="dim fs14">Just the bar.</p>'}
+  ${Math.abs(total - target) > 0.01 ? `<p class="dim fs14">${target} ${unit} cannot be made with ${_own() ? 'your' : 'the usual'} plates. ${total} is the closest.</p>` : ''}
+  ${ramp.length ? `<h3 class="brief-h">Warming up to it</h3>${ramp.map(([l, w, r]) => `<div class="warmup-row"><span class="warmup-pct">${l}</span><span class="warmup-w">${w} ${unit}</span><span class="warmup-scheme">× ${r}</span></div>`).join('')}` : ''}`;
 }
+// Pairs of each plate, for a rack that is not a full one.
+function _pcPlatesHTML() {
+  const unit = _unit(), own = _own();
+  return `<div class="snd-row"><div><div class="snd-name">Only my plates</div><div class="snd-note">For a home gym. The logger suggests weights you can load</div></div><button class="switch" role="switch" aria-checked="${!!own}" aria-label="Only my plates" onclick="pcOwn(${!own})"><i></i></button></div>
+  ${own ? `<div class="pc-own">${PLATE_SIZES[unit].map((p) => { const n = own[p] || 0; return `<div class="pl-row"><span>${p} ${unit}</span><span class="pl-step"><button aria-label="One pair fewer of ${p}" onclick="pcPairs(${p}, ${n - 1})" ${n ? '' : 'disabled'}>−</button><b>${n ? `${n} pair${n === 1 ? '' : 's'}` : 'none'}</b><button aria-label="One pair more of ${p}" onclick="pcPairs(${p}, ${n + 1})" ${n > 9 ? 'disabled' : ''}>+</button></span></div>`; }).join('')}</div>` : ''}`;
+}
+let _pcMoved = false;   // plates changed: suggested weights may have too
+function _pcSet(own) {
+  _pcMoved = true;
+  state.settings.plates = { lbs: null, kg: null, ...(state.settings.plates || {}), [_unit()]: own };
+  save(); cue('select');
+  const el = document.getElementById('pc-plates'), at = document.activeElement?.getAttribute('aria-label');
+  if (el) { el.innerHTML = _pcPlatesHTML(); [...el.querySelectorAll('[aria-label]')].find((x) => x.getAttribute('aria-label') === at && !x.disabled)?.focus({ preventScroll: true }); }
+  window.pcUpdate();
+}
+// Turning it on starts from what most home sets have.
+window.pcOwn = (on) => _pcSet(on ? (_isKg() ? { 20: 1, 15: 1, 10: 1, 5: 1, 2.5: 1, 1.25: 1 } : { 45: 1, 35: 1, 25: 1, 10: 2, 5: 1, 2.5: 1 }) : null);
+window.pcPairs = (p, n) => { const own = { ...(_own() || {}) }; if (n > 0) own[p] = Math.min(10, n); else delete own[p]; _pcSet(own); };
 
 window.pcUpdate = () => {
-  const unit = _isKg() ? 'kg' : 'lbs';
+  const unit = _unit();
   const target = parseFloat(document.getElementById('pc-weight')?.value) || 0;
   const out = document.getElementById('pc-out');
-  if (out) out.innerHTML = target > 0 ? _pcOutHTML(target, _pcBar, unit) : '<div class="dim fs12" style="padding:12px 0">Enter a target weight above.</div>';
+  if (out) out.innerHTML = target > 0 ? _pcOutHTML(target, _pcBar, unit) : '<p class="dim fs14" style="padding:12px 0">Type a weight to see the plates.</p>';
 };
 
 window.pcSetBar = (b) => {
   _pcBar = b;
   document.querySelectorAll('#pc-bars .seg-btn').forEach(btn =>
-    btn.classList.toggle('active', parseFloat(btn.dataset.bar) === b));
+    { const on = parseFloat(btn.dataset.bar) === b; btn.classList.toggle('active', on); btn.setAttribute('aria-pressed', on); });
   window.pcUpdate();
 };
 
-window.closePlateCalc = () => {
-  leave(document.getElementById('plate-calc-modal'));
-  document.body.style.overflow = '';
-};
-
+window.closePlateCalc = () => window.closeSheet('plate-calc-modal');
 window.openPlateCalc = (weightDisp = null) => {
-  document.getElementById('plate-calc-modal')?.remove();
-  const unit = _isKg() ? 'kg' : 'lbs';
-  if (_pcBar == null || !_BARS[unit].includes(_pcBar)) _pcBar = _BARS[unit][0];
-
-  // The set-weight input is already in the user's display unit — use as-is.
+  const unit = _unit();
+  if (_pcBar == null || !BARS[unit].includes(_pcBar)) _pcBar = BARS[unit][0];
+  // The set-weight input is already in the person's display unit.
   const initial = parseFloat(weightDisp);
-
-  const overlay = document.createElement('div');
-  overlay.className = 'modal-overlay';
-  overlay.id = 'plate-calc-modal';
-  overlay.innerHTML = `
-<div class="modal" style="max-width:420px" onclick="event.stopPropagation()">
-  <div class="modal-head">
-    <div>
-      <div class="label" style="margin-bottom:4px">Barbell loading</div>
-      <div class="display" style="font-size:1.3rem">Plate calculator</div>
-    </div>
-    <button class="modal-close" onclick="closePlateCalc()" aria-label="Close">✕</button>
-  </div>
-  <div class="modal-body">
-    <label class="label">Target weight (${unit})</label>
-    <input type="number" class="set-input" id="pc-weight" style="width:100%;box-sizing:border-box;margin:8px 0 14px"
-           min="0" step="${unit === 'kg' ? 2.5 : 5}" value="${!isNaN(initial) && initial > 0 ? initial : ''}"
-           oninput="pcUpdate()" placeholder="e.g. ${unit === 'kg' ? 60 : 135}">
-    <label class="label">Bar</label>
-    <div class="seg" id="pc-bars" style="margin:8px 0 4px">
-      ${_BARS[unit].map(b => `<button class="seg-btn ${b === _pcBar ? 'active' : ''}" data-bar="${b}" onclick="pcSetBar(${b})">${b} ${unit}</button>`).join('')}
-    </div>
+  sheet({ id: 'plate-calc-modal', title: 'Plate calculator', width: 420, onClose: () => { if (_pcMoved) sessionState?.exercises.forEach((_, i) => refreshExerciseBlock(i)); _pcMoved = false; }, body: `
+    <label class="pc-in">Weight (${unit})<input type="number" class="input" id="pc-weight" inputmode="decimal" min="0" step="${unit === 'kg' ? 2.5 : 5}" value="${initial > 0 ? initial : ''}" oninput="pcUpdate()" placeholder="${unit === 'kg' ? 60 : 135}"></label>
+    <h3 class="brief-h">Bar</h3>
+    <div class="snd-chips" id="pc-bars" role="group" aria-label="Bar">${BARS[unit].map((b) => `<button class="seg-btn ${b === _pcBar ? 'active' : ''}" data-bar="${b}" aria-pressed="${b === _pcBar}" onclick="pcSetBar(${b})">${b} ${unit}</button>`).join('')}</div>
     <div id="pc-out"></div>
-  </div>
-</div>`;
-  overlay.addEventListener('click', () => window.closePlateCalc());
-  document.body.appendChild(overlay);
-  document.body.style.overflow = 'hidden';
+    <div id="pc-plates">${_pcPlatesHTML()}</div>` });
   window.pcUpdate();
-  document.getElementById('pc-weight')?.focus();
 };
+
+
+// ── HOW WAS THAT ──
+// One tap, two at most. The answers move next time's sets (engine/checkin.js).
+function _feelHTML(id) {
+  const s = state.sessions.find((x) => x.id === id); if (!s) return '';
+  const f = s.feel || { load: null, sore: [] }, could = couldBeSore(s, state.sessions), mine = trainedIn(s), ch = feelChanges();
+  const chip = (on, label, call) => `<button class="seg-btn${on ? ' active' : ''}" aria-pressed="${on}" onclick="${call}">${label}</button>`;
+  const name = (g) => regionOf(g)?.label.toLowerCase(), list = (l) => l.map(name).join(', ').replace(/, ([^,]*)$/, ' and $1');
+  const by = {}; for (const g of mine) if (ch[g]) (by[ch[g]] ||= []).push(g);
+  const say = Object.entries(by).map(([n, l]) => `${Math.abs(n)} ${n > 0 ? 'more' : 'fewer'} set${Math.abs(n) === 1 ? '' : 's'} for ${list(l)}`).join(', ');
+  return `<h3>How much was it?</h3><div class="snd-chips" role="group" aria-label="How much was it?">${[[1, 'Could do more'], [0, 'About right'], [-1, 'Too much']].map(([v, l]) => chip(f.load === v, l, `feel(${id}, { load: ${f.load === v ? null : v} })`)).join('')}</div>
+  ${could.length ? `<h3>Still sore when you started?</h3><div class="snd-chips" role="group" aria-label="Still sore when you started?">${could.map((g) => chip(f.sore.includes(g), regionOf(g)?.label, `feelSore(${id}, '${g}')`)).join('')}</div>` : ''}
+  ${f.load != null || f.sore.length ? `<p class="feel-say" role="status">${say ? `In your plan from next time: ${say}.` : 'Your plan stays as it is.'}</p>` : ''}`;
+}
+function _feelDraw(id) {
+  cue('select');
+  const el = document.getElementById('feel'); if (!el) return;
+  const at = [...el.querySelectorAll('button')].indexOf(document.activeElement);
+  el.innerHTML = _feelHTML(id);
+  if (at >= 0) el.querySelectorAll('button')[at]?.focus({ preventScroll: true });
+}
+window.feel = (id, patch) => { setFeel(id, patch); _feelDraw(id); };
+window.feelSore = (id, g) => { const now = state.sessions.find((x) => x.id === id)?.feel?.sore || []; setFeel(id, { sore: now.includes(g) ? now.filter((x) => x !== g) : [...now, g] }); _feelDraw(id); };
 
 function showSessionSummary(session, persisted = true, xpBefore = null) {
   const vol   = session.totalVolume || 0;
-  const sets  = session.exercises.reduce((s, ex) => s + ex.sets.filter(x => x.completed && !x.warmup).length, 0);
+  const sets  = session.exercises.reduce((s, ex) => s + _doneSets(ex), 0);
   const dur   = session.durationMinutes;
   const prs   = session.prExIds || [];
 
@@ -1390,7 +1444,7 @@ function showSessionSummary(session, persisted = true, xpBefore = null) {
   toast.setAttribute('role', 'dialog');
   toast.setAttribute('aria-label', 'Workout summary');
   toast.innerHTML = `
-<div class="sum-head">${persisted ? '<span class="sum-ok">✓ Saved</span>' : '<span class="sum-bad">Not saved: storage is full</span>'}
+<div class="sum-head">${persisted ? '<span class="sum-ok">✓ Saved' + (session.past ? ' under ' + new Date(session.date).toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' }) : '') + '</span>' : '<span class="sum-bad">Not saved: storage is full</span>'}
   <h2 class="sum-title">${session.workoutLabel || 'Workout'}</h2></div>
 <div class="sum-stats">
   <div><b>${dur}</b><span>min</span></div><div><b>${sets}</b><span>set${sets === 1 ? '' : 's'}</span></div>
@@ -1410,8 +1464,9 @@ ${persisted && xpBefore != null ? (() => {
     <div class="muted fs11">${G.daily.current}-day streak · ${Math.min(G.weekly.thisWeek, G.weekly.goal)} of ${G.weekly.goal} days this week</div>
   </div>`;
 })() : ''}
+${persisted && sets && state.settings?.autoSets !== false && session.workoutType !== 'mobility' && !/^p500-/.test(session.workoutId || '') && !session.programDeload && !session.easy && trainedIn(session).length ? `<div class="feel" id="feel">${_feelHTML(session.id)}</div>` : ''}
 <div class="sum-acts">
-  <button class="btn btn-fire btn-lg w100" onclick="this.closest('.session-summary-toast').remove()">Done</button>
+  <button class="btn btn-fire btn-lg w100" onclick="this.closest('.session-summary-toast').remove();refreshCurrentPage()">Done</button>
   ${persisted && Number.isFinite(session.id) && sets ? `<button class="btn btn-secondary" onclick="sessionPicture(${session.id})">Share a picture</button>` : ''}
   ${persisted && Number.isFinite(session.id) && !/^(saved|program|p500)-/.test(session.workoutId || '') && session.workoutType !== 'mobility' ? `<button class="btn btn-secondary" onclick="sessionSave(${session.id}, this)">Save this workout</button>` : ''}
   ${worked.length ? `<button class="btn btn-secondary w100" onclick="this.closest('.session-summary-toast').remove();bodyMapStretchFor(${JSON.stringify(worked).replace(/"/g, "'")})" title="A short hold routine for the muscles you just trained">Stretch what you trained</button>` : ''}

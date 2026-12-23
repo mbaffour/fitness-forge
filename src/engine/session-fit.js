@@ -9,6 +9,7 @@
 
 import { EXERCISES, EQUIP_ITEMS, getExercisesForItems, rankedForGroup, exerciseAvailable, subOf, prefOf } from '../data/exercises.js';
 import { movementPattern } from './overload.js';
+import { applySets, easySets } from './checkin.js';
 
 const WORK = 45, SETUP = 300;
 const ALL_KIT = EQUIP_ITEMS.map((i) => i.id);
@@ -119,15 +120,17 @@ export function fitToTime(input, minutes, { supersets = true, more = null } = {}
     if (!e) break;
     list.push(e); added.push(e.id);
   }
-  for (const e of list) if (seconds(list) < target - 300 && setsOf(e) === 3) e.sets = '4';
+  if (more) for (const e of list) if (seconds(list) < target - 300 && setsOf(e) === 3) e.sets = '4';
   return { list, cut, added };
 }
 
 // ── THE SESSION FOR TODAY ───────────────────────────────────────────────────
 //   owned   — kit within reach today, or null to trust the plan
 //   minutes — or null for as planned
-// → { list, swapped: [{ from, to, why: 'never' | 'kit' }], dropped, cut, added }
-export function fitSession(list, { owned = null, have = ALL_KIT, minutes = null, supersets = true, level = 'intermediate' } = {}) {
+//   changes, room — sets to add or take per muscle, from check-ins (checkin.js)
+//   easy    — an easier week: the same lifts, fewer sets
+// → { list, swapped: [{ from, to, why: 'never' | 'kit' }], dropped, cut, added, sets: [{ id, by }], easy }
+export function fitSession(list, { owned = null, have = ALL_KIT, minutes = null, supersets = true, level = 'intermediate', changes = null, room = null, easy = false } = {}) {
   const swapped = [], dropped = [], out = [];
   const used = new Set((list || []).map((e) => e.id)), kit = owned ? new Set(owned) : null;
   for (const e of list || []) {
@@ -151,14 +154,16 @@ export function fitSession(list, { owned = null, have = ALL_KIT, minutes = null,
     }
     return null;
   };
-  const fit = fitToTime(out, minutes, { supersets, more });
-  return { ...fit, swapped, dropped };
+  const grown = easy ? { list: easySets(out), changed: [] } : changes ? applySets(out, changes, { room }) : { list: out, changed: [] };
+  const fit = fitToTime(grown.list, minutes, { supersets, more: easy ? null : more });
+  return { ...fit, swapped, dropped, sets: grown.changed, easy };
 }
 
 // ── WARM-UPS ────────────────────────────────────────────────────────────────
 // Sets that build up to a working weight, in stored pounds. Rounded to what
 // can really be loaded: plates in pairs on a bar, whole dumbbells, stack pins.
-export function warmupSets(lbs, { impl = 'barbell', kg = false, short = false } = {}) {
+// `load` finds the nearest total the person's own plates can make.
+export function warmupSets(lbs, { impl = 'barbell', kg = false, short = false, load = null } = {}) {
   if (!(lbs > 0) || impl === 'band' || impl === 'other') return [];
   const u = kg ? 2.20462 : 1, w = lbs / u, bar = kg ? 20 : 45;
   const barbell = impl === 'barbell';
@@ -169,7 +174,7 @@ export function warmupSets(lbs, { impl = 'barbell', kg = false, short = false } 
     : [[0.5, 10], [0.75, 5]];
   const out = [];
   for (const [f, r] of plan) {
-    const x = Math.max(low, Math.round((w * f) / step) * step);
+    const x = barbell && load ? Math.max(low, load(w * f, bar)) : Math.max(low, Math.round((w * f) / step) * step);
     if (x < w * 0.95 && (!out.length || x > out.at(-1).x)) out.push({ x, w: Math.round(x * u * 100) / 100, r });
   }
   return out.map(({ w: ww, r }) => ({ w: ww, r }));

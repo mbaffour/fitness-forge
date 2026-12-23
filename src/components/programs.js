@@ -50,7 +50,7 @@ const ITEM_LABEL = {
 };
 
 // ── ACTIVE PROGRAM CARD ──────────────────────────────────────────────────────
-const changed = (f) => f.swapped.length || f.dropped.length || f.cut.length || f.added.length;
+const changed = (f) => f.swapped.length || f.dropped.length || f.cut.length || f.added.length || f.sets?.length || f.easy;
 function activeHTML() {
   const gp = active();
   if (!gp) return '';
@@ -61,7 +61,7 @@ function activeHTML() {
   const viewWeek = Math.min(p.week, _viewWeek || p.week);
 
   const rows = prog.sessions.map((base, i) => {
-    const base2 = prescribedSession(prog, i, viewWeek, trainingProfile()), fit = fitToday(base2.exercises);
+    const base2 = prescribedSession(prog, i, viewWeek, trainingProfile()), fit = fitToday(base2.exercises, { grow: true, light: base2.deload });
     const s = { ...base2, exercises: fit.list };
     const key = sessionKey(viewWeek, i);
     const isDone = (gp.done || []).includes(key);
@@ -91,9 +91,9 @@ function activeHTML() {
       <div>
         <div class="label" style="margin-bottom:4px">Active program</div>
         <div class="pg-active-name">${prog.name}</div>
-        <div class="dim fs12" style="margin-top:4px">Goal — ${prog.goal}</div>
+        ${prog.goal ? `<div class="dim fs12" style="margin-top:4px">Goal — ${prog.goal}</div>` : ''}
       </div>
-      <button class="btn btn-ghost btn-sm" onclick="programQuit()">Change</button>
+      ${prog.own ? `<button class="btn btn-ghost btn-sm" onclick="planEdit('${prog.id}')">Edit</button>` : ''}<button class="btn btn-ghost btn-sm" onclick="programQuit()">Stop</button>
     </div>
 
     <div class="pg-bar" role="progressbar" aria-label="Program completion" aria-valuenow="${p.pct}" aria-valuemin="0" aria-valuemax="100">
@@ -105,7 +105,8 @@ function activeHTML() {
       <span><b>${p.pct}%</b></span>
     </div>
 
-    ${prog.overload ? `<div class="pg-coach">
+    <div class="snd-row pg-main"><div><div class="snd-name">Lead with this on Today</div><div class="snd-note">The next session of this plan, in place of your weekly schedule</div></div><button class="switch" role="switch" aria-checked="${!!gp.main}" aria-label="Lead with this plan on Today" onclick="programMain()"><i></i></button></div>
+    ${prog.overload && !prog.own ? `<div class="pg-coach">
       <div class="pg-coach-head"><b>${prog.overload === 'linear' ? 'Linear progression' : 'Double progression'}</b><span class="tag t-fire">${prescribedSession(prog, 0, viewWeek, trainingProfile()).deload ? 'Recovery week' : 'Build week'}</span></div>
       <div class="pg-cycle"><span>01 · Log working sets</span><span>02 · Build reps / load</span><span>03 · Recover every 4th week</span></div>
       <p>${prog.schedule}</p>
@@ -117,7 +118,7 @@ function activeHTML() {
       ${Array.from({ length: prog.weeks }, (_, i) => i + 1).map(w => `<button class="pg-week ${w === viewWeek ? 'is-current' : ''} ${w < p.week || complete ? 'is-complete' : ''}"
         onclick="programViewWeek(${w})" ${w > p.week ? 'disabled' : ''} aria-label="View week ${w}" aria-pressed="${w === viewWeek}">${w < p.week || complete ? '✓' : w}<span>W${w}</span></button>`).join('')}
     </div>
-    ${complete ? `<div class="pg-done-banner">🏆 Program complete — ${prog.goal}. Pick a new target below.</div>` : ''}
+    ${complete ? `<div class="pg-done-banner">🏆 ${prog.own ? `${prog.name} complete. Start it again with heavier weights, or pick something new.` : `Program complete — ${prog.goal}. Pick a new target below.`}</div>` : ''}
     <div class="sec-head" style="margin:18px 0 10px">Week ${viewWeek} sessions<button class="sec-link" onclick="openAdjustToday()">Adjust today</button></div>
     <div class="pg-days">${rows}</div>
 
@@ -219,6 +220,7 @@ function cardHTML(prog) {
       ${isActive
         ? `<button class="btn btn-secondary btn-sm" disabled>Currently active</button>`
         : `<button class="btn btn-secondary btn-sm w100" onclick="programStart('${prog.id}')">Start ${prog.weeks}-week program</button>`}
+      <button class="sec-link" onclick="planFrom('${prog.id}')">Make it mine</button>
     </div>
   </div>`;
 }
@@ -400,7 +402,7 @@ window.programStart = (id) => {
   const prog = getProgram(id);
   if (!prog) return;
   _viewWeek = null;
-  state.goalProgram = { id, startedAt: Date.now(), done: [] };
+  state.goalProgram = { id, startedAt: Date.now(), done: [], main: true };
   save();
   _peek = null;
   cue('start');
@@ -410,11 +412,21 @@ window.programStart = (id) => {
 };
 
 window.programQuit = () => {
+  const was = state.goalProgram;
   state.goalProgram = null;
   save();
   rerender();
-  toast('Program cleared');
+  toast('Plan stopped', { action: { label: 'Undo', fn: () => { state.goalProgram = was; save(); rerender(); } } });
 };
+window.programMain = () => { const gp = active(); if (!gp) return; gp.main = !gp.main; save(); cue('select'); rerender(); };
+// The next session to do, for Today.
+export function nextSession() {
+  const gp = active(), prog = gp?.main && getProgram(gp.id); if (!prog) return null;
+  const p = progress(gp, prog); if (p.done >= p.total) return null;
+  const i = prog.sessions.findIndex((_, k) => !(gp.done || []).includes(sessionKey(p.week, k))); if (i < 0) return null;
+  const s = prescribedSession(prog, i, p.week, trainingProfile());
+  return { prog, week: p.week, index: i, of: prog.sessions.length, session: s, fit: fitToday(s.exercises, { grow: true, light: s.deload }) };
+}
 
 window.programStartSession = (idx, week = null) => {
   const gp = active();
@@ -425,7 +437,7 @@ window.programStartSession = (idx, week = null) => {
   const viewWeek = Math.min(p.week, Math.max(1, Number(week) || p.week));
   const sess = prescribedSession(prog, idx, viewWeek, trainingProfile());
   if (!sess) return;
-  const exercises = forLogger(fitToday(sess.exercises).list);
+  const exercises = forLogger(fitToday(sess.exercises, { grow: true, light: sess.deload }).list);
   // Progress is earned only when working sets are saved.
   const key = sessionKey(viewWeek, idx);
   window.startActiveWorkout(`program-${prog.id}-${key}`, `${prog.name} · ${sess.label}`, exercises, 'strength', prog.overload ? {

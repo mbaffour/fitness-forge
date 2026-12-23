@@ -6,11 +6,12 @@
 //   Freestyle, Overload, Equipment, Stations and the exercise page.
 // ═══════════════════════════════════════════
 
-import { state, todayMods, setTodayMods, getOwnedItems, setExPref, setExNote, saveWorkoutAs, formatWeight, weightUnitLabel, toDisplayWeight } from '../store.js';
+import { state, save, todayMods, setTodayMods, easyNow, setEasyWeek, getOwnedItems, setExPref, setExNote, saveWorkoutAs, formatWeight, weightUnitLabel, toDisplayWeight } from '../store.js';
 import { EXERCISES, EQUIP_ITEMS, LOCATION_PRESETS, prefOf, equipTags, needsGym, regionOf, subOf, targetsOf } from '../data/exercises.js';
 import { recovery, readyText, lastText } from '../engine/recovery.js';
 import { fitSession, estMinutes, setsOf } from '../engine/session-fit.js';
 import { weekProgress } from '../engine/muscle-progress.js';
+import { setChanges, wantsEasyWeek } from '../engine/checkin.js';
 import { estimateOneRepMax } from '../engine/overload.js';
 import { weeklyGoal } from '../engine/gamify.js';
 import { muscleFigure } from './analytics.js';
@@ -84,7 +85,7 @@ const muscleNames = (id, n = 2) => {
 // "Chest, triceps · Barbell + bench": the one line under an exercise's name.
 export const exFacts = (id) => [muscleNames(id), equipText(id)].filter(Boolean).join(' · ');
 
-export const recoveryNow = () => recovery({ sessions: state.sessions, cardioLog: state.cardioLog, exercises: EXERCISES, adjust: state.recoveryAdj });
+export const recoveryNow = () => recovery({ sessions: state.sessions, cardioLog: state.cardioLog, activityLog: state.activityLog, exercises: EXERCISES, adjust: state.recoveryAdj });
 
 // This week's sets against a sensible range, furthest behind first.
 export function weekNow() {
@@ -176,12 +177,19 @@ export const exListHTML = (list, opt = () => ({})) => `<h3 class="brief-h">Exerc
 // Every page that starts a workout runs its list through this, so "30 minutes
 // at a hotel" and "never suggest this" mean the same thing everywhere.
 //   place: false — the page has its own kit (Equipment); plan: true — ignore
-//   today's changes and only honour "never" (the week ahead).
-export function fitToday(list, { place = true, plan = false } = {}) {
-  const m = todayMods();
-  return fitSession(list, { owned: plan || !place ? null : m.items, have: m.items && place ? m.items : getOwnedItems(),
+//   today's changes and only honour "never" (the week ahead); grow: true — a
+//   planned session, so check-ins may move its sets; light: true — the plan
+//   already has an easier week, so nothing more comes off.
+export function fitToday(list, { place = true, plan = false, grow = false, light = false } = {}) {
+  const m = todayMods(), auto = grow && !light && state.settings?.autoSets !== false;
+  return fitSession(list, { changes: auto ? feelChanges() : null, room: auto ? roomNow(list) : null, easy: !plan && !light && !!easyNow(), owned: plan || !place ? null : m.items, have: m.items && place ? m.items : getOwnedItems(),
     minutes: plan ? null : m.minutes, supersets: m.supersets, level: state.profile?.level || 'intermediate' });
 }
+// Sets to add or take from check-ins, starting again after an easier week.
+export const feelChanges = () => { const e = state.easyWeek; return setChanges(state.sessions, { since: e && e.until <= Date.now() ? e.until : 0 }); };
+// How many more sets each muscle can take, after these, before the top of its
+// weekly range.
+const roomNow = (list) => Object.fromEntries(weekNow().map((x) => [x.id, x.hi - x.done - (list || []).reduce((a, e) => a + (EXERCISES[e.id]?.groups?.[0] === x.id ? setsOf(e) : 0), 0)]));
 // What the logger needs from it.
 export const forLogger = (list) => list.map((e) => ({ id: e.id, name: e.name || EXERCISES[e.id]?.name, sets: e.sets, reps: e.reps, muscle: e.muscle || EXERCISES[e.id]?.muscle || '', ...(e.pair ? { pair: e.pair } : {}) }));
 
@@ -202,9 +210,12 @@ export function fitNoteHTML(fit) {
   const s = fit.swapped.filter((x) => !out.has(x.to)).map((x) => `<li><b>${nameOf(x.to)}</b> for ${nameOf(x.from)}${x.why === 'never' ? ', which you never want' : ''}</li>`)
     .concat(fit.dropped.map((x) => `<li>${nameOf(x.id)} left out: nothing ${x.why === 'kit' ? 'here' : 'else'} does the same job</li>`))
     .concat(fit.cut.length ? [`<li>Left out for time: ${fit.cut.map((id) => nameOf(was[id] || id)).join(', ')}</li>`] : [])
+    .concat((fit.sets || []).map((x) => `<li>${Math.abs(x.by)} ${x.by > 0 ? 'more' : 'fewer'} set${Math.abs(x.by) === 1 ? '' : 's'} for ${regionOf(x.id)?.label.toLowerCase()}, from how your last workouts felt</li>`))
     .concat(fit.added.length ? [`<li>Added: ${fit.added.map(nameOf).join(', ')}</li>`] : []);
-  if (!s.length && !head) return '';
-  return `<details class="fit-note"><summary>${head ? `Changed for today: ${head}` : `${s.length} swapped to suit you`}</summary>${s.length ? `<ul>${s.join('')}</ul>` : '<p>It already fits, so nothing was changed.</p>'}${head ? '<button class="sec-link" onclick="adjustToday({})">Back to the plan</button>' : ''}</details>`;
+  const easy = fit.easy ? `<p class="easy-note"><b>Easier week.</b> Fewer sets, the same weights. Stop with 3 or 4 reps left. <button class="sec-link" onclick="easyWeek(false)">End it</button></p>` : '';
+  if (!s.length && !head) return easy;
+  const words = [fit.swapped.length ? `${fit.swapped.length} swapped to suit you` : '', fit.sets?.length ? 'Sets changed by your check-ins' : ''].filter(Boolean).join('. ');
+  return `${easy}<details class="fit-note"><summary>${head ? `Changed for today: ${head}` : words || `${s.length} changed to suit you`}</summary>${s.length ? `<ul>${s.join('')}</ul>` : '<p>It already fits, so nothing was changed.</p>'}${head ? '<button class="sec-link" onclick="adjustToday({})">Back to the plan</button>' : ''}</details>`;
 }
 
 const TIMES = [20, 30, 45, 60, 75];
@@ -253,6 +264,17 @@ window.closeAdjustToday = () => {
   (_adjBack?.isConnected ? _adjBack : document.querySelector('.page.active .adj-btn'))?.focus({ preventScroll: true });
 };
 
+// ── AN EASIER WEEK ──────────────────────────────────────────────────────────
+// Offered on Today only when the numbers or the person say so.
+export function easyOfferHTML() {
+  if (easyNow() || Date.now() - (Number(state.settings?.easyAsked) || 0) < 14 * 864e5) return '';
+  const w = wantsEasyWeek(state.sessions, { since: state.easyWeek?.until || 0 }); if (!w) return '';
+  const why = w.why === 'drop' ? `${w.lifts.slice(0, 2).map((l) => nameOf(l.id)).join(' and ')}${w.lifts.length > 2 ? ` and ${w.lifts.length - 2} more` : ''} ${w.lifts.length > 1 ? 'have' : 'has'} been below your best twice in a row.` : `You said it was too much in ${w.n} of your last four workouts.`;
+  return `<section class="card nudge" id="easy-offer"><div><h2>Time for an easier week?</h2><p>${why} Tiredness can hide strength. For seven days: the same lifts and weights, about four sets in ten fewer.</p></div><div class="nudge-acts"><button class="btn btn-secondary" onclick="easyWeek(true)">Take it easier</button><button class="sec-link" onclick="easyLater()">Not now</button></div></section>`;
+}
+window.easyWeek = (on) => { setEasyWeek(on); cue('select'); window.refreshCurrentPage?.(); toast(on ? 'Easier week on until ' + new Date(state.easyWeek.until).toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' }) : 'Back to full sessions'); };
+window.easyLater = () => { state.settings.easyAsked = Date.now(); save(); window.refreshCurrentPage?.(); };
+
 // ── SAVED WORKOUTS ──────────────────────────────────────────────────────────
 export function saveSession(name, list, { quiet = false } = {}) {
   const w = saveWorkoutAs(name, list);
@@ -283,15 +305,17 @@ function historyHTML(id) {
   hist.sort((a, b) => b.d - a.d);
   if (!hist.length) return '';
   const loaded = hist.some((h) => h.sets.some((x) => x.weight > 0)), timed = !loaded && hist.some((h) => h.sets.some((x) => x.timed));
-  const one = (x) => (x.timed ? `${x.seconds || 0}s` : x.weight > 0 ? `${formatWeight(x.weight, false)} × ${x.reps}` : `${x.reps}`);
+  const said = (h) => h.sets.filter((x) => x.note).map((x) => `<small>${attr(x.note)}</small>`).join('');
+  const one = (x) => (x.drop ? '↓ ' : '') + (x.timed ? `${x.seconds || 0}s` : x.weight > 0 ? `${formatWeight(x.weight, false)} × ${x.reps}` : `${x.reps}`);
   const val = (v) => (loaded ? toDisplayWeight(v) : v);
   const pts = hist.slice(0, 12).reverse().map((h) => val(h.top) || 0), best = Math.max(...hist.map((h) => val(h.top) || 0));
   const lo = Math.min(...pts), hi = Math.max(...pts), y = (v) => (hi === lo ? 20 : 36 - ((v - lo) / (hi - lo)) * 32);
   const line = pts.length > 1 ? `<svg class="ex-spark" viewBox="0 0 200 40" preserveAspectRatio="none" role="img" aria-label="Last ${pts.length} sessions, from ${Math.round(pts[0])} to ${Math.round(pts.at(-1))}"><polyline points="${pts.map((v, i) => `${(i / (pts.length - 1)) * 196 + 2},${y(v).toFixed(1)}`).join(' ')}" fill="none" stroke="var(--fire)" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linejoin="round"/></svg>` : '';
   const unit = loaded ? weightUnitLabel() : timed ? 'sec' : 'reps';
+  const now = new Date().getFullYear(), older = hist.some((h) => h.d.getFullYear() < now), yr = hist.filter((h) => h.d.getFullYear() === now).map((h) => val(h.top) || 0);
   return `<h3 class="brief-h">Your history</h3>
-  <div class="ex-mine"><div><div class="big-n">${Math.round(best)}<small>${unit}</small></div><div class="big-sub">${loaded ? `best estimated max${perHand(ex) ? ', each hand' : ''}` : timed ? 'longest hold' : 'most in one set'}</div></div>${line}</div>
-  <div class="ex-hist">${hist.slice(0, 4).map((h) => `<div><span>${h.d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</span><b>${h.sets.slice(0, 6).map(one).join(', ')}</b></div>`).join('')}</div>`;
+  <div class="ex-mine"><div><div class="big-n">${Math.round(best)}<small>${unit}</small></div><div class="big-sub">${loaded ? `best estimated max${perHand(ex) ? ', each hand' : ''}` : timed ? 'longest hold' : 'most in one set'}${older && yr.length ? `. ${Math.round(Math.max(...yr))} this year` : ''}</div></div>${line}</div>
+  <div class="ex-hist">${hist.slice(0, 4).map((h) => `<div><span>${h.d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</span><b>${h.sets.slice(0, 6).map(one).join(', ')}${said(h)}</b></div>`).join('')}</div>`;
 }
 export function exerciseYoursHTML(ex) {
   const id = ex?.id; if (!id || !EXERCISES[id]) return '';

@@ -14,6 +14,7 @@
 //     change   (o, k, v) => void      optional, after a choice
 //     onPhoto  (o) => void            optional, when a photo is first chosen
 //     draw     (p) => void            p from pen() below
+//     ownPhoto false when draw() lays down photos itself: none to add, light type
 //     note     more to say about privacy
 // ═══════════════════════════════════════════
 
@@ -37,19 +38,20 @@ const M = 72;   // side margin
 
 // On a phone the share sheet is the useful route (Photos, Messages, another
 // app); elsewhere, or if the platform will not share this file type, a plain
-// download.
+// download. Resolves to false when the person backed out.
 const phoneShare = (file) => matchMedia('(pointer: coarse)').matches && !!navigator.canShare?.({ files: [file] });
 export async function deliver(blob, name) {
   try {
     const file = new File([blob], name, { type: blob.type });
-    if (phoneShare(file)) { await navigator.share({ files: [file] }); return; }
-  } catch (err) { if (err?.name === 'AbortError') return; }
+    if (phoneShare(file)) { await navigator.share({ files: [file] }); return true; }
+  } catch (err) { if (err?.name === 'AbortError') return false; }
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
   a.download = name;
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
   toast(`Saved · ${name}`, { type: 'green' });
+  return true;
 }
 const sharesFiles = () => { try { return phoneShare(new File([''], 'a.jpg', { type: 'image/jpeg' })); } catch { return false; } };
 
@@ -136,7 +138,7 @@ const cvs = () => document.getElementById('pic-canvas');
 
 function paint() {
   const cv = cvs(); if (!cv || !S) return;
-  const p = pen(cv, S.o, !!S.photo);
+  const p = pen(cv, S.o, !!S.photo || S.spec.ownPhoto === false);
   if (cv.width !== p.W || cv.height !== p.H) { cv.width = p.W; cv.height = p.H; }
   p.ctx.clearRect(0, 0, p.W, p.H);
   background(p, S.photo);
@@ -149,15 +151,15 @@ function bodyHTML() {
   const { spec, o, photo } = S;
   const chip = (k, v, label) => `<button type="button" class="seg-btn${o[k] === v ? ' active' : ''}" aria-pressed="${o[k] === v}" onclick="picSet('${k}','${v}')">${label}</button>`;
   const groups = [...(spec.groups?.(o) || []), { label: 'Shape', k: 'frame', items: FRAMES.map((f) => [f.id, f.label]) }];
-  return `
+  return `${spec.ownPhoto === false ? '' : `
   <div class="pic-photo">
     <button type="button" class="btn btn-secondary pic-pick" onclick="this.nextElementSibling.click()">${photo ? 'Change photo' : 'Add your photo'}</button><input type="file" accept="image/*" onchange="picFile(this)" hidden aria-hidden="true" tabindex="-1">
     ${photo ? '<button type="button" class="sec-link" onclick="picNoPhoto()">Remove</button>' : ''}
-  </div>
+  </div>`}
   ${photo ? `<label class="pic-zoom">Zoom<input type="range" min="1" max="3" step="0.02" value="${photo.zoom}" oninput="picZoom(this.value)"></label><p class="dim fs13 pic-hint">Drag the picture to move your photo.</p>` : ''}
   ${groups.map((g) => `<h3 class="brief-h">${g.label}</h3><div class="snd-chips" role="group" aria-label="${g.label}">${g.items.map(([v, l]) => chip(g.k, v, l)).join('')}</div>`).join('')}
   <div class="pic-checks">${(spec.checks?.(o) || []).map(([k, label]) => `<label class="p5-check"><input type="checkbox" ${o[k] ? 'checked' : ''} onchange="picSet('${k}', this.checked)"> ${label}</label>`).join('')}</div>
-  <p class="dim fs13">${photo ? 'Your photo stays on this device.' : 'A photo you add stays on this device.'} The picture is made here and nothing is uploaded.${spec.note ? ` ${spec.note}` : ''}</p>`;
+  <p class="dim fs13">${spec.ownPhoto === false ? 'Your photos stay on this device.' : photo ? 'Your photo stays on this device.' : 'A photo you add stays on this device.'} The picture is made here and nothing is uploaded.${spec.note ? ` ${spec.note}` : ''}</p>`;
 }
 // The controls are redrawn on every choice; keep the keyboard where it was.
 function redraw() {
@@ -292,7 +294,7 @@ export function bestSet(sets) {
   return sets.reduce((a, x) => (!a || score(x) > score(a) ? x : a), null);
 }
 const clock = (s) => (s >= 60 ? `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}` : `${Math.round(s)} s`);
-function setText(ex, x) {
+export function setText(ex, x) {
   if (!x) return '';
   if (x.timed) return `${x.weight > 0 ? `${formatWeight(x.weight)} · ` : ''}${clock(x.seconds || 0)}`;
   return x.weight > 0 ? `${formatWeight(x.weight)}${ex && perHand(ex) ? '/hand' : ''} × ${x.reps}` : `${x.reps} reps`;
@@ -302,30 +304,31 @@ export function workoutFacts(s) {
   const prs = new Set(s.prExIds || []);
   const lifts = (s.exercises || []).map((e) => {
     const sets = working(e), ex = EXERCISES[e.exId] ? { id: e.exId, ...EXERCISES[e.exId] } : null;
-    return { id: e.exId, name: ex?.name || e.exName || e.exId, n: sets.length, reps: sets.reduce((a, x) => a + (x.timed ? 0 : x.reps || 0), 0), best: setText(ex, bestSet(sets)), pr: prs.has(e.exId) };
+    return { id: e.exId, name: ex?.name || e.exName || e.exId, n: sets.filter((x) => !x.drop).length || sets.length, reps: sets.reduce((a, x) => a + (x.timed ? 0 : x.reps || 0), 0), best: setText(ex, bestSet(sets)), pr: prs.has(e.exId) };
   }).filter((e) => e.n);
   const sum = (k) => lifts.reduce((a, e) => a + e[k], 0);
-  return { title: s.workoutLabel || 'Workout', date: new Date(s.date), min: Number(s.durationMinutes) || 0, vol: Number(s.totalVolume) || 0,
-           sets: sum('n'), reps: sum('reps'), lifts, prs: lifts.filter((e) => e.pr), muscles: musclesOf(lifts.map((e) => ({ id: e.id, sets: e.n }))) };
+  const muscles = musclesOf(lifts.map((e) => ({ id: e.id, sets: e.n })));
+  const F = { title: s.workoutLabel || 'Workout', when: new Date(s.date).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' }), sub: muscles.slice(0, 4).map((m, i) => (i ? m.label.toLowerCase() : m.label)).join(', '), min: Number(s.durationMinutes) || 0, vol: Number(s.totalVolume) || 0,
+           sets: sum('n'), reps: sum('reps'), lifts, prs: lifts.filter((e) => e.pr), muscles };
+  F.stats = (o) => [o.weights && F.vol > 0 ? ['Lifted', formatWeight(F.vol, false), weightUnitLabel()] : F.reps > 0 ? ['Reps', F.reps.toLocaleString()] : null, [F.sets === 1 ? 'Set' : 'Sets', String(F.sets)], F.min > 0 ? ['Time', String(F.min), 'min'] : null].filter(Boolean);
+  return F;
 }
 
-function drawWorkout(p, F) {
-  const { ctx, W, o } = p, style = o.style;
-  const stats = [[F.sets === 1 ? 'Set' : 'Sets', String(F.sets)]];
-  if (o.weights && F.vol > 0) stats.unshift(['Lifted', formatWeight(F.vol, false), weightUnitLabel()]);
-  else if (F.reps > 0) stats.unshift(['Reps', F.reps.toLocaleString()]);
-  if (F.min > 0) stats.push(['Time', String(F.min), 'min']);
-  const names = F.muscles.slice(0, 4).map((m, i) => (i ? m.label.toLowerCase() : m.label));
-  const head = { title: F.title, sub: names.join(', ') };
+// Muscles, exercises or numbers, for anything with these facts: a workout, or
+// a month of them.
+//   F: { title, sub, when, stats: (opts) => [[label, value, unit]], muscles,
+//        prs: [{ name, best }], lifts: [{ name, n, best, pr, unit? }] }
+export function drawFacts(p, F) {
+  const { ctx, W, o } = p, style = o.style, stats = F.stats(o), count = (e) => `${e.n} ${e.unit || 'set'}${e.n === 1 ? '' : 's'}`;
+  const head = { title: F.title, sub: F.sub };
   const recs = style === 'lifts' ? [] : F.prs.slice(0, 3);
   const foot = recs.length ? recs.length * 62 + 34 : 0;
-  const when = F.date.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' });
 
   // Numbers on their own fill the frame; on a photo they stay at its foot.
   const poster = style === 'numbers' && !p.hasPhoto;
   const blockH = 330 + foot;
   shade(p, { from: p.bottom - blockH, all: style === 'numbers' ? 0 : 0.5 });
-  heading(p, when);
+  heading(p, F.when);
   const y = numbers(p, { ...head, stats: poster ? [] : stats, foot });
   recs.forEach((r, i) => {
     const ry = p.bottom - (recs.length - 1 - i) * 62;
@@ -338,8 +341,8 @@ function drawWorkout(p, F) {
     const each = Math.min(300, (room - 30) / stats.length), px = Math.min(230, each * 0.72);
     stats.forEach(([label, v, unit], i) => {
       const by = y0 + (room - 30 - each * stats.length) / 2 + each * (i + 1) - each * 0.22;
-      const w = p.text(v, M - 6, by, { px, min: 90, w: 700, wide: true, max: W - M * 2 - 240, color: i ? p.ink : p.fire });
-      p.text(unit || label.toLowerCase(), M + w + 18, by, { px: Math.round(px * 0.32), color: p.ink2, max: 230 });
+      const w = p.text(v, M - 6, by, { px, min: 90, w: 700, wide: true, max: W - M * 2 - 280, color: i ? p.ink : p.fire });
+      p.text(unit || label.toLowerCase(), M + w + 18, by, { px: Math.round(px * 0.32), min: 40, color: p.ink2, max: W - M * 2 - w - 18 });
     });
   } else if (style === 'muscles') {
     const h = Math.min(room - 44, 1180), w = h * (638 / 1266), gap = 60, k = Math.min(1, (W - M * 2) / (w * 2 + gap));
@@ -353,10 +356,10 @@ function drawWorkout(p, F) {
     const line = () => p.alpha(0.18, () => { ctx.fillStyle = p.ink; ctx.fillRect(M, ly, W - M * 2, 2); });
     show.forEach((e, i) => {
       if (i) line();
-      const right = o.weights ? e.best : `${e.n} set${e.n === 1 ? '' : 's'}`;
+      const right = o.weights ? e.best : count(e);
       const bw = p.text(right, W - M, ly + z(52), { px: z(38), min: 34, w: 650, align: 'right', max: 440 });
       p.text(e.name, M, ly + z(52), { px: z(38), min: 32, w: 600, max: W - M * 2 - bw - 36 });
-      if (o.weights) p.text(`${e.n} set${e.n === 1 ? '' : 's'}`, M, ly + z(91), { px: z(28), color: p.ink2 });
+      if (o.weights) p.text(count(e), M, ly + z(91), { px: z(28), color: p.ink2 });
       if (e.pr) p.text('Record', W - M, ly + z(91), { px: z(28), w: 650, color: p.green, align: 'right' });
       ly += row;
     });
@@ -377,7 +380,7 @@ export function shareWorkout(s) {
     change: (o, k) => { if (k === 'style' || k === 'weights') keep({ [k]: o[k] }); },
     // Numbers leave the most of a photo showing; a choice already made stands.
     onPhoto: (o) => { if (!state.settings?.picture?.style) o.style = 'numbers'; },
-    draw: (p) => drawWorkout(p, F),
+    draw: (p) => drawFacts(p, F),
   });
 }
 window.sessionPicture = (id) => {

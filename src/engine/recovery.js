@@ -43,18 +43,27 @@ const CARDIO = [
   [/bike|cycl|ride|spin/i,            { quads: 0.7, glutes: 0.4, hamstrings: 0.3 }],
   [/row/i,                            { back: 0.7, quads: 0.5, hamstrings: 0.4 }],
   [/swim/i,                           { back: 0.6, shoulders: 0.6 }],
+  // Sports: stop, start and turn, so the legs again, a little under a run.
+  [/soccer|football|rugby|hockey|lacrosse/i, { quads: 0.7, hamstrings: 0.7, calves: 0.8, glutes: 0.5, adductors: 0.5 }],
+  [/basketball|volleyball|handball|netball/i, { quads: 0.7, calves: 0.8, glutes: 0.4, hamstrings: 0.4 }],
+  [/tennis|badminton|squash|padel|pickleball/i, { quads: 0.5, calves: 0.6, glutes: 0.4, shoulders: 0.3, forearms: 0.4 }],
+  [/box|martial|judo|karate|wrestl/i, { shoulders: 0.7, core: 0.4, calves: 0.4 }],
+  [/danc/i,                           { calves: 0.5, quads: 0.4 }],
 ];
+// How hard an activity was, as the person logged it.
+const HARD = { Low: 0.6, Moderate: 1, High: 1.25, Max: 1.5 };
 
+const isDay = (s) => /^\d{4}-\d{2}-\d{2}$/.test(s);
 const timeOf = (d) => {
   const s = String(d || '');
   // A date with no time is a local day; noon keeps it on that day everywhere.
-  const t = new Date(/^\d{4}-\d{2}-\d{2}$/.test(s) ? `${s}T12:00:00` : s).getTime();
+  const t = new Date(isDay(s) ? `${s}T12:00:00` : s).getTime();
   return Number.isFinite(t) ? t : null;
 };
 
 // Each session as { t, load: { region: hard sets } }, newest or not.
 // `flat` counts every hard set as one, for weekly totals.
-export function loads({ sessions = [], cardioLog = [], exercises = {}, flat = false } = {}) {
+export function loads({ sessions = [], cardioLog = [], activityLog = [], exercises = {}, flat = false } = {}) {
   const out = [];
   for (const s of sessions || []) {
     const t = timeOf(s?.date);
@@ -63,7 +72,7 @@ export function loads({ sessions = [], cardioLog = [], exercises = {}, flat = fa
     for (const e of s.exercises || []) {
       const ex = exercises[e?.exId] ? { id: e.exId, ...exercises[e.exId] } : null;
       if (!ex || isStretch(ex)) continue;
-      const n = (e.sets || []).reduce((a, st) => a + (st?.completed && !st.warmup ? (flat ? 1 : effortOf(st)) : 0), 0);
+      const n = (e.sets || []).reduce((a, st) => a + (st?.completed && !st.warmup ? (flat ? 1 : effortOf(st)) * (st.drop ? 0.5 : 1) : 0), 0);
       if (!n) continue;
       const main = subOf(ex);
       if (main) load[main] = (load[main] || 0) + n;
@@ -79,7 +88,15 @@ export function loads({ sessions = [], cardioLog = [], exercises = {}, flat = fa
     if (t == null || !map || !(min > 0)) continue;
     const load = {};
     for (const [g, k] of Object.entries(map)) load[g] = k * (min / 10);
-    out.push({ t, load, lifted: false });
+    out.push({ t, load, lifted: false, day: isDay(c.date) });
+  }
+  for (const a of activityLog || []) {
+    const t = timeOf(a?.date), min = Math.min(240, Number(a?.durationMin) || 0), name = `${a?.type || ''} ${a?.type === 'Custom' ? a?.notes || '' : ''}`;
+    const map = CARDIO.find(([re]) => re.test(name))?.[1];
+    if (t == null || !map || !(min > 0)) continue;
+    const k = Object.hasOwn(HARD, a.intensity) ? HARD[a.intensity] : 1, load = {};
+    for (const [g, x] of Object.entries(map)) load[g] = x * k * (min / 10);
+    out.push({ t, load, lifted: false, day: isDay(a.date) });
   }
   return out;
 }
@@ -88,7 +105,9 @@ export function loads({ sessions = [], cardioLog = [], exercises = {}, flat = fa
 //   last    — when it was last trained directly or as a helper (ms), or null
 //   readyAt — when it is expected to be fresh again (ms), or null if it is now
 export function recovery(logs, now = Date.now()) {
-  const list = loads(logs), adjust = logs?.adjust || {};
+  // A day with no time counts from noon. Before noon today that is still to
+  // come, and the match you just played would not count, so it is now instead.
+  const list = loads(logs).map((x) => (x.day && x.t > now && x.t - now < 12 * 36e5 ? { ...x, t: now } : x)), adjust = logs?.adjust || {};
   return REGIONS.map(({ id, label }) => {
     let last = null;
     const live = [];

@@ -415,9 +415,13 @@ export function suggestNextSet(exId, targetRepsStr, sessions, profile, scheme = 
   const level   = profile?.level || 'intermediate';
   const { min: targetMin, max: targetMax } = parseRepRange(targetRepsStr);
 
-  // Filter sessions containing this exercise, most recent first
+  // Sessions with working sets of this exercise, most recent first. Warm-ups
+  // and drop sets are left out: a warm-up at 70% for three reps used to count
+  // as a working set that missed its target, and asked for a lighter weight.
   const relevant = sessions
     .filter(s => s.exercises?.some(e => e.exId === exId))
+    .map(s => ({ ...s, exercises: s.exercises.filter(e => e.exId === exId).map(e => ({ ...e, sets: (e.sets || []).filter(x => x && !x.warmup && !x.drop) })) }))
+    .filter(s => s.exercises.some(e => e.sets.some(x => x.completed)))
     .slice(0, 5);
 
   if (!relevant.length) {

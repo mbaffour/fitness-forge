@@ -12,7 +12,7 @@ export function programSuggestion(exId, reps, sessions, profile, context = null,
   if (!context) return suggestNextSet(exId, reps, sessions || [], profile, fallbackMode);
   const history = (sessions || []).filter(s => !s.programDeload).map(s => ({
     ...s, exercises: (s.exercises || []).map(e => ({
-      ...e, sets: (e.sets || []).filter(set => set.completed && !set.warmup),
+      ...e, sets: (e.sets || []).filter(set => set.completed && !set.warmup && !set.drop),
     })),
   })).filter(s => s.exercises.some(e => e.exId === exId && e.sets.length));
   const suggestion = suggestNextSet(exId, reps, history, profile, context.programProgression || fallbackMode);

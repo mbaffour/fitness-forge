@@ -5,6 +5,7 @@
 //   wants to watch — all plotted on a time axis.
 // ═══════════════════════════════════════════
 
+import { photosCardHTML } from './photos.js';
 import {
   state, save, addBodyCheckIn, updateBodyCheckIn, deleteBodyCheckIn, setGoalWeight,
   addMetricDef, deleteMetricDef, addMetricEntry, deleteMetricEntry, weightUnitLabel, cleanText,
@@ -305,6 +306,8 @@ ${_chartHTML(primary, compare, cat)}
 
 ${sectionHead('Metrics', 'Tap one to plot it')}
 ${_metricsGridHTML(cat, primary)}
+
+${photosCardHTML()}
 
 ${_historyHTML()}
 `;
