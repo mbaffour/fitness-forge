@@ -1,0 +1,750 @@
+{
+ "hr_pushup": {
+  "like": "push-up",
+  "note": "Shown as a standard push-up. In this one, lift both hands off the floor at the bottom of every rep."
+ },
+ "sdc": {
+  "like": "backward-sled-drag",
+  "note": "Shown: the drag, one of its five shuttles. The others are a sprint, a lateral shuffle, a kettlebell carry and a last sprint."
+ },
+ "fx_90_90_Hamstring": {
+  "like": "lying-hamstring-stretch",
+  "note": "Same stretch. Start with the hip and knee at right angles, then straighten the knee."
+ },
+ "fx_Alternate_Leg_Diagonal_Bound": {
+  "like": "bounding",
+  "note": "Shown straight ahead. In this one, bound diagonally from side to side."
+ },
+ "fx_Alternating_Deltoid_Raise": {
+  "like": "dumbbell-lateral-to-front-raise",
+  "note": "Shown moving from side to front. Here you alternate: one raise to the front, the next to the side."
+ },
+ "fx_Ankle_On_The_Knee": {
+  "like": "lying-figure-four-stretch",
+  "note": "Same stretch, seen from another side."
+ },
+ "fx_Anterior_Tibialis_SMR": {
+  "like": "foam-roller-shin-roll",
+  "note": "Shown on a foam roller. A hand-held roller works the same muscle."
+ },
+ "fx_Around_The_Worlds": {
+  "like": "dumbbell-around-the-world",
+  "note": "Shown standing. In this one you lie on a flat bench."
+ },
+ "fx_Axle_Deadlift": {
+  "like": "barbell-deadlift",
+  "note": "Shown with a standard bar. An axle is thicker, so grip is the limit. The lift is the same."
+ },
+ "fx_Band_Good_Morning_Pull_Through": {
+  "like": "band-pull-through",
+  "note": "Shown with the band held between the legs. Here it goes round the back of your neck."
+ },
+ "fx_Band_Hip_Adductions": {
+  "like": "cable-hip-adduction",
+  "note": "Shown on a cable. Loop the band round your ankle and a low anchor instead."
+ },
+ "fx_Band_Skull_Crusher": {
+  "like": "cable-lying-triceps-extension",
+  "note": "Shown with a cable. Here a band is fixed to the bench behind your head."
+ },
+ "fx_Barbell_Shrug_Behind_The_Back": {
+  "like": "smith-machine-behind-the-back-shrug",
+  "note": "Shown in a Smith machine. The movement is the same with a free bar."
+ },
+ "fx_Bench_Jump": {
+  "like": "box-jump",
+  "note": "Shown onto a box. A bench or any low, steady surface works the same way."
+ },
+ "fx_Bench_Press_with_Chains": {
+  "like": "barbell-bench-press",
+  "note": "Shown without chains. They make the bar heavier as you press it up."
+ },
+ "fx_Bent_Knee_Hip_Raise": {
+  "like": "reverse-crunch",
+  "note": "Same movement, seen from another side."
+ },
+ "fx_Bent_Over_Dumbbell_Rear_Delt_Raise_With_Head_On_Bench": {
+  "like": "dumbbell-reverse-fly",
+  "note": "Shown without support. In this one, rest your forehead on a bench."
+ },
+ "fx_Bent_Over_Two_Arm_Long_Bar_Row": {
+  "like": "barbell-t-bar-row",
+  "note": "Same row, with one end of the bar fixed."
+ },
+ "fx_Bent_Over_Two_Dumbbell_Row_With_Palms_In": {
+  "like": "dumbbell-bent-over-row",
+  "note": "Same row. Keep your palms facing each other throughout."
+ },
+ "fx_Board_Press": {
+  "like": "barbell-bench-press",
+  "note": "Shown through the full range. Here the bar stops on boards laid on your chest."
+ },
+ "fx_Body_Tricep_Press": {
+  "like": "bodyweight-triceps-extension",
+  "note": "Shown on the floor. Here your hands are on a bar set in a rack."
+ },
+ "fx_Box_Squat_with_Bands": {
+  "like": "barbell-box-squat",
+  "note": "Shown without bands. They make the bar heavier as you stand up."
+ },
+ "fx_Box_Squat_with_Chains": {
+  "like": "barbell-box-squat",
+  "note": "Shown without chains. They make the bar heavier as you stand up."
+ },
+ "fx_Reverse_Band_Box_Squat": {
+  "like": "barbell-box-squat",
+  "note": "Shown without bands. Hung from the rack, they lighten the bottom of the squat."
+ },
+ "fx_Speed_Box_Squat": {
+  "like": "barbell-box-squat",
+  "note": "Same squat with a lighter bar, driven up as fast as you can."
+ },
+ "fx_Calf_Machine_Shoulder_Shrug": {
+  "like": "machine-shrug",
+  "note": "Shown on a shrug machine. On a calf machine the pads rest on your shoulders."
+ },
+ "fx_Chain_Handle_Extension": {
+  "like": "dumbbell-lying-triceps-extension",
+  "note": "Shown with dumbbells. Here you hold handles with chains hanging from them."
+ },
+ "fx_Chain_Press": {
+  "like": "dumbbell-bench-press",
+  "note": "Shown with dumbbells. Here you hold handles with chains hanging from them."
+ },
+ "fx_Chair_Squat": {
+  "like": "smith-machine-squat",
+  "note": "Shown standing upright under the bar. Here your feet are further forward and you sit back."
+ },
+ "fx_Chest_Push_multiple_response": {
+  "like": "medicine-ball-chest-pass",
+  "note": "Shown standing. In this one you kneel and throw again and again."
+ },
+ "fx_Chest_Push_single_response": {
+  "like": "medicine-ball-chest-pass",
+  "note": "Shown standing. In this one you kneel and fall forward into each throw."
+ },
+ "fx_Clean_Deadlift": {
+  "like": "barbell-deadlift",
+  "note": "Shown as a regular deadlift. For a clean, start with hips lower and shoulders over the bar."
+ },
+ "fx_Clean_Shrug": {
+  "like": "barbell-shrug",
+  "note": "Shown slow. In this one you drive up hard from the hips and legs into the shrug."
+ },
+ "fx_Snatch_Shrug": {
+  "like": "barbell-shrug",
+  "note": "Shown with a normal grip. Take a wide snatch grip and drive up hard from the hips."
+ },
+ "fx_Clean_from_Blocks": {
+  "like": "barbell-hang-clean",
+  "note": "Shown from the hang. Here the bar starts on blocks at knee height."
+ },
+ "fx_Power_Clean_from_Blocks": {
+  "like": "barbell-hang-power-clean",
+  "note": "Shown from the hang. Here the bar starts on blocks."
+ },
+ "fx_Power_Snatch_from_Blocks": {
+  "like": "barbell-hang-power-snatch",
+  "note": "Shown from the hang. Here the bar starts on blocks."
+ },
+ "fx_Snatch_from_Blocks": {
+  "like": "barbell-hang-snatch",
+  "note": "Shown from the hang. Here the bar starts on blocks."
+ },
+ "fx_Cross_Over___With_Bands": {
+  "like": "cable-standing-chest-fly",
+  "note": "Shown with cables. Anchor two bands at chest height instead."
+ },
+ "fx_Crossover_Reverse_Lunge": {
+  "like": "lunge-with-twist",
+  "note": "Shown stepping forward. In this one, step back instead, and turn over the front leg."
+ },
+ "fx_Crunch___Hands_Overhead": {
+  "like": "crunch",
+  "note": "Shown with hands by the head. Here your arms stay stretched out behind you."
+ },
+ "fx_Crunch___Legs_On_Exercise_Ball": {
+  "like": "crunch",
+  "note": "Shown with feet on the floor. Here your calves rest on a ball."
+ },
+ "fx_Deadlift_with_Bands": {
+  "like": "barbell-deadlift",
+  "note": "Shown without bands. They make the bar heavier towards the top."
+ },
+ "fx_Deadlift_with_Chains": {
+  "like": "barbell-deadlift",
+  "note": "Shown without chains. They make the bar heavier towards the top."
+ },
+ "fx_Reverse_Band_Deadlift": {
+  "like": "barbell-deadlift",
+  "note": "Shown without bands. Hung from the rack, they lighten the bottom of the lift."
+ },
+ "fx_Decline_Close_Grip_Bench_To_Skull_Crusher": {
+  "like": "barbell-decline-lying-triceps-extension",
+  "note": "Shown: the skull crusher half. Press the bar from your chest first, then lower it to your forehead."
+ },
+ "fx_Depth_Jump_Leap": {
+  "like": "depth-jump",
+  "note": "Shown jumping straight up. In this one you leap forward onto a second box."
+ },
+ "fx_Linear_Depth_Jump": {
+  "like": "depth-jump",
+  "note": "Shown jumping straight up. In this one you jump onto a second box."
+ },
+ "fx_Double_Leg_Butt_Kick": {
+  "like": "tuck-jump",
+  "note": "Shown bringing the knees up. In this one, kick your heels back to your glutes."
+ },
+ "fx_Dumbbell_Seated_Box_Jump": {
+  "like": "box-jump",
+  "note": "Shown from standing. In this one you start seated, holding dumbbells."
+ },
+ "fx_Dumbbell_Tricep_Extension__Pronated_Grip": {
+  "like": "dumbbell-lying-triceps-extension",
+  "note": "Shown palms facing in. Turn your palms to face your feet."
+ },
+ "fx_Elevated_Back_Lunge": {
+  "like": "barbell-reverse-lunge",
+  "note": "Shown from the floor. In this one your front foot stays on a low platform."
+ },
+ "fx_Elevated_Cable_Rows": {
+  "like": "cable-seated-row",
+  "note": "Shown on a normal seat. Here you sit on a raised platform."
+ },
+ "fx_Fast_Skipping": {
+  "like": "a-skip",
+  "note": "Shown at a steady pace. In this one, keep the skips quick and low."
+ },
+ "fx_Floor_Press_with_Chains": {
+  "like": "barbell-floor-press",
+  "note": "Shown without chains. They make the bar heavier as you press it up."
+ },
+ "fx_Forward_Drag_with_Press": {
+  "like": "forward-sled-drag",
+  "note": "Shown: the drag. Add a chest press with each step or two."
+ },
+ "fx_Hurdle_Hops": {
+  "like": "tuck-jump",
+  "note": "Shown on the spot. In this one you jump forward over hurdles without stopping."
+ },
+ "fx_Front_Cone_Hops_or_hurdle_hops": {
+  "like": "tuck-jump",
+  "note": "Shown on the spot. In this one you hop forward over a row of cones."
+ },
+ "fx_Lateral_Cone_Hops": {
+  "like": "lateral-line-hop",
+  "note": "Shown over a line. In this one you hop sideways over cones."
+ },
+ "fx_Full_Range_Of_Motion_Lat_Pulldown": {
+  "like": "cable-crossover-lat-pulldown",
+  "note": "Same movement with a cable in each hand. Turn your palms towards you as you pull."
+ },
+ "fx_Good_Morning_off_Pins": {
+  "like": "barbell-good-morning",
+  "note": "Shown without pins. Here the bar starts each rep from the rack's safety pins."
+ },
+ "fx_Hanging_Bar_Good_Morning": {
+  "like": "barbell-good-morning",
+  "note": "Shown with a free bar. Here it hangs from chains or straps at the bottom."
+ },
+ "fx_Groin_and_Back_Stretch": {
+  "like": "butterfly-stretch",
+  "note": "Shown upright. In this one, fold forward from the hips."
+ },
+ "fx_High_Cable_Curls": {
+  "like": "cable-lying-curl",
+  "note": "Same curl, lying under a high cable."
+ },
+ "fx_Hip_Circles_prone": {
+  "like": "fire-hydrant",
+  "note": "Shown: the lift to the side. In this one, draw a full circle with the knee."
+ },
+ "fx_Hip_Extension_with_Bands": {
+  "like": "cable-glute-kickback",
+  "note": "Shown on a cable. Loop the band round your ankle and a low anchor instead."
+ },
+ "fx_Hip_Flexion_with_Band": {
+  "like": "band-hip-flexor-march",
+  "note": "Shown with a small band round both feet. Here the band is fixed low behind you."
+ },
+ "fx_Hyperextensions_With_No_Hyperextension_Bench": {
+  "like": "back-extension",
+  "note": "Shown on the bench made for it. Here a partner holds your legs on a flat bench."
+ },
+ "fx_Iron_Crosses_stretch": {
+  "like": "prone-scorpion",
+  "note": "Same movement, seen from another side."
+ },
+ "fx_Isometric_Neck_Exercise___Front_And_Back": {
+  "like": "isometric-neck-press",
+  "note": "Press front, then back, without letting your head move."
+ },
+ "fx_Isometric_Neck_Exercise___Sides": {
+  "like": "isometric-neck-press",
+  "note": "Press against the side of your head, then change sides."
+ },
+ "fx_Jerk_Balance": {
+  "like": "barbell-split-jerk",
+  "note": "Shown: the full jerk. Here your feet start part-way into the split."
+ },
+ "fx_Kettlebell_Dead_Clean": {
+  "like": "kettlebell-hang-clean",
+  "note": "Shown from the hang. Here each rep starts from the floor."
+ },
+ "fx_Kettlebell_Pass_Between_The_Legs": {
+  "like": "kettlebell-figure-8",
+  "note": "Same pass between the legs, seen from another side."
+ },
+ "fx_Knee_Across_The_Body": {
+  "like": "lying-spinal-twist",
+  "note": "Same stretch, seen from another side."
+ },
+ "fx_Kneeling_Cable_Crunch_With_Alternating_Oblique_Twists": {
+  "like": "cable-kneeling-crunch",
+  "note": "Shown straight down. In this one, turn an elbow to the opposite knee each time."
+ },
+ "fx_Landmine_Linear_Jammer": {
+  "like": "barbell-landmine-press",
+  "note": "Shown pressing from the chest. In this one, start low and drive up from the legs."
+ },
+ "fx_Single_Arm_Linear_Jammer": {
+  "like": "barbell-single-arm-landmine-press",
+  "note": "Shown pressing from the shoulder. In this one, drive up from the legs as you press."
+ },
+ "fx_Lateral_Bound": {
+  "like": "skater-hop",
+  "note": "Same bound from side to side. Push off for distance and land balanced."
+ },
+ "fx_Latissimus_Dorsi_SMR": {
+  "like": "foam-roller-side-lat-stretch",
+  "note": "Same position. Roll slowly and pause where it is tight."
+ },
+ "fx_Leg_Over_Floor_Press": {
+  "like": "kettlebell-single-arm-floor-press",
+  "note": "Shown lying straight. In this one, cross the leg on the pressing side over the other."
+ },
+ "fx_Rear_Leg_Raises": {
+  "like": "donkey-kick",
+  "note": "Shown with the knee bent. In this one, straighten the leg as you lift it."
+ },
+ "fx_Linear_Acceleration_Wall_Drill": {
+  "like": "wall-high-knee",
+  "note": "Same drill, seen from another side."
+ },
+ "fx_Linear_3_Part_Start_Technique": {
+  "like": "sprint",
+  "note": "Shown: the sprint. This drill practises its first three steps from a set start."
+ },
+ "fx_Log_Lift": {
+  "like": "barbell-clean-and-press",
+  "note": "Shown with a bar. A log is rolled up the body to the chest, then pressed."
+ },
+ "fx_Low_Pulley_Row_To_Neck": {
+  "like": "cable-seated-row",
+  "note": "Shown pulling to the waist. In this one, pull a rope to your neck with elbows high."
+ },
+ "fx_Lying_Close_Grip_Bar_Curl_On_High_Pulley": {
+  "like": "cable-lying-curl",
+  "note": "Same curl, lying under a high cable. Keep your hands close together on the bar."
+ },
+ "fx_Lying_Hamstring": {
+  "like": "lying-hamstring-stretch",
+  "note": "Shown alone. A partner can hold the leg for you."
+ },
+ "fx_Lying_Glute": {
+  "like": "knees-to-chest-stretch",
+  "note": "Shown alone with both knees. Here a partner presses one knee towards you."
+ },
+ "fx_Lying_High_Bench_Barbell_Curl": {
+  "like": "barbell-spider-curl",
+  "note": "Shown on an incline bench. Here the bench is flat and high."
+ },
+ "fx_Lying_Machine_Squat": {
+  "like": "hack-squat",
+  "note": "Shown on a hack squat. Here you lie flat and push the platform away."
+ },
+ "fx_Lying_Prone_Quadriceps": {
+  "like": "lying-quad-stretch",
+  "note": "Shown alone. Here a partner bends the knee for you."
+ },
+ "fx_Middle_Back_Shrug": {
+  "like": "dumbbell-incline-row",
+  "note": "Shown: a row on the same bench. In this one, keep your arms straight and only squeeze your shoulder blades."
+ },
+ "fx_Middle_Back_Stretch": {
+  "like": "standing-torso-rotation",
+  "note": "Same stretch, seen from another side."
+ },
+ "fx_Muscle_Snatch": {
+  "like": "barbell-power-snatch",
+  "note": "Shown with a small dip under the bar. In this one, keep your legs straight and press the bar out."
+ },
+ "fx_Narrow_Stance_Leg_Press": {
+  "like": "leg-press",
+  "note": "Shown with a normal stance. Put your feet close together."
+ },
+ "fx_One_Arm_High_Pulley_Cable_Side_Bends": {
+  "like": "cable-side-bend",
+  "note": "Shown with a low cable. Here you pull down from a high one."
+ },
+ "fx_One_Arm_Long_Bar_Row": {
+  "like": "barbell-single-arm-landmine-row",
+  "note": "Same row, with one end of the bar fixed."
+ },
+ "fx_One_Arm_Open_Palm_Kettlebell_Clean": {
+  "like": "kettlebell-hang-clean",
+  "note": "Shown with a closed grip. In this one, let go of the handle and catch the bell on an open palm."
+ },
+ "fx_Open_Palm_Kettlebell_Clean": {
+  "like": "kettlebell-hang-clean",
+  "note": "Shown with a closed grip. In this one, let go of the handle and catch the bell on open palms."
+ },
+ "fx_One_Handed_Hang": {
+  "like": "dead-hang",
+  "note": "Shown with two hands. Here you hang from one."
+ },
+ "fx_One_Knee_To_Chest": {
+  "like": "knees-to-chest-stretch",
+  "note": "Shown with both knees. Here you hug one and keep the other leg down."
+ },
+ "fx_Pallof_Press_With_Rotation": {
+  "like": "cable-pallof-press",
+  "note": "Shown: the press. Then turn your body away from the cable with arms straight."
+ },
+ "fx_Peroneals_SMR": {
+  "like": "foam-roller-calf-roll",
+  "note": "Shown on the calf. Turn onto your side so the outside of the lower leg is on the roller."
+ },
+ "fx_Physioball_Hip_Bridge": {
+  "like": "bodyweight-hip-thrust",
+  "note": "Shown on a bench. Here your upper back rests on a ball."
+ },
+ "fx_Platform_Hamstring_Slides": {
+  "like": "sliding-leg-curl",
+  "note": "Same slide, seen from another side."
+ },
+ "fx_Power_Partials": {
+  "like": "dumbbell-lateral-raise",
+  "note": "Same raise, with your palms facing your body."
+ },
+ "fx_Prone_Manual_Hamstring": {
+  "like": "lying-leg-curl",
+  "note": "Shown on a machine. Here a partner resists your heels."
+ },
+ "fx_Push_Ups_With_Feet_On_An_Exercise_Ball": {
+  "like": "decline-push-up",
+  "note": "Shown with feet on a bench. A ball is less steady, so brace harder."
+ },
+ "fx_Pushups_Close_and_Wide_Hand_Positions": {
+  "like": "push-up",
+  "note": "Shown at normal width. Do some with hands close together and some with hands wide."
+ },
+ "fx_Recumbent_Bike": {
+  "like": "stationary-bike",
+  "note": "Shown on an upright bike. Here you sit back with legs in front of you."
+ },
+ "fx_Return_Push_from_Stance": {
+  "like": "medicine-ball-chest-pass",
+  "note": "Shown standing. In this one you start in a low stance and push the ball to a partner."
+ },
+ "fx_Reverse_Band_Power_Squat": {
+  "like": "barbell-low-bar-back-squat",
+  "note": "Shown without bands. Hung from the rack, they lighten the bottom of the squat."
+ },
+ "fx_Squat_with_Bands": {
+  "like": "barbell-back-squat",
+  "note": "Shown without bands. They make the bar heavier as you stand up."
+ },
+ "fx_Squat_with_Chains": {
+  "like": "barbell-back-squat",
+  "note": "Shown without chains. They make the bar heavier as you stand up."
+ },
+ "fx_Squat_with_Plate_Movers": {
+  "like": "barbell-back-squat",
+  "note": "Shown: a regular squat. The steps below say where the plates go."
+ },
+ "fx_Reverse_Band_Sumo_Deadlift": {
+  "like": "barbell-sumo-deadlift",
+  "note": "Shown without bands. Hung from the rack, they lighten the bottom of the lift."
+ },
+ "fx_Sumo_Deadlift_with_Bands": {
+  "like": "barbell-sumo-deadlift",
+  "note": "Shown without bands. They make the bar heavier towards the top."
+ },
+ "fx_Sumo_Deadlift_with_Chains": {
+  "like": "barbell-sumo-deadlift",
+  "note": "Shown without chains. They make the bar heavier towards the top."
+ },
+ "fx_Reverse_Flyes_With_External_Rotation": {
+  "like": "dumbbell-incline-reverse-fly",
+  "note": "Shown: the fly. As you lift, also turn your thumbs up and back."
+ },
+ "fx_Reverse_Plate_Curls": {
+  "like": "dumbbell-reverse-curl",
+  "note": "Shown with dumbbells. Here you hold a plate by its sides, palms down."
+ },
+ "fx_Rickshaw_Carry": {
+  "like": "trap-bar-farmers-walk",
+  "note": "Shown with a trap bar. A rickshaw frame is lifted and carried the same way."
+ },
+ "fx_Rickshaw_Deadlift": {
+  "like": "trap-bar-deadlift",
+  "note": "Shown with a trap bar. A rickshaw frame is lifted the same way."
+ },
+ "fx_Rocket_Jump": {
+  "like": "jump-squat",
+  "note": "Same jump, reaching up as high as you can."
+ },
+ "fx_Rocky_Pull_Ups_Pulldowns": {
+  "like": "pull-up",
+  "note": "Shown to the front. In this one, alternate: chin over the bar, then behind the neck."
+ },
+ "fx_Romanian_Deadlift_from_Deficit": {
+  "like": "barbell-romanian-deadlift",
+  "note": "Shown from the floor. Here you stand on a low platform for more range."
+ },
+ "fx_Round_The_World_Shoulder_Stretch": {
+  "like": "band-shoulder-pass-through",
+  "note": "Shown with a band. A stick works the same way."
+ },
+ "fx_Sandbag_Load": {
+  "like": "sandbag-shouldering",
+  "note": "Shown: the lift. Here you carry the bag and set it on a platform."
+ },
+ "fx_Keg_Load": {
+  "like": "sandbag-shouldering",
+  "note": "Shown with a sandbag. Here you lift a keg and set it on a platform."
+ },
+ "fx_Atlas_Stones": {
+  "like": "sandbag-shouldering",
+  "note": "Shown with a sandbag. Here you hug a stone, stand, and set it on a platform."
+ },
+ "fx_Seated_Band_Hamstring_Curl": {
+  "like": "seated-leg-curl",
+  "note": "Shown on a machine. Anchor a band low in front of a bench instead."
+ },
+ "fx_Seated_Hamstring": {
+  "like": "seated-hamstring-stretch",
+  "note": "Shown alone. Here a partner presses gently on your back."
+ },
+ "fx_Seated_Head_Harness_Neck_Resistance": {
+  "like": "plate-neck-extension",
+  "note": "Shown lying with a plate. Here you sit, and the weight hangs from a harness."
+ },
+ "fx_Seated_Leg_Tucks": {
+  "like": "seated-knee-tuck",
+  "note": "Shown on the floor. Here you sit on the edge of a bench."
+ },
+ "fx_See_Saw_Press_Alternating_Side_Press": {
+  "like": "dumbbell-alternating-shoulder-press",
+  "note": "Shown upright. In this one, lean slightly away from the arm that presses."
+ },
+ "fx_Shotgun_Row": {
+  "like": "cable-single-arm-rotational-row",
+  "note": "Shown at chest height. Here the cable is low, and your palm turns up as you pull."
+ },
+ "fx_Side_To_Side_Chins": {
+  "like": "archer-pull-up",
+  "note": "Shown with a wide grip. In this one, pull your chin to one hand, then the other."
+ },
+ "fx_Single_Arm_Cable_Crossover": {
+  "like": "cable-standing-chest-fly",
+  "note": "Shown with both arms. Here you work one at a time."
+ },
+ "fx_Single_Cone_Sprint_Drill": {
+  "like": "shuttle-run",
+  "note": "Shown between two lines. Here you run round one cone and back."
+ },
+ "fx_Single_Leg_High_Box_Squat": {
+  "like": "pistol-squat",
+  "note": "Shown without a box. Here you sit back onto a high box and stand up on one leg."
+ },
+ "fx_Single_Leg_Hop_Progression": {
+  "like": "single-leg-hop",
+  "note": "Shown one hop at a time. Link several, landing on the same foot."
+ },
+ "fx_Single_Leg_Lateral_Hop": {
+  "like": "single-leg-hop",
+  "note": "Shown forward. In this one you hop sideways over a cone."
+ },
+ "fx_Single_Leg_Butt_Kick": {
+  "like": "single-leg-hop",
+  "note": "Shown: the hop. In this one, pull the heel up to your glutes in the air."
+ },
+ "fx_Single_Leg_Push_off": {
+  "like": "single-leg-box-jump",
+  "note": "Shown landing on the box. In this one, one foot starts on it and pushes you straight up."
+ },
+ "fx_Sled_Overhead_Backward_Walk": {
+  "like": "backward-sled-drag",
+  "note": "Shown with arms down. In this one, hold the handles overhead."
+ },
+ "fx_Sled_Overhead_Triceps_Extension": {
+  "like": "cable-overhead-triceps-extension",
+  "note": "Shown on a cable. Here the straps pull a sled along behind you."
+ },
+ "fx_Sled_Reverse_Flye": {
+  "like": "band-reverse-fly",
+  "note": "Shown with a band. Here the straps pull a sled towards you."
+ },
+ "fx_Sled_Row": {
+  "like": "sled-pull",
+  "note": "Shown hand over hand. Here you row both handles, step back, and row again."
+ },
+ "fx_Smith_Machine_Hang_Power_Clean": {
+  "like": "barbell-hang-power-clean",
+  "note": "Shown with a free bar. In a Smith machine the bar runs on rails."
+ },
+ "fx_Smith_Machine_Pistol_Squat": {
+  "like": "pistol-squat",
+  "note": "Shown without weight. Here you hold a Smith machine bar on your shoulders."
+ },
+ "fx_Smith_Machine_Stiff_Legged_Deadlift": {
+  "like": "smith-machine-romanian-deadlift",
+  "note": "Same hinge. Keep your knees straighter and lower the bar further."
+ },
+ "fx_Speed_Band_Overhead_Triceps": {
+  "like": "band-overhead-triceps-extension",
+  "note": "Shown standing on the band. Here it is fixed behind you, and you lean on an incline bench."
+ },
+ "fx_Spider_Crawl": {
+  "like": "bear-crawl",
+  "note": "Shown with knees under you. In this one, stay low and bring each knee out to the elbow."
+ },
+ "fx_Split_Clean": {
+  "like": "barbell-clean",
+  "note": "Shown landing in a squat. In this one your feet land split, one forward and one back."
+ },
+ "fx_Split_Snatch": {
+  "like": "barbell-snatch",
+  "note": "Shown landing in a squat. In this one your feet land split, one forward and one back."
+ },
+ "fx_Standing_Biceps_Stretch": {
+  "like": "wall-biceps-stretch",
+  "note": "Shown against a wall. Here you clasp your hands behind you and lift."
+ },
+ "fx_Standing_Elevated_Quad_Stretch": {
+  "like": "couch-stretch",
+  "note": "Shown kneeling. Here you stand with one foot on a bench behind you."
+ },
+ "fx_Standing_Hip_Flexors": {
+  "like": "kneeling-hip-flexor-stretch",
+  "note": "Shown kneeling. Here you stay standing in the split."
+ },
+ "fx_Standing_Low_Pulley_Deltoid_Raise": {
+  "like": "cable-single-arm-lateral-raise",
+  "note": "Same raise, seen from another side."
+ },
+ "fx_Standing_Soleus_And_Achilles_Stretch": {
+  "like": "bent-knee-wall-calf-stretch",
+  "note": "Shown against a wall. The back knee stays bent."
+ },
+ "fx_Step_up_with_Knee_Raise": {
+  "like": "step-up",
+  "note": "Shown: the step. At the top, drive the other knee up to hip height."
+ },
+ "fx_Straight_Bar_Bench_Mid_Rows": {
+  "like": "barbell-bent-over-row",
+  "note": "Shown on the floor. Here you stand on a bench for more range."
+ },
+ "fx_Straight_Raises_on_Incline_Bench": {
+  "like": "barbell-front-raise",
+  "note": "Shown standing. Here you lie face down on an incline bench."
+ },
+ "fx_Torso_Rotation": {
+  "like": "standing-torso-rotation",
+  "note": "Shown empty-handed. Here you hold a ball in front of you."
+ },
+ "fx_Tricep_Side_Stretch": {
+  "like": "cross-body-shoulder-stretch",
+  "note": "Same stretch, seen from another side."
+ },
+ "fx_Upright_Row___With_Bands": {
+  "like": "cable-upright-row",
+  "note": "Shown on a cable. Stand on the band instead."
+ },
+ "fx_Vertical_Swing": {
+  "like": "kettlebell-american-swing",
+  "note": "Shown with a kettlebell. Here you swing one dumbbell, and leave the floor at the top."
+ },
+ "fx_Weighted_Sit_Ups___With_Bands": {
+  "like": "weighted-sit-up",
+  "note": "Shown on the floor with a weight. Here you use a decline bench, and a band adds the resistance."
+ },
+ "fx_Wide_Stance_Stiff_Legs": {
+  "like": "barbell-stiff-leg-deadlift",
+  "note": "Shown with feet under your hips. Take a wide stance."
+ },
+ "fx_Windmills": {
+  "like": "lying-spinal-twist",
+  "note": "Shown with the knee bent. In this one, keep the leg straight as it crosses."
+ },
+ "ff_kickstand_rdl": {
+  "like": "dumbbell-kickstand-deadlift",
+  "note": "Shown with the back foot on a box. Here its toes rest on the floor just behind you, and you hold one dumbbell."
+ },
+ "ff_suitcase_march": {
+  "like": "dumbbell-suitcase-carry",
+  "note": "Shown walking. In this one, march on the spot."
+ },
+ "ff_front_rack_march": {
+  "like": "kettlebell-rack-carry",
+  "note": "Shown walking. In this one, march on the spot with one kettlebell."
+ },
+ "ff_wall_slide": {
+  "like": "wall-slide",
+  "note": "Shown with your back to the wall. In this one, face it and slide your forearms up."
+ },
+ "ff_split_squat_hold": {
+  "like": "split-squat",
+  "note": "Shown moving. In this one, hold the lower position with a hand on a support."
+ },
+ "ff_seated_hip_lift": {
+  "like": "seated-leg-raise",
+  "note": "Shown on a bench with both legs. Here you sit on the floor and lift one straight leg at a time."
+ },
+ "ff_deadbug_wall_press": {
+  "like": "dead-bug",
+  "note": "Shown moving arms and legs. In this one, your hands stay pressed into a wall behind your head."
+ },
+ "ff_bear_tap": {
+  "like": "bear-plank",
+  "note": "Shown: the hold. From here, tap one shoulder, then the other."
+ },
+ "ff_bridge_squeeze": {
+  "like": "glute-bridge",
+  "note": "Shown without a cushion. Squeeze one between your knees throughout."
+ },
+ "ff_prone_swimmer": {
+  "like": "prone-y-t-w-raise",
+  "note": "Shown with the chest lifted. In this one, keep it down and sweep your arms slowly to your hips."
+ },
+ "ff_frog_squat": {
+  "like": "bodyweight-sumo-squat",
+  "note": "Shown deep. In this one, stay shallow and let your knees follow your toes."
+ },
+ "ff_kb_suitcase_deadlift": {
+  "like": "barbell-suitcase-deadlift",
+  "note": "Shown with a bar. Hold a kettlebell at one side instead."
+ },
+ "wgr_79": {
+  "like": "dumbbell-rear-delt-row",
+  "note": "Same row. Keep your elbows as high as you can."
+ },
+ "wgr_975": {
+  "like": "dumbbell-single-arm-curl",
+  "note": "Shown with a dumbbell. The curl is the same with a kettlebell."
+ },
+ "wgr_1479": {
+  "like": "sit-up",
+  "note": "Shown: the sit-up. At the top, drive an elbow across."
+ },
+ "wgr_1889": {
+  "like": "bench-lying-leg-raise",
+  "note": "Shown on a flat bench. Here the bench is on a decline."
+ },
+ "wgr_1916": {
+  "like": "planche",
+  "note": "Shown with straight legs. In this one, keep your knees tucked to your chest."
+ }
+}

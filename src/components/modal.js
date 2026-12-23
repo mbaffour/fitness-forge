@@ -4,9 +4,11 @@
 //          cues → errors → video → ref
 // ════════════════════════════════════
 
+import { exerciseBriefHTML } from './session-view.js';
+import { muscleFigure } from './analytics.js';
 import { GIF_BASE, EXERCISE_GIFS, GIF_ATTRIBUTION } from '../data/exercise-gifs.js';
 import { WG_BASE, WG_ATTRIBUTION, WG_ATTRIBUTION_URL, EXERCISE_ANIM } from '../data/exercise-anim.js';
-import { EXERCISE_LOOPS, EXERCISE_CLIPS, LOOP_BASE, CLIP_BASE, LOOP_CREDIT, CLIP_CREDIT } from '../data/exercise-media.js';
+import { EXERCISE_LOOPS, EXERCISE_CLIPS, EXERCISE_NEAR, LOOP_BASE, CLIP_BASE, LOOP_CREDIT, CLIP_CREDIT } from '../data/exercise-media.js';
 import { exerciseVideoHTML, mountExerciseVideo } from './exercise-video.js';
 let disposeExerciseVideo = () => {};
 
@@ -91,7 +93,7 @@ function _staticPreview(ex, cls, name) {
 const _stillMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches || false;
 export const demoFor = (id) => (id && Object.hasOwn(EXERCISE_CLIPS, id) ? { kind: 'clip', src: `${CLIP_BASE}${EXERCISE_CLIPS[id].f}.mp4` }
   : id && Object.hasOwn(EXERCISE_LOOPS, id) ? { kind: 'loop', src: `${LOOP_BASE}${EXERCISE_LOOPS[id]}.mp4` } : null);
-export const hasMotion = (id) => !!(demoFor(id) || EXERCISE_ANIM[id]);
+export const hasMotion = (id) => !!(demoFor(id) || EXERCISE_ANIM[id] || EXERCISE_NEAR[id]);
 
 // `preload="none"` and no src yet: a view that is never opened costs nothing.
 // startDemos() fills the src in when its view is on screen.
@@ -158,6 +160,9 @@ function mediaViews(ex) {
   if (id && Object.hasOwn(EXERCISE_CLIPS, id)) v.push({ k: 'clip', label: 'Video', html: demoPlayerHTML('clip', `${CLIP_BASE}${EXERCISE_CLIPS[id].f}.mp4`, name), credit: demoCreditHTML(id, 'clip') });
   if (id && Object.hasOwn(EXERCISE_LOOPS, id)) v.push({ k: 'loop', label: 'Animation', html: demoPlayerHTML('loop', `${LOOP_BASE}${EXERCISE_LOOPS[id]}.mp4`, name), credit: demoCreditHTML(id, 'loop') });
   else if (id && !ex.coached && (EXERCISE_ANIM[id] || EXERCISE_GIFS[id])) v.push({ k: 'draw', label: 'Animation', html: drawnDemoHTML(ex), credit: EXERCISE_ANIM[id] ? `Animation: ${_link(WG_ATTRIBUTION_URL, WG_ATTRIBUTION)}` : `Animation ${GIF_ATTRIBUTION}` });
+  // Nothing of its own: the closest movement, always with what is different.
+  const near = !v.length && id && Object.hasOwn(EXERCISE_NEAR, id) ? EXERCISE_NEAR[id] : null;
+  if (near) v.push({ k: 'loop', label: 'Animation', html: demoPlayerHTML('loop', `${LOOP_BASE}${near[0]}.mp4`, name) + `<p class="ex-near"><b>Closest match.</b> ${near[1]}</p>`, credit: demoCreditHTML(id, 'loop') });
   if (ex?.imgKey) v.push({ k: 'photo', label: 'Photos', html: _staticPreview(ex, cls, name), credit: 'Photos: free-exercise-db · public domain' });
   else if (ex?.img?.src) v.push({ k: 'photo', label: ex.img.src2 ? 'Photos' : 'Photo', html: _staticPreview(ex, cls, name), credit: imgCreditHTML(ex) });
   return v;
@@ -278,7 +283,7 @@ export function exThumbHTML(ex) {
   else if (wg) src = `${WG_BASE}${wg.slug}/frame-1.svg`;
   else if (EXERCISE_GIFS[ex.id]) src = `${GIF_BASE}${EXERCISE_GIFS[ex.id]}`;
   else if (ex.img?.src) src = _creditedSrc(ex);
-  if (!src) return '<span class="ex-thumb ex-thumb-none" aria-hidden="true"></span>';
+  if (!src) return `<span class="ex-thumb is-mus" aria-hidden="true">${muscleFigure(ex.groups?.[0] || 'core')}</span>`;
   // The URL of a SECOND frame, if the movement has one — workout-guide ships
   // three frames per animation, free-exercise-db two photos (start and end).
   // It is not loaded here: hovering 153 rows' worth of second frames would add
@@ -324,7 +329,7 @@ export function showExerciseModal(ex) {
   <div class="modal-head">
     <div style="flex:1;min-width:0">
       <h2 class="modal-title">${ex.name}</h2>
-      <div class="modal-sub">${[ex.muscle, ex.type && ex.type[0].toUpperCase() + ex.type.slice(1), ex.diff === 'beg' ? 'Beginner' : ex.diff === 'int' ? 'Intermediate' : 'Advanced', isCali ? 'Calisthenics' : ''].filter(Boolean).join(' · ')}</div>
+      <div class="modal-sub">${[ex.type && ex.type[0].toUpperCase() + ex.type.slice(1), ex.diff === 'beg' ? 'Beginner' : ex.diff === 'int' ? 'Intermediate' : 'Advanced', isCali ? 'Calisthenics' : ''].filter(Boolean).join(' · ')}</div>
     </div>
     <button class="modal-close" onclick="closeExModal()" aria-label="Close">✕</button>
   </div>
@@ -335,12 +340,7 @@ export function showExerciseModal(ex) {
     ${exPreviewHTML(ex)}
 
     <!-- ── MUSCLES TRAINED ─────────────── -->
-    ${(primary.length || secondary.length || stabilizers.length) ? `
-    <div class="sec-head" style="margin-bottom:12px">Muscles</div>
-    <div style="margin-bottom:20px">
-      <dl class="mus-list">${[['Primary', primary], ['Secondary', secondary], ['Stabilizers', stabilizers]].filter(([, l]) => l.length).map(([k, l]) => `<div><dt>${k}</dt><dd>${l.map((m) => m[0].toUpperCase() + m.slice(1)).join(', ')}</dd></div>`).join('')}</dl>
-    </div>
-    ` : ''}
+    ${exerciseBriefHTML(ex, [['Primary', primary], ['Secondary', secondary], ['Stabilizers', stabilizers]])}
 
     <!-- ── INTERACTIVE WALKTHROUGH ───── -->
     ${_tut.steps.length ? `
@@ -400,7 +400,7 @@ export function showExerciseModal(ex) {
   const dialog = overlay.querySelector('.modal');
   dialog.setAttribute('role', 'dialog');
   dialog.setAttribute('aria-modal', 'true');
-  const title = dialog.querySelector('.modal-head .display');
+  const title = dialog.querySelector('.modal-head .modal-title');
   if (title) { title.id = 'ex-modal-title'; dialog.setAttribute('aria-labelledby', 'ex-modal-title'); }
   overlay.addEventListener('keydown', _trapTab);
   document.body.appendChild(overlay);

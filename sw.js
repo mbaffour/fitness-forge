@@ -65,6 +65,8 @@ const PRECACHE = [
   './src/engine/gamify.js',
   './src/engine/bmr.js',
   './src/engine/health-import.js',
+  './src/engine/recovery.js',
+  './src/components/session-view.js',
   './src/data/exercises.js',
   './src/data/exercises-library.js',
   './src/data/exercise-gifs.js',

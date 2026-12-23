@@ -804,6 +804,10 @@ export function isStrengthExercise(ex) {
   return !NOT_STRENGTH_RE.test(name) && !CARDIO_GAIT_RE.test(name.trim());
 }
 
+// Sprints and shuffles are conditioning. They stay in the library and in
+// Stations, but are never the pick for a set of eight.
+const DRILL_RE = /\bsprints?\b|sprint-|shuffle\b/i;
+
 // Lower is better. Movements that train this group as their PRIMARY target
 // rank above ones that only hit it as a secondary, and hand-authored entries
 // (short curated ids, with form cues) above the bulk-imported workout-guide
@@ -813,7 +817,8 @@ export function stapleRank(ex, groupId) {
   // `curated` is an explicit promotion, used by the dumbbell coaching overlay:
   // those entries keep their generated wg_ ids (renaming would orphan every
   // logged set and PR against them) but rank as the staples they are.
-  const source  = ex.curated ? 0
+  const source  = DRILL_RE.test(ex.name || '') ? 3
+                : ex.curated ? 0
                 : /^fx_/.test(ex.id) ? 2
                 : /^wg_/.test(ex.id) ? 1
                 : 0;

@@ -14,6 +14,7 @@ The drawn animations in `media/loops/` are from the
 - **Changes:** converted from GIF to small silent H.264 video.
 - **Credit shown in-app:** under each animation, linked to the source.
 - Which exercise uses which file is reviewed by hand in `tools/data/loops.json`;
+  exercises that show the closest movement, with a note, are in `tools/data/near.json`;
   generator `tools/build-media.mjs` → `src/data/exercise-media.js`.
 
 ## Filmed demos: wger (CC BY-SA 4.0)

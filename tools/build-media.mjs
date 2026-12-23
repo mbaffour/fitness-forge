@@ -7,6 +7,9 @@
 //           exercise ids to theirs; every pair was checked by eye against the
 //           exercise's own photo or drawing (same lift, same equipment), and
 //           about 120 near-misses with the right name were refused.
+//   near  — the same dataset, for exercises it does not have: the closest
+//           movement, never shown without its note saying what is different
+//           (tools/data/near.json, each pair also checked by eye).
 //   clips — filmed exercises from wger.de, CC BY-SA 4.0. tools/data/clips.json
 //           holds the video, the cut and the exercises it fits. The cut points
 //           are where start and end frames match, so the loop does not jump.
@@ -29,12 +32,13 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const at = process.argv.indexOf('--dataset');
 const dataset = at > 0 ? resolve(process.argv[at + 1]) : '';
 const json = (f) => JSON.parse(readFileSync(join(ROOT, 'tools/data', f), 'utf8'));
-const loops = json('loops.json'), clips = json('clips.json');
+const loops = json('loops.json'), clips = json('clips.json'), near = json('near.json');
 const { EXERCISES } = await import('../src/data/exercises.js');
 
 const bad = [];
 const slugOk = (s) => /^[a-z0-9-]+$/.test(s);
 for (const [id, slug] of Object.entries(loops)) if (!Object.hasOwn(EXERCISES, id) || !slugOk(slug)) bad.push(id);
+for (const [id, n] of Object.entries(near)) if (!Object.hasOwn(EXERCISES, id) || !slugOk(n.like) || !n.note || /[<>"]/.test(n.note) || Object.hasOwn(loops, id)) bad.push(id);
 for (const c of clips) for (const id of c.for) if (!Object.hasOwn(EXERCISES, id) || !slugOk(c.name)) bad.push(id);
 if (bad.length) { console.error('unknown exercises or bad names:', bad.join(', ')); process.exit(1); }
 
@@ -43,7 +47,7 @@ mkdirSync(loopDir, { recursive: true }); mkdirSync(clipDir, { recursive: true })
 const h264 = (input, filter, extra, out) => execFileSync('ffmpeg', ['-v', 'error', '-y', ...input, '-an', ...filter,
   '-c:v', 'libx264', '-preset', 'slow', ...extra, '-movflags', '+faststart', '-map_metadata', '-1', out]);
 
-const wantLoops = new Set(Object.values(loops)), wantClips = new Set(clips.map((c) => c.name));
+const wantLoops = new Set([...Object.values(loops), ...Object.values(near).map((n) => n.like)]), wantClips = new Set(clips.map((c) => c.name));
 for (const slug of wantLoops) {
   const out = join(loopDir, `${slug}.mp4`);
   if (existsSync(out)) continue;
@@ -71,7 +75,7 @@ writeFileSync(join(ROOT, 'src/data/exercise-media.js'), `// ══════�
 //
 //   Files are in media/. Loops: Open Exercises Dataset by Laurent Wu, CC BY 4.0.
 //   Clips: wger.de contributors, CC BY-SA 4.0. Both re-encoded; clips trimmed.
-//   ${Object.keys(loops).length} exercises have a loop (${wantLoops.size} files), ${Object.keys(clipMap).length} have a clip (${wantClips.size} files).
+//   ${Object.keys(loops).length} exercises have a loop and ${Object.keys(near).length} show the closest one (${wantLoops.size} files), ${Object.keys(clipMap).length} have a clip (${wantClips.size} files).
 // ═══════════════════════════════════════════
 export const LOOP_BASE = 'media/loops/';
 export const CLIP_BASE = 'media/clips/';
@@ -81,7 +85,11 @@ export const CLIP_CREDIT = { licence: 'CC BY-SA 4.0', licenceUrl: 'https://creat
 // exercise id → file name (media/loops/<name>.mp4)
 export const EXERCISE_LOOPS = ${JSON.stringify(loops)};
 
+// For exercises with no demo of their own: the closest movement (a loop file)
+// and what is different about it. The note is always shown with it.
+export const EXERCISE_NEAR = ${JSON.stringify(Object.fromEntries(Object.entries(near).map(([id, n]) => [id, [n.like, n.note]])))};
+
 // exercise id → { f: file name, x: wger exercise id, by: author }
 export const EXERCISE_CLIPS = ${JSON.stringify(clipMap)};
 `);
-console.log(`${Object.keys(loops).length} loops, ${Object.keys(clipMap).length} clips`);
+console.log(`${Object.keys(loops).length} loops, ${Object.keys(near).length} near matches, ${Object.keys(clipMap).length} clips`);

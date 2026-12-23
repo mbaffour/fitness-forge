@@ -3,12 +3,13 @@ import { rankWidgetHTML } from './achievements.js';
 import { p500DashCardHTML } from './project500.js';
 import { weeklyGoal, trainingWeek } from '../engine/gamify.js';
 import { buildPhaseWorkouts, buildTargets, goalNotes } from '../engine/generator.js';
-import { GOAL_OPTIONS, LEVEL_OPTIONS, PHASE_NAMES, PHASE_DESCS, EXERCISES, MUSCLE_GROUPS, goalsOf, goalNames, exerciseAvailable, toItemSet } from '../data/exercises.js';
+import { GOAL_OPTIONS, LEVEL_OPTIONS, PHASE_NAMES, PHASE_DESCS, EXERCISES, goalsOf, goalNames, exerciseAvailable, toItemSet } from '../data/exercises.js';
 import { calcBMR, calcTDEE, calcMacros, ACTIVITY_MULTIPLIERS } from '../engine/bmr.js';
 import { renderCardioLog } from './cardio-log.js';
 import { initStrengthChart, initVolumeChart, initWeeklyFrequencyChart, initMuscleFrequencyChart } from './charts.js';
 import { exPhotoURL, exThumbHTML } from './modal.js';
-import { renderBodyFigures, muscleLoadData } from './analytics.js';
+import { exRowHTML, exListHTML, sessionBriefHTML, muscleTileHTML, recoveryNow } from './session-view.js';
+import { freshSplit, byFreshness } from '../engine/recovery.js';
 import { photoLayer, pageHeader, toast } from './ui.js';
 import { requestNotifyPermission, setting, ALARMS, canRingSilent, applyAudioSettings, ring, hush, cue, speak } from './feedback.js';
 
@@ -35,19 +36,10 @@ const nSets = (w) => w.exercises.reduce((a, ex) => a + exSets(ex), 0);
 // Work plus the prescribed rest, rounded to 5 minutes.
 const estMinutes = (w) => Math.max(5, Math.round(w.exercises.reduce((a, ex) => a + exSets(ex) * (45 + (/min/.test(ex.rest || '') ? (parseInt(ex.rest) || 1) * 60 : parseInt(ex.rest) || 75)), 300) / 300) * 5);
 const esc = (x) => String(x ?? '').replace(/[<>"&]/g, '').replace(/'/g, '&#39;');
-const primaryLabel = (id) => (EXERCISES[id]?.groups || []).slice(0, 2).map((g) => MUSCLE_GROUPS.find((m) => m.id === g)?.label).filter(Boolean).join(', ');
 // Starts the logger with this session; used by the dashboard and Workout page.
 function startCall(w, dayName, phase) {
   const list = JSON.stringify(w.exercises.map((ex) => ({ id: ex.id, name: ex.name, sets: ex.sets, reps: ex.reps, muscle: ex.muscle }))).replace(/'/g, '&#39;');
   return `window.startActiveWorkout("${dayName}-phase${phase}", "${esc(w.label)}", ${list})`;
-}
-function exRowHTML(ex, { extra = '' } = {}) {
-  return `
-  <button class="ex-row" onclick="openExDetail('${ex.id}')">
-    ${exThumbHTML({ ...(EXERCISES[ex.id] || {}), id: ex.id })}
-    <span class="ex-row-main"><span class="ex-row-name">${ex.name}</span><span class="ex-row-sub">${extra || primaryLabel(ex.id)}</span></span>
-    <span class="ex-row-n">${ex.sets} × ${ex.reps}</span>
-  </button>`;
 }
 // A logged session as a list row: what, when, how much.
 function logRowHTML(l) {
@@ -113,7 +105,7 @@ function _todayCardHTML() {
     cta = '<button class="btn btn-secondary btn-lg w100" onclick="navigate(\'workout\')">View session</button>';
   } else if (has) {
     stats = stat(w.exercises.length, 'exercises') + stat(nSets(w), 'sets') + stat(`${estMinutes(w)}`, 'min');
-    list = `<div class="today-list">${w.exercises.slice(0, 3).map((e) => exRowHTML(e)).join('')}${w.exercises.length > 3 ? `<button class="today-more" onclick="navigate('workout')">${w.exercises.length - 3} more</button>` : ''}</div>`;
+    list = `${sessionBriefHTML(w.exercises)}<h3 class="brief-h">Exercises</h3><div class="today-list">${w.exercises.slice(0, 3).map((e) => exRowHTML(e)).join('')}${w.exercises.length > 3 ? `<button class="today-more" onclick="navigate('workout')">${w.exercises.length - 3} more</button>` : ''}</div>`;
     cta = `<button class="btn btn-fire btn-lg w100" onclick='${startCall(w, dayName, currentPhase)}'>Start workout</button>`;
   } else if (sched?.type === 'cardio') {
     cta = '<button class="btn btn-fire btn-lg w100" onclick="navigate(\'run\')">Start activity</button>';
@@ -128,8 +120,8 @@ function _todayCardHTML() {
   </div>
   <div class="today-body">
     ${stats ? `<div class="today-stats">${stats}</div>` : `<p class="dim today-note">${sched?.type === 'cardio' ? 'Easy to moderate effort. Track it live or log it afterwards.' : 'Easy movement, sleep and food. The next session is stronger for it.'}</p>`}
-    ${list}
     ${cta}
+    ${list}
   </div>
 </section>`;
 }
@@ -173,18 +165,20 @@ function _volumeCardHTML() {
 </section>`;
 }
 
-// What is still tired from the last four days, and what is ready.
+// How recovered each muscle is, freshest first, and the session that suits it.
+const SMALL = new Set(['lower_back', 'obliques', 'adductors', 'neck']);   // on the body map, not here
 function _recoveryCardHTML() {
-  if (!(state.sessions || []).length) return '';
-  const load = muscleLoadData('fatigue');
-  const names = (l) => l.map((g) => g.label).join(', ');
-  const tired = load.filter((g) => g.pct > 0.35).sort((a, b) => b.pct - a.pct).slice(0, 3);
-  const main = new Set(['chest', 'back', 'shoulders', 'quads', 'hamstrings', 'glutes', 'biceps', 'triceps', 'core', 'calves']);
-  const fresh = load.filter((g) => main.has(g.id) && g.pct <= 0.05).slice(0, 4);
+  if (!(state.sessions || []).length && !(state.cardioLog || []).length) return '';
+  const rec = recoveryNow(), split = freshSplit(rec);
+  const list = byFreshness(rec).filter((r) => !SMALL.has(r.id));
+  const name = (id) => rec.find((r) => r.id === id).label.toLowerCase();
+  const tired = list.filter((r) => r.status === 'tired').slice(-3).reverse();
+  const names = split ? split.muscles.map(name) : [];
   return `
-<section class="card rec-card"><div class="card-head"><h2>Recovery</h2><button class="sec-link" onclick="navigate('bodymap')">Body map</button></div>
-  <div class="rec-row">${renderBodyFigures(load)}
-    <dl><div><dt>Still recovering</dt><dd>${names(tired) || 'Nothing heavy in the last 4 days'}</dd></div><div><dt>Ready to train</dt><dd>${names(fresh) || 'Everything has been worked recently'}</dd></div></dl></div>
+<section class="card rec-card"><div class="card-head"><h2>Fresh muscles</h2><button class="sec-link" onclick="navigate('bodymap')">Body map</button></div>
+  <p class="rec-lead">${split ? `Freshest together: <b>${names.slice(0, -1).join(', ')}${names.length > 1 ? ' and ' : ''}${names.at(-1)}</b>.` : 'Everything has been worked hard lately. A rest day or a walk fits best.'}${tired.length ? ` Still recovering: ${tired.map((r) => r.label.toLowerCase()).join(', ')}.` : ''}</p>
+  <div class="mt-row">${list.map((r) => muscleTileHTML(r, r)).join('')}</div>
+  ${split ? `<button class="btn btn-secondary w100" onclick="bodyMapTarget(${JSON.stringify(split.muscles).replace(/"/g, "'")})">Build a ${split.label.toLowerCase()} session</button>` : ''}
 </section>`;
 }
 
@@ -243,7 +237,8 @@ function renderExerciseCard(workout, sched, currentPhase, dayName) {
 <section class="card wo-card">
   <div class="today-stats"><div><b>${workout.exercises.length}</b><span>exercises</span></div><div><b>${nSets(workout)}</b><span>sets</span></div><div><b>${estMinutes(workout)}</b><span>min</span></div></div>
   <button class="btn btn-fire btn-lg w100" onclick='${startCall(workout, dayName, currentPhase)}'>Start workout</button>
-  <div class="ex-list">${workout.exercises.map((ex) => exRowHTML(ex, { extra: [primaryLabel(ex.id), ex.rest ? `rest ${ex.rest}` : '', ex.note].filter(Boolean).join(' · ') })).join('')}</div>
+  ${sessionBriefHTML(workout.exercises)}
+  ${exListHTML(workout.exercises, (ex) => ({ below: ex.rest ? `rest ${ex.rest}` : '', extra: ex.note || '' }))}
 </section>
 `;
 }

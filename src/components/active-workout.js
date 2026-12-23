@@ -1,4 +1,5 @@
 import { exThumbHTML } from './modal.js';
+import { exFacts } from './session-view.js';
 import { summary as gamifySummary, enabled as gamifyEnabled, levelFor } from '../engine/gamify.js';
 import { getProgram } from '../data/programs.js';
 import { completedProgramKey } from './program-tools.js';
@@ -398,7 +399,6 @@ function renderExerciseBlock(ex, exIdx) {
 
   const doneSets = ex.sets.filter(s => s.completed && !s.warmup).length;
   const upcoming = Math.max(0, ex.targetSets - doneSets - 1);
-  const muscles = (exData?.groups || []).slice(0, 2).map(g => MUSCLE_GROUPS.find(m => m.id === g)?.label).filter(Boolean).join(', ');
   const target = ex.prescribed
     ? `${ex.prescribed.sets ? `${ex.prescribed.sets} × ` : ''}${ex.prescribed.reps || ex.targetReps}${ex.prescribed.weight ? ` at ${formatWeight(ex.prescribed.weight)}` : ''}${ex.prescribed.rir ? `, ${ex.prescribed.rir} reps in reserve` : ''}${ex.prescribed.sub ? ' (substitute)' : ''}${ex.prescribed.note ? `. ${ex.prescribed.note}` : ''}`
     : '';
@@ -425,7 +425,7 @@ function renderExerciseBlock(ex, exIdx) {
     <button class="sx-open" onclick="openExDetail('${ex.exId}')" title="How to do it">
       ${exThumbHTML({ id: ex.exId, ...(EXERCISES[ex.exId] || {}) })}
       <span class="ex-row-main"><span class="ex-row-name">${ex.exName}</span>
-        <span class="ex-row-sub">${[muscles, ex.unilateral ? 'per side' : '', pr ? `best ${formatWeight(pr.weight, false)} × ${pr.reps}` : ''].filter(Boolean).join(' · ')}</span></span>
+        <span class="ex-row-sub">${exFacts(ex.exId)}</span>${ex.unilateral || pr ? `<span class="ex-row-sub">${[ex.unilateral ? 'Per side' : '', pr ? `Best ${formatWeight(pr.weight, false)} × ${pr.reps}` : ''].filter(Boolean).join(' · ')}</span>` : ''}</span>
     </button>
     <button class="sx-more" aria-label="More for ${ex.exName}" aria-expanded="false" aria-controls="sx-menu-${exIdx}" onclick="toggleExMenu(${exIdx})">${icon('ellipsis')}</button>
   </header>

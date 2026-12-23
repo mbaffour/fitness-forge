@@ -8,7 +8,7 @@ import { muscleFigure } from './analytics.js';
 import { MUSCLE_GROUPS, getExercisesForGroup, rankedForGroup, EXERCISES } from '../data/exercises.js';
 import { state, formatWeight, weightUnitLabel } from '../store.js';
 import { suggestNextSet } from '../engine/overload.js';
-import { showExerciseModal, exThumbHTML } from './modal.js';
+import { exListHTML, sessionBriefHTML, perHand } from './session-view.js';
 
 // Rep schemes by intensity
 const SCHEMES = {
@@ -34,11 +34,9 @@ function weightSuggestion(exId, reps) {
     return sug.rationale ? { text: `${sug.reps ?? reps} reps`, note: sug.rationale } : null;
   }
   const ex = EXERCISES[exId];
-  const perHand = (ex?.requires || []).some(r => r === 'dumbbells' || r === 'kettlebell')
-    && !/goblet|single[- ]?arm|one[- ]?arm|suitcase|swing/i.test(ex?.name || '');
   const unit = weightUnitLabel();
   return {
-    text: `${formatWeight(sug.weight, false)} ${unit}${perHand ? ' per hand' : ''}`,
+    text: `${formatWeight(sug.weight, false)} ${unit}${perHand(ex) ? '/hand' : ''}`,
     note: sug.rationale || '',
   };
 }
@@ -153,43 +151,13 @@ function renderResult(exercises, intensity) {
   }
 
   return `
-<div class="sec-head" style="margin-bottom:16px">Your session — ${exercises.length} exercises</div>
-
-<div class="alert alert-neutral mb24" style="margin-bottom:16px">
-  <span>📋</span>
-  <div class="fs13"><strong>${intensity.charAt(0).toUpperCase()+intensity.slice(1)} intensity:</strong> ${scheme.desc} · ${scheme.sets} sets × ${scheme.repRange} reps · ${scheme.rest} rest · ${scheme.rpe}</div>
-</div>
-
-<div style="display:flex;flex-direction:column;gap:10px;margin-bottom:32px">
-  ${exercises.map((ex, i) => `
-    <div class="freestyle-ex-card" onclick="openExDetail('${ex.id}')">
-      <div class="ex-card-num">${String(i+1).padStart(2,'0')}</div>
-      ${exThumbHTML(ex)}
-      <div style="flex:1">
-        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-          <div style="font-weight:500;font-size:15px">${ex.name}</div>
-          <span class="tag ${ex.type==='compound'?'t-fire':'t-steel'}" style="font-size:11px">${ex.type}</span>
-        </div>
-        <div class="muted fs12 mt4" style="margin-top:4px">${ex.muscle}</div>
-        ${ex.suggestion ? `
-          <div style="font-family:var(--ff-mono);font-size:12px;color:var(--forge-green);margin-top:4px">
-            💡 ${ex.suggestion.text}
-          </div>
-        ` : ''}
-      </div>
-      <div style="text-align:right;min-width:90px">
-        <div class="mono fire" style="font-size:14px;font-weight:600">${ex.sets} × ${ex.reps}</div>
-        <div class="mono muted" style="font-size:12px;margin-top:2px">${ex.rest} rest</div>
-        <div class="muted" style="font-size:12px;margin-top:4px">Tap for form →</div>
-      </div>
-    </div>
-  `).join('')}
-</div>
-
-<div style="display:flex;gap:12px;flex-wrap:wrap">
-  <button class="btn btn-fire btn-lg" onclick="startFreestyleActive()">⚡ Start Active Session</button>
-  <button class="btn btn-ghost btn-lg" onclick="logFreestyleSession()">✓ Quick Log</button>
-  <button class="btn btn-ghost" onclick="generateFreestyle()">🔄 Regenerate</button>
+<div class="card wo-card">
+  <div class="card-head"><h2>Your session</h2><span>${exercises.length} exercises</span></div>
+  <p class="rec-lead">${scheme.desc}. ${scheme.sets} sets of ${scheme.repRange}, ${scheme.rest} rest, about ${scheme.rpe.replace('~', '')}.</p>
+  <button class="btn btn-fire btn-lg w100" onclick="startFreestyleActive()">Start workout</button>
+  <div class="fs-acts"><button class="btn btn-secondary" id="fs-log" onclick="logFreestyleSession()">Mark as done</button><button class="btn btn-secondary" onclick="generateFreestyle()">Try another</button></div>
+  ${sessionBriefHTML(exercises)}
+  ${exListHTML(exercises, (ex) => ({ below: ex.suggestion?.text || '' }))}
 </div>
 `;
 }
@@ -247,13 +215,8 @@ window.logFreestyleSession = () => {
     phase: state.currentPhase,
     week: state.currentWeek,
   });
-  const btn = document.querySelector('#freestyle-result .btn-fire');
-  if (btn) {
-    btn.textContent = '✓ Logged!';
-    btn.style.background = 'var(--forge-green)';
-    btn.style.color = 'var(--bg)';
-    setTimeout(() => { btn.textContent = '✓ Log This Session'; btn.style.background=''; btn.style.color=''; }, 2000);
-  }
+  const btn = document.getElementById('fs-log');
+  if (btn) { btn.textContent = '✓ Logged'; btn.disabled = true; }
 };
 
 // window.openExDetail is defined once in main.js — this file used to redefine
