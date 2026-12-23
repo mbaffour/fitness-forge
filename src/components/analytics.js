@@ -120,6 +120,22 @@ export function muscleFigure(id, fill = 'var(--fire)') {
   return `<svg class="mus-fig" viewBox="${vb}" aria-hidden="true"><path d="${back ? BODY_OUTLINE_BACK : BODY_OUTLINE_FRONT}" fill="var(--body-skin)"/>${(back ? BODY_BACK : BODY_FRONT).map((r) => ({ ...r, group: _SLUG_REGION[r.slug] || r.group })).map((r) => r.paths.map((d) => `<path d="${d}" fill="${!r.group ? 'var(--body-skin)' : r.group === id ? fill : 'var(--body-muscle)'}" stroke="var(--body-line)" stroke-width="3"/>`).join('')).join('')}</svg>`;
 }
 
+// The same figure on a canvas, for pictures. `lit` is { muscle: strength 0–1 };
+// the rest of the body is `ink` at two quiet strengths.
+export function paintFigure(ctx, side, x, y, h, { ink, color, lit, body = 1 }) {
+  const [vx, vy, , vh] = _FIG[side].vb.split(' ').map(Number), back = side === 'Back';
+  const fill = (d, c, a) => { ctx.globalAlpha = a; ctx.fillStyle = c; ctx.fill(new Path2D(d)); };
+  ctx.save();
+  ctx.translate(x, y); ctx.scale(h / vh, h / vh); ctx.translate(-vx, -vy);
+  ctx.save(); ctx.translate(_FIG[side].cx, 168); fill(_HEAD, ink, 0.2 * body); ctx.restore();
+  fill(back ? BODY_OUTLINE_BACK : BODY_OUTLINE_FRONT, ink, 0.2 * body);
+  for (const r of back ? BODY_BACK : BODY_FRONT) {
+    const g = _SLUG_REGION[r.slug] || r.group;
+    if (g) for (const d of r.paths) fill(d, lit[g] ? color : ink, lit[g] || 0.14 * body);
+  }
+  ctx.restore();
+}
+
 // With `recovery`, groups are { id, label, pct: 0–100, status } and each muscle
 // takes its state's colour (fresh, nearly, recovering). Otherwise pct is 0–1 of
 // training load and only worked muscles are coloured. Chosen muscles are white

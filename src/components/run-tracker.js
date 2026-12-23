@@ -19,7 +19,8 @@
 import { state, save, addCardioEntry, distUnitLabel, localDateStr } from '../store.js';
 import * as T from '../engine/run-tracker.js';
 import { fmtTime, parseTime } from '../engine/project500.js';
-import { pageHeader, segGroup, sectionHead, toast, leave, tickMask } from './ui.js';
+import { pageHeader, segGroup, sectionHead, toast, tickMask } from './ui.js';
+import { openPicture, deliver, shade, heading, numbers } from './photo-share.js';
 import { cue, acquireWakeLock, releaseWakeLock, reducedMotion } from './feedback.js';
 
 const esc = (v) => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -255,7 +256,7 @@ function setupHTML() {
 </div>
 ${Object.keys(B).length ? `${sectionHead('Your bests')}<div class="card rt-bests">${Object.entries(B).map(([k, b]) => { const [id, src, a] = k.split(':'); const A = T.activityOf(a || 'run'); return `<div><span class="label">${A.icon} ${esc(T.ALL_DISTANCES.find((d) => d.id === id)?.label || id)} · ${srcLabel(src)}</span><b class="mono">${fmtTime(b.sec)}</b></div>`; }).join('')}</div>` : ''}
 ${routes.length ? `${sectionHead(routes.length > 1 ? 'Your heatmap' : 'Your route')}<div class="card rt-heat">${mapBlock(routes.map((e) => e.route), `${routes.length} route${routes.length === 1 ? '' : 's'}`, { heat: routes.length > 1 })}
-  <div class="rt-heat-foot"><span class="muted fs12">${routes.length} route${routes.length === 1 ? '' : 's'} · the 20 most recent GPS activities keep theirs</span><button class="btn btn-secondary btn-sm" onclick="rtPhoto('heat')">📷 Put it on a photo</button></div></div>` : ''}
+  <div class="rt-heat-foot"><span class="muted fs12">${routes.length} route${routes.length === 1 ? '' : 's'} · the 20 most recent GPS activities keep theirs</span><button class="btn btn-secondary btn-sm" onclick="rtPhoto('heat')">Share a picture</button></div></div>` : ''}
 ${recent.length ? `${sectionHead('Recent tracked runs')}<div class="card rt-recent">${recent.map((e) => `<button class="rt-recent-row" onclick="rtView(${Number(e.id) || 0})" aria-label="Open this activity: map, splits and export"><span>${T.activityOf(actOfEntry(e)).icon} ${esc(new Date(e.date).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' }))}</span><span class="mono">${fmtDist(entryDistM(e))} ${u()}</span><span class="mono">${fmtTime(e.timeSec)}</span><span class="muted fs11">${srcLabel(e.source)}</span></button>`).join('')}</div>` : ''}`;
 }
 const entryDistM = (e) => (Number(e.distM) > 0 ? Number(e.distM) : (Number(e.distanceMiles) || 0) * MI);
@@ -378,7 +379,7 @@ function doneHTML() {
   ${exportHTML(RUN.source === 'gps' && RUN.route.length > 1)}
 </div>`;
 }
-const photoBtn = () => '<button class="btn btn-secondary btn-sm" onclick="rtPhoto(\'one\')">📷 Photo overlay</button>';
+const photoBtn = () => '<button class="btn btn-secondary btn-sm" onclick="rtPhoto(\'one\')">Share a picture</button>';
 
 // Treadmill: match the machine's own distance reading.
 function calHTML() {
@@ -583,21 +584,6 @@ window.rtExport = async (fmt) => {
   if (!text) return toast(fmt === 'gpx' ? 'GPX needs a GPS route — use TCX for this one.' : 'Nothing to export yet.', { type: 'danger' });
   deliver(new Blob([text], { type: fmt === 'gpx' ? 'application/gpx+xml' : 'application/vnd.garmin.tcx+xml' }), T.exportName(rec.startMs, fmt, rec.activity));
 };
-// On a phone the share sheet is the useful route (save to Files or Photos,
-// send to another app); elsewhere, or if the platform will not share this
-// file type, a plain download.
-async function deliver(blob, name) {
-  try {
-    const file = new File([blob], name, { type: blob.type });
-    if (matchMedia('(pointer: coarse)').matches && navigator.canShare?.({ files: [file] })) { await navigator.share({ files: [file], title: name }); return; }
-  } catch (err) { if (err?.name === 'AbortError') return; }
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = name;
-  document.body.appendChild(a); a.click(); a.remove();
-  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-  toast(`Saved · ${name}`, { type: 'green' });
-}
 window.rtStart = () => { if (PHASE !== 'setup') return; begin(); };
 window.rtGo = () => { if (PHASE === 'locating') beginCountdown(); };
 window.rtLap = () => { if (PHASE !== 'running' || !RUN) return; cue('setDone'); handle(T.lap(RUN, Date.now())); saveDraft(true); paint(); };
@@ -662,15 +648,11 @@ window.rtPreset = ({ goal = 'distance', dist = null, timeSec = null, source = nu
   window.navigate?.('run');
 };
 
-// ── PHOTO OVERLAY ────────────────────────────────────────────────────────────
-// Put a route — or the heatmap of every kept route — and the numbers on a
-// photo the person picks, and save it as an image to share. Everything is
-// drawn on a canvas in this page: the photo is read from the device and never
-// leaves it. Map tiles are deliberately not drawn in (they are someone else's
-// images); the route is drawn as a line, like the sketch.
-const FRAMES = [{ id: 'portrait', label: '4:5', w: 1080, h: 1350 }, { id: 'square', label: '1:1', w: 1080, h: 1080 }, { id: 'story', label: '9:16', w: 1080, h: 1920 }];
-let PH = null;   // { mode, routes, title, sub, stats[[label, value]], img, url, frame, color, showStats, hideEnds }
-
+// ── A PICTURE TO SHARE ───────────────────────────────────────────────────────
+// A route, or the heatmap of every kept route, with its numbers, on a photo the
+// person picks. The dialog and canvas are photo-share.js. Map tiles are
+// deliberately not drawn in (they are someone else's images); the route is a
+// line, like the sketch.
 function photoData(mode, kind = 'all') {
   const unitWord = imperial() ? 'mi' : 'km';
   if (mode === 'heat') {
@@ -682,7 +664,7 @@ function photoData(mode, kind = 'all') {
     const kinds = [...new Set(list.map(actOfEntry))];
     const oldest = list.reduce((a, e) => (Date.parse(e.date) < a ? Date.parse(e.date) : a), Date.now());
     return { mode, kind, kindsAll, routes: list.map((e) => e.route), title: kinds.length === 1 ? `My ${T.activityOf(kinds[0]).label.toLowerCase()} heatmap` : 'My heatmap',
-             sub: `${list.length} routes · since ${new Date(oldest).toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' })}`,
+             sub: `${list.length} route${list.length === 1 ? '' : 's'} · since ${new Date(oldest).toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' })}`,
              stats: [[kind === 'all' ? 'Activities' : `${T.activityOf(kind).label}s`, String(list.length)], ['Distance', `${fmtDist(totalM, totalM / unitM() >= 100 ? 0 : 1)} ${unitWord}`], ['Time', fmtTime(sec)]] };
   }
   let act, goal, sec, distM, route, when, src;
@@ -690,163 +672,43 @@ function photoData(mode, kind = 'all') {
   else { const e = viewEntry(); if (!e) return null; act = actOfEntry(e); goal = e.goal || { kind: 'open' }; sec = Number(e.timeSec); distM = entryDistM(e); route = Array.isArray(e.route) ? e.route : []; when = e.date; src = e.source; }
   const A = T.activityOf(act);
   return { mode, routes: route.length > 1 ? [route] : [], title: `${goal.kind === 'distance' ? `${goalLabel(goal)} ` : ''}${A.label}${src === 'treadmill' ? ' · treadmill' : src === 'track' ? ' · track' : ''}`,
-           sub: new Date(when).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' }),
+           when: new Date(when).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' }), sub: '',
            stats: [['Distance', `${fmtDist(distM)} ${unitWord}`], ['Time', fmtTime(sec)], A.show === 'speed' ? ['Avg speed', distM > 0 && sec > 0 ? `${fromMps(distM / sec).toFixed(1)} ${speedUnit()}` : '—'] : ['Avg pace', fmtPace(distM > 0 ? sec / distM : null)]] };
 }
 
-function photoHTML() {
-  const f = FRAMES.find((x) => x.id === PH.frame);
-  const opt = (k, v, label) => `<button type="button" class="rt-chip ${PH[k] === v ? 'is-on' : ''}" onclick="rtPh('${k}','${v}')" aria-pressed="${PH[k] === v}"><b>${label}</b></button>`;
-  return `<div class="rt-ph-card" role="dialog" aria-modal="true" aria-label="Photo overlay">
-  <div class="rt-ph-head"><b>Photo overlay</b><button class="btn btn-ghost btn-sm" onclick="rtPhClose()" aria-label="Close">✕</button></div>
-  <div class="rt-ph-stage"><canvas id="rt-ph-canvas" width="${f.w}" height="${f.h}" aria-label="Preview of the image"></canvas></div>
-  <div class="rt-ph-ctl">
-    <button type="button" class="btn btn-fire btn-sm rt-ph-pick" onclick="this.nextElementSibling.click()">🖼 ${PH.img ? 'Change photo' : 'Choose a photo'}</button><input type="file" accept="image/*" onchange="rtPhFile(this)" hidden aria-hidden="true" tabindex="-1">
-    ${PH.img ? '<button class="btn btn-ghost btn-sm" onclick="rtPhNoPhoto()">No photo</button>' : ''}
-  </div>
-  ${PH.mode === 'heat' && PH.kindsAll?.length > 1 ? `<div class="label">Routes</div><div class="rt-chips">${opt('kind', 'all', 'All')}${PH.kindsAll.map((k) => opt('kind', k, `${T.activityOf(k).icon} ${T.activityOf(k).label}`)).join('')}</div>` : ''}
-  <div class="label">Frame</div><div class="rt-chips rt-ph-row">${FRAMES.map((x) => opt('frame', x.id, x.label)).join('')}</div>
-  <div class="label">Line</div><div class="rt-chips rt-ph-row">${opt('color', 'fire', 'Fire')}${opt('color', 'white', 'White')}</div>
-  <div class="rt-opts">
-    <label class="p5-check"><input type="checkbox" ${PH.showStats ? 'checked' : ''} onchange="rtPh('showStats', this.checked)"> Show stats</label>
-    ${PH.routes.length ? `<label class="p5-check"><input type="checkbox" ${PH.hideEnds ? 'checked' : ''} onchange="rtPh('hideEnds', this.checked)"> Hide start &amp; finish (first and last 200 m)</label>` : ''}
-  </div>
-  <div class="p5-btns"><button class="btn btn-fire" onclick="rtPhSave()">⇩ Save image</button><button class="btn btn-ghost" onclick="rtPhClose()">Close</button></div>
-  <p class="muted fs11">Your photo stays on this device — it is drawn here and never uploaded.${PH.routes.length ? ' Hiding the start and finish keeps your door off the picture.' : ''}</p>
-</div>`;
-}
-
-function openPhoto(mode) {
-  const d = photoData(mode);
-  if (!d) return toast('Nothing to put on a photo yet.', { type: 'danger' });
-  closePhoto();
-  PH = { ...d, img: null, url: null, frame: 'portrait', color: 'fire', showStats: true, hideEnds: true, back: document.activeElement };
-  const wrap = document.createElement('div');
-  wrap.id = 'rt-photo'; wrap.className = 'rt-ph';
-  wrap.addEventListener('click', (ev) => { if (ev.target === wrap) closePhoto(); });
-  wrap.addEventListener('keydown', (ev) => {
-    if (ev.key === 'Escape') { ev.preventDefault(); closePhoto(); }
-    if (ev.key === 'Tab') {   // keep focus inside the dialog
-      const f = [...wrap.querySelectorAll('button, input, [tabindex]')].filter((x) => !x.disabled && x.offsetParent !== null);
-      if (!f.length) return;
-      if (ev.shiftKey && document.activeElement === f[0]) { ev.preventDefault(); f[f.length - 1].focus(); }
-      else if (!ev.shiftKey && document.activeElement === f[f.length - 1]) { ev.preventDefault(); f[0].focus(); }
-    }
-  });
-  document.body.appendChild(wrap);
-  photoRender();
-  wrap.querySelector('.rt-ph-pick')?.focus();
-}
-function photoRender() {
-  const wrap = document.getElementById('rt-photo');
-  if (!wrap || !PH) return;
-  const focusKey = document.activeElement?.getAttribute?.('onclick') || document.activeElement?.getAttribute?.('onchange');
-  wrap.innerHTML = photoHTML();
-  if (focusKey) [...wrap.querySelectorAll('[onclick],[onchange]')].find((x) => (x.getAttribute('onclick') || x.getAttribute('onchange')) === focusKey)?.focus();
-  drawPhoto();
-}
-function closePhoto() {
-  leave(document.getElementById('rt-photo'));
-  if (PH?.url) URL.revokeObjectURL(PH.url);
-  const back = PH?.back;
-  PH = null;
-  try { back?.focus?.(); } catch { /* gone */ }
-}
-
-async function drawPhoto() {
-  const cv = document.getElementById('rt-photo')?.querySelector('canvas');
-  if (!cv || !PH) return;
-  const f = FRAMES.find((x) => x.id === PH.frame);
-  const W = f.w, H = f.h, ctx = cv.getContext('2d');
-  const css = getComputedStyle(document.documentElement);
-  const tok = (n, d) => css.getPropertyValue(n).trim() || d;
-  const ink = tok('--photo-ink', 'white'), ink2 = tok('--photo-ink-2', 'silver'), fire = tok('--fire', 'orange'), bg = tok('--photo-bg', 'black');
-  try { await document.fonts?.load?.('700 64px Archivo'); } catch { /* offline: monospace */ }
-  const font = (w, px) => `${w} ${px}px Archivo, system-ui, sans-serif`;
-  ctx.clearRect(0, 0, W, H);
-  // Background: the photo, cropped to fill, or the forge's own panel colour.
-  if (PH.img) {
-    const c = T.coverCrop(PH.img.naturalWidth, PH.img.naturalHeight, W, H);
-    ctx.drawImage(PH.img, c.sx, c.sy, c.sw, c.sh, 0, 0, W, H);
-    // Darken the top and bottom bands so white type reads on any photo.
-    const top = ctx.createLinearGradient(0, 0, 0, 220); top.addColorStop(0, 'rgba(0,0,0,0.55)'); top.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = top; ctx.fillRect(0, 0, W, 220);
-    if (PH.showStats) { const b = ctx.createLinearGradient(0, H - 520, 0, H); b.addColorStop(0, 'rgba(0,0,0,0)'); b.addColorStop(1, 'rgba(0,0,0,0.78)'); ctx.fillStyle = b; ctx.fillRect(0, H - 520, W, 520); }
-  } else { ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H); }
-  // Wordmark.
-  ctx.fillStyle = fire; ctx.font = font(700, 30); ctx.textBaseline = 'alphabetic'; ctx.textAlign = 'left';
-  if ('letterSpacing' in ctx) ctx.letterSpacing = '6px';
-  ctx.fillText('Fitness Forge', 64, 96);
-  if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
-  // Route(s).
-  const statsH = PH.showStats ? 380 : 0;
-  const routes = PH.hideEnds ? PH.routes.map((r) => T.trimEnds(r, 200)).filter((r) => r.length > 1) : PH.routes;
-  const P = T.fitRoutes(routes, 110, 170, W - 220, H - 170 - statsH - 90);
-  const line = PH.color === 'white' ? ink : fire;
-  const trace = (r) => { ctx.beginPath(); r.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.stroke(); };
+function drawRoutes(p, d) {
+  const { ctx, o, W } = p, line = o.color === 'white' ? p.ink : p.fire;
+  shade(p, { from: o.stats ? p.bottom - 330 : p.H });
+  heading(p, d.mode === 'heat' ? '' : d.when);
+  const y = o.stats ? numbers(p, { title: d.title, sub: d.sub, stats: d.stats.map(([l, v]) => [l, ...v.split(/ (?=\D+$)/)]) }) : p.bottom;
+  const routes = o.hideEnds ? d.routes.map((r) => T.trimEnds(r, 200)).filter((r) => r.length > 1) : d.routes;
+  const y0 = p.top + 90, P = T.fitRoutes(routes, 110, y0, W - 220, y - y0 - 30);
+  const trace = (r) => { ctx.beginPath(); r.forEach(([x, y1], i) => (i ? ctx.lineTo(x, y1) : ctx.moveTo(x, y1))); ctx.stroke(); };
   ctx.lineJoin = 'round'; ctx.lineCap = 'round';
-  if (P.length > 1 || PH.mode === 'heat') {
+  if (P.length > 1 || (d.mode === 'heat' && P.length)) {
     ctx.strokeStyle = 'rgba(0,0,0,0.35)'; ctx.lineWidth = 12; P.forEach(trace);
     ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.5; ctx.strokeStyle = line; ctx.lineWidth = 6; P.forEach(trace); ctx.restore();
   } else if (P.length === 1) {
     ctx.strokeStyle = 'rgba(0,0,0,0.45)'; ctx.lineWidth = 18; trace(P[0]);
     ctx.strokeStyle = line; ctx.lineWidth = 9; trace(P[0]);
-    const r = P[0], dot = ([x, y], c) => { ctx.beginPath(); ctx.arc(x, y, 13, 0, Math.PI * 2); ctx.fillStyle = c; ctx.fill(); ctx.lineWidth = 5; ctx.strokeStyle = 'rgba(0,0,0,0.5)'; ctx.stroke(); };
-    dot(r[0], ink); dot(r[r.length - 1], line);
-  } else if (PH.routes.length && PH.hideEnds) {
-    ctx.fillStyle = ink2; ctx.font = font(400, 30); ctx.textAlign = 'center';
-    ctx.fillText('Route too short to show with its ends hidden', W / 2, (170 + H - statsH) / 2); ctx.textAlign = 'left';
-  }
-  // Stats.
-  if (PH.showStats) {
-    const y0 = H - statsH + 60;
-    ctx.fillStyle = ink2; ctx.font = font(600, 30);
-    if ('letterSpacing' in ctx) ctx.letterSpacing = '4px';
-    ctx.fillText(`${PH.title}`.slice(0, 40), 64, y0);
-    ctx.font = font(400, 28); ctx.fillText(PH.sub.slice(0, 48), 64, y0 + 46);
-    const colW = (W - 128) / PH.stats.length;
-    PH.stats.forEach(([label, value], i) => {
-      const x = 64 + i * colW;
-      ctx.fillStyle = ink2; ctx.font = font(600, 24); ctx.fillText(label, x, y0 + 140);
-      if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
-      ctx.fillStyle = ink; let px = 72; ctx.font = font(700, px);
-      while (ctx.measureText(value).width > colW - 24 && px > 34) { px -= 4; ctx.font = font(700, px); }
-      ctx.fillText(value, x, y0 + 140 + px + 12);
-      if ('letterSpacing' in ctx) ctx.letterSpacing = '4px';
-    });
-    if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
-  }
+    const r = P[0], dot = ([x, y1], c) => { ctx.beginPath(); ctx.arc(x, y1, 13, 0, Math.PI * 2); ctx.fillStyle = c; ctx.fill(); ctx.lineWidth = 5; ctx.strokeStyle = 'rgba(0,0,0,0.5)'; ctx.stroke(); };
+    dot(r[0], p.ink); dot(r[r.length - 1], line);
+  } else if (d.routes.length && o.hideEnds) p.text('Route too short to show with its ends hidden', W / 2, (y0 + y) / 2, { px: 30, color: p.ink2, align: 'center' });
 }
-
-window.rtPhoto = (mode) => openPhoto(mode === 'heat' ? 'heat' : 'one');
-window.rtPhClose = () => closePhoto();
-window.rtPh = (k, v) => {
-  if (!PH) return;
-  if (k === 'frame' && FRAMES.some((x) => x.id === v)) PH.frame = v;
-  else if (k === 'color' && (v === 'fire' || v === 'white')) PH.color = v;
-  else if (k === 'showStats' || k === 'hideEnds') PH[k] = !!v;
-  else if (k === 'kind' && PH.mode === 'heat' && (v === 'all' || PH.kindsAll.includes(v))) { const d = photoData('heat', v); if (!d) return; Object.assign(PH, d); }
-  else return;
-  photoRender();
-};
-window.rtPhNoPhoto = () => { if (!PH) return; if (PH.url) URL.revokeObjectURL(PH.url); PH.img = null; PH.url = null; photoRender(); };
-window.rtPhFile = (input) => {
-  const file = input?.files?.[0];
-  if (!file || !PH) return;
-  if (!/^image\//.test(file.type)) return toast('That file is not an image.', { type: 'danger' });
-  const url = URL.createObjectURL(file);
-  const img = new Image();
-  img.onload = () => { if (!PH) return URL.revokeObjectURL(url); if (PH.url) URL.revokeObjectURL(PH.url); PH.img = img; PH.url = url; photoRender(); };
-  img.onerror = () => { URL.revokeObjectURL(url); toast('Could not read that photo — try a JPEG or PNG.', { type: 'danger' }); };
-  img.src = url;
-};
-window.rtPhSave = async () => {
-  const cv = document.getElementById('rt-ph-canvas');
-  if (!cv || !PH) return;
-  await drawPhoto();
-  cv.toBlob((blob) => {
-    if (!blob) return toast('Could not make the image.', { type: 'danger' });
-    const d = new Date(), p = (n) => String(n).padStart(2, '0');
-    deliver(blob, `fitness-forge-${PH.mode === 'heat' ? 'heatmap' : 'activity'}-${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}.jpg`);
-  }, 'image/jpeg', 0.9);
+window.rtPhoto = (mode) => {
+  let d = photoData(mode === 'heat' ? 'heat' : 'one');
+  if (!d) return toast('Nothing to put in a picture yet.', { type: 'danger' });
+  const kinds = d.mode === 'heat' && d.kindsAll.length > 1 ? d.kindsAll : null, has = d.routes.length > 0;
+  openPicture({
+    name: d.mode === 'heat' ? 'heatmap' : 'activity', title: d.mode === 'heat' ? 'Share your heatmap' : 'Share your activity',
+    opts: { kind: 'all', color: 'fire', stats: true, hideEnds: true },
+    groups: () => [
+      ...(kinds ? [{ label: 'Routes', k: 'kind', items: [['all', 'All'], ...kinds.map((k) => [k, T.activityOf(k).label])] }] : []),
+      ...(has ? [{ label: 'Line', k: 'color', items: [['fire', 'Colour'], ['white', 'White']] }] : []),
+    ],
+    checks: () => [...(has ? [['stats', 'Show the numbers'], ['hideEnds', 'Hide the first and last 200 m']] : [])],
+    change: (o, k) => { if (k === 'kind') d = photoData('heat', o.kind) || d; },
+    note: has ? 'Hiding the start and finish keeps your door off it.' : '',
+    draw: (p) => drawRoutes(p, d),
+  });
 };
