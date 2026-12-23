@@ -19,7 +19,7 @@
 import { state, save, addCardioEntry, distUnitLabel, localDateStr } from '../store.js';
 import * as T from '../engine/run-tracker.js';
 import { fmtTime, parseTime } from '../engine/project500.js';
-import { pageHeader, segGroup, sectionHead, toast } from './ui.js';
+import { pageHeader, segGroup, sectionHead, toast, leave, tickMask } from './ui.js';
 import { cue, acquireWakeLock, releaseWakeLock, reducedMotion } from './feedback.js';
 
 const esc = (v) => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -270,7 +270,7 @@ function runHTML() {
 <div class="card rt-run" id="rt-run">
   <div class="rt-top"><span class="label">${T.activityOf(META?.activity).icon} ${esc(goalLabel(g, META?.activity))} · ${META?.source === 'gps' ? 'GPS' : track ? 'track' : 'treadmill'}</span><span class="rt-gps mono fs11" id="rt-gps"></span></div>
   <div class="rt-dial">
-    <svg viewBox="0 0 240 240" class="rt-ring" aria-hidden="true"><circle cx="120" cy="120" r="108" class="it-track"/><circle cx="120" cy="120" r="108" class="rt-arc" transform="rotate(-90 120 120)" style="stroke-dasharray:${(2 * Math.PI * 108).toFixed(1)};stroke-dashoffset:${(2 * Math.PI * 108).toFixed(1)}"/></svg>
+    <svg viewBox="0 0 240 240" class="rt-ring" aria-hidden="true">${tickMask('rt-ticks')}<g mask="url(#rt-ticks)"><circle cx="120" cy="120" r="108" class="it-track"/><circle cx="120" cy="120" r="108" class="rt-arc" transform="rotate(-90 120 120)" style="stroke-dasharray:${(2 * Math.PI * 108).toFixed(1)};stroke-dashoffset:${(2 * Math.PI * 108).toFixed(1)}"/></g></svg>
     <div class="rt-dial-in">
       <div class="rt-state label" id="rt-state"></div>
       <div class="rt-dist mono" id="rt-dist">0.00</div><div class="label">${u()}</div>
@@ -746,7 +746,7 @@ function photoRender() {
   drawPhoto();
 }
 function closePhoto() {
-  document.getElementById('rt-photo')?.remove();
+  leave(document.getElementById('rt-photo'));
   if (PH?.url) URL.revokeObjectURL(PH.url);
   const back = PH?.back;
   PH = null;

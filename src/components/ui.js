@@ -12,6 +12,21 @@ import { cue, reducedMotion } from './feedback.js';
 
 const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
+// Close a dialog the way it opened. It stops being the dialog at once (no id, not
+// focusable), so nothing that asks "is it open?" has to know about the 160 ms.
+export function leave(el) {
+  if (!el) return;
+  if (reducedMotion()) { el.remove(); return; }
+  el.removeAttribute('id');
+  el.inert = true;
+  el.classList.add('is-leaving');
+  setTimeout(() => el.remove(), 170);
+}
+
+// A ring of 60 ticks, like a watch bezel: a quarter turn reads as fifteen
+// without counting. The ticks are a mask, so the arc under it stays one stroke.
+export const tickMask = (id) => `<mask id="${id}" maskUnits="userSpaceOnUse" x="0" y="0" width="240" height="240"><circle cx="120" cy="120" r="108" fill="none" stroke="#fff" stroke-width="24" pathLength="300" stroke-dasharray="1.8 3.2" stroke-dashoffset="0.9" transform="rotate(-90 120 120)"/></mask>`;
+
 // Page header block (eyebrow label + title + optional subtitle).
 export function pageHeader(title, { eyebrow = '', sub = '' } = {}) {
   return `

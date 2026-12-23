@@ -15,7 +15,7 @@
 
 import { state, save, localDateStr } from '../store.js';
 import { cue, acquireWakeLock, releaseWakeLock, reducedMotion } from './feedback.js';
-import { pageHeader, segGroup, toast } from './ui.js';
+import { pageHeader, segGroup, toast, tickMask } from './ui.js';
 
 const MODES = [
   { id: 'tabata',    label: 'Tabata' },
@@ -333,10 +333,10 @@ function runHTML() {
   return `
 <div class="card it-runcard" id="it-run" data-kind="prep">
   <div class="it-ring-wrap">
-    <svg class="it-ring" viewBox="0 0 240 240" aria-hidden="true">
+    <svg class="it-ring" viewBox="0 0 240 240" aria-hidden="true">${tickMask('it-ticks')}<g mask="url(#it-ticks)">
       <circle cx="120" cy="120" r="${RING_R}" class="it-track"/>
       <circle cx="120" cy="120" r="${RING_R}" class="it-arc" style="stroke-dasharray:${RING_C.toFixed(1)};stroke-dashoffset:${RING_C.toFixed(1)}"/>
-    </svg>
+    </g></svg>
     <div class="it-center" role="timer" aria-live="off">
       <div class="it-phase label">Get ready</div>
       <div class="it-time display">0:00</div>

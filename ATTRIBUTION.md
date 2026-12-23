@@ -1,8 +1,31 @@
 # Attribution & Media Licensing
 
-Fitness Forge bundles no third-party exercise media in this repository. Visual
-content is either public domain or openly licensed and loaded at runtime from its
-source, with attribution shown in-app.
+Exercise demos come from openly licensed sources. The moving ones (`media/`) are
+bundled with the app; photos, older drawings and GIFs are loaded at runtime from
+their source. The credit for each is shown under it in the app.
+
+## Animated demos: Open Exercises Dataset (CC BY 4.0)
+
+The drawn animations in `media/loops/` are from the
+[Open Exercises Dataset](https://github.com/laurentwu/open-exercises-dataset) by
+**Laurent Wu**, licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
+(commit `02e4fd1a676455a4a7624d8d2d96cb8e2fd59e70`).
+
+- **Changes:** converted from GIF to small silent H.264 video.
+- **Credit shown in-app:** under each animation, linked to the source.
+- Which exercise uses which file is reviewed by hand in `tools/data/loops.json`;
+  generator `tools/build-media.mjs` → `src/data/exercise-media.js`.
+
+## Filmed demos: wger (CC BY-SA 4.0)
+
+The clips in `media/clips/` are from [wger](https://wger.de), licensed under
+[CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). The author of
+each is in `tools/data/clips.json`.
+
+- **Changes:** trimmed to a loop of a few seconds, sound removed, resized and
+  re-encoded. The edited clips stay under CC BY-SA 4.0.
+- **Credit shown in-app:** under each clip: author, licence, and a link to the
+  exercise's page on wger.de.
 
 ## Animated exercise illustrations — workout-guide (CC BY-SA 4.0)
 
@@ -100,8 +123,8 @@ domain), hotlinked at runtime. Generator: `tools/import-free-exercise-db.mjs`.
 Some exercises reference GIFs from
 [hasaneyldrm/exercises-dataset](https://github.com/hasaneyldrm/exercises-dataset)
 (© Gym Visual), hotlinked at runtime and never redistributed here; the required
-"© Gym Visual" credit is shown in-app. These are used only as a fallback where a
-CC BY-SA workout-guide animation is not available.
+"© Gym Visual" credit is shown in-app. These are used only where no openly
+licensed animation is available.
 
 ## Video tutorials — YouTube
 

@@ -6,10 +6,11 @@
 
 import { GIF_BASE, EXERCISE_GIFS, GIF_ATTRIBUTION } from '../data/exercise-gifs.js';
 import { WG_BASE, WG_ATTRIBUTION, WG_ATTRIBUTION_URL, EXERCISE_ANIM } from '../data/exercise-anim.js';
-import { EXERCISE_VIDEOS } from '../data/exercise-videos.js';
+import { EXERCISE_LOOPS, EXERCISE_CLIPS, LOOP_BASE, CLIP_BASE, LOOP_CREDIT, CLIP_CREDIT } from '../data/exercise-media.js';
 import { exerciseVideoHTML, mountExerciseVideo } from './exercise-video.js';
 let disposeExerciseVideo = () => {};
 
+import { icon, leave } from './ui.js';
 import { movementDiagram } from './movement-patterns.js';
 
 const GIF_CDN = 'https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/exercises';
@@ -82,39 +83,94 @@ function _staticPreview(ex, cls, name) {
   return '';
 }
 
-// Reusable exercise preview. In the full (modal) variant, exercises matched to
-// the Gym visual animation set show the real animated GIF — hotlinked at
-// runtime from the licensed source repo (never redistributed here) with the
-// static crossfade as an offline/error fallback. `variant:'thumb'` keeps the
-// lightweight static preview so the 900-card library stays fast.
-export function exPreviewHTML(ex, { variant = 'full' } = {}) {
-  const cls = variant === 'thumb' ? 'ex-gif-wrap ex-gif-thumb' : 'ex-gif-wrap';
-  const name = ex?.name || 'exercise';
-  if (ex?.coached) return `<div class="${cls} ex-pattern-preview">${movementDiagram(ex)}</div>`;
-  if (variant === 'thumb' && !ex?.imgKey && ex?.id && EXERCISE_ANIM[ex.id]) {
-    const art = EXERCISE_ANIM[ex.id];
-    return `<div class="${cls} wg-anim"><img class="wf" style="opacity:1" src="${WG_BASE}${art.slug}/frame-1.svg" alt="${name} — start position" loading="lazy" onerror="this.closest('.ex-gif-wrap').style.display='none'"></div>`;
+// ── MOVING DEMOS ─────────────────────────────────────────────────────────────
+// Two kinds of short, silent, looping video, both served from this site:
+//   clip — a real person doing the lift (wger, CC BY-SA)
+//   loop — a drawn figure with the working muscles lit (Open Exercises, CC BY)
+// They are <video>, not GIFs, so they can be paused and slowed down.
+const _stillMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches || false;
+export const demoFor = (id) => (id && Object.hasOwn(EXERCISE_CLIPS, id) ? { kind: 'clip', src: `${CLIP_BASE}${EXERCISE_CLIPS[id].f}.mp4` }
+  : id && Object.hasOwn(EXERCISE_LOOPS, id) ? { kind: 'loop', src: `${LOOP_BASE}${EXERCISE_LOOPS[id]}.mp4` } : null);
+export const hasMotion = (id) => !!(demoFor(id) || EXERCISE_ANIM[id]);
+
+// `preload="none"` and no src yet: a view that is never opened costs nothing.
+// startDemos() fills the src in when its view is on screen.
+export function demoPlayerHTML(kind, src, name) {
+  return `<div class="ex-clip is-${kind}">
+    <video data-src="${src}" muted loop playsinline preload="none" disablepictureinpicture
+      aria-label="${name}: ${kind === 'clip' ? 'video of the lift' : 'animation'}, no sound" onclick="exClipToggle(this)"></video>
+    <div class="ex-clip-bar">
+      <button type="button" class="ex-clip-btn ex-clip-slow" aria-pressed="false" aria-label="Half speed" onclick="exClipSlow(this)">½×</button>
+      <button type="button" class="ex-clip-btn ex-clip-play" aria-label="Pause" onclick="exClipToggle(this)">${icon('pause')}</button>
+    </div>
+    <p class="ex-clip-msg" role="status" hidden>This demo needs a connection the first time. After that it works offline.</p>
+  </div>`;
+}
+const _clipLabel = (v) => {
+  const b = v.closest('.ex-clip')?.querySelector('.ex-clip-play');
+  if (b) { b.innerHTML = icon(v.paused ? 'ff-play' : 'pause'); b.setAttribute('aria-label', v.paused ? 'Play' : 'Pause'); }
+};
+export function startDemos(root) {
+  root?.querySelectorAll('.ex-clip video').forEach((v) => {
+    const shown = v.offsetParent !== null;
+    if (!shown) { v.pause(); return; }
+    if (!v.src) {
+      ['play', 'pause'].forEach((e) => v.addEventListener(e, () => _clipLabel(v)));
+      v.addEventListener('loadeddata', () => v.classList.add('is-ready'), { once: true });
+      v.addEventListener('error', () => {
+        const box = v.closest('.ex-clip');
+        box.classList.add('is-failed');
+        box.querySelector('.ex-clip-msg').hidden = false;
+      });
+      v.muted = true;                    // the attribute alone does not count in every browser
+      v.preload = 'auto';
+      v.src = v.dataset.src + '#t=0.01'; // iPhones draw no first frame without a time to show
+    }
+    if (_stillMotion()) _clipLabel(v);
+    else v.play().catch(() => _clipLabel(v));   // Low Power Mode refuses autoplay: Play is there
+  });
+}
+window.exClipToggle = (el) => {
+  const box = el.closest('.ex-clip'), v = box.querySelector('video');
+  if (box.classList.contains('is-failed')) {
+    box.classList.remove('is-failed'); box.querySelector('.ex-clip-msg').hidden = true; v.load();
   }
-  // Prefer the openly-licensed workout-guide animation (CC BY-SA 4.0) when matched;
-  // it errors → the licensed GIF or static crossfade shows as the next fallback.
-  const wg = variant === 'full' && ex?.id ? EXERCISE_ANIM[ex.id] : null;
-  // Photos and an animation both exist for most lifts: lead with the person,
-  // and keep the drawing, which shows the path better, one tap away.
-  if (wg && ex.imgKey) {
-    return `<div class="ex-media" data-view="photo">
-      <div class="ex-media-photo">${_staticPreview(ex, cls, name)}</div>
-      <div class="ex-media-anim">${exPreviewHTML({ ...ex, imgKey: null, youtubeId: null }, { variant })}</div>
-      <div class="seg ex-media-seg" role="group" aria-label="Demo type">
-        <button class="seg-btn active" aria-pressed="true" onclick="exMediaView(this,'photo')">Photos</button>
-        <button class="seg-btn" aria-pressed="false" onclick="exMediaView(this,'anim')">Animation</button>
-      </div>
-    </div>`;
-  }
-  if (wg) {
-    const fallback = (EXERCISE_GIFS[ex.id] || ex.imgKey || ex.youtubeId) ? _staticPreview(ex, cls, name) : '';
-    const paused = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches || false;
+  if (v.paused) v.play().catch(() => {}); else v.pause();
+};
+window.exClipSlow = (btn) => {
+  const v = btn.closest('.ex-clip').querySelector('video');
+  const on = btn.getAttribute('aria-pressed') !== 'true';
+  v.playbackRate = v.defaultPlaybackRate = on ? 0.5 : 1;
+  btn.setAttribute('aria-pressed', String(on));
+};
+
+const _link = (href, text) => `<a href="${href}" target="_blank" rel="noopener" style="color:inherit">${text} ↗</a>`;
+export function demoCreditHTML(id, kind) {
+  if (kind === 'loop') return _link(LOOP_CREDIT.url, LOOP_CREDIT.text);
+  const c = EXERCISE_CLIPS[id];
+  return `Video: ${_link(`https://wger.de/en/exercise/${c.x}/view/`, `${c.by} / wger`)} · ${_link(CLIP_CREDIT.licenceUrl, CLIP_CREDIT.licence)}, trimmed`;
+}
+
+// Every view an exercise has, best first. Motion teaches a lift better than a
+// still, so the exercise page opens on it; the photos are one tap away.
+function mediaViews(ex) {
+  const id = ex?.id, name = ex?.name || 'exercise', cls = 'ex-gif-wrap', v = [];
+  if (id && Object.hasOwn(EXERCISE_CLIPS, id)) v.push({ k: 'clip', label: 'Video', html: demoPlayerHTML('clip', `${CLIP_BASE}${EXERCISE_CLIPS[id].f}.mp4`, name), credit: demoCreditHTML(id, 'clip') });
+  if (id && Object.hasOwn(EXERCISE_LOOPS, id)) v.push({ k: 'loop', label: 'Animation', html: demoPlayerHTML('loop', `${LOOP_BASE}${EXERCISE_LOOPS[id]}.mp4`, name), credit: demoCreditHTML(id, 'loop') });
+  else if (id && !ex.coached && (EXERCISE_ANIM[id] || EXERCISE_GIFS[id])) v.push({ k: 'draw', label: 'Animation', html: drawnDemoHTML(ex), credit: EXERCISE_ANIM[id] ? `Animation: ${_link(WG_ATTRIBUTION_URL, WG_ATTRIBUTION)}` : `Animation ${GIF_ATTRIBUTION}` });
+  if (ex?.imgKey) v.push({ k: 'photo', label: 'Photos', html: _staticPreview(ex, cls, name), credit: 'Photos: free-exercise-db · public domain' });
+  else if (ex?.img?.src) v.push({ k: 'photo', label: ex.img.src2 ? 'Photos' : 'Photo', html: _staticPreview(ex, cls, name), credit: imgCreditHTML(ex) });
+  return v;
+}
+
+// Older drawings, for movements the loops do not cover: the workout-guide
+// illustration (CC BY-SA 4.0), else the licensed GIF.
+function drawnDemoHTML(ex) {
+  const cls = 'ex-gif-wrap', name = ex.name || 'exercise';
+  if (EXERCISE_ANIM[ex.id]) {
+    const paused = _stillMotion();
     return `<div class="ex-demo-player ${paused ? 'is-paused' : 'is-playing'}">
-      ${_wgAnim(ex, cls, name)}${fallback ? `<div class="ex-gif-fallback" style="display:none">${fallback}</div>` : ''}
+      ${_wgAnim(ex, cls, name)}
       <div class="ex-demo-controls">
         <button class="btn btn-secondary btn-sm" onclick="exDemoToggle(this)" aria-label="${paused ? 'Play' : 'Pause'} exercise animation" aria-pressed="${paused}">${paused ? '▶ Play' : 'Ⅱ Pause'}</button>
         <label>Playback <select aria-label="Animation playback speed" onchange="exDemoSpeed(this)">
@@ -124,31 +180,47 @@ export function exPreviewHTML(ex, { variant = 'full' } = {}) {
       </div>
     </div>`;
   }
-  const gif = variant === 'full' && ex?.id ? EXERCISE_GIFS[ex.id] : null;
-  if (gif) {
-    const fallback = _staticPreview(ex, cls, name);
-    return `
-    <div class="${cls} ex-anim">
-      <img src="${GIF_BASE}${gif}" alt="${name} — animated demo" loading="lazy"
-           onerror="const w=this.closest('.ex-gif-wrap');const f=w.nextElementSibling;if(f&&f.classList.contains('ex-gif-fallback'))f.style.display='';w.remove()">
-    </div>
-    ${fallback ? `<div class="ex-gif-fallback" style="display:none">${fallback}</div>` : ''}`;
+  return `<div class="${cls} ex-anim"><img src="${GIF_BASE}${EXERCISE_GIFS[ex.id]}" alt="${name} — animated demo" loading="lazy" onerror="this.closest('.ex-gif-wrap').remove()"></div>`;
+}
+
+// `full` is the exercise page: every view behind one switch, with the credit
+// for the view on screen. `thumb` is one light still for lists.
+export function exPreviewHTML(ex, { variant = 'full' } = {}) {
+  const name = ex?.name || 'exercise';
+  if (variant === 'thumb') {
+    const cls = 'ex-gif-wrap ex-gif-thumb';
+    if (ex?.coached) return `<div class="${cls} ex-pattern-preview">${movementDiagram(ex)}</div>`;
+    if (!ex?.imgKey && ex?.id && EXERCISE_ANIM[ex.id]) return `<div class="${cls} wg-anim"><img class="wf" style="opacity:1" src="${WG_BASE}${EXERCISE_ANIM[ex.id].slug}/frame-1.svg" alt="${name} — start position" loading="lazy" onerror="this.closest('.ex-gif-wrap').style.display='none'"></div>`;
+    return _staticPreview(ex, cls, name);
   }
-  return _staticPreview(ex, cls, name);
+  const views = mediaViews(ex);
+  if (!views.length) {
+    return ex?.coached ? `<div class="ex-gif-wrap ex-pattern-preview">${movementDiagram(ex)}</div>
+      <div class="ex-gif-source">No demo for this one yet: the figure shows the muscle it trains. Follow the steps below.</div>` : _staticPreview(ex, 'ex-gif-wrap', name);
+  }
+  return `<div class="ex-media" data-view="${views[0].k}">
+    ${views.map((v) => `<div class="ex-media-view" data-k="${v.k}"${v === views[0] ? '' : ' hidden'}>${v.html}<div class="ex-gif-source">${v.credit}</div></div>`).join('')}
+    ${views.length > 1 ? `<div class="seg ex-media-seg" role="group" aria-label="Demo type">
+      ${views.map((v, i) => `<button class="seg-btn${i ? '' : ' active'}" aria-pressed="${!i}" onclick="exMediaView(this,'${v.k}')">${v.label}</button>`).join('')}
+    </div>` : ''}
+  </div>`;
 }
 
 window.exMediaView = (btn, view) => {
-  btn.closest('.ex-media').dataset.view = view;
+  const box = btn.closest('.ex-media');
+  box.dataset.view = view;
+  box.querySelectorAll('.ex-media-view').forEach((v) => { v.hidden = v.dataset.k !== view; });
+  startDemos(box);
   btn.parentElement.querySelectorAll('.seg-btn').forEach((b) => { const on = b === btn; b.classList.toggle('active', on); b.setAttribute('aria-pressed', String(on)); });
 };
 
 // ── INTERACTIVE TUTORIAL ─────────────────────────────────────────────────────
 // Cues become a step-through walkthrough instead of a wall of bullets: one step
 // at a time, with the animation frame for that phase of the lift alongside.
-let _tut = { id: null, ex: null, steps: [], i: 0, frames: 0, slug: '' };
+let _tut = { id: null, steps: [], i: 0, frames: 0, slug: '' };
 
 function tutHTML() {
-  const { steps, i, frames, slug, ex } = _tut;
+  const { steps, i, frames, slug } = _tut;
   if (!steps.length) return '';
   const last = i === steps.length - 1;
   // Map the current step onto a phase of the 3-frame animation.
@@ -161,10 +233,9 @@ function tutHTML() {
           <span>${['Start', 'Middle', 'End'][f] || `Phase ${f + 1}`}</span>
         </div>`).join('')}
     </div>` : '';
-  // 774 exercises have written steps but no animation frames — they still have a
-  // GIF or a still, so show that beside the steps rather than words alone.
-  const visual = frames ? strip
-    : (ex ? `<div class="tut-visual">${exPreviewHTML(ex, { variant: 'full' })}</div>` : '');
+  // With no frames to step through, the demo at the top of the page is the
+  // picture for these steps; a second copy here only pushed them down.
+  const visual = strip;
   return `
     <div class="tut-head">
       <span class="label">How to do it</span>
@@ -235,10 +306,10 @@ export function showExerciseModal(ex) {
 
   _tut = {
     id: ex.id,
-    ex,
     steps: (ex.cues || []).filter(Boolean),
     i: 0,
-    frames: wgAnim?.frames || 0,
+    // The older drawings only step in where there is no moving demo above.
+    frames: demoFor(ex.id) ? 0 : wgAnim?.frames || 0,
     slug: wgAnim?.slug || '',
   };
 
@@ -261,22 +332,13 @@ export function showExerciseModal(ex) {
   <div class="modal-body">
 
     <!-- ── ANIMATED EXERCISE PREVIEW ─────── -->
-    ${(ex.id && (EXERCISE_ANIM[ex.id] || EXERCISE_GIFS[ex.id])) || ex.imgKey || ex.img?.src || ex.coached ? `
     ${exPreviewHTML(ex)}
-    <div class="ex-gif-source">${
-      ex.coached ? 'No photo for this one yet: the figure shows the muscle it trains. Follow the steps below.' : ex.id && EXERCISE_ANIM[ex.id]
-        ? `${ex.imgKey ? 'Photos: free-exercise-db · public domain. ' : ''}Animation <a href="${WG_ATTRIBUTION_URL}" target="_blank" rel="noopener" style="color:inherit">${WG_ATTRIBUTION} ↗</a>`
-        : ex.id && EXERCISE_GIFS[ex.id] ? `Animation ${GIF_ATTRIBUTION}`
-        : !ex.imgKey && ex.img?.credit ? imgCreditHTML(ex)
-        : 'Images: free-exercise-db · public domain'
-    }</div>
-    ` : ''}
 
     <!-- ── MUSCLES TRAINED ─────────────── -->
     ${(primary.length || secondary.length || stabilizers.length) ? `
     <div class="sec-head" style="margin-bottom:12px">Muscles</div>
     <div style="margin-bottom:20px">
-      <dl class="mus-list">${[['Primary', primary], ['Secondary', secondary], ['Stabilizers', stabilizers]].filter(([, l]) => l.length).map(([k, l]) => `<div><dt>${k}</dt><dd>${l.join(', ')}</dd></div>`).join('')}</dl>
+      <dl class="mus-list">${[['Primary', primary], ['Secondary', secondary], ['Stabilizers', stabilizers]].filter(([, l]) => l.length).map(([k, l]) => `<div><dt>${k}</dt><dd>${l.map((m) => m[0].toUpperCase() + m.slice(1)).join(', ')}</dd></div>`).join('')}</dl>
     </div>
     ` : ''}
 
@@ -342,6 +404,7 @@ export function showExerciseModal(ex) {
   if (title) { title.id = 'ex-modal-title'; dialog.setAttribute('aria-labelledby', 'ex-modal-title'); }
   overlay.addEventListener('keydown', _trapTab);
   document.body.appendChild(overlay);
+  startDemos(overlay);
   disposeExerciseVideo = mountExerciseVideo(overlay, ex);
   document.body.style.overflow = 'hidden';
   overlay.querySelector('.modal-close')?.focus({ preventScroll: true });
@@ -366,7 +429,8 @@ export function closeExModal() {
   if (!overlay) return;
   disposeExerciseVideo();
   disposeExerciseVideo = () => {};
-  overlay.remove();
+  overlay.querySelectorAll('video').forEach((v) => v.pause());
+  leave(overlay);
   document.body.style.overflow = _prevOverflow;
   // The opener can be gone if the page re-rendered underneath; then there is
   // nothing sensible to return to.

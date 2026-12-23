@@ -9,7 +9,7 @@
 import { state, save, recordPR, cleanText, clampWeight, clampReps, addImported, localDateStr, distUnitLabel } from '../store.js';
 import { EXERCISES } from '../data/exercises.js';
 import * as H from '../engine/health-import.js';
-import { toast } from './ui.js';
+import { toast, leave } from './ui.js';
 import { cue } from './feedback.js';
 
 const LBS_PER_KG = 2.20462;
@@ -236,7 +236,7 @@ let _pendingParsed = null, _found = null, _run = 0, _undo = null, _busy = false,
 
 window.closeImportDialog = () => {
   _run++; _found = _pendingParsed = _undo = null;      // a scan in progress stops at its next chunk
-  document.getElementById('import-modal')?.remove(); document.body.style.overflow = '';
+  leave(document.getElementById('import-modal')); document.body.style.overflow = '';
   if (_prevFocus?.isConnected) _prevFocus.focus({ preventScroll: true });
 };
 

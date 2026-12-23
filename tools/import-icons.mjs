@@ -71,6 +71,7 @@ const NAMED = ['menu', 'chevron-left', 'chevron-right', 'ellipsis', 'plus', 'tra
 // and 2px round stroke; the sofa, bell and gem that stood in for a bench, a
 // kettlebell and rings said nothing.
 const OWN = {
+  'ff-play': '<path d="M8 5.5v13a.6.6 0 0 0 .92.5l10-6.5a.6.6 0 0 0 0-1l-10-6.5a.6.6 0 0 0-.92.5z" fill="currentColor" />',
   'ff-kettlebell': '<path d="M8.2 10.2 7 5.8A2.2 2.2 0 0 1 9.1 3h5.8A2.2 2.2 0 0 1 17 5.8l-1.2 4.4" /><circle cx="12" cy="15" r="6" />',
   'ff-barbell': '<path d="M2 12h20" /><path d="M6 6v12" /><path d="M18 6v12" /><path d="M3.5 9v6" /><path d="M20.5 9v6" />',
   'ff-bench': '<path d="M2 11h20" /><path d="M2 14h20" /><path d="M2 11v3" /><path d="M22 11v3" /><path d="M6 14v6" /><path d="M18 14v6" /><path d="M4 20h4" /><path d="M16 20h4" />',
