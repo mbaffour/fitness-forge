@@ -70,6 +70,7 @@ const PRECACHE = [
   './src/data/exercise-gifs.js',
   './src/data/exercise-anim.js',
   './src/data/exercise-media.js',
+  './src/data/medals.js',
   './src/data/exercise-videos.js',
   './src/data/exercises-wg.js',
   './src/data/exercise-meta.js',

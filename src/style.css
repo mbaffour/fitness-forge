@@ -3808,3 +3808,7 @@ html[data-theme="day"], html[data-theme="vivid"] { color-scheme: light; }
 .alarm-flash.is-on { animation: alarmFlash 1.35s ease-in-out; }
 @keyframes alarmFlash { 0%, 33%, 66%, 100% { opacity: 0; } 16%, 50%, 83% { opacity: .42; } }
 @media (prefers-reduced-motion: reduce) { .alarm-flash.is-on { animation: none; opacity: .2; } .switch i, .switch i::after { transition: none; } }
+
+/* ── Medals: a rendered coin over the drawn disc, which stays as the fallback ── */
+.gm-medal-svg img { position: absolute; inset: 0; width: 100%; height: 100%; } .gm-medal-svg.is-struck > svg, .gm-medal-svg.is-struck > span { visibility: hidden; }
+.gm-badge .gm-badge-tier { color: var(--text-2) !important; }

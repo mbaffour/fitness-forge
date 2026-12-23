@@ -6,6 +6,7 @@ import { state, save, formatWeight, weightUnitLabel } from '../store.js';
 import { summary, enabled as gamifyEnabled, TIERS, XP, STREAK_MILESTONES, tonnageEquivalent, RANKS, flameTier, FLAME_TIERS, titleFor, TITLE_ID_RE } from '../engine/gamify.js';
 import { sectionHead, toast, icon } from './ui.js';
 import { cue } from './feedback.js';
+import { medalSrc } from '../data/medals.js';
 import { EXERCISES } from '../data/exercises.js';
 import { exThumbHTML } from './modal.js';
 import { serviceRecord, bestResults, TIER_NAMES } from '../engine/project500.js';
@@ -359,7 +360,7 @@ function _badgesHTML(G) {
     const tierName = b.tier ? TIERS[b.tier - 1] : 'Locked';
     return `
 <div class="gm-badge tier-${b.tier}" title="${esc(b.desc)}">
-  <div class="gm-badge-top"><span class="gm-badge-ic" aria-hidden="true">${medalSVG(b, { size: 46 })}</span>
+  <div class="gm-badge-top"><span class="gm-badge-ic" aria-hidden="true">${medalSVG(b, { size: 64 })}</span>
     <span class="gm-pips" aria-label="${tierName}">${[1, 2, 3, 4].map((t) => `<i class="${t <= b.tier ? 'on' : ''}"></i>`).join('')}</span></div>
   <div class="gm-badge-name">${esc(b.name)}</div>
   <div class="gm-badge-tier label">${tierName}</div>
@@ -710,10 +711,11 @@ export function medalSVG(b, { size = 64 } = {}) {
   const id = `gmm${++_uid}`;
   const locked = !b.tier;
   const metal = TIER_METAL[b.tier] || 'iron';
+  const art = medalSrc(b.icon, b.tier);
   return `<span class="gm-medal-svg ${locked ? 'is-locked' : ''}" style="width:${size}px;height:${size}px;font-size:${Math.round(size * 0.42)}px" aria-hidden="true">
   <svg viewBox="0 0 100 100"><defs>${_grad(id, metal, false)}</defs>
   <circle cx="50" cy="50" r="46" fill="var(--bg-3)" stroke="${locked ? 'var(--border-hi)' : `url(#${id})`}" stroke-width="${locked ? 2 : 5}"/></svg>
-  <span style="color:${locked ? 'var(--text-3)' : `var(${METALS[metal][0]})`}">${b.icon}</span></span>`;
+  <span style="color:${locked ? 'var(--text-3)' : `var(${METALS[metal][0]})`}">${b.icon}</span>${art ? `<img src="${art}" alt="" onload="this.parentNode.classList.add('is-struck')" onerror="this.remove()">` : ''}</span>`;
 }
 
 // Service-grade insignia: chevrons over rockers, a star at the top grade, in a

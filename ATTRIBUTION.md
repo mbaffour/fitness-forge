@@ -160,7 +160,8 @@ is bundled unmodified as `src/vendor/archivo.woff2`, from
 The interface icons are from [Lucide](https://lucide.dev) (lucide-static 1.91.0),
 ISC License, © Lucide Icons and Contributors. Only the icons the app uses are
 copied, as path data, into `src/data/icons.js` by `tools/import-icons.mjs`;
-nothing is loaded from a CDN.
+nothing is loaded from a CDN. The badge medals in `media/medals/` are rendered
+from these icons with Blender (`tools/medals/`) and are part of this project (MIT).
 
 > Permission to use, copy, modify, and/or distribute this software for any
 > purpose with or without fee is hereby granted, provided that the above
