@@ -4,7 +4,7 @@
 //          cues → errors → video → ref
 // ════════════════════════════════════
 
-import { exerciseBriefHTML } from './session-view.js';
+import { exerciseBriefHTML, exerciseYoursHTML } from './session-view.js';
 import { muscleFigure } from './analytics.js';
 import { GIF_BASE, EXERCISE_GIFS, GIF_ATTRIBUTION } from '../data/exercise-gifs.js';
 import { WG_BASE, WG_ATTRIBUTION, WG_ATTRIBUTION_URL, EXERCISE_ANIM } from '../data/exercise-anim.js';
@@ -341,6 +341,7 @@ export function showExerciseModal(ex) {
 
     <!-- ── MUSCLES TRAINED ─────────────── -->
     ${exerciseBriefHTML(ex, [['Primary', primary], ['Secondary', secondary], ['Stabilizers', stabilizers]])}
+    ${exerciseYoursHTML(ex)}
 
     <!-- ── INTERACTIVE WALKTHROUGH ───── -->
     ${_tut.steps.length ? `
@@ -459,6 +460,7 @@ window.loadVideo    = loadVideo;
 // only be dismissed by finding their close button or the backdrop.
 const ESC_CLOSERS = [
   ['ex-modal',            () => closeExModal()],
+  ['adjust-modal',        () => window.closeAdjustToday?.()],
   ['plate-calc-modal',    () => window.closePlateCalc?.()],
   ['exercise-picker',     () => window.closeExercisePicker?.()],
   ['create-ex-modal',     () => window.libCloseCreate?.()],

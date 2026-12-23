@@ -6,9 +6,9 @@
 
 import { muscleFigure } from './analytics.js';
 import { MUSCLE_GROUPS, getExercisesForGroup, rankedForGroup, EXERCISES } from '../data/exercises.js';
-import { state, formatWeight, weightUnitLabel } from '../store.js';
+import { state, formatWeight, weightUnitLabel, todayMods } from '../store.js';
 import { suggestNextSet } from '../engine/overload.js';
-import { exListHTML, sessionBriefHTML, perHand } from './session-view.js';
+import { exListHTML, sessionBriefHTML, sessionStatsHTML, fitNoteHTML, fitToday, forLogger, saveSession, perHand } from './session-view.js';
 
 // Rep schemes by intensity
 const SCHEMES = {
@@ -97,7 +97,7 @@ ${!hasProfile ? `
 </div>
 
 <!-- GENERATED SESSION -->
-<div id="freestyle-result"></div>
+<div id="freestyle-result">${generatedSession ? renderResult(generatedSession, selectedIntensity) : ''}</div>
 `;
 }
 
@@ -115,7 +115,7 @@ function buildFreestyleSession(groups, intensity, profile) {
     // first, curated staples above the bulk libraries, cardio/SMR excluded.
     // Sorting on compound-vs-isolation alone offered Pull-Ups and Lat Pulldown
     // for a biceps session, and Farmer Carries + Air Bike for core.
-    const pool = rankedForGroup(getExercisesForGroup(gid, equip, level), gid);
+    const pool = rankedForGroup(getExercisesForGroup(gid, todayMods().items || equip, level), gid);
 
     // Take 1–2 per group depending on total groups
     const perGroup = groups.length <= 3 ? 2 : 1;
@@ -133,31 +133,32 @@ function buildFreestyleSession(groups, intensity, profile) {
   const final = exercises.slice(0, 8);
 
   return final.map(ex => {
-    const suggestion = weightSuggestion(ex.id, scheme.repRange);
     return {
       ...ex,
       sets: scheme.sets,
       reps: scheme.repRange,
       rest: scheme.rest,
-      suggestion,
     };
   });
 }
 
-function renderResult(exercises, intensity) {
+function renderResult(all, intensity) {
   const scheme = SCHEMES[intensity];
+  const fit = fitToday(all), exercises = fit.list;
   if (!exercises.length) {
     return `<div class="alert alert-neutral"><span>ℹ️</span><span>No exercises found for the selected muscles + equipment. Try adding more muscle groups or changing equipment in settings.</span></div>`;
   }
 
   return `
 <div class="card wo-card">
-  <div class="card-head"><h2>Your session</h2><span>${exercises.length} exercises</span></div>
+  <div class="card-head"><h2>Your session</h2></div>
   <p class="rec-lead">${scheme.desc}. ${scheme.sets} sets of ${scheme.repRange}, ${scheme.rest} rest, about ${scheme.rpe.replace('~', '')}.</p>
+  ${sessionStatsHTML(exercises)}
+  ${fitNoteHTML(fit)}
   <button class="btn btn-fire btn-lg w100" onclick="startFreestyleActive()">Start workout</button>
-  <div class="fs-acts"><button class="btn btn-secondary" id="fs-log" onclick="logFreestyleSession()">Mark as done</button><button class="btn btn-secondary" onclick="generateFreestyle()">Try another</button></div>
+  <div class="fs-acts"><button class="btn btn-secondary" id="fs-log" onclick="logFreestyleSession()">Mark as done</button><button class="btn btn-secondary" onclick="freestyleSave()">Save</button></div>
   ${sessionBriefHTML(exercises)}
-  ${exListHTML(exercises, (ex) => ({ below: ex.suggestion?.text || '' }))}
+  ${exListHTML(exercises, (ex) => ({ below: weightSuggestion(ex.id, ex.reps)?.text || '' }))}
 </div>
 `;
 }
@@ -198,10 +199,12 @@ window.startFreestyleActive = () => {
   if (!generatedSession?.length) return;
   const groups = selectedGroups.map(g => MUSCLE_GROUPS.find(m => m.id === g)?.label || g).join(', ');
   const label = `Freestyle: ${groups}`;
-  const exercises = generatedSession.map(ex => ({
-    id: ex.id, name: ex.name, sets: String(ex.sets), reps: ex.reps, muscle: ex.muscle,
-  }));
+  const exercises = forLogger(fitToday(generatedSession).list);
   window.startActiveWorkout('freestyle', label, exercises);
+};
+
+window.freestyleSave = () => {
+  if (generatedSession?.length) saveSession(selectedGroups.map(g => MUSCLE_GROUPS.find(m => m.id === g)?.label || g).join(', '), generatedSession);
 };
 
 window.logFreestyleSession = () => {
@@ -225,9 +228,4 @@ window.logFreestyleSession = () => {
 function refreshFreestylePage() {
   const el = document.getElementById('page-freestyle');
   if (el) el.innerHTML = renderFreestyle();
-  // Re-render result if session exists
-  if (generatedSession) {
-    const result = document.getElementById('freestyle-result');
-    if (result) result.innerHTML = renderResult(generatedSession, selectedIntensity);
-  }
 }

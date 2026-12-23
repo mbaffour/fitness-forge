@@ -1,4 +1,4 @@
-import { state, save, setPhase, setWeek, logWorkout, clearLog, resetAll, updateProfile, formatWeight, toDisplayWeight, toStoredWeight, weightUnitLabel, displayName, currentStreak, localDateStr, setGoals, pruneIdMap, cleanCustomExercise, cleanMetricDefs, cleanMetricLog } from '../store.js';
+import { state, save, setPhase, setWeek, logWorkout, clearLog, resetAll, updateProfile, formatWeight, toDisplayWeight, toStoredWeight, weightUnitLabel, displayName, currentStreak, localDateStr, setGoals, pruneIdMap, cleanCustomExercise, cleanMetricDefs, cleanMetricLog, setExPref, renameSavedWorkout, deleteSavedWorkout } from '../store.js';
 import { rankWidgetHTML } from './achievements.js';
 import { p500DashCardHTML } from './project500.js';
 import { weeklyGoal, trainingWeek } from '../engine/gamify.js';
@@ -8,7 +8,8 @@ import { calcBMR, calcTDEE, calcMacros, ACTIVITY_MULTIPLIERS } from '../engine/b
 import { renderCardioLog } from './cardio-log.js';
 import { initStrengthChart, initVolumeChart, initWeeklyFrequencyChart, initMuscleFrequencyChart } from './charts.js';
 import { exPhotoURL, exThumbHTML } from './modal.js';
-import { exRowHTML, exListHTML, sessionBriefHTML, muscleTileHTML, recoveryNow } from './session-view.js';
+import { exRowsHTML, exListHTML, sessionBriefHTML, sessionFactsHTML, sessionStatsHTML, fitNoteHTML, fitToday, forLogger, saveSession, muscleTileHTML, recoveryNow, weekNow } from './session-view.js';
+import { estMinutes } from '../engine/session-fit.js';
 import { freshSplit, byFreshness } from '../engine/recovery.js';
 import { photoLayer, pageHeader, toast } from './ui.js';
 import { requestNotifyPermission, setting, ALARMS, canRingSilent, applyAudioSettings, ring, hush, cue, speak } from './feedback.js';
@@ -31,18 +32,14 @@ function phaseKey(n) { return `phase${n}`; }
 
 // ── SESSION SUMMARIES ──
 const DAYS = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
-const exSets = (ex) => parseInt(ex.sets) || 3;
-const nSets = (w) => w.exercises.reduce((a, ex) => a + exSets(ex), 0);
-// Work plus the prescribed rest, rounded to 5 minutes.
-const estMinutes = (w) => Math.max(5, Math.round(w.exercises.reduce((a, ex) => a + exSets(ex) * (45 + (/min/.test(ex.rest || '') ? (parseInt(ex.rest) || 1) * 60 : parseInt(ex.rest) || 75)), 300) / 300) * 5);
 const esc = (x) => String(x ?? '').replace(/[<>"&]/g, '').replace(/'/g, '&#39;');
 // Starts the logger with this session; used by the dashboard and Workout page.
 function startCall(w, dayName, phase) {
-  const list = JSON.stringify(w.exercises.map((ex) => ({ id: ex.id, name: ex.name, sets: ex.sets, reps: ex.reps, muscle: ex.muscle }))).replace(/'/g, '&#39;');
+  const list = JSON.stringify(forLogger(w.exercises)).replace(/'/g, '&#39;');
   return `window.startActiveWorkout("${dayName}-phase${phase}", "${esc(w.label)}", ${list})`;
 }
 // A logged session as a list row: what, when, how much.
-function logRowHTML(l) {
+function logRowHTML(l, acts = false) {
   const d = new Date(l.date);
   const s = (state.sessions || []).find((x) => x.date === l.date);
   const first = s?.exercises?.[0]?.exId;
@@ -53,6 +50,7 @@ function logRowHTML(l) {
       <div class="ex-row-name">${l.label}</div>
       <div class="ex-row-sub">${[l.duration ? `${l.duration} min` : '', l.totalVolume ? formatWeight(l.totalVolume) : '', s ? `${s.exercises.reduce((a, e) => a + e.sets.filter((x) => x.completed && !x.warmup).length, 0)} sets` : ''].filter(Boolean).join(' · ') || `Phase ${l.phase} · Week ${l.week}`}</div>
       ${l.notes ? `<div class="ex-row-sub">${l.notes}</div>` : ''}
+      ${acts && s && Number.isFinite(s.id) ? `<div class="saved-acts"><button class="sec-link" onclick="sessionAgain(${s.id})">Do it again</button><button class="sec-link" onclick="sessionSave(${s.id})">Save</button></div>` : ''}
     </div>
     <span class="ex-row-n">${d.toLocaleDateString('en-US', { weekday: 'short' })}<br><span class="muted">${d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</span></span>
   </div>`;
@@ -77,7 +75,7 @@ export function renderDashboard() {
   ${workoutLog.length ? `
   <section class="dash-recent">
     <div class="sec-head">Recent${workoutLog.length > 3 ? `<button class="sec-link" onclick="navigate('history')">All ${workoutLog.length}</button>` : ''}</div>
-    <div class="card list-card">${workoutLog.slice(0, 3).map(logRowHTML).join('')}</div>
+    <div class="card list-card">${workoutLog.slice(0, 3).map((l) => logRowHTML(l)).join('')}</div>
   </section>` : ''}
 </div>`;
 }
@@ -88,7 +86,9 @@ function _todayCardHTML() {
   const { program, currentPhase, currentWeek, workoutLog } = state;
   const now = new Date(), dayName = DAYS[now.getDay()];
   const sched = (program.splitDays || []).find((d) => d.day === dayName);
-  const w = program.phaseWorkouts?.[phaseKey(currentPhase)]?.[dayName];
+  const plan = program.phaseWorkouts?.[phaseKey(currentPhase)]?.[dayName];
+  const fit = plan?.exercises?.length ? fitToday(plan.exercises) : null;
+  const w = fit ? { ...plan, exercises: fit.list } : plan;
   const has = !!w?.exercises?.length;
   const done = (workoutLog || []).find((l) => l?.date && l.type !== 'rest' && localDateStr(new Date(l.date)) === localDateStr());
   // Once trained, the photo is from what was actually done, not what was planned.
@@ -104,9 +104,8 @@ function _todayCardHTML() {
     stats = [done.duration ? stat(done.duration, 'min') : '', sets ? stat(sets, 'sets') : '', done.totalVolume ? stat(formatWeight(done.totalVolume, false), `${weightUnitLabel()} lifted`) : ''].join('');
     cta = '<button class="btn btn-secondary btn-lg w100" onclick="navigate(\'workout\')">View session</button>';
   } else if (has) {
-    stats = stat(w.exercises.length, 'exercises') + stat(nSets(w), 'sets') + stat(`${estMinutes(w)}`, 'min');
-    list = `${sessionBriefHTML(w.exercises)}<h3 class="brief-h">Exercises</h3><div class="today-list">${w.exercises.slice(0, 3).map((e) => exRowHTML(e)).join('')}${w.exercises.length > 3 ? `<button class="today-more" onclick="navigate('workout')">${w.exercises.length - 3} more</button>` : ''}</div>`;
-    cta = `<button class="btn btn-fire btn-lg w100" onclick='${startCall(w, dayName, currentPhase)}'>Start workout</button>`;
+    list = `${sessionBriefHTML(w.exercises)}<h3 class="brief-h">Exercises</h3><div class="today-list">${exRowsHTML(w.exercises.slice(0, 3))}${w.exercises.length > 3 ? `<button class="today-more" onclick="navigate('workout')">${w.exercises.length - 3} more</button>` : ''}</div>`;
+    cta = `${fitNoteHTML(fit)}<button class="btn btn-fire btn-lg w100" onclick='${startCall(w, dayName, currentPhase)}'>Start workout</button>`;
   } else if (sched?.type === 'cardio') {
     cta = '<button class="btn btn-fire btn-lg w100" onclick="navigate(\'run\')">Start activity</button>';
   } else {
@@ -119,7 +118,7 @@ function _todayCardHTML() {
     <div class="today-id"><div class="today-when">${done ? '<span class="today-done">✓ Completed</span>' : when}</div><h1 class="hero-title">${title}</h1></div>
   </div>
   <div class="today-body">
-    ${stats ? `<div class="today-stats">${stats}</div>` : `<p class="dim today-note">${sched?.type === 'cardio' ? 'Easy to moderate effort. Track it live or log it afterwards.' : 'Easy movement, sleep and food. The next session is stronger for it.'}</p>`}
+    ${has && !done ? sessionStatsHTML(w.exercises) : stats ? `<div class="today-stats">${stats}</div>` : `<p class="dim today-note">${sched?.type === 'cardio' ? 'Easy to moderate effort. Track it live or log it afterwards.' : 'Easy movement, sleep and food. The next session is stronger for it.'}</p>`}
     ${cta}
     ${list}
   </div>
@@ -169,7 +168,8 @@ function _volumeCardHTML() {
 const SMALL = new Set(['lower_back', 'obliques', 'adductors', 'neck']);   // on the body map, not here
 function _recoveryCardHTML() {
   if (!(state.sessions || []).length && !(state.cardioLog || []).length) return '';
-  const rec = recoveryNow(), split = freshSplit(rec);
+  const week = Object.fromEntries(weekNow().map((w) => [w.id, w]));
+  const rec = recoveryNow(), split = freshSplit(rec, Date.now(), Object.fromEntries(Object.values(week).map((w) => [w.id, w.short])));
   const list = byFreshness(rec).filter((r) => !SMALL.has(r.id));
   const name = (id) => rec.find((r) => r.id === id).label.toLowerCase();
   const tired = list.filter((r) => r.status === 'tired').slice(-3).reverse();
@@ -177,7 +177,8 @@ function _recoveryCardHTML() {
   return `
 <section class="card rec-card"><div class="card-head"><h2>Fresh muscles</h2><button class="sec-link" onclick="navigate('bodymap')">Body map</button></div>
   <p class="rec-lead">${split ? `Freshest together: <b>${names.slice(0, -1).join(', ')}${names.length > 1 ? ' and ' : ''}${names.at(-1)}</b>.` : 'Everything has been worked hard lately. A rest day or a walk fits best.'}${tired.length ? ` Still recovering: ${tired.map((r) => r.label.toLowerCase()).join(', ')}.` : ''}</p>
-  <div class="mt-row">${list.map((r) => muscleTileHTML(r, r)).join('')}</div>
+  <div class="mt-row">${list.map((r) => muscleTileHTML(r, r, { note: week[r.id] ? `${week[r.id].done} of ${week[r.id].lo} sets` : '' })).join('')}</div>
+  <p class="dim fs13 rec-foot">Sets are this week’s, Monday to Sunday.</p>
   ${split ? `<button class="btn btn-secondary w100" onclick="bodyMapTarget(${JSON.stringify(split.muscles).replace(/"/g, "'")})">Build a ${split.label.toLowerCase()} session</button>` : ''}
 </section>`;
 }
@@ -203,6 +204,8 @@ export function renderWorkout() {
 </div>
 
 ${todayWorkout ? renderExerciseCard(todayWorkout, todaySchedule, currentPhase, dayName) : renderNonStrengthDay(todaySchedule, program)}
+
+${_savedHTML()}
 
 <!-- CARDIO (if applicable) -->
 ${todaySchedule?.type === 'cardio' && program.cardioPrescriptions?.length ? renderCardioCard(program.cardioPrescriptions, profile.level) : ''}
@@ -230,18 +233,59 @@ ${todaySchedule?.type === 'cardio' && program.cardioPrescriptions?.length ? rend
 `;
 }
 
-function renderExerciseCard(workout, sched, currentPhase, dayName) {
-  if (!workout?.exercises?.length) return '<div class="card tc" style="padding:40px"><div class="dim">No exercises defined for this session.</div></div>';
-
+function renderExerciseCard(plan, sched, currentPhase, dayName) {
+  if (!plan?.exercises?.length) return '<div class="card tc" style="padding:40px"><div class="dim">No exercises defined for this session.</div></div>';
+  const fit = fitToday(plan.exercises), workout = { ...plan, exercises: fit.list };
   return `
 <section class="card wo-card">
-  <div class="today-stats"><div><b>${workout.exercises.length}</b><span>exercises</span></div><div><b>${nSets(workout)}</b><span>sets</span></div><div><b>${estMinutes(workout)}</b><span>min</span></div></div>
+  ${sessionStatsHTML(workout.exercises)}
+  ${fitNoteHTML(fit)}
   <button class="btn btn-fire btn-lg w100" onclick='${startCall(workout, dayName, currentPhase)}'>Start workout</button>
   ${sessionBriefHTML(workout.exercises)}
   ${exListHTML(workout.exercises, (ex) => ({ below: ex.rest ? `rest ${ex.rest}` : '', extra: ex.note || '' }))}
 </section>
 `;
 }
+
+// ── SAVED WORKOUTS ──
+let _renaming = null;
+function _savedHTML() {
+  const list = state.savedWorkouts || [];
+  if (!list.length) return '';
+  return `
+<section class="card saved-card" id="saved-workouts"><div class="card-head"><h2>Saved workouts</h2><span>${list.length}</span></div>
+  ${list.map((w) => `<div class="saved">
+    ${_renaming === w.id ? `<form onsubmit="event.preventDefault();savedRename(${w.id}, this.elements.n.value)"><input name="n" class="saved-in" value="${w.name}" maxlength="60" aria-label="Name"><button class="btn btn-secondary btn-sm">Save</button></form>`
+    : `<div class="saved-top"><div><div class="ex-row-name">${w.name}</div><div class="ex-row-sub">${w.exercises.length} exercises · ${estMinutes(fitToday(w.exercises).list)} min</div></div><button class="btn btn-secondary" onclick="savedStart(${w.id})" aria-label="Start ${w.name}">Start</button></div>`}
+    ${sessionFactsHTML(w.exercises)}
+    <div class="saved-acts"><button class="sec-link" onclick="savedRename(${w.id})">Rename</button><button class="sec-link" onclick="savedDelete(${w.id})">Delete</button></div>
+  </div>`).join('')}
+</section>`;
+}
+window.savedRename = (id, name) => {
+  if (name === undefined) _renaming = _renaming === id ? null : id; else { renameSavedWorkout(id, name); _renaming = null; }
+  window.refreshCurrentPage?.();
+  document.querySelector('.saved-in')?.select();
+};
+window.savedDelete = (id) => { const undo = deleteSavedWorkout(id); window.refreshCurrentPage?.(); if (undo) toast('Workout deleted', { action: { label: 'Undo', fn: () => { undo(); window.refreshCurrentPage?.(); } } }); };
+window.savedStart = (id) => {
+  const w = (state.savedWorkouts || []).find((x) => x.id === id); if (!w) return;
+  window.startActiveWorkout(`saved-${w.id}`, w.name, forLogger(fitToday(w.exercises).list), 'strength');
+};
+// A past session, done again: the same lifts and the sets you did, with today's
+// weights worked out from it.
+const _again = (id) => {
+  const s = (state.sessions || []).find((x) => x.id === id);
+  const list = (s?.exercises || []).filter((e) => EXERCISES[e.exId]).map((e) => ({ id: e.exId, sets: Math.max(1, (e.sets || []).filter((x) => x.completed && !x.warmup).length || e.targetSets || 3), reps: e.targetReps || '8–12' }));
+  return list.length ? { s, list } : null;
+};
+window.sessionAgain = (id) => { const x = _again(id); if (x) window.startActiveWorkout(`again-${Date.now()}`, x.s.workoutLabel || 'Workout', forLogger(fitToday(x.list).list), x.s.workoutType || 'strength'); };
+// From the summary card the button itself answers: a message would cover it.
+window.sessionSave = (id, btn = null) => {
+  const x = _again(id); if (!x) return;
+  const w = saveSession(x.s.workoutLabel || 'My workout', x.list, { quiet: !!btn });
+  if (btn) { btn.textContent = w ? '✓ Saved. Find it under Workout' : 'Not saved: storage is full'; btn.disabled = true; }
+};
 
 function renderNonStrengthDay(sched, program) {
   if (!sched) return '<div class="card tc" style="padding:48px"><div class="dim fs13">Rest day — prioritize sleep and hydration.</div></div>';
@@ -345,7 +389,7 @@ export function renderSchedule() {
       <div class="day-body">
         <div style="font-weight:500;font-size:15px;margin-bottom:6px">${s.label}</div>
         ${workout?.exercises?.length ? `
-          ${workout.exercises.slice(0,4).map(ex => `
+          ${fitToday(workout.exercises, { plan: true }).list.slice(0,4).map(ex => `
             <div style="display:flex;justify-content:space-between;font-size:13px;padding:5px 0;border-bottom:1px solid var(--border);color:var(--text-2)">
               <span>${ex.name}</span>
               <span class="mono muted" style="font-size:12px">${ex.sets}×${ex.reps}</span>
@@ -564,7 +608,7 @@ function renderSessionsTab(workoutLog) {
 
   return `
 <div class="card list-card">
-  ${workoutLog.map(logRowHTML).join('')}
+  ${workoutLog.map((l) => logRowHTML(l, true)).join('')}
 </div>
 <button class="quiet-danger" onclick="if(confirm('Delete all ${workoutLog.length} workouts from your history? This cannot be undone.')) { clearWorkoutLog(); }">Clear workout history</button>`;
 }
@@ -578,7 +622,7 @@ function _goalsHTML(profile) {
   // Plans made before v3.52 could hold an empty day, or lifts for kit the person
   // does not have. They keep their plan, but are offered a working one.
   const owned = toItemSet(profile.equipment || 'full_gym');
-  const broken = Object.values(state.program?.phaseWorkouts || {}).some((ph) => Object.values(ph || {}).some((d) => Array.isArray(d?.exercises) && (!d.exercises.length || d.exercises.some((e) => EXERCISES[e?.id] && !exerciseAvailable(EXERCISES[e.id], owned)))));
+  const broken = Object.values(state.program?.phaseWorkouts || {}).some((ph) => Object.values(ph || {}).some((d) => Array.isArray(d?.exercises) && (!d.exercises.length || d.exercises.some((e) => EXERCISES[e?.id] && !exerciseAvailable(EXERCISES[e.id], owned, e.id)))));
   const why = stale ? `Your workouts still follow: ${goalNames(state.program.profile).toLowerCase()}.` : 'Some of your workouts are empty or need equipment you do not have.';
   return `
 <div class="goal-edit" id="goal-edit">
@@ -802,6 +846,8 @@ ${(() => {
   </div>
 </div>
 
+${_choicesCardHTML()}
+
 ${_soundCardHTML()}
 
 <!-- BMR / NUTRITION TARGETS -->
@@ -889,6 +935,22 @@ window.setProgression = (val) => {
 
 // ── SOUND AND ALARMS ──
 const _IPHONE = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+// Warm-ups, and every exercise the person has said more, less or never to.
+function _choicesCardHTML() {
+  const on = state.settings?.autoWarmup !== false;
+  const rows = Object.entries(state.exPrefs || {}).filter(([id]) => EXERCISES[id]).sort((a, b) => a[1].localeCompare(b[1]) || EXERCISES[a[0]].name.localeCompare(EXERCISES[b[0]].name));
+  const say = { more: 'More often', less: 'Less often', never: 'Never' };
+  return `<div class="card mb24 snd-card" id="choices-card" style="margin-bottom:24px">
+  <div class="sec-head">Building your workouts</div>
+  <div class="snd-row"><div><div class="snd-name">Add warm-up sets</div><div class="snd-note">Lighter sets before your first heavy lift for each muscle</div></div><button class="switch" role="switch" aria-checked="${on}" aria-label="Add warm-up sets" onclick="setAutoWarmup(${!on})"><i></i></button></div>
+  <div class="snd-row is-stack"><div><div class="snd-name">Exercise choices</div><div class="snd-note">${rows.length ? 'What you asked to see more, less or never.' : 'Open any exercise and choose More, Less or Never under “Suggest this”.'}</div></div>
+  ${rows.map(([id, v]) => `<div class="pref-row"><button class="sec-link" onclick="openExDetail('${id}')">${EXERCISES[id].name}</button><span>${say[v]}</span><button class="btn btn-secondary btn-sm" onclick="choiceReset('${id}')" aria-label="Back to normal: ${EXERCISES[id].name}">Reset</button></div>`).join('')}</div>
+</div>`;
+}
+const _redrawChoices = () => { const el = document.getElementById('choices-card'); if (el) el.outerHTML = _choicesCardHTML(); };
+window.setAutoWarmup = (v) => { state.settings.autoWarmup = !!v; save(); cue('select'); _redrawChoices(); };
+window.choiceReset = (id) => { setExPref(id, null); _redrawChoices(); };
+
 function _soundCardHTML() {
   const S = state.settings || {}, on = S.sound !== false, buzz = S.haptics !== false;
   const row = (name, note, ctl, stack) => `<div class="snd-row${stack ? ' is-stack' : ''}"><div><div class="snd-name">${name}</div>${note ? `<div class="snd-note">${note}</div>` : ''}</div>${ctl}</div>`;
@@ -1098,6 +1160,7 @@ const BACKUP_KEYS = [
   // writes — so restoring a backup silently dropped the whole fasting history,
   // any fast in progress, HIIT progress and the Overload rotation.
   'fastingLog', 'activeFast', 'hiitState', 'overloadState',
+  'exPrefs', 'exNotes', 'savedWorkouts', 'recoveryAdj',
 ];
 function sanitizeBackup(parsed) {
   const out = {};

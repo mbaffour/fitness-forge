@@ -53,7 +53,8 @@ const timeOf = (d) => {
 };
 
 // Each session as { t, load: { region: hard sets } }, newest or not.
-export function loads({ sessions = [], cardioLog = [], exercises = {} } = {}) {
+// `flat` counts every hard set as one, for weekly totals.
+export function loads({ sessions = [], cardioLog = [], exercises = {}, flat = false } = {}) {
   const out = [];
   for (const s of sessions || []) {
     const t = timeOf(s?.date);
@@ -62,7 +63,7 @@ export function loads({ sessions = [], cardioLog = [], exercises = {} } = {}) {
     for (const e of s.exercises || []) {
       const ex = exercises[e?.exId] ? { id: e.exId, ...exercises[e.exId] } : null;
       if (!ex || isStretch(ex)) continue;
-      const n = (e.sets || []).reduce((a, st) => a + (st?.completed && !st.warmup ? effortOf(st) : 0), 0);
+      const n = (e.sets || []).reduce((a, st) => a + (st?.completed && !st.warmup ? (flat ? 1 : effortOf(st)) : 0), 0);
       if (!n) continue;
       const main = subOf(ex);
       if (main) load[main] = (load[main] || 0) + n;
@@ -87,15 +88,19 @@ export function loads({ sessions = [], cardioLog = [], exercises = {} } = {}) {
 //   last    — when it was last trained directly or as a helper (ms), or null
 //   readyAt — when it is expected to be fresh again (ms), or null if it is now
 export function recovery(logs, now = Date.now()) {
-  const list = loads(logs);
+  const list = loads(logs), adjust = logs?.adjust || {};
   return REGIONS.map(({ id, label }) => {
     let last = null;
     const live = [];
+    // The person's own word for a muscle beats the estimate from that moment:
+    // "fresh" clears what came before it, "sore" tires it as a hard day would.
+    const said = Object.hasOwn(adjust, id) && adjust[id].t <= now && now - adjust[id].t < WINDOW ? adjust[id] : null;
+    if (said?.to === 'sore') live.push({ t: said.t, peak: 0.75, span: spanOf(id, 0.75) });
     for (const { t, load, lifted } of list) {
       const n = load[id];
       if (!n || t > now) continue;
       if (lifted && n >= 1 && (last == null || t > last)) last = t;
-      if (now - t < WINDOW) { const peak = peakOf(n); live.push({ t, peak, span: spanOf(id, peak) }); }
+      if (now - t < WINDOW && !(said && t <= said.t)) { const peak = peakOf(n); live.push({ t, peak, span: spanOf(id, peak) }); }
     }
     // Sessions stack: what the second one finds is already partly tired.
     const at = (when) => Math.round(100 * live.reduce((left, x) => {
@@ -105,7 +110,7 @@ export function recovery(logs, now = Date.now()) {
     const pct = at(now);
     let readyAt = null;
     if (pct < FRESH) for (let h = 1; h <= 120; h++) if (at(now + h * HOUR) >= FRESH) { readyAt = now + h * HOUR; break; }
-    return { id, label, pct, status: statusOf(pct), last, readyAt };
+    return { id, label, pct, status: statusOf(pct), last, readyAt, said: said?.to || null };
   });
 }
 
@@ -140,17 +145,19 @@ const SPLITS = [
   { id: 'push',  label: 'Push',       main: ['chest', 'shoulders'], also: ['triceps'] },
   { id: 'pull',  label: 'Pull',       main: ['back', 'biceps'],     also: ['traps', 'forearms'] },
   { id: 'legs',  label: 'Legs',       main: ['quads', 'hamstrings', 'glutes'], also: ['calves'] },
-  { id: 'arms',  label: 'Arms',       main: ['biceps', 'triceps'],  also: ['forearms'], weight: -12 },
-  { id: 'core',  label: 'Core',       main: ['core', 'obliques'],   also: ['lower_back'], weight: -18 },
+  { id: 'arms',  label: 'Arms',       main: ['biceps', 'triceps'],  also: ['forearms'], weight: -20 },
+  { id: 'core',  label: 'Core',       main: ['core', 'obliques'],   also: ['lower_back'], weight: -30 },
 ];
 
-export function freshSplit(rec, now = Date.now()) {
+// `need` (muscle → 0–1, how far behind this week) tips it between fresh ones.
+export function freshSplit(rec, now = Date.now(), need = {}) {
   const by = Object.fromEntries(rec.map((r) => [r.id, r]));
-  const days = (id) => (by[id]?.last ? Math.min(14, (now - by[id].last) / (24 * HOUR)) : 14);
+  const days = (id) => (by[id]?.last ? Math.min(7, (now - by[id].last) / (24 * HOUR)) : 7);
   const scored = SPLITS.map((s, i) => {
     const pct = Math.min(...s.main.map((id) => by[id]?.pct ?? 100));
     const rest = s.main.reduce((a, id) => a + days(id), 0) / s.main.length;
-    return { ...s, pct, score: pct + rest * 1.5 + (s.weight || 0) - i * 0.01 };
+    const behind = s.main.reduce((a, id) => a + (need[id] || 0), 0) / s.main.length;
+    return { ...s, pct, score: pct + rest * 1.5 + behind * 30 + (s.weight || 0) - i * 0.01 };
   }).filter((s) => s.pct >= 80).sort((a, b) => b.score - a.score);
   const best = scored[0];
   if (!best) return null;

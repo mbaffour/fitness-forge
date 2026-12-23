@@ -9,9 +9,10 @@ import { programSuggestion, programProfile } from './program-coach.js';
 //   Live set-by-set session overlay
 // ═══════════════════════════════════════════
 
-import { state, logSession, saveOk, recordPR, clampReps, clampSeconds, MAX_WEIGHT_LB, MAX_REPS, updateStreak, checkFirstSession, formatWeight, weightUnitLabel, toStoredWeight, toDisplayWeight, weightInputStep } from '../store.js';
-import { suggestNextSet, detectPR, computeSessionVolume, estimateOneRepMax } from '../engine/overload.js';
-import { EXERCISES, MUSCLE_GROUPS, isStretch, subOf, rankedForGroup } from '../data/exercises.js';
+import { state, logSession, saveOk, recordPR, clampReps, clampSeconds, MAX_WEIGHT_LB, MAX_REPS, updateStreak, checkFirstSession, formatWeight, weightUnitLabel, toStoredWeight, toDisplayWeight, weightInputStep, todayMods, setExPref, setExNote } from '../store.js';
+import { detectPR, implementOf, computeSessionVolume, estimateOneRepMax } from '../engine/overload.js';
+import { warmupSets } from '../engine/session-fit.js';
+import { EXERCISES, isStretch, subOf, rankedForGroup } from '../data/exercises.js';
 import { cue, ring, hush, queueCues, clearQueue, speak, setting, acquireWakeLock, releaseWakeLock, notify, countUp, reducedMotion } from './feedback.js';
 import { toast, hideToast, icon, leave } from './ui.js';
 
@@ -212,7 +213,7 @@ export function startActiveWorkout(workoutId, workoutLabel, exercises, workoutTy
         targetReps: ex.reps || '8–10',
         timed:      isTimed(ex.id, exData),
         unilateral: isUnilateral(ex.id, exData),
-        groupId:    null,   // superset group (shared id links adjacent exercises)
+        groupId:    Number.isFinite(ex.pair) ? `pair_${ex.pair}` : null,   // superset group (shared id links adjacent exercises)
         // What a structured program prescribed (Project 500). Kept beside the
         // sets so the logged session holds both the plan and what was done.
         prescribed: _cleanPrescribed(ex.prescribed),
@@ -221,6 +222,7 @@ export function startActiveWorkout(workoutId, workoutLabel, exercises, workoutTy
     }),
     notes: '',
   };
+  _planWarmups();
 
   renderOverlay();
   startTimer();
@@ -228,6 +230,30 @@ export function startActiveWorkout(workoutId, workoutLabel, exercises, workoutTy
   cue('start');
   acquireWakeLock();   // keep the screen on for the whole session
 }
+
+// Lighter sets before the first heavy lift for each muscle: worked out here
+// from the weight the logger is about to suggest, and logged as warm-ups, so
+// they never count toward volume, records or recovery.
+function _warmFor(ex) {
+  const d = EXERCISES[ex.exId];
+  if (state.settings?.autoWarmup === false || sessionState.workoutType === 'mobility' || d?.type !== 'compound' || ex.timed) return [];
+  const w = ex.prescribed?.weight || _suggest(ex).weight;
+  const m = todayMods().minutes;
+  return warmupSets(w, { impl: implementOf(ex.exId, d), kg: weightUnitLabel() === 'kg', short: !!m && m <= 30 });
+}
+function _planWarmups() {
+  const warm = new Set();
+  for (const ex of sessionState.exercises) {
+    const groups = EXERCISES[ex.exId]?.groups || [];
+    ex.warm = warm.has(groups[0]) ? [] : _warmFor(ex);
+    // A bench press has the triceps and shoulders ready too.
+    if (EXERCISES[ex.exId]?.type === 'compound') groups.forEach((g) => warm.add(g));
+  }
+}
+const _suggest = (ex) => programSuggestion(ex.exId, ex.targetReps, state.sessions,
+  programProfile(state.profile || {}, state.bodyLog || []),
+  sessionState.programProgression ? { ...sessionState, targetSets: ex.targetSets } : null,
+  state.settings?.progression || 'double');
 
 function _cleanPrescribed(x) {
   if (!x || typeof x !== 'object') return null;
@@ -267,6 +293,7 @@ export function resumeActiveWorkout() {
   const exercises = Array.isArray(s?.exercises)
     ? s.exercises.filter(e => typeof e?.exId === 'string' && /^[A-Za-z0-9_]{1,80}$/.test(e.exId) && EXERCISES[e.exId])
         .map(e => ({ ...e, targetSets: parseInt(e.targetSets) || 3, sets: Array.isArray(e.sets) ? e.sets : [],
+                     warm: Array.isArray(e.warm) ? e.warm.filter((x) => Number.isFinite(x?.w) && Number.isFinite(x?.r)).slice(0, 5) : [],
                      exName: String(e.exName || EXERCISES[e.exId].name).replace(/[<>"]/g, '') }))
     : [];
   if (!fresh || !exercises.length) { _clearDraft(); return false; }
@@ -363,10 +390,7 @@ function buildOverlayHTML() {
 }
 
 function renderExerciseBlock(ex, exIdx) {
-  const suggestion = programSuggestion(ex.exId, ex.targetReps, state.sessions,
-    programProfile(state.profile || {}, state.bodyLog || []),
-    sessionState.programProgression ? { ...sessionState, targetSets: ex.targetSets } : null,
-    state.settings?.progression || 'double');
+  const suggestion = _suggest(ex);
   const pr = state.prs[ex.exId];
   const isBodyweight = suggestion.isBodyweight;
   const exData = EXERCISES[ex.exId];
@@ -434,8 +458,11 @@ function renderExerciseBlock(ex, exIdx) {
     <button onclick="swapExercise(${exIdx})">${icon('repeat-2')} Swap exercise</button>
     ${exIdx > 0 ? `<button onclick="toggleSuperset(${exIdx})">${icon('link-2')} ${groupedAbove ? 'Remove from superset' : 'Superset with the one above'}</button>` : ''}
     ${!ex.timed ? `<button onclick="logRemainingSets(${exIdx})">${icon('list-checks')} Log all remaining sets</button>` : ''}
+    <button onclick="noteEdit(${exIdx})">${icon('scroll-text')} ${state.exNotes?.[ex.exId] ? 'Edit your note' : 'Add a note'}</button>
+    <button onclick="neverAgain(${exIdx})">${icon('repeat-2')} Swap and never suggest it</button>
     <button class="is-danger" onclick="removeExerciseFromSession(${exIdx})">${icon('trash-2')} Remove exercise</button>
   </div>
+  <div id="sx-own-${exIdx}">${_noteHTML(ex, exIdx)}</div>
   ${target ? `<p class="sx-note"><b>Prescribed</b> ${target}</p>` : ''}
   ${advice ? `<p class="sx-note">${advice}</p>` : ''}
   ${cuesHTML}
@@ -447,6 +474,7 @@ function renderExerciseBlock(ex, exIdx) {
   <div id="set-rows-${exIdx}">
     ${existingSets}
   </div>
+  ${!doneSets && ex.warm?.length ? `<div class="set-warms">${ex.warm.map((w, k) => `<div class="set-grid set-warm"><span>W</span><span class="set-prevcell">Warm-up</span><span>${formatWeight(w.w, false)}</span><span>${w.r}</span><button class="btn-warm" aria-label="Warm-up done: ${formatWeight(w.w)}, ${w.r} reps" onclick="warmDone(${exIdx},${k})">✓</button></div>`).join('')}<button class="set-link" onclick="warmSkip(${exIdx})">Skip warm-ups</button></div>` : ''}
 
   ${doneSets < ex.targetSets ? `
   <div class="set-input-row" id="next-set-${exIdx}">
@@ -502,6 +530,40 @@ function renderSetRow(exIdx, setIdx, set, isBodyweight, num, prev) {
 </div>
 `;
 }
+
+// ── WARM-UPS ──
+window.warmDone = (exIdx, k) => {
+  const ex = sessionState?.exercises[exIdx], w = ex?.warm?.[k];
+  if (!w) return;
+  ex.warm.splice(k, 1);
+  ex.sets.push({ setNum: ex.sets.length + 1, weight: w.w, reps: w.r, seconds: null, timed: false, perSide: !!ex.unilateral, warmup: true, rir: null, completed: true, timestamp: Date.now() });
+  cue('warmup');
+  refreshExerciseBlock(exIdx);
+};
+window.warmSkip = (exIdx) => { const ex = sessionState?.exercises[exIdx]; if (ex) { ex.warm = []; refreshExerciseBlock(exIdx); _saveDraft(); } };
+
+// ── YOUR NOTE, AND NEVER AGAIN ──
+const _plain = (x) => String(x ?? '').replace(/[<>"&]/g, '');
+function _noteHTML(ex, exIdx) {
+  const t = state.exNotes?.[ex.exId];
+  return t ? `<button class="sx-own" onclick="noteEdit(${exIdx})" aria-label="Your note: ${_plain(t)}. Edit">${_plain(t)}</button>` : '';
+}
+window.noteEdit = (exIdx) => {
+  const ex = sessionState?.exercises[exIdx], el = document.getElementById(`sx-own-${exIdx}`);
+  if (!ex || !el) return;
+  const m = document.getElementById(`sx-menu-${exIdx}`); if (m && !m.hidden) window.toggleExMenu(exIdx);
+  el.innerHTML = `<textarea class="ex-note" rows="2" maxlength="300" aria-label="Your note for ${ex.exName}" placeholder="Seat height, grip, what to watch for">${_plain(state.exNotes?.[ex.exId])}</textarea>`;
+  const ta = el.firstElementChild;
+  ta.focus();
+  ta.addEventListener('blur', () => { setExNote(ex.exId, ta.value); if (el.isConnected) el.innerHTML = _noteHTML(ex, exIdx); }, { once: true });
+};
+window.neverAgain = (exIdx) => {
+  const ex = sessionState?.exercises[exIdx]; if (!ex) return;
+  const id = ex.exId, name = ex.exName, was = state.exPrefs[id] || null;
+  setExPref(id, 'never');
+  window.swapExercise(exIdx);
+  toast(`${name} won’t be suggested again`, { action: { label: 'Undo', fn: () => setExPref(id, was) } });
+};
 
 window.toggleExMenu = (exIdx) => {
   const m = document.getElementById(`sx-menu-${exIdx}`);
@@ -887,9 +949,11 @@ window.addExerciseToSession = (exId) => {
         timed: isTimed(exId, exData),
         unilateral: isUnilateral(exId, exData),
         sets: [],   // different lift → start fresh
+        warm: [],
         // The prescribed load was for the other lift.
         prescribed: cur.prescribed ? { ...cur.prescribed, weight: null, sub: true } : null,
       }), cur);
+      if (was.warm?.length || !was.sets.length) { cur.warm = i === 0 || was.warm?.length ? _warmFor(cur) : []; refreshExerciseBlock(i); }
       toast(`Swapped to ${cur.exName}`, { action: { label: 'Undo', fn: () => {
         if (sessionState !== s || !s.exercises.includes(cur)) return;
         _rebuild(() => Object.assign(cur, was), cur);
@@ -1348,6 +1412,7 @@ ${persisted && xpBefore != null ? (() => {
 })() : ''}
 <div class="sum-acts">
   <button class="btn btn-fire btn-lg w100" onclick="this.closest('.session-summary-toast').remove()">Done</button>
+  ${persisted && Number.isFinite(session.id) && !/^(saved|program|p500)-/.test(session.workoutId || '') && session.workoutType !== 'mobility' ? `<button class="btn btn-secondary w100" onclick="sessionSave(${session.id}, this)">Save this workout</button>` : ''}
   ${worked.length ? `<button class="btn btn-secondary w100" onclick="this.closest('.session-summary-toast').remove();bodyMapStretchFor(${JSON.stringify(worked).replace(/"/g, "'")})" title="A short hold routine for the muscles you just trained">Stretch what you trained</button>` : ''}
 </div>
 `;

@@ -1,0 +1,176 @@
+// ═══════════════════════════════════════════
+//   FITNESS FORGE — Fitting a session to today
+//   A planned list of exercises in, the one to do today out: what the person
+//   never wants is swapped, what they have no kit for today is swapped, and
+//   the rest is fitted to the minutes they have. Pure and deterministic, so
+//   Today, Workout and the logger always show the same session
+//   (tools/test-session-fit.mjs).
+// ═══════════════════════════════════════════
+
+import { EXERCISES, EQUIP_ITEMS, getExercisesForItems, rankedForGroup, exerciseAvailable, subOf, prefOf } from '../data/exercises.js';
+import { movementPattern } from './overload.js';
+
+const WORK = 45, SETUP = 300;
+const ALL_KIT = EQUIP_ITEMS.map((i) => i.id);
+export const setsOf = (e) => parseInt(e?.sets) || 3;
+const restOf = (e) => (/min/.test(e?.rest || '') ? (parseFloat(e.rest) || 1) * 60 : parseInt(e?.rest) || 75);
+const exOf = (id) => (EXERCISES[id] ? { id, ...EXERCISES[id] } : null);
+
+// Minutes for a list: work, the prescribed rest and five minutes to set up, to
+// the nearest five. A pair shares its rests, which is what makes it quicker.
+const seconds = (list) => {
+  let s = SETUP;
+  for (let i = 0; i < list.length; i++) {
+    const a = list[i], b = list[i + 1];
+    if (a.pair && b?.pair === a.pair) { s += Math.max(setsOf(a), setsOf(b)) * (WORK * 2 + Math.max(restOf(a), restOf(b)) * 0.8); i++; }
+    else s += setsOf(a) * (WORK + restOf(a));
+  }
+  return s;
+};
+export const estMinutes = (list) => Math.max(5, Math.round(seconds(list || []) / 300) * 5);
+
+// ── SWAPS ───────────────────────────────────────────────────────────────────
+const STILL = /plank|hold|l-sit|hang\b|vacuum|bridge march/i;
+
+const wordsOf = (n) => String(n).toLowerCase().replace(/\b(barbell|dumbbells?|db|cable|machine|smith|kettlebells?|bands?|banded|bodyweight|ez|bar|the|with|on|to|bent)\b/g, ' ').match(/[a-z]{3,}/g)?.map((w) => w.replace(/s$/, '')) || [];
+// Movements close enough to stand in for each other when the same one is not
+// to be had: a leg press is a squat before it is anything else.
+const KIN = [['squat', 'front_squat', 'goblet', 'leg_press'], ['hinge', 'hinge_light'], ['horiz_push', 'incline_push'], ['horiz_pull', 'vert_pull'], ['curl', 'horiz_pull'], ['lat_raise', 'vert_push']];
+const kin = (a, b) => KIN.some((k) => k.includes(a) && k.includes(b));
+// With no equipment the libraries' "body only" list is thin and odd, so what
+// to do instead is chosen by hand.
+const BARE = {
+  chest: ['pushup', 'fx_Push_Up_Wide'], back: ['wg_doorway_row', 'wg_superman_hold'], shoulders: ['wg_feet_elevated_pike_push_up', 'fx_Handstand_Push_Ups'], triceps: ['fx_Push_Ups___Close_Triceps_Position'], biceps: ['wg_towel_row'],
+  traps: ['wg_prone_y_raise', 'wg_prone_t_raise'], forearms: ['wg_towel_row'], quads: ['squat_bw', 'lunge_bw', 'bss'], hamstrings: ['wg_towel_hamstring_curl', 'wg_lying_hamstring_walkout'], glutes: ['hipthrust_bw'], calves: ['calfr_bw'],
+};
+// The closest exercise the person can do: same muscle, then the same movement,
+// loaded if the original was, and nearest by name (a flat press for a flat
+// press, not a decline one). Ties go to the order every generator uses.
+export function altFor(id, { owned = ALL_KIT, level = 'intermediate', used = new Set() } = {}) {
+  const ex = exOf(id), g = ex?.groups?.[0];
+  if (!g) return null;
+  const region = subOf(ex), pattern = movementPattern(id, ex), still = STILL.test(ex.name), kit = new Set(owned), words = wordsOf(ex.name);
+  const fits = (x) => x && x.id !== id && !used.has(x.id) && prefOf(x.id) !== 'never' && !x.timed && STILL.test(x.name) === still;
+  const bare = region === g ? (BARE[g] || []).map(exOf).find(fits) : null;
+  if (!kit.size && bare) return bare;
+  const loaded = (x) => (x.requires || []).some((r) => r !== 'bench' && r !== 'pull_up_bar' && r !== 'resistance_bands');
+  const score = (x) => {
+    const p = movementPattern(x.id, x), w = wordsOf(x.name);
+    return (p === pattern ? 0 : kin(p, pattern) ? 8 : 20) + (x.type === ex.type ? 0 : 6) + (loaded(ex) && !loaded(x) ? 7 : 0)
+      + (/weighted|one[- ]arm|single|kipping|speed|jump|sprint|plyo|alternat|behind/i.test(x.name) && !/weighted|one[- ]arm|single|jump|plyo/i.test(ex.name) ? 4 : 0)
+      + (/^fx_/.test(x.id) ? 1.5 : 0) + w.filter((k) => !words.includes(k)).length - 1.5 * w.filter((k) => words.includes(k)).length;
+  };
+  const list = rankedForGroup(getExercisesForItems(g, owned, 'advanced'), g).filter((x) => fits(x) && x.groups[0] === g && subOf(x) === region);
+  // Someone new is kept off the hard versions while there is anything else.
+  const easy = level === 'beginner' ? list.filter((x) => x.diff === 'beg') : level === 'intermediate' ? list.filter((x) => x.diff !== 'adv') : list;
+  return (easy.length ? easy : list).map((x, i) => [score(x) + i / 1000, x]).sort((a, b) => a[0] - b[0])[0]?.[1] || bare || null;
+}
+
+// ── TIME ────────────────────────────────────────────────────────────────────
+// The first compound, and the first for another muscle, are what the session is
+// for. They go last: twenty minutes of upper body is a press and a pull, not two
+// presses.
+function mains(list) {
+  const c = list.filter((e) => EXERCISES[e.id]?.type === 'compound'), g = (e) => EXERCISES[e.id]?.groups?.[0];
+  if (!c.length) return new Set(list.slice(0, 1));
+  const two = c.find((e) => g(e) !== g(c[0]) && !(EXERCISES[c[0].id].groups || []).includes(g(e))) || c.find((e) => g(e) !== g(c[0])) || c[1];
+  return new Set([c[0], two].filter(Boolean));
+}
+const clash = (a, b) => { const x = exOf(a.id), y = exOf(b.id); return !x || !y || (x.groups || []).some((g) => (y.groups || []).includes(g)); };
+
+export function fitToTime(input, minutes, { supersets = true, more = null } = {}) {
+  let list = input.map((e) => ({ ...e }));
+  if (!(minutes > 0) || !list.length) return { list, cut: [], added: [] };
+  const target = minutes * 60, cut = [], added = [];
+  const over = () => seconds(list) > target + 150;
+  if (over() && supersets) {
+    // Pair small exercises that do not share a muscle, so one rests while the
+    // other works. The main lifts keep their full rests.
+    const keep = mains(list), small = list.filter((e) => !keep.has(e) && !e.pair);
+    let n = 0;
+    while (small.length > 1 && over()) {
+      const a = small.shift(), j = small.findIndex((b) => !clash(a, b));
+      if (j < 0) continue;
+      const [b] = small.splice(j, 1);
+      a.pair = b.pair = ++n;
+      list = list.filter((e) => e !== b);
+      list.splice(list.indexOf(a) + 1, 0, b);
+    }
+  }
+  const keep = mains(list), rev = () => list.slice().reverse();
+  const less = (e, floor) => { if (setsOf(e) <= floor) return false; e.sets = String(setsOf(e) - 1); return true; };
+  let guard = 200;
+  while (over() && guard--) {
+    if (rev().some((e) => !keep.has(e) && setsOf(e) > 2 && less(e, 2))) continue;
+    const drop = list.length > 2 && rev().find((e) => !keep.has(e));
+    if (drop) {
+      cut.push(drop.id);
+      list = list.filter((e) => e !== drop);
+      for (const e of list) if (e.pair && e.pair === drop.pair) delete e.pair;
+      continue;
+    }
+    if (rev().some((e) => less(e, 2))) continue;
+    if (list.length > 1) { cut.push(list.pop().id); continue; }
+    if (!less(list[0], 1)) break;
+  }
+  // Room to spare: one more exercise at a time, then a fourth set.
+  while (seconds(list) < target - 420 && list.length < 10 && more) {
+    const e = more(list);
+    if (!e) break;
+    list.push(e); added.push(e.id);
+  }
+  for (const e of list) if (seconds(list) < target - 300 && setsOf(e) === 3) e.sets = '4';
+  return { list, cut, added };
+}
+
+// ── THE SESSION FOR TODAY ───────────────────────────────────────────────────
+//   owned   — kit within reach today, or null to trust the plan
+//   minutes — or null for as planned
+// → { list, swapped: [{ from, to, why: 'never' | 'kit' }], dropped, cut, added }
+export function fitSession(list, { owned = null, have = ALL_KIT, minutes = null, supersets = true, level = 'intermediate' } = {}) {
+  const swapped = [], dropped = [], out = [];
+  const used = new Set((list || []).map((e) => e.id)), kit = owned ? new Set(owned) : null;
+  for (const e of list || []) {
+    const ex = EXERCISES[e.id];
+    const why = !ex ? null : prefOf(e.id) === 'never' ? 'never' : kit && !exerciseAvailable(ex, kit, e.id) ? 'kit' : null;
+    if (!why) { out.push({ ...e }); continue; }
+    const to = altFor(e.id, { owned: owned || have, level, used });
+    if (!to) { dropped.push({ id: e.id, why }); continue; }
+    used.add(to.id);
+    swapped.push({ from: e.id, to: to.id, why });
+    out.push({ ...e, id: to.id, name: to.name, muscle: to.muscle, note: '' });
+  }
+  // More of what the session already trains, main muscles first.
+  const groups = [...new Set(out.map((e) => EXERCISES[e.id]?.groups?.[0]).filter(Boolean))];
+  let turn = 0;
+  const more = () => {
+    for (let k = 0; k < groups.length; k++) {
+      const g = groups[turn++ % groups.length];
+      const x = rankedForGroup(getExercisesForItems(g, owned || have, level), g).find((y) => y.groups[0] === g && !used.has(y.id) && !y.timed && !STILL.test(y.name));
+      if (x) { used.add(x.id); return { id: x.id, name: x.name, muscle: x.muscle, sets: '3', reps: x.type === 'isolation' ? '12–15' : '8–12', rest: x.type === 'isolation' ? '60s' : '90s', note: '' }; }
+    }
+    return null;
+  };
+  const fit = fitToTime(out, minutes, { supersets, more });
+  return { ...fit, swapped, dropped };
+}
+
+// ── WARM-UPS ────────────────────────────────────────────────────────────────
+// Sets that build up to a working weight, in stored pounds. Rounded to what
+// can really be loaded: plates in pairs on a bar, whole dumbbells, stack pins.
+export function warmupSets(lbs, { impl = 'barbell', kg = false, short = false } = {}) {
+  if (!(lbs > 0) || impl === 'band' || impl === 'other') return [];
+  const u = kg ? 2.20462 : 1, w = lbs / u, bar = kg ? 20 : 45;
+  const barbell = impl === 'barbell';
+  const step = barbell ? (kg ? 2.5 : 5) : kg ? 2 : 5, low = barbell ? bar : step;
+  if (w < (barbell ? bar * 1.3 : kg ? 10 : 20)) return [];       // light enough to start on
+  const plan = short ? [[0.6, 5]] : barbell
+    ? [[0, 10], [0.5, 5], [0.7, 3], ...(w >= bar * 3.5 ? [[0.85, 1]] : [])]
+    : [[0.5, 10], [0.75, 5]];
+  const out = [];
+  for (const [f, r] of plan) {
+    const x = Math.max(low, Math.round((w * f) / step) * step);
+    if (x < w * 0.95 && (!out.length || x > out.at(-1).x)) out.push({ x, w: Math.round(x * u * 100) / 100, r });
+  }
+  return out.map(({ w: ww, r }) => ({ w: ww, r }));
+}
