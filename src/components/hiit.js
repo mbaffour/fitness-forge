@@ -4,7 +4,7 @@
 
 import { exThumbHTML, exPreviewHTML, startDemos } from './modal.js';
 import { state, save } from '../store.js';
-import { cue, acquireWakeLock, releaseWakeLock } from './feedback.js';
+import { cue, ring, speak, acquireWakeLock, releaseWakeLock } from './feedback.js';
 import { toast } from './ui.js';
 
 // ── EXERCISE DATABASE ──────────────────────
@@ -780,7 +780,7 @@ function _finishWorkout() {
       save();
     }
   }
-  cue('finish');
+  ring();
   _confetti();
   setTimeout(() => {
     _showToast('🔥 Workout done! Log your session in Progress tab.');
@@ -965,15 +965,19 @@ window.hiitModalStart = () => {
   if (_timerInterval) { _clearTimer(); if (btn) btn.textContent='RESUME'; return; }
   if (btn) btn.textContent = 'PAUSE';
   acquireWakeLock();   // keep the screen on while the interval timer runs
+  // Read off the clock, not counted: ticks stop while the phone is locked.
+  let endAt = Date.now() + _timerLeft * 1000;
   _timerInterval = setInterval(() => {
     window._hiitTimerInterval = _timerInterval;
-    _timerLeft--;
+    const left = Math.max(0, Math.ceil((endAt - Date.now()) / 1000));
+    if (left === _timerLeft) return;
+    _timerLeft = left;
     if (_timerLeft <= 0) {
       if (!_isResting) {
         if (_curWk >= 0) { H().completedExercises[eKey(_curWk,_curDi,_curExList[_curExIdx])]=true; save(); }
         const ex = HIIT_EX[_curExList[_curExIdx]];
         const restSecs = _inCustom ? _customRestSecs : (ex?.restSecs || 0);
-        if (restSecs > 0) { _isResting=true;_timerLeft=restSecs;_timerTotal=restSecs;cue('rest');_updateTimerUI();return; }
+        if (restSecs > 0) { _isResting=true;_timerLeft=restSecs;_timerTotal=restSecs;endAt=Date.now()+restSecs*1000;cue('rest');speak('Rest');_updateTimerUI();return; }
       }
       _isResting = false; _curExIdx++;
       if (_curExIdx >= _curExList.length) { _finishWorkout(); return; }
@@ -984,7 +988,7 @@ window.hiitModalStart = () => {
     }
     if (_timerLeft <= 3) cue('tick');  // 3-2-1 countdown before each transition
     _updateTimerUI();
-  }, 1000);
+  }, 200);
 };
 
 window.hiitModalSkip = () => {

@@ -14,7 +14,7 @@
 // bar shows the phase and seconds and takes you back.
 
 import { state, save, localDateStr } from '../store.js';
-import { cue, acquireWakeLock, releaseWakeLock, reducedMotion } from './feedback.js';
+import { cue, ring, hush, queueCues, clearQueue, speak, acquireWakeLock, releaseWakeLock, reducedMotion } from './feedback.js';
 import { pageHeader, segGroup, toast, tickMask } from './ui.js';
 
 const MODES = [
@@ -159,6 +159,8 @@ function stop(finished = false) {
     : finished && R.cfg.cap ? Math.min(elapsed(), R.cfg.cap) : elapsed();
   R.pausedAt = R.pausedAt ?? performance.now();
   cancelAnimationFrame(_raf); clearInterval(_iv); _raf = 0; _iv = 0;
+  clearQueue();
+  if (!finished) hush();
   releaseWakeLock();
   _title(null);
   _mini(null);
@@ -187,12 +189,12 @@ function tick() {
   if (!R || R.done) return;
   const t = elapsed();
   if (R.mode === 'stopwatch') {
-    if (R.cfg.cap && t >= R.cfg.cap) { cue('finish'); stop(true); return; }
+    if (R.cfg.cap && t >= R.cfg.cap) { ring(); stop(true); return; }
     _paint(t); return;
   }
   const i = phaseAt(t);
   if (i >= R.phases.length) {
-    cue('finish');
+    ring();
     stop(true); return;
   }
   const p = R.phases[i];
@@ -201,8 +203,8 @@ function tick() {
     // current one is announced.
     R.idx = i;
     if (R.pausedAt == null) {
-      if (p.kind === 'work') cue('go');
-      else if (p.kind === 'rest' || p.kind === 'setrest') cue('rest');
+      if (p.kind === 'work') { cue('go'); speak(R.mode === 'emom' ? phaseLabel(p) : p.round ? `Work. Round ${p.round}` : 'Go'); }
+      else if (p.kind === 'rest' || p.kind === 'setrest') { cue('rest'); speak(phaseLabel(p)); }
     }
     _flash(p.kind);
   }
@@ -220,6 +222,21 @@ function tick() {
   if (R.mode === 'amrap' && p.kind === 'work' && left <= 60 && !R.beeped.min && p.dur > 90) { R.beeped.min = true; cue('transition'); }
   _paint(t);
 }
+
+// Everything still due, for the audio clock to play while the app is hidden.
+document.addEventListener('visibilitychange', () => {
+  if (!R || R.done) return;
+  if (!document.hidden || R.pausedAt != null) { clearQueue(); return; }
+  const t = elapsed(), due = [];
+  const at = (c, s) => { if (s > t) due.push([c, s - t]); };
+  R.phases.forEach((p, i) => {
+    const end = p.start + p.dur, next = R.phases[i + 1];
+    if (p.dur > 4) [3, 2, 1].forEach((n) => at('tick', end - n));
+    at(!next ? 'alarm' : next.kind === 'work' ? 'go' : 'rest', end);
+  });
+  if (R.mode === 'stopwatch' && R.cfg.cap) at('alarm', R.cfg.cap);
+  queueCues(due);
+});
 
 function loop() {
   cancelAnimationFrame(_raf); clearInterval(_iv);

@@ -11,7 +11,7 @@ import { programSuggestion, programProfile } from './program-coach.js';
 import { state, logSession, saveOk, recordPR, clampReps, clampSeconds, MAX_WEIGHT_LB, MAX_REPS, updateStreak, checkFirstSession, formatWeight, weightUnitLabel, toStoredWeight, toDisplayWeight, weightInputStep } from '../store.js';
 import { suggestNextSet, detectPR, computeSessionVolume, estimateOneRepMax } from '../engine/overload.js';
 import { EXERCISES, MUSCLE_GROUPS, isStretch, subOf, rankedForGroup } from '../data/exercises.js';
-import { cue, acquireWakeLock, releaseWakeLock, notify, countUp, reducedMotion } from './feedback.js';
+import { cue, ring, hush, queueCues, clearQueue, speak, setting, acquireWakeLock, releaseWakeLock, notify, countUp, reducedMotion } from './feedback.js';
 import { toast, hideToast, icon, leave } from './ui.js';
 
 let sessionState = null;  // current in-progress session
@@ -106,7 +106,6 @@ function _restDone(overMs) {
   const nextUp = _restNext();
   clearInterval(_rest.iv);
   _rest = null;
-  cue('finish');
   // Local notification when the app is backgrounded (opt-in). Offline-safe.
   if (document.hidden && state.settings?.restNotify) {
     notify('Rest complete 🔥', nextUp ? `Next: ${nextUp}` : 'Time for your next set.');
@@ -117,9 +116,15 @@ function _restDone(overMs) {
   const over = Math.round(overMs / 1000);
   bar.classList.add('is-done');
   bar.innerHTML = `<div class="rest-main"><div class="rest-done-flash" role="status">Rest done${over > 4 ? ` · ${_restTxt(over)}${over < 60 ? 's' : ''} ago` : ''}</div>${nextUp ? `<div class="rest-next">${nextUp}</div>` : ''}</div>`;
+  if (setting('repeat') === 'until') bar.insertAdjacentHTML('beforeend', '<div class="rest-controls"><button class="rest-btn" onclick="stopRestAlarm()">Stop the alarm</button></div>');
   _restSpace();
-  _restGone = setTimeout(stopRestTimer, 2500);
+  let said = false;
+  const say = () => { if (!said) { said = true; if (nextUp) speak(nextUp.replace(/ · /g, ', ')); } };
+  // Picked the phone up long after: the bar says so, an alarm would be late news.
+  if (over > 120) { _restGone = setTimeout(stopRestTimer, 4000); return; }
+  ring(() => { say(); clearTimeout(_restGone); _restGone = setTimeout(stopRestTimer, 1200); });
 }
+window.stopRestAlarm = () => { hush(); stopRestTimer(); };
 
 // ── Tab-title countdown ──
 // When the user switches tabs mid-rest, mirror the countdown in the tab title
@@ -134,12 +139,20 @@ function updateTitleCountdown() {
 function _restoreTitle() {
   if (document.title !== _origTitle && document.title.startsWith('⏱')) document.title = _origTitle;
 }
-document.addEventListener('visibilitychange', () => { if (_rest) { tickRest(); updateTitleCountdown(); } });
+document.addEventListener('visibilitychange', () => {
+  if (!_rest) return;
+  if (document.hidden && _rest.pausedLeft == null) {
+    const s = _restMs() / 1000;
+    queueCues([[3, 'tick'], [2, 'tick'], [1, 'tick'], [0, 'alarm']].filter(([n]) => s > n).map(([n, c]) => [c, s - n]));
+  } else clearQueue();
+  tickRest(); updateTitleCountdown();
+});
 
 function stopRestTimer() {
   if (_rest) clearInterval(_rest.iv);
-  clearTimeout(_restGone);
   _rest = null;
+  clearQueue(); hush();
+  clearTimeout(_restGone);   // after hush(), which books the bar's exit
   _restoreTitle();
   document.getElementById('rest-timer-bar')?.remove();
   document.documentElement.style.removeProperty('--rest-h');

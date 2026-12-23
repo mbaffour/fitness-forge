@@ -3791,3 +3791,20 @@ html[data-theme="day"], html[data-theme="vivid"] { color-scheme: light; }
 /* ── Dialogs leave the way they came ── */
 .is-leaving { pointer-events: none; animation: fadeOut .16s ease-in forwards; } .is-leaving > * { animation: slideAway .16s ease-in forwards; }
 @keyframes fadeOut { to { opacity: 0; } } @keyframes slideAway { to { transform: translateY(24px); opacity: 0; } }
+
+/* ── Settings rows, the switch, and the alarm you can see ── */
+.snd-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 60px; padding: 10px 0; border-bottom: 1px solid var(--border); }
+.snd-row.is-stack { display: block; padding: 14px 0; } .snd-row > div:first-child { min-width: 0; }
+.snd-name { font-size: 15px; font-weight: 600; } .snd-note { margin-top: 2px; font-size: 13px; color: var(--text-2); }
+.snd-chips { display: flex; flex-wrap: wrap; gap: 8px; } .is-stack .snd-chips { margin-top: 12px; }
+.snd-foot { margin: 14px 0 0; font-size: 13px; color: var(--text-2); }
+.snd-range { flex: 0 1 180px; min-width: 110px; height: 36px; accent-color: var(--text); }
+.switch { flex: none; width: 52px; height: 44px; padding: 6px 0; border: 0; background: none; cursor: pointer; }
+.switch i { display: block; width: 52px; height: 32px; border-radius: 16px; background: var(--bg-4); transition: background .18s; position: relative; }
+.switch i::after { content: ''; position: absolute; top: 3px; left: 3px; width: 26px; height: 26px; border-radius: 50%; background: var(--text-2); transition: transform .18s, background .18s; }
+.switch[aria-checked="true"] i { background: var(--text); } .switch[aria-checked="true"] i::after { transform: translateX(20px); background: var(--bg); }
+.alarm-flash { position: fixed; inset: 0; z-index: 9000; pointer-events: none; background: var(--fire); opacity: 0; }
+/* Three pulses, slower than three a second: the limit for flashing content. */
+.alarm-flash.is-on { animation: alarmFlash 1.35s ease-in-out; }
+@keyframes alarmFlash { 0%, 33%, 66%, 100% { opacity: 0; } 16%, 50%, 83% { opacity: .42; } }
+@media (prefers-reduced-motion: reduce) { .alarm-flash.is-on { animation: none; opacity: .2; } .switch i, .switch i::after { transition: none; } }
