@@ -682,10 +682,11 @@ export function fitRoutes(routes, x, y, w, h) {
   return xy.map((r) => r.map(([px, py]) => [ox + (px - minX) * s, oy + (maxY - py) * s]));
 }
 // Crop rectangle that covers an out-w × out-h frame with a src-w × src-h
-// photo (like CSS object-fit: cover), centred.
-export function coverCrop(sw, sh, ow, oh) {
+// photo (like CSS object-fit: cover). x and y say where it sits in the room
+// there is, 0 to 1; zoom crops closer.
+export function coverCrop(sw, sh, ow, oh, { x = 0.5, y = 0.5, zoom = 1 } = {}) {
   if (!(sw > 0 && sh > 0 && ow > 0 && oh > 0)) return null;
-  const s = Math.max(ow / sw, oh / sh);
+  const s = Math.max(ow / sw, oh / sh) * Math.max(1, zoom);
   const cw = ow / s, ch = oh / s;
-  return { sx: (sw - cw) / 2, sy: (sh - ch) / 2, sw: cw, sh: ch };
+  return { sx: (sw - cw) * x, sy: (sh - ch) * y, sw: cw, sh: ch };
 }

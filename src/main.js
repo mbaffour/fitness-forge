@@ -43,7 +43,7 @@ import { startActiveWorkout, resumeActiveWorkout } from './components/active-wor
 // ── THEME ──
 // 'forge' is the base (no attribute = Machinist). 'heat' is the default look.
 function applyTheme(name) {
-  const valid = ['forge', 'heat', 'instrument', 'vivid', 'day', 'ambient', 'steel', 'ember'];
+  const valid = ['forge', 'heat', 'instrument', 'vivid', 'day', 'ambient', 'steel', 'ember', 'sunset', 'neon', 'volt', 'lagoon', 'pitch', 'arcade', 'sherbet', 'varsity'];
   const t = valid.includes(name) ? name : 'heat';
   if (t === 'forge') {
     document.documentElement.removeAttribute('data-theme');
@@ -64,7 +64,7 @@ window.setTheme = (name) => {
   applyTheme(name);
   // Refresh settings page swatches to show new active state
   const el = document.getElementById('page-settings');
-  if (el && el.innerHTML.trim()) el.innerHTML = PAGES.settings.render();
+  if (el && el.innerHTML.trim()) { el.innerHTML = PAGES.settings.render(); el.querySelector('.theme-swatch.active')?.focus({ preventScroll: true }); }
 };
 
 // expose to sub-components
@@ -105,7 +105,7 @@ window.isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) && !window.MS
 
 function refreshInstallUI() {
   const el = document.getElementById('page-settings');
-  if (el && el.innerHTML.trim()) el.innerHTML = PAGES.settings.render();
+  if (el && el.innerHTML.trim()) { el.innerHTML = PAGES.settings.render(); el.querySelector('.theme-swatch.active')?.focus({ preventScroll: true }); }
 }
 window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); _deferredInstall = e; refreshInstallUI(); });
 window.addEventListener('appinstalled', () => { _deferredInstall = null; refreshInstallUI(); });

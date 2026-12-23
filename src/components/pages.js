@@ -14,16 +14,36 @@ import { freshSplit, byFreshness } from '../engine/recovery.js';
 import { photoLayer, pageHeader, toast } from './ui.js';
 import { requestNotifyPermission, setting, ALARMS, canRingSilent, applyAudioSettings, ring, hush, cue, speak } from './feedback.js';
 
+// [id, name, page, card, accent, second colour, third]. The colours repeat the
+// ones in style.css, because a tile shows a theme that is not the one in use.
 const THEMES = [
-  { id: 'heat',       name: 'Carbon',     desc: 'Neutral graphite',        bg: '#17171a', accent: '#ff6a1a' },
-  { id: 'instrument', name: 'Instrument', desc: 'Blueprint telemetry',     bg: '#0f151a', accent: '#4fd0e0' },
-  { id: 'vivid',      name: 'Sport Vivid',desc: 'Bright & bold',           bg: '#f4f4f2', accent: '#ff5a1f' },
-  { id: 'forge',      name: 'Machinist',  desc: 'Flat dark industrial',    bg: '#0d0d0b', accent: '#ff6b1a' },
-  { id: 'day',        name: 'Daylight',   desc: 'Warm light',              bg: '#f5f0e8', accent: '#c84808' },
-  { id: 'ambient',    name: 'Ambient',    desc: 'Deep space',              bg: '#07070f', accent: '#8b74ff' },
-  { id: 'steel',      name: 'Steel',      desc: 'Cold navy',               bg: '#060c12', accent: '#36b4e4' },
-  { id: 'ember',      name: 'Ember',      desc: 'Campfire warm',           bg: '#0e0808', accent: '#ff7828' },
+  ['With a scene', [
+    ['sunset', 'Sunset', '#150e1e', '#21172d', '#ff8a5c', '#c79bff', '#ffcf6b'],
+    ['neon', 'Night drive', '#0b0920', '#161333', '#ff5fb2', '#35dcff', '#ffd23f'],
+    ['volt', 'Volt', '#080906', '#141611', '#d2ff2e', '#7cc7ff', '#ffb84d'],
+    ['lagoon', 'Lagoon', '#061719', '#0d2427', '#ff8f73', '#46dbe6', '#ffd479'],
+    ['pitch', 'Match day', '#08160d', '#102317', '#ffc83d', '#8fcbff', '#62dd7f'],
+    ['arcade', 'Arcade', '#0a0d2b', '#141842', '#ffd60a', '#4cc9f0', '#7ae582'],
+    ['sherbet', 'Sherbet', '#fff5f0', '#ffffff', '#cf1f63', '#1b6fae', '#0a7a53'],
+    ['varsity', 'Varsity', '#f4eddd', '#fffaf0', '#bd2418', '#1f4e9c', '#895300'],
+  ], true],
+  ['Plain', [
+    ['heat', 'Carbon', '#0b0b0d', '#17171a', '#ff6a1a', '#5fb0e8', '#36d17c'],
+    ['forge', 'Machinist', '#0d0d0b', '#141412', '#ff6b1a', '#7ab3c8', '#ffb347'],
+    ['instrument', 'Instrument', '#0c1116', '#0f151a', '#4fd0e0', '#ffb020', '#5be0a0'],
+    ['steel', 'Steel', '#060c12', '#0d1820', '#36b4e4', '#40ffb8', '#60c8f4'],
+    ['ambient', 'Ambient', '#07070f', '#0d0d1c', '#8b74ff', '#40d8f8', '#00e8cc'],
+    ['ember', 'Ember', '#0e0808', '#181010', '#ff7828', '#ffd060', '#ffaa40'],
+    ['day', 'Daylight', '#f5f0e8', '#ece7dc', '#b44107', '#346c89', '#007744'],
+    ['vivid', 'Sport vivid', '#eeeeec', '#ffffff', '#c13c0b', '#2e69fa', '#0b8652'],
+  ]],
 ];
+const themeTile = ([id, name, bg, card, a, b, c], scene) => {
+  const on = (state.settings?.theme || 'heat') === id;
+  return `<button class="theme-swatch${on ? ' active' : ''}" onclick="setTheme('${id}')" aria-pressed="${on}">
+    <span class="tw" style="background-color:${bg}${scene ? `;background-image:url(src/scenes/${id}.svg)` : ''}"><span class="tw-card" style="background:${card}"><i style="height:40%;background:${b}"></i><i style="height:62%;background:${c}"></i><i style="height:100%;background:${a}"></i><b style="background:${a}"></b></span></span>
+    <span class="theme-name">${name}${on ? ' <em>✓</em>' : ''}</span></button>`;
+};
 
 // ── HELPERS ──
 const levelLabel = id => LEVEL_OPTIONS.find(l => l.id === id)?.label || id;
@@ -50,7 +70,7 @@ function logRowHTML(l, acts = false) {
       <div class="ex-row-name">${l.label}</div>
       <div class="ex-row-sub">${[l.duration ? `${l.duration} min` : '', l.totalVolume ? formatWeight(l.totalVolume) : '', s ? `${s.exercises.reduce((a, e) => a + e.sets.filter((x) => x.completed && !x.warmup).length, 0)} sets` : ''].filter(Boolean).join(' · ') || `Phase ${l.phase} · Week ${l.week}`}</div>
       ${l.notes ? `<div class="ex-row-sub">${l.notes}</div>` : ''}
-      ${acts && s && Number.isFinite(s.id) ? `<div class="saved-acts"><button class="sec-link" onclick="sessionAgain(${s.id})">Do it again</button><button class="sec-link" onclick="sessionSave(${s.id})">Save</button></div>` : ''}
+      ${acts && s && Number.isFinite(s.id) ? `<div class="saved-acts"><button class="sec-link" onclick="sessionAgain(${s.id})">Do it again</button><button class="sec-link" onclick="sessionSave(${s.id})">Save</button><button class="sec-link" onclick="sessionPicture(${s.id})">Share</button></div>` : ''}
     </div>
     <span class="ex-row-n">${d.toLocaleDateString('en-US', { weekday: 'short' })}<br><span class="muted">${d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</span></span>
   </div>`;
@@ -102,7 +122,7 @@ function _todayCardHTML() {
     const s = (state.sessions || []).find((x) => x.date === done.date);
     const sets = s ? s.exercises.reduce((a, e) => a + e.sets.filter((x) => x.completed && !x.warmup).length, 0) : 0;
     stats = [done.duration ? stat(done.duration, 'min') : '', sets ? stat(sets, 'sets') : '', done.totalVolume ? stat(formatWeight(done.totalVolume, false), `${weightUnitLabel()} lifted`) : ''].join('');
-    cta = '<button class="btn btn-secondary btn-lg w100" onclick="navigate(\'workout\')">View session</button>';
+    cta = `<div class="today-two"><button class="btn btn-secondary btn-lg" onclick="navigate('workout')">View session</button>${sets && Number.isFinite(s.id) ? `<button class="btn btn-secondary btn-lg" onclick="sessionPicture(${s.id})">Share a picture</button>` : ''}</div>`;
   } else if (has) {
     list = `${sessionBriefHTML(w.exercises)}<h3 class="brief-h">Exercises</h3><div class="today-list">${exRowsHTML(w.exercises.slice(0, 3))}${w.exercises.length > 3 ? `<button class="today-more" onclick="navigate('workout')">${w.exercises.length - 3} more</button>` : ''}</div>`;
     cta = `${fitNoteHTML(fit)}<button class="btn btn-fire btn-lg w100" onclick='${startCall(w, dayName, currentPhase)}'>Start workout</button>`;
@@ -756,22 +776,8 @@ ${(() => {
 
 <!-- APPEARANCE / THEMES -->
 <div class="card mb24" style="margin-bottom:24px">
-  <div class="sec-head" style="margin-bottom:16px">Appearance</div>
-  <div class="theme-picker">
-    ${THEMES.map(t => {
-      const active = (state.settings?.theme || 'forge') === t.id;
-      return `
-      <button class="theme-swatch ${active ? 'active' : ''}" onclick="setTheme('${t.id}')" title="${t.name}">
-        <div class="swatch-preview">
-          <div class="swatch-bg" style="background:${t.bg}"></div>
-          <div class="swatch-accent" style="background:${t.accent}"></div>
-        </div>
-        <div class="swatch-name">${t.name}</div>
-        <div class="swatch-desc">${t.desc}</div>
-        <div class="swatch-check">✦ Active</div>
-      </button>`;
-    }).join('')}
-  </div>
+  <div class="sec-head" style="margin-bottom:16px">Theme</div>
+  ${THEMES.map(([kind, list, scene]) => `<h3 class="theme-kind">${kind}</h3><div class="theme-picker">${list.map((t) => themeTile(t, scene)).join('')}</div>`).join('')}
 </div>
 
 <!-- WORKOUT SETTINGS -->

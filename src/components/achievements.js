@@ -153,7 +153,7 @@ function buildStreakCalendar(workoutLog) {
   }
 
   return `
-<div class="sec-head" style="margin-bottom:12px">12-Week Activity</div>
+<div class="sec-head" style="margin:24px 0 12px">12-week activity</div>
 <div class="streak-calendar mb24" style="margin-bottom:24px">
   <div class="cal-dow-labels">
     ${['S','M','T','W','T','F','S'].map(d => `<span>${d}</span>`).join('')}

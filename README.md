@@ -14,7 +14,7 @@ A personalized fitness web app for everyone — from beginners to advanced athle
 - **Recovery & nutrition** → Nutrition, fasting, sleep, activity & body-stats tracking with a weekly report card
 - **Import** → Bring your history in from **Strong, Hevy or FitNotes** (CSV)
 - **Units** → Full kg / lbs support (inputs convert correctly; data stored canonically)
-- **Installable PWA** → Add to home screen, fully offline, 8 themes
+- **Installable PWA** → Add to home screen, fully offline, 16 themes
 - **Settings** → Backup/restore JSON, per-log CSV export, reset, redo quiz, replay tour
 
 ## What gets personalized
@@ -45,7 +45,7 @@ Every program adapts to:
 ## Tech stack
 
 - Vanilla JS (ES modules) — **zero build step, zero dependencies**, no server, no accounts
-- CSS custom properties (design tokens + 8 themes)
+- CSS custom properties (design tokens + 16 themes)
 - Archivo (SIL OFL 1.1), bundled in `src/vendor/`
 - Chart.js (vendored locally for offline use)
 - localStorage for all persistence; service worker for offline

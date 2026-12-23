@@ -1412,7 +1412,8 @@ ${persisted && xpBefore != null ? (() => {
 })() : ''}
 <div class="sum-acts">
   <button class="btn btn-fire btn-lg w100" onclick="this.closest('.session-summary-toast').remove()">Done</button>
-  ${persisted && Number.isFinite(session.id) && !/^(saved|program|p500)-/.test(session.workoutId || '') && session.workoutType !== 'mobility' ? `<button class="btn btn-secondary w100" onclick="sessionSave(${session.id}, this)">Save this workout</button>` : ''}
+  ${persisted && Number.isFinite(session.id) && sets ? `<button class="btn btn-secondary" onclick="sessionPicture(${session.id})">Share a picture</button>` : ''}
+  ${persisted && Number.isFinite(session.id) && !/^(saved|program|p500)-/.test(session.workoutId || '') && session.workoutType !== 'mobility' ? `<button class="btn btn-secondary" onclick="sessionSave(${session.id}, this)">Save this workout</button>` : ''}
   ${worked.length ? `<button class="btn btn-secondary w100" onclick="this.closest('.session-summary-toast').remove();bodyMapStretchFor(${JSON.stringify(worked).replace(/"/g, "'")})" title="A short hold routine for the muscles you just trained">Stretch what you trained</button>` : ''}
 </div>
 `;
