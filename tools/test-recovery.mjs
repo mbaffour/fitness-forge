@@ -66,4 +66,13 @@ ok(next(S(20, ['bench_bb', 5], ['ohp_bb', 4]), S(44, ['squat_bb', 5], ['rdl_bb',
 const all = [S(4, ['bench_bb', 6], ['ohp_bb', 6], ['squat_bb', 6], ['rdl_bb', 6], ['pullup', 6], ['curl_bb', 6], ['plank', 6], ['wg_russian_twist', 6], ['fx_Russian_Twist', 6])];
 const t = next(...all);
 ok(t === null || !['push', 'pull', 'legs'].includes(t.id), 'nothing big offered straight after everything');
+// Sports from the Activity log.
+const A = (a, now = NOW) => Object.fromEntries(recovery({ activityLog: a, exercises: EXERCISES }, now).map((r) => [r.id, r])), day = '2026-06-17';
+r = A([{ type: 'Soccer', date: day, durationMin: 90, intensity: 'High' }]);
+ok(['quads', 'hamstrings', 'calves', 'glutes', 'adductors'].every((g) => r[g].pct < 90) && r.chest.pct === 100, 'soccer tires the legs only');
+ok(A([{ type: 'Soccer', date: day, durationMin: 90, intensity: 'Low' }]).quads.pct > r.quads.pct && A([{ type: 'Soccer', date: day, durationMin: 20, intensity: 'High' }]).quads.pct > r.quads.pct, 'easier or shorter tires less');
+ok(A([{ type: 'Soccer', date: day, durationMin: 90 }], new Date(2026, 5, 17, 9).getTime()).quads.pct < 95, 'a morning match counts the same morning');
+ok(A([{ type: 'Soccer', date: '2026-06-10', durationMin: 90, intensity: 'Max' }]).quads.pct === 100, 'last week is over'); ok(A([{ type: 'Walking', date: day, durationMin: 90 }, { type: 'Yoga', date: day, durationMin: 90 }]).quads.pct === 100, 'walking and yoga do not');
+ok(A([{ type: 'Custom', notes: 'Rugby training', date: day, durationMin: 80 }]).quads.pct < 95 && A([{ type: 'Boxing', date: day, durationMin: 60 }]).shoulders.pct < 95, 'by its own name, and boxing is shoulders');
+ok(A([null, {}, { type: 'Soccer' }, { type: 'Soccer', date: 'x', durationMin: 9 }, { type: 'Soccer', date: day, durationMin: 1e9, intensity: 'constructor' }]).quads.pct >= 0, 'broken entries');
 console.log(`${n - bad}/${n} passed`); process.exit(bad ? 1 : 0);

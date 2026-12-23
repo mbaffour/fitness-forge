@@ -784,6 +784,10 @@ export function logSession(session) {
     duration: session.durationMinutes,
     notes: cleanText(session.notes, 2000) || '',
   });
+  // One for an earlier day goes where that day is: every reader takes these
+  // lists as newest first.
+  const late = (a, b) => (Date.parse(b?.date) || 0) - (Date.parse(a?.date) || 0);
+  if (session.past) { state.sessions.sort(late); state.workoutLog.sort(late); }
   save();
 }
 

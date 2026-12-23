@@ -11,9 +11,9 @@ import { programSuggestion, programProfile } from './program-coach.js';
 //   Live set-by-set session overlay
 // ═══════════════════════════════════════════
 
-import { state, logSession, saveOk, recordPR, clampReps, clampSeconds, MAX_WEIGHT_LB, MAX_REPS, updateStreak, checkFirstSession, formatWeight, weightUnitLabel, toStoredWeight, toDisplayWeight, weightInputStep, todayMods, setExPref, setExNote, save, easyNow, setFeel, cleanText } from '../store.js';
+import { state, logSession, saveOk, recordPR, clampReps, clampSeconds, MAX_WEIGHT_LB, MAX_REPS, updateStreak, checkFirstSession, formatWeight, weightUnitLabel, toStoredWeight, toDisplayWeight, weightInputStep, todayMods, setExPref, setExNote, save, easyNow, setFeel, cleanText, localDateStr } from '../store.js';
 import { detectPR, implementOf, computeSessionVolume, estimateOneRepMax } from '../engine/overload.js';
-import { warmupSets } from '../engine/session-fit.js';
+import { warmupSets, estMinutes } from '../engine/session-fit.js';
 import { EXERCISES, isStretch, subOf, rankedForGroup, regionOf } from '../data/exercises.js';
 import { cue, ring, hush, queueCues, clearQueue, speak, setting, acquireWakeLock, releaseWakeLock, notify, countUp, reducedMotion } from './feedback.js';
 import { toast, hideToast, icon, leave, sheet } from './ui.js';
@@ -52,7 +52,7 @@ const _restTxt = (s) => (s >= 60 ? `${Math.floor(s / 60)}:${pad(s % 60)}` : Stri
 // deleting a set or swapping an exercise mid-rest keeps the label right.
 function startRestTimer(seconds, ex) {
   stopRestTimer();
-  if (!(seconds > 0)) return;
+  if (!(seconds > 0) || sessionState?.past) return;   // nobody is resting from last Tuesday
   _rest = { endAt: Date.now() + seconds * 1000, total: seconds * 1000, pausedLeft: null, ex, shown: null };
   _rest.iv = setInterval(tickRest, 250);
   const bar = document.createElement('div');
@@ -302,6 +302,7 @@ export function resumeActiveWorkout() {
   if (!fresh || !exercises.length) { _clearDraft(); return false; }
   sessionState = { ...s, exercises,
     workoutLabel: String(s.workoutLabel || 'Workout').replace(/[<>"]/g, ''),
+    past: _cleanPast(s.past),
     notes: typeof s.notes === 'string' ? s.notes : '' };
   startTime = d.startTime;
   renderOverlay();
@@ -318,6 +319,8 @@ function startTimer() {
   clearInterval(timerInterval);
   const tick = () => {
     const el = document.getElementById('session-timer');
+    // An earlier day has no clock to run, so its place says which day this is.
+    if (el && sessionState?.past) { el.textContent = new Date(`${sessionState.past.day}T12:00:00`).toLocaleDateString([], { month: 'short', day: 'numeric' }); return; }
     if (el && startTime) el.textContent = formatDuration(Date.now() - startTime);
   };
   tick();
@@ -385,12 +388,38 @@ function buildOverlayHTML() {
     style="width:100%;margin-top:8px;padding:10px;background:var(--bg-2);border:1px solid var(--border);color:var(--text);font-family:var(--ff-body);font-size:14px;border-radius:4px;resize:vertical;min-height:60px;box-sizing:border-box"></textarea>
 </div>
 
+${/^p500-/.test(s.workoutId || '') ? '' : `<div class="sx-past" id="sx-past">${_pastHTML()}</div>`}
+
 <div class="session-end">
   <button class="btn btn-fire btn-lg" onclick="finishActiveWorkout()">✓ Finish &amp; save</button>
   <button class="btn btn-danger btn-lg" data-hold="discardActiveWorkout" data-hold-ask="Discard this session and its sets?" data-hold-yes="Discard">Hold to discard</button>
 </div>
 `;
 }
+
+// ── AN EARLIER DAY ──
+// A workout written down afterwards: which day, and how long it took. The rest
+// timer stays off and the clock's own time is not used.
+function _cleanPast(p) {
+  if (!p || !/^\d{4}-\d{2}-\d{2}$/.test(p.day) || !Number.isFinite(Date.parse(p.day)) || p.day >= localDateStr()) return null;
+  const min = Math.round(Number(p.min));
+  return { day: p.day, min: min >= 1 && min <= 600 ? min : null };
+}
+function _pastHTML() {
+  const p = sessionState.past, y = new Date(); y.setDate(y.getDate() - 1);
+  if (!p) return `<button class="set-link" onclick="sessionPast('${localDateStr(y)}')">Did this on another day?</button>`;
+  return `<div class="sx-past-row"><label>Day<input type="date" class="input" value="${p.day}" max="${localDateStr()}" onchange="sessionPast(this.value)"></label><label>Minutes<input type="number" class="input" inputmode="numeric" min="1" max="600" placeholder="about ${estMinutes(sessionState.exercises.map((e) => ({ id: e.exId, sets: e.targetSets })))}" value="${p.min || ''}" onchange="sessionPast(null, this.value)"></label></div>
+  <p class="dim fs13">Saved under ${new Date(`${p.day}T12:00:00`).toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' })}. Rest timers are off. <button class="set-link" onclick="sessionPast('')">It was today</button></p>`;
+}
+window.sessionPast = (day, min) => {
+  if (!sessionState) return;
+  const now = sessionState.past;
+  sessionState.past = _cleanPast({ day: day ?? now?.day, min: min ?? now?.min });
+  if (sessionState.past) stopRestTimer();
+  startTimer();   // the header shows the day at once
+  const el = document.getElementById('sx-past'); if (el) el.innerHTML = _pastHTML();
+  _saveDraft();
+};
 
 function renderExerciseBlock(ex, exIdx) {
   const suggestion = _suggest(ex);
@@ -1020,6 +1049,18 @@ window.finishActiveWorkout = (opts) => {
   sessionState.totalVolume = computeSessionVolume(sessionState);
   sessionState.durationMinutes = durationMinutes;
 
+  // For an earlier day: noon there, moved on a second at a time if another
+  // workout already has it, since the lists are matched by date.
+  const past = _cleanPast(sessionState.past);
+  sessionState.past = past;
+  if (past) {
+    const taken = new Set(state.workoutLog.map((l) => l?.date)); let at = new Date(`${past.day}T12:00:00`).getTime();
+    while (taken.has(new Date(at).toISOString())) at += 1000;
+    sessionState.date = new Date(at).toISOString();
+    sessionState.durationMinutes = past.min || estMinutes(sessionState.exercises.filter((e) => _doneSets(e)).map((e) => ({ id: e.exId, sets: _doneSets(e) })));
+    delete sessionState.easy;
+  } else delete sessionState.past;
+
   const sessionId = Date.now();
   sessionState.id = sessionId;
 
@@ -1031,7 +1072,7 @@ window.finishActiveWorkout = (opts) => {
   for (const ex of sessionState.exercises) {
     for (const st of ex.sets) {
       if (!st.completed || st.warmup || st.timed || !(st.weight > 0)) continue;
-      if (detectPR(ex.exId, st.weight, st.reps, state.prs).isPR && recordPR(ex.exId, st.weight, st.reps)) {
+      if (detectPR(ex.exId, st.weight, st.reps, state.prs).isPR && recordPR(ex.exId, st.weight, st.reps, past ? sessionState.date : undefined)) {
         if (had.has(ex.exId)) prExIds.add(ex.exId);
       }
     }
@@ -1050,7 +1091,7 @@ window.finishActiveWorkout = (opts) => {
   // Programs that track their own history (Project 500) pick the session up here.
   if (persisted) window.dispatchEvent(new CustomEvent('forge:session-saved', { detail: { session: { ...sessionState } } }));
   if (!persisted && key) gp.done = previousDone;
-  updateStreak();
+  if (!past) updateStreak();
   checkFirstSession();
 
   showSessionSummary(sessionState, persisted, xpBefore);
@@ -1403,7 +1444,7 @@ function showSessionSummary(session, persisted = true, xpBefore = null) {
   toast.setAttribute('role', 'dialog');
   toast.setAttribute('aria-label', 'Workout summary');
   toast.innerHTML = `
-<div class="sum-head">${persisted ? '<span class="sum-ok">✓ Saved</span>' : '<span class="sum-bad">Not saved: storage is full</span>'}
+<div class="sum-head">${persisted ? '<span class="sum-ok">✓ Saved' + (session.past ? ' under ' + new Date(session.date).toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' }) : '') + '</span>' : '<span class="sum-bad">Not saved: storage is full</span>'}
   <h2 class="sum-title">${session.workoutLabel || 'Workout'}</h2></div>
 <div class="sum-stats">
   <div><b>${dur}</b><span>min</span></div><div><b>${sets}</b><span>set${sets === 1 ? '' : 's'}</span></div>

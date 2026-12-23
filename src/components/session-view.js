@@ -85,7 +85,7 @@ const muscleNames = (id, n = 2) => {
 // "Chest, triceps · Barbell + bench": the one line under an exercise's name.
 export const exFacts = (id) => [muscleNames(id), equipText(id)].filter(Boolean).join(' · ');
 
-export const recoveryNow = () => recovery({ sessions: state.sessions, cardioLog: state.cardioLog, exercises: EXERCISES, adjust: state.recoveryAdj });
+export const recoveryNow = () => recovery({ sessions: state.sessions, cardioLog: state.cardioLog, activityLog: state.activityLog, exercises: EXERCISES, adjust: state.recoveryAdj });
 
 // This week's sets against a sensible range, furthest behind first.
 export function weekNow() {

@@ -249,7 +249,7 @@ function freshHTML(recs) {
     ${split ? `<button class="btn btn-fire btn-lg w100" onclick="bodyMapTarget(['${split.muscles.join("','")}'])">Build this session</button>` : `<button class="btn btn-secondary btn-lg w100" onclick="bodyMapMode('stretch')">Stretch instead</button>`}
     <h3 class="brief-h">Or choose muscles, freshest first</h3>
     <div class="mt-grid">${byFreshness(recs).map((r) => muscleTileHTML(r, r, { tap: 'bodyMapTap', note: r.readyAt ? readyText(r) : lastText(r).replace(/^Trained (.)/, (_, c) => c.toUpperCase()) })).join('')}</div>
-    <p class="dim fs13" style="margin-top:12px">An estimate from your logged sets, how hard they were, runs and rides, and the time since.</p>
+    <p class="dim fs13" style="margin-top:12px">An estimate from your logged sets, how hard they were, runs, rides and sports, and the time since.</p>
   </div>`;
 }
 
