@@ -24,6 +24,7 @@ import { suggestNextSet } from '../engine/overload.js';
 import { programProfile } from './program-coach.js';
 import { pageHeader, sectionHead, segGroup, toast } from './ui.js';
 import { exThumbHTML } from './modal.js';
+import { exFacts, sessionBriefHTML } from './session-view.js';
 import { insigniaSVG, medalSVG } from './achievements.js';
 import { cue, countUp } from './feedback.js';
 import { initMetricChart } from './charts.js';
@@ -418,11 +419,12 @@ function liftBlockHTML(pl, items, d) {
   return `<div class="card p5-block"><div class="label">Strength${pl.deload ? ' · deload volume' : ''}</div>
   <div class="p5-lifts">${items.map((it) => {
     const ex = EXERCISES[it.exId] || {};
-    return `<div class="p5-lift"><button class="p5-lift-name" onclick="openExDetail('${it.exId}')" title="Demo, steps and video">${exThumbHTML({ id: it.exId, ...ex })}<span>${esc(ex.name || it.exId)}${it.sub ? ' <span class="tag t-dim">substitute</span>' : ''}</span></button>
+    return `<div class="p5-lift"><button class="p5-lift-name" onclick="openExDetail('${it.exId}')" title="Demo, steps and video">${exThumbHTML({ id: it.exId, ...ex })}<span>${esc(ex.name || it.exId)}${it.sub ? ' <span class="tag t-dim">substitute</span>' : ''}<small>${exFacts(it.exId)}</small></span></button>
       <span class="mono p5-lift-rx">${it.sets} × ${esc(it.reps)}${it.weight ? ` @ ${formatWeight(it.weight)}` : ''}${it.rir ? ` <span class="muted">RIR ${esc(it.rir)}</span>` : ''}</span>
       ${it.note ? `<span class="muted fs11 p5-lift-note">${esc(it.note)}</span>` : ''}</div>`;
   }).join('')}</div>
-  <button class="btn btn-fire" onclick="p5StartLift('${d}')">⚡ Start strength block</button>
+  <button class="btn btn-fire" onclick="p5StartLift('${d}')">Start strength block</button>
+  ${sessionBriefHTML(items.map((it) => ({ id: it.exId, sets: it.sets })))}
   <div class="muted fs11">The logger shows each prescription, saves every set as you go, and lets you swap (⇄) any movement for one your kit allows.</div></div>`;
 }
 

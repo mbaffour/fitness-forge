@@ -109,15 +109,19 @@ const _FIG = { Front: { vb: '45 84 638 1266', cx: 364 }, Back: { vb: '765 84 638
 const _head = (label) => `<path d="${_HEAD}" transform="translate(${_FIG[label].cx} 168)" fill="var(--body-skin)"/>`;
 
 // One muscle on a cropped figure, for pickers: the picture IS the label.
-const _BACK_SIDE = new Set(['back', 'triceps', 'hamstrings', 'glutes', 'calves', 'traps']);
-const _LOW = new Set(['quads', 'hamstrings', 'glutes', 'calves']);
-export function muscleFigure(id) {
+const _BACK_SIDE = new Set(['back', 'triceps', 'hamstrings', 'glutes', 'calves', 'traps', 'lower_back']);
+const _LOW = new Set(['quads', 'hamstrings', 'glutes', 'calves', 'adductors']);
+export function muscleFigure(id, fill = 'var(--fire)') {
   const back = _BACK_SIDE.has(id), cx = back ? 1083 : 364, low = _LOW.has(id);
   const vb = low ? `${cx - 190} ${id === 'calves' ? 860 : 590} 380 ${id === 'calves' ? 440 : 440}` : `${cx - 230} 205 460 520`;
-  return `<svg class="mus-fig" viewBox="${vb}" aria-hidden="true"><path d="${back ? BODY_OUTLINE_BACK : BODY_OUTLINE_FRONT}" fill="var(--body-skin)"/>${(back ? BODY_BACK : BODY_FRONT).map((r) => r.paths.map((d) => `<path d="${d}" fill="${!r.group ? 'var(--body-skin)' : r.group === id ? 'var(--fire)' : 'var(--body-muscle)'}" stroke="var(--body-line)" stroke-width="3"/>`).join('')).join('')}</svg>`;
+  return `<svg class="mus-fig" viewBox="${vb}" aria-hidden="true"><path d="${back ? BODY_OUTLINE_BACK : BODY_OUTLINE_FRONT}" fill="var(--body-skin)"/>${(back ? BODY_BACK : BODY_FRONT).map((r) => ({ ...r, group: _SLUG_REGION[r.slug] || r.group })).map((r) => r.paths.map((d) => `<path d="${d}" fill="${!r.group ? 'var(--body-skin)' : r.group === id ? fill : 'var(--body-muscle)'}" stroke="var(--body-line)" stroke-width="3"/>`).join('')).join('')}</svg>`;
 }
 
-export function renderBodyFigures(groups, { interactive = false, selected = null } = {}) {
+// With `recovery`, groups are { id, label, pct: 0–100, status } and each muscle
+// takes its state's colour (fresh, nearly, recovering). Otherwise pct is 0–1 of
+// training load and only worked muscles are coloured. Chosen muscles are white
+// on the recovery map, where orange already means something.
+export function renderBodyFigures(groups, { interactive = false, selected = null, recovery = false } = {}) {
   const g = {};
   groups.forEach(x => { g[x.id] = x; });
 
@@ -144,12 +148,13 @@ export function renderBodyFigures(groups, { interactive = false, selected = null
       // visible on a cold-start account — the figure is the page's whole
       // affordance, and at 0% it used to melt into the silhouette.
       const fill = isSel
-        ? 'var(--fire)'
+        ? (recovery ? 'var(--text)' : 'var(--fire)')
+        : recovery ? `var(--rec-${grp?.status || 'fresh'})`
         : pct > 0 ? `color-mix(in srgb, var(--fire) ${Math.round(22 + pct * 70)}%, var(--body-muscle))` : 'var(--body-muscle)';
       const tap = interactive
         ? ` class="mm-tap${isSel ? ' is-sel' : ''}" data-group="${r.group}" role="button" tabindex="0" aria-pressed="${!!isSel}" onclick="bodyMapTap('${r.group}')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();bodyMapTap('${r.group}')}"`
         : '';
-      const title = `<title>${grp?.label || r.group} — ${Math.round(pct * 100)}%</title>`;
+      const title = `<title>${grp?.label || r.group} — ${recovery ? `${pct}% recovered` : `${Math.round(pct * 100)}%`}</title>`;
       // The figure is drawn from a ~724×1448 viewBox into a ~200px box, so a
       // plain stroke-width:1 scales down to a fraction of a pixel and the
       // muscle separations disappear. Keep the hairline at device scale.

@@ -363,6 +363,9 @@ function coldStartWeight(exId, profile, reps = 8) {
   if ((impl === 'dumbbell' || impl === 'kettlebell') && !SINGLE_IMPLEMENT.test(ex?.name || '')) {
     load /= 2;
   }
+  // One hand holds a carry or a suitcase lift, and a hand holds about what it
+  // would as one of a pair: the grip and the trunk are the limit, not the legs.
+  if ((impl === 'dumbbell' || impl === 'kettlebell') && /suitcase|\bmarch\b/i.test(ex?.name || '') && pattern !== 'goblet') load *= 0.6;
 
   load = roundLoad(load);
 

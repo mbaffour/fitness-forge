@@ -28,6 +28,8 @@ function unlockAudio() {
     const b = c.createBuffer(1, 1, 22050);
     const src = c.createBufferSource();
     src.buffer = b; src.connect(c.destination); src.start(0);
+    // Speech needs its own first tap on iPhones.
+    if (!_spoke && setting('voice') && 'speechSynthesis' in window) { _spoke = true; speechSynthesis.speak(new SpeechSynthesisUtterance(' ')); }
   } catch { /* unsupported — sound simply stays off */ }
 }
 if (typeof window !== 'undefined') {
@@ -39,11 +41,32 @@ if (typeof window !== 'undefined') {
 const soundOn  = () => state.settings?.sound   !== false;
 const hapticOn = () => state.settings?.haptics !== false;
 
+// Alarm settings, each read through its default. `flash` is on by default on
+// iPhones, where nothing can vibrate when a timer ends.
+let _spoke = false;
+const DEFAULTS = { volume: 80, alarm: 'anvil', repeat: 'once', countdown: true, voice: false, flash: null, ringSilent: false, hapticLevel: 'normal' };
+const OPTIONS = { alarm: ['anvil', 'bell', 'digital', 'whistle', 'gong', 'chime'], repeat: ['once', 'three', 'until'], hapticLevel: ['normal', 'strong'] };
+export function setting(k) {
+  const v = state.settings?.[k], d = k === 'flash' ? IOS : DEFAULTS[k];
+  if (k === 'volume') return Number.isFinite(+v) && v !== null && v !== '' && v !== undefined ? Math.min(100, Math.max(0, +v)) : d;
+  if (OPTIONS[k]) return OPTIONS[k].includes(v) ? v : d;
+  return typeof v === 'boolean' ? v : d;
+}
+// Ringing with the silent switch on is something only Safari offers, and it can
+// stop whatever music is playing, so it is asked for, never assumed.
+export const canRingSilent = () => typeof navigator !== 'undefined' && 'audioSession' in navigator;
+export function applyAudioSettings() {
+  try { if (canRingSilent()) navigator.audioSession.type = setting('ringSilent') ? 'playback' : 'auto'; } catch { /* older Safari */ }
+  if (_bus) { _bus.gain.value = 0.9 * level(); _loud.gain.value = 1.7 * level(); }
+}
+const level = () => setting('volume') / 80;     // 80 is the level everything was mixed at
+
 // ── SYNTH ──────────────────────────────────────────────────────────────────
 // Everything is synthesised: no audio files, so it works offline and costs
 // nothing to load. A compressor on the master bus keeps stacked layers (an
 // anvil strike over a fanfare) from clipping on phone speakers.
-let _bus = null;
+let _bus = null, _loud = null;   // taps and celebrations; timers and alarms, which have to carry across a gym
+let _dest = null, _at = 0;       // where and when the next voices go: see into()
 function bus() {
   const c = ctx();
   if (!c) return null;
@@ -51,10 +74,14 @@ function bus() {
   if (!_bus) {
     const comp = c.createDynamicsCompressor();
     comp.threshold.value = -16; comp.ratio.value = 5; comp.attack.value = 0.003; comp.release.value = 0.2;
-    _bus = c.createGain(); _bus.gain.value = 0.9;
-    _bus.connect(comp); comp.connect(c.destination);
+    _bus = c.createGain(); _loud = c.createGain();
+    // A limiter last: a loud alarm should be loud, not broken up.
+    const lim = c.createDynamicsCompressor();
+    lim.threshold.value = -4; lim.knee.value = 0; lim.ratio.value = 20; lim.attack.value = 0.001; lim.release.value = 0.08;
+    _bus.connect(comp); comp.connect(lim); _loud.connect(lim); lim.connect(c.destination);
+    applyAudioSettings();
   }
-  return _bus;
+  return _dest || _bus;
 }
 
 // One oscillator voice with an attack/decay envelope, optional pitch glide and
@@ -62,7 +89,7 @@ function bus() {
 function voice({ freq, start = 0, dur = 0.2, vol = 0.2, type = 'sine', attack = 0.004, glide = null, lp = null }) {
   const c = ctx(), out = bus();
   if (!c || !out) return;
-  const t = c.currentTime + start;
+  const t = c.currentTime + _at + start;
   const osc = c.createOscillator();
   const g = c.createGain();
   osc.type = type;
@@ -81,7 +108,7 @@ function voice({ freq, start = 0, dur = 0.2, vol = 0.2, type = 'sine', attack = 
 function noise({ start = 0, dur = 0.2, vol = 0.15, type = 'bandpass', freq = 2000, freqEnd = null, q = 1 }) {
   const c = ctx(), out = bus();
   if (!c || !out) return;
-  const t = c.currentTime + start;
+  const t = c.currentTime + _at + start;
   const len = Math.max(1, Math.floor(c.sampleRate * dur));
   const buf = c.createBuffer(1, len, c.sampleRate);
   const d = buf.getChannelData(0);
@@ -116,11 +143,28 @@ function bell(freq, start = 0, vol = 0.18, dur = 1.1) {
 const N = (semi) => 440 * Math.pow(2, (semi - 9) / 12);     // semitones from C4 → Hz
 const PENTA = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24];       // C major pentatonic
 
+// ── ALARMS ─────────────────────────────────────────────────────────────────
+// The end of a rest or a timer. Six that are easy to tell apart, all with most
+// of their energy between 1 and 4 kHz, where a phone speaker is loudest and an
+// ear most awake. `gain` levels them by measurement; `len` is when one is over.
+export const ALARMS = {
+  anvil:   { name: 'Anvil',       gain: 0.75, len: 1.5, play: () => [1, 1.12, 1.34].forEach((p, i) => anvil(i * 0.26, 0.5, p * 1.5)) },
+  bell:    { name: 'Boxing bell', gain: 0.8, len: 1.7, play: () => [0, 0.24, 0.48].forEach((t) => { [[1, 0.9], [2.01, 0.6], [2.74, 0.7], [4.1, 0.4], [5.6, 0.25]].forEach(([m, v]) => voice({ freq: 1180 * m, start: t, dur: 1.15 / Math.sqrt(m), vol: 0.26 * v, attack: 0.002 })); noise({ start: t, dur: 0.03, vol: 0.2, type: 'highpass', freq: 4000 }); }) },
+  digital: { name: 'Digital',     gain: 1.5, len: 1.6, play: () => [0, 0.8].forEach((g) => [0, 0.12, 0.24, 0.36].forEach((t) => voice({ freq: 2093, start: g + t, dur: 0.075, vol: 0.3, type: 'square', lp: 6500 }))) },
+  whistle: { name: 'Whistle',     gain: 2.2, len: 1.3, play: () => [[0, 0.18], [0.28, 0.7]].forEach(([t, d]) => { for (let k = 0; k < d / 0.028; k++) voice({ freq: k % 2 ? 2780 : 3040, start: t + k * 0.028, dur: 0.045, vol: 0.26, type: 'triangle', attack: 0.006 }); noise({ start: t, dur: d, vol: 0.06, type: 'bandpass', freq: 3000, q: 3 }); }) },
+  gong:    { name: 'Gong',        gain: 0.75, len: 3.0, play: () => { [[1, 1], [1.48, 0.7], [2.11, 0.65], [2.9, 0.6], [4.3, 0.5], [6.2, 0.35]].forEach(([m, v]) => voice({ freq: 196 * m, dur: 3.2 / Math.sqrt(m), vol: 0.34 * v, attack: 0.012 })); noise({ dur: 0.5, vol: 0.12, type: 'bandpass', freq: 900, freqEnd: 300, q: 0.8 }); } },
+  chime:   { name: 'Chime',       gain: 1.0, len: 1.8, play: () => [19, 24, 28, 31].forEach((s, i) => { voice({ freq: N(s), start: i * 0.15, dur: 0.9, vol: 0.3 }); voice({ freq: N(s) * 3.9, start: i * 0.15, dur: 0.16, vol: 0.12 }); }) },
+};
+// The cues a timer lives by. They go to the loud side of the mix.
+const TIMER_CUES = new Set(['tick', 'go', 'rest', 'transition', 'alarm']);
+
 // Sound signatures per cue type.
 const SOUNDS = {
-  tick:       () => voice({ freq: 660, dur: 0.05, vol: 0.16 }),
-  go:         () => voice({ freq: 1046, dur: 0.18, vol: 0.3 }),
-  rest:       () => voice({ freq: 523, dur: 0.20, vol: 0.26 }),
+  alarm:      () => ALARMS[setting('alarm')].play(),
+  // Three pips and then the change: higher and longer to go, lower to rest.
+  tick:       () => voice({ freq: 988, dur: 0.07, vol: 0.2, type: 'triangle' }),
+  go:         () => { voice({ freq: 1568, dur: 0.34, vol: 0.26, type: 'triangle' }); voice({ freq: 2349, dur: 0.3, vol: 0.1 }); },
+  rest:       () => { voice({ freq: 1047, dur: 0.14, vol: 0.26, type: 'triangle' }); voice({ freq: 784, start: 0.15, dur: 0.3, vol: 0.26, type: 'triangle' }); },
   transition: () => { voice({ freq: 784, dur: 0.12, vol: 0.28 }); voice({ freq: 1046, start: 0.13, dur: 0.16, vol: 0.28 }); },
   // A set landing is a light clink on the anvil.
   setDone:    () => anvil(0, 0.14, 1.6),
@@ -190,6 +234,7 @@ function iosTick() {
   } catch { /* nothing to do */ }
 }
 function buzz(pattern) {
+  if (setting('hapticLevel') === 'strong') pattern = pattern.map((ms, i) => (i % 2 ? ms : Math.round(ms * 1.8 + 15)));
   if (typeof navigator.vibrate === 'function') { try { navigator.vibrate(pattern); } catch {} return; }
   if (!IOS) return;
   let t = 0;
@@ -198,6 +243,7 @@ function buzz(pattern) {
 
 // Haptic patterns per cue type (ms on/off).
 const HAPTICS = {
+  alarm:      [180, 90, 180, 90, 420],
   tick:       [15],
   go:         [90],
   rest:       [45],
@@ -232,9 +278,75 @@ const HAPTICS = {
 // Fire a feedback cue. Safe to call anywhere; no-ops when muted/unsupported.
 const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 
+// Play a sound into `out`, `sec` from now.
+function into(out, sec, type) {
+  _dest = out; _at = sec;
+  if (type === 'alarm') { const g = ctx().createGain(); g.gain.value = ALARMS[setting('alarm')].gain; g.connect(out); _dest = g; }
+  try { SOUNDS[type](); } catch { /* sound is never worth an error */ }
+  _dest = null; _at = 0;
+}
 export function cue(type) {
-  if (soundOn()  && own(SOUNDS, type))  { try { SOUNDS[type](); } catch {} }
+  if (type === 'tick' && !setting('countdown')) return;
+  const timer = TIMER_CUES.has(type);
+  // Already queued on the audio clock while the app is in the background.
+  if (soundOn() && own(SOUNDS, type) && !(timer && _queue && document.hidden)) { bus(); into(timer ? _loud : _bus, 0, type); }
   if (hapticOn() && own(HAPTICS, type)) buzz(HAPTICS[type]);
+}
+
+// ── THE ALARM ──
+// Rings once, three times, or until the screen is touched (a minute at most).
+// `done` runs when it is over, however it ends.
+let _ring = null;
+export function hush() {
+  if (!_ring) return;
+  const r = _ring; _ring = null;
+  clearTimeout(r.t); r.out?.disconnect(); r.flash?.remove();
+  window.removeEventListener('pointerdown', hush, true); window.removeEventListener('keydown', hush, true);
+  r.done?.();
+}
+export function ring(done) {
+  hush();
+  const len = ALARMS[setting('alarm')].len, times = { once: 1, three: 3, until: 24 }[setting('repeat')];
+  const r = _ring = { n: 0, done };
+  if (times > 1) { window.addEventListener('pointerdown', hush, true); window.addEventListener('keydown', hush, true); }
+  if (soundOn() && bus()) { r.out = ctx().createGain(); r.out.connect(_loud); }
+  if (setting('flash')) { r.flash = document.createElement('div'); r.flash.className = 'alarm-flash'; r.flash.setAttribute('aria-hidden', 'true'); document.body.appendChild(r.flash); }
+  const go = () => {
+    if (_ring !== r) return;
+    r.n++;
+    if (r.out && !(_queue && document.hidden)) into(r.out, 0, 'alarm');
+    if (hapticOn()) buzz(HAPTICS.alarm);
+    if (r.flash) { r.flash.classList.remove('is-on'); void r.flash.offsetWidth; r.flash.classList.add('is-on'); }
+    r.t = setTimeout(r.n < times ? go : hush, len * 1000 + (r.n < times ? 500 : 0));
+  };
+  go();
+}
+
+// ── IN THE BACKGROUND ──
+// A hidden tab's timers can be held back by up to a minute, but the audio clock
+// is not. So when the app goes to the background, what is due is handed to that
+// clock: [[cue, seconds from now], …]; coming back takes it off again. An iPhone
+// stops the audio clock too once it is locked, and nothing a website can do
+// changes that.
+let _queue = null;
+export function queueCues(list) {
+  clearQueue();
+  if (!soundOn() || !list.length || ctx()?.state !== 'running') return;
+  bus();
+  _queue = ctx().createGain(); _queue.connect(_loud);
+  const again = { once: 1, three: 3, until: 24 }[setting('repeat')], gap = ALARMS[setting('alarm')].len + 0.5;
+  for (const [type, sec] of list.slice(0, 120)) {
+    if (type === 'tick' && !setting('countdown')) continue;
+    for (let i = 0; i < (type === 'alarm' ? again : 1); i++) into(_queue, Math.max(0, sec) + i * gap, type);
+  }
+}
+export function clearQueue() { _queue?.disconnect(); _queue = null; }
+document.addEventListener('visibilitychange', () => { if (!document.hidden) clearQueue(); });
+
+// Read out loud, when asked for in Settings.
+export function speak(text) {
+  if (!setting('voice') || !soundOn() || !('speechSynthesis' in window)) return;
+  try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text); u.rate = 1.05; u.volume = setting('volume') / 100; speechSynthesis.speak(u); } catch { /* no voice on this device */ }
 }
 
 // True when the user (or the OS) has asked for less motion. Every decorative

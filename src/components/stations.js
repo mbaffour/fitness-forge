@@ -24,6 +24,7 @@ import { suggestNextSet } from '../engine/overload.js';
 import { cue } from './feedback.js';
 import { toast, pageHeader, sectionHead, emptyState, photoLayer } from './ui.js';
 import { exThumbHTML, exPhotoURL } from './modal.js';
+import { exFacts, perHand } from './session-view.js';
 
 // A bench is a surface, not a second piece of kit — every press and row done
 // on one is really a dumbbell or barbell movement. So for an item station it
@@ -140,9 +141,7 @@ function loadFor(ex) {
                              state.settings?.progression || 'double');
   if (sug.isBodyweight) return 'BW';
   if (sug.weight == null) return '';
-  const perHand = (ex.requires || []).some((r) => r === 'dumbbells' || r === 'kettlebell')
-    && !/goblet|single[- ]?arm|one[- ]?arm|suitcase|swing/i.test(ex.name || '');
-  return `${formatWeight(sug.weight)}${perHand ? '/hand' : ''}`;
+  return `${formatWeight(sug.weight)}${perHand(ex) ? '/hand' : ''}`;
 }
 
 // ── PICKER ──────────────────────────────────────────────────────────────────
@@ -218,7 +217,7 @@ function detailHTML(station) {
           ${exThumbHTML(m)}
           <span class="st-row-text">
             <span class="st-row-name">${m.name}</span>
-            <span class="st-row-sub">${m.type || 'exercise'}${m.cues?.length ? ' · coached' : ''}</span>
+            <span class="st-row-sub">${exFacts(m.id)}</span>
           </span>
         </span>
         <span class="st-row-right">

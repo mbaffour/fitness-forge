@@ -1,6 +1,7 @@
 # Exercise demos
 
-Not covered by this project's MIT licence. Each folder keeps the licence of its source.
+`loops/` and `clips/` are not covered by this project's MIT licence; each keeps the
+licence of its source. `medals/` is made for this project (`tools/medals/`) and is MIT.
 
 ## `loops/`
 

@@ -14,6 +14,7 @@ The drawn animations in `media/loops/` are from the
 - **Changes:** converted from GIF to small silent H.264 video.
 - **Credit shown in-app:** under each animation, linked to the source.
 - Which exercise uses which file is reviewed by hand in `tools/data/loops.json`;
+  exercises that show the closest movement, with a note, are in `tools/data/near.json`;
   generator `tools/build-media.mjs` → `src/data/exercise-media.js`.
 
 ## Filmed demos: wger (CC BY-SA 4.0)
@@ -160,7 +161,8 @@ is bundled unmodified as `src/vendor/archivo.woff2`, from
 The interface icons are from [Lucide](https://lucide.dev) (lucide-static 1.91.0),
 ISC License, © Lucide Icons and Contributors. Only the icons the app uses are
 copied, as path data, into `src/data/icons.js` by `tools/import-icons.mjs`;
-nothing is loaded from a CDN.
+nothing is loaded from a CDN. The badge medals in `media/medals/` are rendered
+from these icons with Blender (`tools/medals/`) and are part of this project (MIT).
 
 > Permission to use, copy, modify, and/or distribute this software for any
 > purpose with or without fee is hereby granted, provided that the above

@@ -12,6 +12,7 @@ import { cue } from './feedback.js';
 import { exThumbHTML } from './modal.js';
 import { programProgress as progress, sessionKey, requiredItems, sessionMinutes, prescribedSession } from './program-tools.js';
 import { programVisualsHTML } from './program-visuals.js';
+import { exRowHTML, sessionFactsHTML, perHand } from './session-view.js';
 import { programSuggestion, programProfile } from './program-coach.js';
 
 let _tab = 'programs';   // programs | challenges
@@ -65,7 +66,8 @@ function activeHTML() {
     <div class="pg-day ${isDone ? 'is-done' : ''}">
       <div class="pg-day-main">
         <div class="pg-day-name">${isDone ? '✓ ' : ''}${s.label}</div>
-        <div class="pg-day-meta">${s.exercises.length} exercises · ~${sessionMinutes(s)} min · ${s.exercises.map(e => EXERCISES[e.id]?.name).filter(Boolean).slice(0, 2).join(', ')}…</div>
+        <div class="pg-day-meta">${s.exercises.length} exercises · ~${sessionMinutes(s)} min</div>
+        ${sessionFactsHTML(s.exercises)}
       </div>
       ${isDone
         ? `<button class="btn btn-ghost btn-sm" onclick="programUndoSession(${i}, ${viewWeek})">Undo</button>`
@@ -130,9 +132,7 @@ function programLoad(e, prog = null) {
   if (sug.isBodyweight) return 'BW';
   if (sug.weight == null) return '';
   const ex = EXERCISES[e.id];
-  const perHand = (ex?.requires || []).some(r => r === 'dumbbells' || r === 'kettlebell')
-    && !/goblet|single[- ]?arm|one[- ]?arm|suitcase|swing|halo/i.test(ex?.name || '');
-  return `${formatWeight(sug.weight)}${perHand ? '/hand' : ''}`;
+  return `${formatWeight(sug.weight)}${perHand(ex) ? '/hand' : ''}`;
 }
 
 // Best set you have actually logged for a movement — reps, or seconds for a
@@ -190,17 +190,9 @@ function cardHTML(prog) {
       <div class="pg-note">Leave a rest day between demanding sessions. Warm up for five minutes, then use lighter rehearsal sets. Start at the lower end of each rep range and keep two reps in reserve.${prog.foundation ? ' Foundation plans adjust set counts by week.' : ''}</div>
       ${prog.sessions.map((_, index) => prescribedSession(prog, index, 1, trainingProfile())).map(s => `
         <div class="pg-sess">
-          <div class="pg-sess-name">${s.label}</div>
-          ${s.exercises.map(e => `
-            <div class="pg-sess-ex">
-              <span class="pg-sess-name">${exThumbHTML({ id: e.id, ...EXERCISES[e.id] })}${EXERCISES[e.id]?.name || e.id}</span>
-              <span class="pg-sess-right">
-                <span class="pg-sess-rx">${e.sets} × ${e.reps}${(() => { const l = programLoad(e, prog); return l ? ` · ${l}` : ''; })()}</span>
-                <button class="bm-demo" onclick="event.stopPropagation();openExDetail('${e.id}')"
-                        title="How to do it — demo, form cues and video tutorial"
-                        aria-label="How to do this exercise">▶</button>
-              </span>
-            </div>`).join('')}
+          <h3 class="pg-sess-title">${s.label}</h3>
+          ${sessionFactsHTML(s.exercises)}
+          <div class="ex-list">${s.exercises.map((e) => exRowHTML({ ...e, name: EXERCISES[e.id]?.name || e.id }, { below: programLoad(e, prog) })).join('')}</div>
         </div>`).join('')}
       <div class="pg-note">${prog.progression}</div>
     </div>` : '';

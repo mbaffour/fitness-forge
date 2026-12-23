@@ -3,14 +3,15 @@ import { rankWidgetHTML } from './achievements.js';
 import { p500DashCardHTML } from './project500.js';
 import { weeklyGoal, trainingWeek } from '../engine/gamify.js';
 import { buildPhaseWorkouts, buildTargets, goalNotes } from '../engine/generator.js';
-import { GOAL_OPTIONS, LEVEL_OPTIONS, PHASE_NAMES, PHASE_DESCS, EXERCISES, MUSCLE_GROUPS, goalsOf, goalNames, exerciseAvailable, toItemSet } from '../data/exercises.js';
+import { GOAL_OPTIONS, LEVEL_OPTIONS, PHASE_NAMES, PHASE_DESCS, EXERCISES, goalsOf, goalNames, exerciseAvailable, toItemSet } from '../data/exercises.js';
 import { calcBMR, calcTDEE, calcMacros, ACTIVITY_MULTIPLIERS } from '../engine/bmr.js';
 import { renderCardioLog } from './cardio-log.js';
 import { initStrengthChart, initVolumeChart, initWeeklyFrequencyChart, initMuscleFrequencyChart } from './charts.js';
 import { exPhotoURL, exThumbHTML } from './modal.js';
-import { renderBodyFigures, muscleLoadData } from './analytics.js';
+import { exRowHTML, exListHTML, sessionBriefHTML, muscleTileHTML, recoveryNow } from './session-view.js';
+import { freshSplit, byFreshness } from '../engine/recovery.js';
 import { photoLayer, pageHeader, toast } from './ui.js';
-import { requestNotifyPermission } from './feedback.js';
+import { requestNotifyPermission, setting, ALARMS, canRingSilent, applyAudioSettings, ring, hush, cue, speak } from './feedback.js';
 
 const THEMES = [
   { id: 'heat',       name: 'Carbon',     desc: 'Neutral graphite',        bg: '#17171a', accent: '#ff6a1a' },
@@ -35,19 +36,10 @@ const nSets = (w) => w.exercises.reduce((a, ex) => a + exSets(ex), 0);
 // Work plus the prescribed rest, rounded to 5 minutes.
 const estMinutes = (w) => Math.max(5, Math.round(w.exercises.reduce((a, ex) => a + exSets(ex) * (45 + (/min/.test(ex.rest || '') ? (parseInt(ex.rest) || 1) * 60 : parseInt(ex.rest) || 75)), 300) / 300) * 5);
 const esc = (x) => String(x ?? '').replace(/[<>"&]/g, '').replace(/'/g, '&#39;');
-const primaryLabel = (id) => (EXERCISES[id]?.groups || []).slice(0, 2).map((g) => MUSCLE_GROUPS.find((m) => m.id === g)?.label).filter(Boolean).join(', ');
 // Starts the logger with this session; used by the dashboard and Workout page.
 function startCall(w, dayName, phase) {
   const list = JSON.stringify(w.exercises.map((ex) => ({ id: ex.id, name: ex.name, sets: ex.sets, reps: ex.reps, muscle: ex.muscle }))).replace(/'/g, '&#39;');
   return `window.startActiveWorkout("${dayName}-phase${phase}", "${esc(w.label)}", ${list})`;
-}
-function exRowHTML(ex, { extra = '' } = {}) {
-  return `
-  <button class="ex-row" onclick="openExDetail('${ex.id}')">
-    ${exThumbHTML({ ...(EXERCISES[ex.id] || {}), id: ex.id })}
-    <span class="ex-row-main"><span class="ex-row-name">${ex.name}</span><span class="ex-row-sub">${extra || primaryLabel(ex.id)}</span></span>
-    <span class="ex-row-n">${ex.sets} × ${ex.reps}</span>
-  </button>`;
 }
 // A logged session as a list row: what, when, how much.
 function logRowHTML(l) {
@@ -113,7 +105,7 @@ function _todayCardHTML() {
     cta = '<button class="btn btn-secondary btn-lg w100" onclick="navigate(\'workout\')">View session</button>';
   } else if (has) {
     stats = stat(w.exercises.length, 'exercises') + stat(nSets(w), 'sets') + stat(`${estMinutes(w)}`, 'min');
-    list = `<div class="today-list">${w.exercises.slice(0, 3).map((e) => exRowHTML(e)).join('')}${w.exercises.length > 3 ? `<button class="today-more" onclick="navigate('workout')">${w.exercises.length - 3} more</button>` : ''}</div>`;
+    list = `${sessionBriefHTML(w.exercises)}<h3 class="brief-h">Exercises</h3><div class="today-list">${w.exercises.slice(0, 3).map((e) => exRowHTML(e)).join('')}${w.exercises.length > 3 ? `<button class="today-more" onclick="navigate('workout')">${w.exercises.length - 3} more</button>` : ''}</div>`;
     cta = `<button class="btn btn-fire btn-lg w100" onclick='${startCall(w, dayName, currentPhase)}'>Start workout</button>`;
   } else if (sched?.type === 'cardio') {
     cta = '<button class="btn btn-fire btn-lg w100" onclick="navigate(\'run\')">Start activity</button>';
@@ -128,8 +120,8 @@ function _todayCardHTML() {
   </div>
   <div class="today-body">
     ${stats ? `<div class="today-stats">${stats}</div>` : `<p class="dim today-note">${sched?.type === 'cardio' ? 'Easy to moderate effort. Track it live or log it afterwards.' : 'Easy movement, sleep and food. The next session is stronger for it.'}</p>`}
-    ${list}
     ${cta}
+    ${list}
   </div>
 </section>`;
 }
@@ -173,18 +165,20 @@ function _volumeCardHTML() {
 </section>`;
 }
 
-// What is still tired from the last four days, and what is ready.
+// How recovered each muscle is, freshest first, and the session that suits it.
+const SMALL = new Set(['lower_back', 'obliques', 'adductors', 'neck']);   // on the body map, not here
 function _recoveryCardHTML() {
-  if (!(state.sessions || []).length) return '';
-  const load = muscleLoadData('fatigue');
-  const names = (l) => l.map((g) => g.label).join(', ');
-  const tired = load.filter((g) => g.pct > 0.35).sort((a, b) => b.pct - a.pct).slice(0, 3);
-  const main = new Set(['chest', 'back', 'shoulders', 'quads', 'hamstrings', 'glutes', 'biceps', 'triceps', 'core', 'calves']);
-  const fresh = load.filter((g) => main.has(g.id) && g.pct <= 0.05).slice(0, 4);
+  if (!(state.sessions || []).length && !(state.cardioLog || []).length) return '';
+  const rec = recoveryNow(), split = freshSplit(rec);
+  const list = byFreshness(rec).filter((r) => !SMALL.has(r.id));
+  const name = (id) => rec.find((r) => r.id === id).label.toLowerCase();
+  const tired = list.filter((r) => r.status === 'tired').slice(-3).reverse();
+  const names = split ? split.muscles.map(name) : [];
   return `
-<section class="card rec-card"><div class="card-head"><h2>Recovery</h2><button class="sec-link" onclick="navigate('bodymap')">Body map</button></div>
-  <div class="rec-row">${renderBodyFigures(load)}
-    <dl><div><dt>Still recovering</dt><dd>${names(tired) || 'Nothing heavy in the last 4 days'}</dd></div><div><dt>Ready to train</dt><dd>${names(fresh) || 'Everything has been worked recently'}</dd></div></dl></div>
+<section class="card rec-card"><div class="card-head"><h2>Fresh muscles</h2><button class="sec-link" onclick="navigate('bodymap')">Body map</button></div>
+  <p class="rec-lead">${split ? `Freshest together: <b>${names.slice(0, -1).join(', ')}${names.length > 1 ? ' and ' : ''}${names.at(-1)}</b>.` : 'Everything has been worked hard lately. A rest day or a walk fits best.'}${tired.length ? ` Still recovering: ${tired.map((r) => r.label.toLowerCase()).join(', ')}.` : ''}</p>
+  <div class="mt-row">${list.map((r) => muscleTileHTML(r, r)).join('')}</div>
+  ${split ? `<button class="btn btn-secondary w100" onclick="bodyMapTarget(${JSON.stringify(split.muscles).replace(/"/g, "'")})">Build a ${split.label.toLowerCase()} session</button>` : ''}
 </section>`;
 }
 
@@ -243,7 +237,8 @@ function renderExerciseCard(workout, sched, currentPhase, dayName) {
 <section class="card wo-card">
   <div class="today-stats"><div><b>${workout.exercises.length}</b><span>exercises</span></div><div><b>${nSets(workout)}</b><span>sets</span></div><div><b>${estMinutes(workout)}</b><span>min</span></div></div>
   <button class="btn btn-fire btn-lg w100" onclick='${startCall(workout, dayName, currentPhase)}'>Start workout</button>
-  <div class="ex-list">${workout.exercises.map((ex) => exRowHTML(ex, { extra: [primaryLabel(ex.id), ex.rest ? `rest ${ex.rest}` : '', ex.note].filter(Boolean).join(' · ') })).join('')}</div>
+  ${sessionBriefHTML(workout.exercises)}
+  ${exListHTML(workout.exercises, (ex) => ({ below: ex.rest ? `rest ${ex.rest}` : '', extra: ex.note || '' }))}
 </section>
 `;
 }
@@ -798,27 +793,6 @@ ${(() => {
       ${[1,2,3,4,5,6,7].map(n => `<option value="${n}" ${weeklyGoal() === n ? 'selected' : ''}>${n} day${n > 1 ? 's' : ''}</option>`).join('')}
     </select>
   </div>
-  <div style="display:flex;justify-content:space-between;align-items:center;padding:12px 0;border-bottom:1px solid var(--border)">
-    <div>
-      <div style="font-size:14px;font-weight:500">Sound</div>
-      <div class="muted fs11" style="margin-top:2px">Beeps on timers, set completion & PRs</div>
-    </div>
-    <button class="seg-btn ${state.settings?.sound !== false ? 'active' : ''}" onclick="toggleSound()">${state.settings?.sound !== false ? 'On' : 'Off'}</button>
-  </div>
-  <div style="display:flex;justify-content:space-between;align-items:center;padding:12px 0">
-    <div>
-      <div style="font-size:14px;font-weight:500">Haptics</div>
-      <div class="muted fs11" style="margin-top:2px">Vibration on timers, sets & PRs (supported devices)</div>
-    </div>
-    <button class="seg-btn ${state.settings?.haptics !== false ? 'active' : ''}" onclick="toggleHaptics()">${state.settings?.haptics !== false ? 'On' : 'Off'}</button>
-  </div>
-  <div style="display:flex;justify-content:space-between;align-items:center;padding:12px 0">
-    <div>
-      <div style="font-size:14px;font-weight:500">Rest Alerts</div>
-      <div class="muted fs11" style="margin-top:2px">Notify me when a rest timer ends while the app is in the background</div>
-    </div>
-    <button class="seg-btn ${state.settings?.restNotify ? 'active' : ''}" onclick="toggleRestNotify()">${state.settings?.restNotify ? 'On' : 'Off'}</button>
-  </div>
   <div style="display:flex;justify-content:space-between;align-items:center;padding:12px 0">
     <div>
       <div style="font-size:14px;font-weight:500">App Tour</div>
@@ -827,6 +801,8 @@ ${(() => {
     <button class="seg-btn" onclick="replayTour()">Replay</button>
   </div>
 </div>
+
+${_soundCardHTML()}
 
 <!-- BMR / NUTRITION TARGETS -->
 <div class="card mb24" style="margin-bottom:24px">
@@ -911,37 +887,65 @@ window.setProgression = (val) => {
   save();
 };
 
-window.toggleSound = () => {
-  state.settings.sound = !(state.settings.sound !== false);
-  save();
-  const el = document.getElementById('page-settings');
-  if (el) el.innerHTML = renderSettings();
+// ── SOUND AND ALARMS ──
+const _IPHONE = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+function _soundCardHTML() {
+  const S = state.settings || {}, on = S.sound !== false, buzz = S.haptics !== false;
+  const row = (name, note, ctl, stack) => `<div class="snd-row${stack ? ' is-stack' : ''}"><div><div class="snd-name">${name}</div>${note ? `<div class="snd-note">${note}</div>` : ''}</div>${ctl}</div>`;
+  const sw = (key, val, label) => `<button class="switch" role="switch" aria-checked="${val}" aria-label="${label}" onclick="setSound('${key}', ${!val})"><i></i></button>`;
+  const pick = (key, opts, label) => `<div class="snd-chips" role="group" aria-label="${label}">${opts.map(([v, t]) => `<button class="seg-btn${setting(key) === v ? ' active' : ''}" aria-pressed="${setting(key) === v}" onclick="setSound('${key}', '${v}')">${t}</button>`).join('')}</div>`;
+  return `
+<div class="card mb24" id="sound-card" style="margin-bottom:24px">
+  <div class="sec-head">Sound and alarms</div>
+  ${row('Sound', '', sw('sound', on, 'Sound'))}
+  ${on ? `
+  ${row('Volume', 'On top of your phone’s own volume', `<input type="range" class="snd-range" min="10" max="100" step="5" value="${setting('volume')}" aria-label="Volume" oninput="setVolume(this.value)" onchange="setVolume(this.value, true)">`)}
+  ${row('Alarm', 'At the end of a rest or a timer. Tap one to hear it.', pick('alarm', Object.entries(ALARMS).map(([k, a]) => [k, a.name]), 'Alarm sound'), true)}
+  ${row('Ring', '', pick('repeat', [['once', 'Once'], ['three', '3 times'], ['until', 'Until I tap']], 'How often the alarm rings'), true)}
+  ${row('3-2-1 countdown', 'Three pips before every change', sw('countdown', setting('countdown'), '3-2-1 countdown'))}
+  ${row('Say what’s next', 'Your next set after a rest, and work or rest on timers', sw('voice', setting('voice'), 'Say what is next'))}
+  ${canRingSilent() ? row('Ring on silent', 'Plays with the silent switch on. It may pause your music.', sw('ringSilent', setting('ringSilent'), 'Ring on silent')) : ''}` : ''}
+  ${row('Flash the screen', 'A signal you can see from the bench', sw('flash', setting('flash'), 'Flash the screen'))}
+  ${row('Vibration', _IPHONE ? 'iPhones only allow this for websites up to iOS 26.4, so newer ones stay still' : '', sw('haptics', buzz, 'Vibration'))}
+  ${buzz && !_IPHONE ? row('Strength', '', pick('hapticLevel', [['normal', 'Normal'], ['strong', 'Strong']], 'Vibration strength')) : ''}
+  ${row('Rest alerts', 'A notification when a rest ends and another app is open', `<button class="switch" role="switch" aria-checked="${!!S.restNotify}" aria-label="Rest alerts" onclick="toggleRestNotify()"><i></i></button>`)}
+  <p class="snd-foot">${_IPHONE ? 'A locked iPhone pauses every website, so keep the screen on while you rest. A workout or a timer keeps it on for you.' : 'Alarms still ring with another app open. A workout or a timer keeps the screen on for you.'}</p>
+</div>`;
+}
+const _soundRedraw = () => {
+  const el = document.getElementById('sound-card');
+  if (!el) return;
+  const at = document.activeElement?.getAttribute('aria-label'), text = document.activeElement?.textContent;
+  el.outerHTML = _soundCardHTML();
+  [...document.querySelectorAll('#sound-card button')].find((b) => (at ? b.getAttribute('aria-label') === at : b.textContent === text))?.focus({ preventScroll: true });
 };
-
-window.toggleHaptics = () => {
-  state.settings.haptics = !(state.settings.haptics !== false);
-  save();
-  // Buzz once when turning on, so the user feels it works.
-  if (state.settings.haptics) { try { navigator.vibrate?.(60); } catch {} }
-  const el = document.getElementById('page-settings');
-  if (el) el.innerHTML = renderSettings();
+window.setSound = (key, val) => {
+  if (!['sound', 'alarm', 'repeat', 'countdown', 'voice', 'ringSilent', 'flash', 'haptics', 'hapticLevel'].includes(key)) return;
+  state.settings[key] = val;
+  save(); applyAudioSettings(); hush();
+  _soundRedraw();
+  // Every choice answers in kind, so nobody has to start a timer to try it.
+  if (key === 'alarm' || key === 'flash' && val) ring();
+  else if (key === 'voice' && val) speak('Next: Bench Press, set 3');
+  else if (key === 'haptics' && val || key === 'hapticLevel') cue('alarm');
+  else if (key === 'countdown' && val) [0, 1, 2].forEach((i) => setTimeout(() => cue('tick'), i * 400));
+  else if (key !== 'sound' || val) cue('setDone');
 };
+window.setVolume = (v, done) => { state.settings.volume = Math.min(100, Math.max(10, +v || 80)); applyAudioSettings(); if (done) { save(); cue('go'); } };
 
 window.toggleRestNotify = async () => {
   const turningOn = !state.settings.restNotify;
   if (turningOn) {
     const perm = await requestNotifyPermission();
     if (perm !== 'granted') {
-      alert(perm === 'unsupported'
-        ? 'This browser does not support notifications.'
-        : 'Notifications are blocked. Enable them for this site in your browser settings, then try again.');
+      toast(perm !== 'unsupported' ? 'Notifications are blocked for this site. Allow them in your browser settings, then try again.'
+        : _IPHONE ? 'Add Fitness Forge to your Home Screen first. iPhones only allow notifications from there.' : 'This browser does not support notifications.');
       return;
     }
   }
   state.settings.restNotify = turningOn;
   save();
-  const el = document.getElementById('page-settings');
-  if (el) el.innerHTML = renderSettings();
+  _soundRedraw();
 };
 
 window.saveBMR = () => {

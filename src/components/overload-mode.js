@@ -9,7 +9,8 @@ import { state, getOverloadVariant, advanceOverloadVariant, formatWeight } from 
 import { EXERCISES, MUSCLE_GROUPS, getExercisesForGroup, goalsOf } from '../data/exercises.js';
 import { OVERLOAD_VARIANTS, buildFullBodyOverload } from '../engine/generator.js';
 import { suggestNextSet } from '../engine/overload.js';
-import { exPreviewHTML } from './modal.js';
+import { muscleFigure } from './analytics.js';
+import { exListHTML, sessionBriefHTML, perHand } from './session-view.js';
 
 // Cache the built plan so re-renders (opening the modal, logging) don't reshuffle
 // the workout. Keyed by profile + phase + variant; cleared by an explicit shuffle.
@@ -38,15 +39,6 @@ function buildPlan(force = false) {
 
 // ── SMALL VIEW HELPERS ──
 
-export function muscleChip(groupId) {
-  const g = MUSCLE_GROUPS.find(m => m.id === groupId);
-  if (!g) return '';
-  return `<span class="muscle-chip" style="--chip:${g.color}">${g.label}</span>`;
-}
-
-// Weekly coverage: how many of the 3 sessions train each muscle group.
-// A group only counts for a session if the user's equipment/level actually has
-// an exercise for it — so bodyweight users see honest gaps, not false coverage.
 function coverageCounts() {
   const p     = state.profile || {};
   const equip = p.equipment || 'full_gym';
@@ -86,7 +78,7 @@ function targetLine(ex) {
   const reps = sug.reps != null ? sug.reps : ex.reps;
   const load = sug.isBodyweight
     ? `${reps} reps`
-    : (sug.weight != null ? `${formatWeight(sug.weight)} × ${reps}` : `~${reps} reps`);
+    : (sug.weight != null ? `${formatWeight(sug.weight)}${perHand(EXERCISES[ex.id]) ? '/hand' : ''} × ${reps}` : `~${reps} reps`);
   const tag = sug.isColdStart ? 'start' : (sug.isBodyweight ? 'bodyweight' : 'target');
   return { load, tag, rationale: sug.rationale || '' };
 }
@@ -104,43 +96,7 @@ export function renderOverloadMode() {
     id: ex.id, name: ex.name, sets: ex.sets, reps: ex.reps, muscle: ex.muscle,
   }))).replace(/'/g, '&#39;');
 
-  const rows = plan.exercises.map(ex => {
-    const meta = EXERCISES[ex.id] || {};
-    const t = targetLine(ex);
-    return `
-    <div class="ov-ex">
-      <div class="ov-ex-media" onclick="openExDetail('${ex.id}')">
-        ${exPreviewHTML(meta, { variant: 'thumb' }) || `<div class="ov-ex-noimg">${(meta.type === 'compound' ? '🏋️' : '💪')}</div>`}
-      </div>
-      <div class="ov-ex-body">
-        <div class="ov-ex-name" onclick="openExDetail('${ex.id}')">${ex.name}
-          <span style="font-size:11px;color:var(--fire);opacity:0.7">↗</span>
-        </div>
-        <div class="ov-ex-chips">${(meta.groups || []).map(muscleChip).join('')}</div>
-        <div class="ov-ex-scheme">
-          <span class="mono fire">${ex.sets}</span> sets ·
-          <span class="mono">${ex.reps}</span> reps ·
-          <span class="mono muted">${ex.rest}</span> rest
-        </div>
-        <div class="ov-target">
-          <span class="ov-target-tag ov-tag-${t.tag}">${t.tag}</span>
-          <span class="mono ov-target-load">${t.load}</span>
-          <span class="ov-target-why">${t.rationale}</span>
-        </div>
-      </div>
-    </div>`;
-  }).join('');
-
-  const coverageGrid = MUSCLE_GROUPS.map(g => {
-    const c = cov[g.id] || 0;
-    const op = c >= 2 ? 0.85 : c === 1 ? 0.45 : 0.08;
-    return `
-    <div class="cov-cell ${c === 0 ? 'cov-empty' : ''}" style="--cov:${g.color};--op:${op}">
-      <span class="cov-ic">${g.icon}</span>
-      <span class="cov-lbl">${g.label}</span>
-      <span class="cov-cnt">${c}×</span>
-    </div>`;
-  }).join('');
+  const coverageGrid = MUSCLE_GROUPS.map((g) => `<div class="mt ${cov[g.id] ? '' : 'is-none'}">${muscleFigure(g.id, cov[g.id] ? 'var(--fire)' : 'var(--body-muscle)')}<span class="mt-name">${g.label}</span><span class="mt-note">${cov[g.id] || 0}× a week</span></div>`).join('');
 
   return `
 <div class="page-header">
@@ -172,17 +128,16 @@ export function renderOverloadMode() {
 </div>
 
 <!-- WORKOUT CARD -->
-<div class="card">
-  <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px;flex-wrap:wrap;gap:8px">
-    <div style="font-family:var(--ff-display);font-size:24px;font-weight:800">${plan.label}</div>
-    <button class="btn btn-fire btn-sm" onclick='window.overloadStart("${plan.label}", ${exercisesJson})'>⚡ Start Workout</button>
-  </div>
-  <div class="ov-ex-list">${rows || '<div class="dim tc" style="padding:24px">No exercises for your equipment — try Full Gym in Settings.</div>'}</div>
+<div class="card wo-card">
+  <div class="card-head"><h2>${plan.label}</h2><span>${plan.exercises.length} exercises</span></div>
+  ${plan.exercises.length ? `<button class="btn btn-fire btn-lg w100" onclick='window.overloadStart("${plan.label}", ${exercisesJson})'>Start workout</button>
+  ${sessionBriefHTML(plan.exercises)}
+  ${exListHTML(plan.exercises, (ex) => { const t = targetLine(ex); return { below: t.load, extra: t.tag === 'target' ? t.rationale : '' }; })}` : '<div class="dim tc" style="padding:24px">No exercises for your equipment. Try Full Gym in Settings.</div>'}
 </div>
 
 <!-- COVERAGE HEATMAP -->
 <div class="sec-head" style="margin-top:28px">Weekly muscle coverage</div>
-<div class="cov-grid">${coverageGrid}</div>
+<div class="mt-grid">${coverageGrid}</div>
 `;
 }
 

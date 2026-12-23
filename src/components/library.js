@@ -7,6 +7,7 @@
 
 import { EXERCISES, MUSCLE_GROUPS, EQUIPMENT_OPTIONS, EQUIP_ITEMS } from '../data/exercises.js';
 import { exPreviewHTML } from './modal.js';
+import { exFacts } from './session-view.js';
 import { MOVEMENT_PATTERNS, movementPattern } from './movement-patterns.js';
 import { pageHeader, icon, leave } from './ui.js';
 import { addCustomExercise, deleteCustomExercise } from '../store.js';
@@ -54,7 +55,7 @@ function _cardHTML(id, ex) {
   ${exPreviewHTML({ ...ex, id }, { variant: 'thumb' }) || `<div class="ex-gif-wrap ex-gif-thumb lib-noimg">🏋</div>`}
   <div class="lib-card-body">
     <div class="lib-card-name">${ex.name}</div>
-    <div class="lib-card-muscle">${ex.muscle || ''}</div>
+    <div class="lib-card-muscle">${exFacts(id) || ex.muscle || ''}</div>
     <div class="lib-card-tags">
       <span class="tag ${ex.type === 'compound' ? 't-fire' : 't-steel'}">${ex.type}</span>
       <span class="tag t-dim">${diffLabel}</span>

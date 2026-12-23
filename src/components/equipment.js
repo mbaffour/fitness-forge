@@ -9,8 +9,9 @@ import { state, getOwnedItems, saveGymProfile, setActiveGym, deleteGymProfile, r
 import { EQUIP_ITEMS, LOCATION_PRESETS, MUSCLE_GROUPS, EXERCISES, getExercisesForItems, isStrengthExercise, goalsOf } from '../data/exercises.js';
 import { buildFullBodyOverload, OVERLOAD_VARIANTS } from '../engine/generator.js';
 import { suggestNextSet } from '../engine/overload.js';
-import { exPreviewHTML } from './modal.js';
-import { muscleChip, sectionHead, icon } from './ui.js';
+import { muscleFigure } from './analytics.js';
+import { exListHTML, sessionBriefHTML, perHand } from './session-view.js';
+import { sectionHead, icon } from './ui.js';
 
 // Session-local selection (seeded from the active gym profile / onboarding preset).
 let _owned = new Set(getOwnedItems());
@@ -29,7 +30,7 @@ function targetLine(ex) {
   const sug = suggestNextSet(ex.id, ex.reps, state.sessions || [], state.profile || {});
   const reps = sug.reps != null ? sug.reps : ex.reps;
   const load = sug.isBodyweight ? `${reps} reps`
-    : (sug.weight != null ? `${formatWeight(sug.weight)} × ${reps}` : `~${reps} reps`);
+    : (sug.weight != null ? `${formatWeight(sug.weight)}${perHand(EXERCISES[ex.id]) ? '/hand' : ''} × ${reps}` : `~${reps} reps`);
   const tag = sug.isColdStart ? 'start' : (sug.isBodyweight ? 'bodyweight' : 'target');
   return { load, tag, why: sug.rationale || '' };
 }
@@ -59,28 +60,7 @@ export function renderEquipment() {
     return `<button class="eq-chip${on ? ' on' : ''}" onclick="equipToggle('${it.id}')"><span class="eq-ic">${icon(it.icon)}</span>${it.label}</button>`;
   }).join('');
 
-  const rows = _plan.length ? _plan.map(ex => {
-    const meta = EXERCISES[ex.id] || {};
-    const t = targetLine(ex);
-    return `
-    <div class="ov-ex">
-      <div class="ov-ex-media" onclick="openExDetail('${ex.id}')">
-        ${exPreviewHTML(meta, { variant: 'thumb' }) || `<div class="ov-ex-noimg">${meta.type === 'compound' ? '🏋️' : '💪'}</div>`}
-      </div>
-      <div class="ov-ex-body">
-        <div class="ov-ex-name" onclick="openExDetail('${ex.id}')">${ex.name} <span style="font-size:11px;color:var(--fire);opacity:0.7">↗</span></div>
-        <div class="ov-ex-chips">${(meta.groups || []).map(muscleChip).join('')}</div>
-        <div class="ov-ex-scheme"><span class="mono fire">${ex.sets}</span> sets · <span class="mono">${ex.reps}</span> reps · <span class="mono muted">${ex.rest}</span> rest</div>
-        <div class="ov-target"><span class="ov-target-tag ov-tag-${t.tag}">${t.tag}</span><span class="mono ov-target-load">${t.load}</span><span class="ov-target-why">${t.why}</span></div>
-      </div>
-    </div>`;
-  }).join('') : `<div class="dim tc" style="padding:24px">Select some equipment above to build a session.</div>`;
-
-  const coverageGrid = MUSCLE_GROUPS.map(g => {
-    const c = cov[g.id] || 0;
-    const op = c >= 3 ? 0.85 : c === 2 ? 0.5 : c === 1 ? 0.3 : 0.08;
-    return `<div class="cov-cell ${c === 0 ? 'cov-empty' : ''}" style="--cov:${g.color};--op:${op}"><span class="cov-ic">${g.icon}</span><span class="cov-lbl">${g.label}</span><span class="cov-cnt">${c}</span></div>`;
-  }).join('');
+  const coverageGrid = MUSCLE_GROUPS.map((g) => `<div class="mt ${cov[g.id] ? '' : 'is-none'}">${muscleFigure(g.id, cov[g.id] ? 'var(--fire)' : 'var(--body-muscle)')}<span class="mt-name">${g.label}</span><span class="mt-note">${cov[g.id] || 'None'}</span></div>`).join('');
 
   const exercisesJson = JSON.stringify(_plan.map(ex => ({ id: ex.id, name: ex.name, sets: ex.sets, reps: ex.reps, muscle: ex.muscle }))).replace(/'/g, '&#39;');
 
@@ -122,17 +102,16 @@ ${sectionHead('Session')}
   <button class="btn btn-ghost btn-sm" style="margin-left:auto" onclick="equipShuffle()">🔀 Shuffle</button>
 </div>
 
-<div class="card">
-  <div class="flex j-btwn i-ctr f-wrap gap-2 mb-4">
-    <div style="font-family:var(--ff-display);font-size:22px;font-weight:800">FULL BODY ${OVERLOAD_VARIANTS[_variant].key}</div>
-    ${_plan.length ? `<button class="btn btn-fire btn-sm" onclick='window.equipStart(${exercisesJson})'>⚡ Start Workout</button>` : ''}
-  </div>
-  <div class="ov-ex-list">${rows}</div>
+<div class="card wo-card">
+  <div class="card-head"><h2>Full body ${OVERLOAD_VARIANTS[_variant].key}</h2><span>${_plan.length} exercises</span></div>
+  ${_plan.length ? `<button class="btn btn-fire btn-lg w100" onclick='window.equipStart(${exercisesJson})'>Start workout</button>
+  ${sessionBriefHTML(_plan)}
+  ${exListHTML(_plan, (ex) => { const t = targetLine(ex); return { below: t.load, extra: t.tag === 'target' ? t.why : '' }; })}` : '<div class="dim tc" style="padding:24px">Select some equipment above to build a session.</div>'}
 </div>
 
 ${sectionHead('Coverage with this equipment')}
-<div class="page-sub mb-3" style="margin-top:-8px">${hit}/${MUSCLE_GROUPS.length} muscle groups trainable · number = exercises available</div>
-<div class="cov-grid">${coverageGrid}</div>
+<div class="page-sub mb-3" style="margin-top:-8px">${hit}/${MUSCLE_GROUPS.length} muscle groups, with how many exercises each has</div>
+<div class="mt-grid">${coverageGrid}</div>
 `;
 }
 
