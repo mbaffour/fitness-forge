@@ -7,12 +7,11 @@
 
 import { state, getOwnedItems, formatWeight, save } from '../store.js';
 import { EXERCISES, getExercisesForItems, isStrengthExercise, isStretch, rankedForGroup, equipTags, regionOf, parentOf, subOf, targetsOf } from '../data/exercises.js';
-import { EXERCISE_ANIM } from '../data/exercise-anim.js';
 import { renderBodyFigures, muscleLoadData } from './analytics.js';
 import { suggestNextSet } from '../engine/overload.js';
 import { cue } from './feedback.js';
 import { toast } from './ui.js';
-import { exThumbHTML } from './modal.js';
+import { exThumbHTML, hasMotion } from './modal.js';
 
 // Building session ("add to session" mode) — persists across taps within a
 // visit; cleared on start or by the user. Kept in state so a mid-build reload
@@ -146,7 +145,7 @@ function stretchDose(ex) {
 function pickStretches(groupId) {
   const owned = new Set(getOwnedItems());
   const rank = (ex) =>
-    (isSMR(ex) ? 4 : 0) + (EXERCISE_ANIM[ex.id] ? 0 : 1) + (ex.timed ? 0 : 1);
+    (isSMR(ex) ? 4 : 0) + (hasMotion(ex.id) ? 0 : 1) + (ex.timed ? 0 : 1);
   const all = Object.entries(EXERCISES)
     .map(([id, ex]) => ({ id, ...ex }))
     .filter((ex) => isStretch(ex) && (ex.requires || []).every((r) => owned.has(r)));
@@ -159,7 +158,7 @@ function pickStretches(groupId) {
 function stretchRowHTML(ex) {
   const dose = stretchDose(ex);
   const tags = [isSMR(ex) ? 'Foam roller' : ex.timed ? 'Static' : 'Dynamic',
-                EXERCISE_ANIM[ex.id] ? 'Animated' : ''].filter(Boolean).join(' · ');
+                hasMotion(ex.id) ? 'Animated' : ''].filter(Boolean).join(' · ');
   return `
   <div class="bm-ex">
     <div class="bm-ex-top">

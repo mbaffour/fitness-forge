@@ -34,7 +34,7 @@ function _weeklyVolume(weeks = 8) {
     if (idx >= 0 && idx < weeks) buckets[idx] += _sessionVolumeLbs(s);
   }
   return {
-    labels: Array.from({ length: weeks }, (_, i) => i === weeks - 1 ? 'This wk' : `-${weeks - 1 - i}w`),
+    labels: Array.from({ length: weeks }, (_, i) => { const d = new Date(mon); d.setDate(d.getDate() - (weeks - 1 - i) * 7); return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }); }),
     data: buckets.map(v => Math.round(toDisplayWeight(v) || 0)),
     hasData: buckets.some(v => v > 0),
   };
@@ -465,7 +465,7 @@ function _buildTrendData() {
     const d = new Date(); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() - i);
     const dateStr = localDateStr(d);
     const dt = new Date(d);
-    labels.push(`${dt.getMonth()+1}/${dt.getDate()}`);
+    labels.push(dt.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }));
 
     const sleepEntry = state.sleepLog.find(e => e.date === dateStr);
     sleepScores.push(sleepEntry ? sleepEntry.score : null);

@@ -2515,9 +2515,6 @@ body.session-active .tabbar, body.session-active .sidebar-backdrop, body.session
 }
 
 /* Demo shown inside the walkthrough for exercises without animation frames */
-.tut-visual { margin-bottom: 14px; }
-.tut-visual .ex-gif-wrap { max-height: 190px; margin: 0 auto; }
-.tut-visual img { max-height: 190px; object-fit: contain; }
 
 /* Compact exercise thumbnail used in list rows across the app */
 
@@ -2819,8 +2816,8 @@ body.session-active .tabbar, body.session-active .sidebar-backdrop, body.session
 .it-runcard { border-color: var(--it-c); }
 .it-ring-wrap { position: relative; width: min(300px, 78vw); aspect-ratio: 1; }
 .it-ring { width: 100%; height: 100%; transform: rotate(-90deg); }
-.it-track { fill: none; stroke: var(--border-hi); stroke-width: 14; opacity: .6; }
-.it-arc { fill: none; stroke: var(--it-c); stroke-width: 14; stroke-linecap: round; transition: stroke .3s; }
+.it-track { fill: none; stroke: var(--border-hi); stroke-width: 18; }
+.it-arc { fill: none; stroke: var(--it-c); stroke-width: 18; transition: stroke .3s; }
 .it-center { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; text-align: center; }
 .it-phase { color: var(--it-c); font-size: 0.875rem; }
 .it-time { font-size: clamp(3rem, 15vw, 4.6rem); line-height: 1; font-variant-numeric: tabular-nums; }
@@ -3201,7 +3198,7 @@ body.session-active .tabbar, body.session-active .sidebar-backdrop, body.session
 .rt-gps { color: var(--text-2); }
 .rt-dial { position: relative; width: min(300px, 78vw); aspect-ratio: 1; }
 .rt-ring { width: 100%; height: 100%; }
-.rt-arc { fill: none; stroke: var(--it-c); stroke-width: 14; stroke-linecap: round; transition: stroke-dashoffset .4s ease, stroke .3s; }
+.rt-arc { fill: none; stroke: var(--it-c); stroke-width: 18; transition: stroke-dashoffset .4s ease, stroke .3s; }
 .rt-dial-in { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; text-align: center; }
 .rt-dist { font-size: clamp(3rem, 15vw, 4.4rem); line-height: 1; font-variant-numeric: tabular-nums; }
 .rt-time { font-size: 1.5rem; margin-top: 6px; font-variant-numeric: tabular-nums; }
@@ -3594,8 +3591,23 @@ html[data-theme="day"] .card, html[data-theme="vivid"] .card, html[data-theme="i
 .modal { border: 0; border-radius: var(--r-xl); box-shadow: none; } .modal-head { border-bottom: 0; padding-bottom: 12px; }
 .modal-title { font-size: 1.5rem; font-weight: 700; line-height: 1.2; } .modal-sub { font-size: 14px; color: var(--text-2); margin-top: 4px; line-height: 1.45; }
 .modal-close { width: 36px; height: 36px; border: 0; border-radius: 50%; }
-.ex-media { position: relative; margin-bottom: 10px; } .ex-media[data-view="photo"] .ex-media-anim, .ex-media[data-view="anim"] .ex-media-photo { display: none; }
-.ex-media-photo .ex-gif-wrap { aspect-ratio: 3 / 2; } .ex-media-photo .ex-gif-wrap img { object-fit: cover; } .ex-media-seg { margin-top: 10px; }
+.ex-media { position: relative; margin-bottom: 20px; } .ex-media-view[hidden] { display: none; }
+.ex-media-view[data-k="photo"] .ex-gif-wrap { aspect-ratio: 3 / 2; } .ex-media-seg { margin-top: 12px; }
+.ex-media .ex-gif-source { margin: 8px 0 0; }
+/* Silent looping demos. The drawn figure keeps its own white paper in every
+   theme: the shading is part of the picture. */
+.ex-clip { position: relative; border-radius: 12px; overflow: hidden; background: var(--bg-3); }
+.ex-clip video { opacity: 0; transition: opacity .2s; display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; cursor: pointer; }
+/* Fades in once there is a picture, over a still panel rather than a black box. */
+.ex-clip video.is-ready { opacity: 1; }
+.ex-clip.is-loop { background: #fdfdfc; } .ex-clip.is-loop video { aspect-ratio: 4 / 3; object-fit: contain; max-height: 340px; }
+.ex-clip-bar { position: absolute; right: 8px; bottom: 8px; display: flex; gap: 6px; }
+.ex-clip-btn { display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 50%; background: rgba(18, 18, 21, .66); color: #fff; font: 650 14px var(--ff-body); cursor: pointer; }
+.ex-clip-btn[aria-pressed="true"] { background: #fff; color: #121215; }
+.ex-clip-msg { margin: 0; } .ex-clip.is-failed { background: var(--bg-3); } .ex-clip.is-failed video { visibility: hidden; }
+.ex-clip.is-failed .ex-clip-msg:not([hidden]) { position: absolute; inset: 0 24px 52px; display: grid; place-items: center; text-align: center; font-size: 14px; color: var(--text-2); }
+.ex-clip.is-failed .ex-clip-slow { display: none; }
+.hiit-demo-media { padding: 12px; } .hiit-demo-media .ex-media { margin-bottom: 0; }
 .ex-gif-source { text-align: left; font-size: 12px; }
 .mus-list { display: grid; gap: 10px; } .mus-list > div { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 12px; } .mus-list dt { font-size: 14px; } .mus-list dd { font-size: 14px; line-height: 1.5; }
 .mm-lit { pointer-events: none; mix-blend-mode: soft-light; }
@@ -3765,3 +3777,17 @@ html[data-theme="day"], html[data-theme="vivid"] { color-scheme: light; }
 .imp-prog-t { font-size: 15px; font-weight: 600; overflow-wrap: anywhere; } .imp-bar { height: 6px; margin: 14px 0 4px; border-radius: 3px; background: var(--bg-4); overflow: hidden; } .imp-bar i { display: block; width: 0; height: 100%; border-radius: 3px; background: var(--fire); transition: width .2s; }
 .imp-from { font-size: 14px; color: var(--text-2); } .imp-name { margin: 2px 0 14px; font-size: 1.1rem; font-weight: 650; font-stretch: 110%; overflow-wrap: anywhere; } .imp-kind { margin: 8px 0 18px; }
 .imp-rows { margin-bottom: 14px; } .imp-row { display: flex; align-items: center; gap: 12px; min-height: 60px; cursor: pointer; } .imp-row + .imp-row { border-top: 1px solid var(--border); } .imp-row input { width: 22px; height: 22px; flex: 0 0 22px; } .imp-row span { flex: 1; min-width: 0; } .imp-row b, .imp-row small { display: block; } .imp-row b { font-size: 15px; font-weight: 600; } .imp-row small { font-size: 13px; color: var(--text-2); } .imp-row em { font: 650 1.1rem var(--ff-body); font-stretch: 110%; font-variant-numeric: tabular-nums; } .imp-row.is-off { cursor: default; } .imp-row.is-off b, .imp-row.is-off em { color: var(--text-3); }
+
+/* ── Chart read-out: the number under the finger, above the chart ── */
+.chart-read { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 14px; min-height: 28px; margin-bottom: 12px; font-variant-numeric: tabular-nums; }
+.read-n { font-size: 1.6rem; line-height: 1.1; font-weight: 650; font-stretch: 110%; letter-spacing: -0.01em; color: var(--text); }
+.read-n span { font-size: 0.9rem; font-weight: 500; color: var(--text-2); letter-spacing: 0; }
+.read-t { font-size: 13px; color: var(--text-2); } .read-d { font-style: normal; font-weight: 600; color: var(--text); } .read-d.is-good { color: var(--green); }
+.read-n + .read-t { flex-basis: 100%; }
+.read-s { display: inline-flex; align-items: baseline; gap: 6px; font-size: 13px; color: var(--text-2); }
+.read-s i { align-self: center; width: 8px; height: 8px; border-radius: 50%; } .read-s b { color: var(--text); font-weight: 600; }
+.bs-chart-card .chart-read { margin-top: 16px; } .chart-wrap canvas { touch-action: pan-y; }
+
+/* ── Dialogs leave the way they came ── */
+.is-leaving { pointer-events: none; animation: fadeOut .16s ease-in forwards; } .is-leaving > * { animation: slideAway .16s ease-in forwards; }
+@keyframes fadeOut { to { opacity: 0; } } @keyframes slideAway { to { transform: translateY(24px); opacity: 0; } }

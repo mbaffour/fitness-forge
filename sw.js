@@ -1,7 +1,13 @@
 // FITNESS FORGE — Service Worker
 // Cache-first strategy for full offline support
 
-const CACHE = 'forge-v80';
+const CACHE = 'forge-v81';
+
+// Demo loops and clips, kept as they are opened so a gym with no signal still
+// shows the lifts you use. Not in the precache (about 40 MB in all) and not
+// tied to a version: the files never change under one name.
+const MEDIA = 'media-v1';
+const MEDIA_MAX = 150;
 
 const PRECACHE = [
   './',
@@ -63,6 +69,7 @@ const PRECACHE = [
   './src/data/exercises-library.js',
   './src/data/exercise-gifs.js',
   './src/data/exercise-anim.js',
+  './src/data/exercise-media.js',
   './src/data/exercise-videos.js',
   './src/data/exercises-wg.js',
   './src/data/exercise-meta.js',
@@ -95,7 +102,7 @@ self.addEventListener('activate', evt => {
     const keys = await caches.keys();
     // An older forge-vN cache means this is an UPGRADE, not a first install.
     const upgraded = keys.some(k => k.startsWith('forge-') && k !== CACHE);
-    await Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k)));
+    await Promise.all(keys.filter(k => k !== CACHE && k !== MEDIA).map(k => caches.delete(k)));
     await self.clients.claim();
     return upgraded;
   })();
@@ -116,12 +123,43 @@ self.addEventListener('activate', evt => {
   });
 });
 
+// A <video> asks for byte ranges and Safari will not play a file served without
+// them, so the whole file is stored once and each range is cut from it here.
+async function mediaResponse(req) {
+  const cache = await caches.open(MEDIA);
+  const url = req.url.split('#')[0];
+  let full = await cache.match(url);
+  if (!full) {
+    const res = await fetch(url);
+    if (res.status !== 200) return res;
+    try {
+      await cache.put(url, res.clone());
+      const keys = await cache.keys();
+      await Promise.all(keys.slice(0, Math.max(0, keys.length - MEDIA_MAX)).map(k => cache.delete(k)));
+    } catch { /* storage full: play it anyway */ }
+    full = res;
+  }
+  const range = /^bytes=(\d+)-(\d*)$/.exec(req.headers.get('range') || '');
+  if (!range) return full;
+  const buf = await full.arrayBuffer();
+  const start = +range[1], end = Math.min(range[2] ? +range[2] : buf.byteLength - 1, buf.byteLength - 1);
+  if (start > end) return new Response(null, { status: 416, headers: { 'Content-Range': `bytes */${buf.byteLength}` } });
+  return new Response(buf.slice(start, end + 1), { status: 206, headers: {
+    'Content-Type': 'video/mp4', 'Accept-Ranges': 'bytes',
+    'Content-Range': `bytes ${start}-${end}/${buf.byteLength}`, 'Content-Length': String(end - start + 1),
+  } });
+}
+
 self.addEventListener('fetch', evt => {
   // Only handle GET requests
   if (evt.request.method !== 'GET') return;
   // Map tiles are left entirely to the browser: the OpenStreetMap tile policy
   // forbids offline copies, so this worker never caches or serves them.
   if (new URL(evt.request.url).hostname === 'tile.openstreetmap.org') return;
+  if (evt.request.url.startsWith(new URL('./media/', self.registration.scope).href) && /\.mp4($|[?#])/.test(evt.request.url)) {
+    evt.respondWith(mediaResponse(evt.request));
+    return;
+  }
 
   evt.respondWith(
     caches.match(evt.request).then(cached => {

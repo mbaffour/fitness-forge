@@ -126,6 +126,7 @@ export const ICONS = {
   "calculator":"<rect width=\"16\" height=\"20\" x=\"4\" y=\"2\" rx=\"2\" /><line x1=\"8\" x2=\"16\" y1=\"6\" y2=\"6\" /><line x1=\"16\" x2=\"16\" y1=\"14\" y2=\"18\" /><path d=\"M16 10h.01\" /><path d=\"M12 10h.01\" /><path d=\"M8 10h.01\" /><path d=\"M12 14h.01\" /><path d=\"M8 14h.01\" /><path d=\"M12 18h.01\" /><path d=\"M8 18h.01\" />",
   "sliders-horizontal":"<path d=\"M10 5H3\" /><path d=\"M12 19H3\" /><path d=\"M14 3v4\" /><path d=\"M16 17v4\" /><path d=\"M21 12h-9\" /><path d=\"M21 19h-5\" /><path d=\"M21 5h-7\" /><path d=\"M8 10v4\" /><path d=\"M8 12H3\" />",
   "warehouse":"<path d=\"M18 21V10a1 1 0 0 0-1-1H7a1 1 0 0 0-1 1v11\" /><path d=\"M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 1.132-1.803l7.95-3.974a2 2 0 0 1 1.837 0l7.948 3.974A2 2 0 0 1 22 8z\" /><path d=\"M6 13h12\" /><path d=\"M6 17h12\" />",
+  "ff-play":"<path d=\"M8 5.5v13a.6.6 0 0 0 .92.5l10-6.5a.6.6 0 0 0 0-1l-10-6.5a.6.6 0 0 0-.92.5z\" fill=\"currentColor\" />",
   "ff-kettlebell":"<path d=\"M8.2 10.2 7 5.8A2.2 2.2 0 0 1 9.1 3h5.8A2.2 2.2 0 0 1 17 5.8l-1.2 4.4\" /><circle cx=\"12\" cy=\"15\" r=\"6\" />",
   "ff-barbell":"<path d=\"M2 12h20\" /><path d=\"M6 6v12\" /><path d=\"M18 6v12\" /><path d=\"M3.5 9v6\" /><path d=\"M20.5 9v6\" />",
   "ff-bench":"<path d=\"M2 11h20\" /><path d=\"M2 14h20\" /><path d=\"M2 11v3\" /><path d=\"M22 11v3\" /><path d=\"M6 14v6\" /><path d=\"M18 14v6\" /><path d=\"M4 20h4\" /><path d=\"M16 20h4\" />",

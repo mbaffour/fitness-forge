@@ -12,7 +12,7 @@ import { state, logSession, saveOk, recordPR, clampReps, clampSeconds, MAX_WEIGH
 import { suggestNextSet, detectPR, computeSessionVolume, estimateOneRepMax } from '../engine/overload.js';
 import { EXERCISES, MUSCLE_GROUPS, isStretch, subOf, rankedForGroup } from '../data/exercises.js';
 import { cue, acquireWakeLock, releaseWakeLock, notify, countUp, reducedMotion } from './feedback.js';
-import { toast, hideToast, icon } from './ui.js';
+import { toast, hideToast, icon, leave } from './ui.js';
 
 let sessionState = null;  // current in-progress session
 let timerInterval = null;
@@ -1093,7 +1093,7 @@ function openExercisePicker() {
   _renderPickerResults();
 }
 function closeExercisePicker() {
-  document.getElementById('exercise-picker')?.remove();
+  leave(document.getElementById('exercise-picker'));
   document.body.style.overflow = '';
   _swapIdx = null;   // cancel any pending swap
   _swapGroup = ''; _swapStretch = false;
@@ -1245,7 +1245,7 @@ window.pcSetBar = (b) => {
 };
 
 window.closePlateCalc = () => {
-  document.getElementById('plate-calc-modal')?.remove();
+  leave(document.getElementById('plate-calc-modal'));
   document.body.style.overflow = '';
 };
 

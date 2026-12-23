@@ -8,7 +8,7 @@
 import { EXERCISES, MUSCLE_GROUPS, EQUIPMENT_OPTIONS, EQUIP_ITEMS } from '../data/exercises.js';
 import { exPreviewHTML } from './modal.js';
 import { MOVEMENT_PATTERNS, movementPattern } from './movement-patterns.js';
-import { pageHeader, icon } from './ui.js';
+import { pageHeader, icon, leave } from './ui.js';
 import { addCustomExercise, deleteCustomExercise } from '../store.js';
 
 // Filter state (module-level so it survives re-renders within a visit)
@@ -180,7 +180,7 @@ window.libSaveCreate = () => {
 };
 
 window.libCloseCreate = () => {
-  document.getElementById('create-ex-modal')?.remove();
+  leave(document.getElementById('create-ex-modal'));
   document.body.style.overflow = '';
 };
 

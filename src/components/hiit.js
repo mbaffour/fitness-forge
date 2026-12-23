@@ -2,29 +2,14 @@
 //   FITNESS FORGE — HIIT Tracker
 // ═══════════════════════════════════════════
 
-import { exThumbHTML } from './modal.js';
+import { exThumbHTML, exPreviewHTML, startDemos } from './modal.js';
 import { state, save } from '../store.js';
 import { cue, acquireWakeLock, releaseWakeLock } from './feedback.js';
 import { toast } from './ui.js';
 
 // ── EXERCISE DATABASE ──────────────────────
-const _EXDB = 'https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/exercises';
 import { EXERCISES } from '../data/exercises.js';
-import { EXERCISE_ANIM, WG_BASE } from '../data/exercise-anim.js';
-import { EXERCISE_GIFS, GIF_BASE } from '../data/exercise-gifs.js';
 
-// Every bespoke HIIT gif URL 404'd — free-exercise-db serves .jpg not .gif, and
-// the Wikimedia files are gone — so media now comes from the mapped exercise,
-// the same verified animation / GIF / still the rest of the app uses.
-function hiitMediaSrc(ex) {
-  const id = ex.exId;
-  if (!id) return '';
-  const wg = EXERCISE_ANIM[id];
-  if (wg) return WG_BASE + wg.slug + '/frame-1.svg';
-  if (EXERCISE_GIFS[id]) return GIF_BASE + EXERCISE_GIFS[id];
-  const k = EXERCISES[id]?.imgKey;
-  return k ? _EXDB + '/' + k + '/0.jpg' : '';
-}
 // The move's own verified video, else the mapped exercise's, else none.
 function hiitVideoId(ex) {
   return (ex.ytId || '').trim()
@@ -626,12 +611,12 @@ const _MODAL_HTML = `
   <div class="hiit-modal">
     <div style="padding:16px 18px 0">
       <div class="label" id="hiit-modal-prog">Exercise 1 / 6</div>
-      <div id="hiit-modal-name" style="font-size:22px;font-weight:700;color:var(--fire);margin-top:4px;line-height:1.1">BURPEES</div>
+      <div id="hiit-modal-name" style="font-size:22px;font-weight:700;margin-top:4px;line-height:1.1">Burpees</div>
       <div id="hiit-modal-cue" style="font-size:13px;color:var(--text-2);margin-top:6px;margin-bottom:10px;line-height:1.5"></div>
     </div>
     <div style="display:flex;gap:4px;padding:0 18px;flex-wrap:wrap">
-      <button class="hiit-vtab active" id="hiit-vtab-video" onclick="hiitSetVTab('video')">▶ Video</button>
-      <button class="hiit-vtab" id="hiit-vtab-gif" onclick="hiitSetVTab('gif')">🎞 GIF</button>
+      <button class="hiit-vtab active" id="hiit-vtab-gif" onclick="hiitSetVTab('gif')">Demo</button>
+      <button class="hiit-vtab" id="hiit-vtab-video" onclick="hiitSetVTab('video')">Tutorial</button>
       <a id="hiit-yt-link" href="#" target="_blank" rel="noopener" class="hiit-vtab" style="text-decoration:none;margin-left:auto">↗ YouTube</a>
     </div>
     <div class="hiit-media-box" id="hiit-media-box">
@@ -708,7 +693,7 @@ function _loadExInModal(exId, withTimer) {
   if (ytLink) ytLink.href = hiitVideoId(ex)
       ? `https://www.youtube.com/watch?v=${hiitVideoId(ex)}`
       : `https://www.youtube.com/results?search_query=${encodeURIComponent(ex.name + ' proper form')}`;
-  _setVTab('video');
+  _setVTab('gif');   // the app's own demo: instant, silent and there offline
   if (withTimer) {
     _timerLeft = workSecs; _timerTotal = workSecs;
     const btn = document.getElementById('hiit-mbtn-start');
@@ -758,18 +743,11 @@ function _setVTab(tab) {
       style="width:100%;height:260px;border:none;display:block"
     ></iframe>`;
   } else {
-    const mediaSrc = hiitMediaSrc(ex);
-    if (mediaSrc) {
-      const img = document.createElement('img');
-      img.src   = mediaSrc;
-      img.alt   = ex.name + ' demo';
-      img.style.cssText = 'width:100%;max-height:260px;object-fit:contain;display:block;background:var(--bg-2)';
-      img.onerror = () => { box.innerHTML = _buildExCard(ex); };
-      box.innerHTML = '';
-      box.appendChild(img);
-    } else {
-      box.innerHTML = _buildExCard(ex);
-    }
+    // The mapped exercise's own demo: the same video, animation and photos, with
+    // their credits, that its page shows.
+    const demo = ex.exId ? exPreviewHTML({ ...(EXERCISES[ex.exId] || {}), id: ex.exId }) : '';
+    box.innerHTML = demo ? `<div class="hiit-demo-media">${demo}</div>` : _buildExCard(ex);
+    startDemos(box);
   }
 }
 
