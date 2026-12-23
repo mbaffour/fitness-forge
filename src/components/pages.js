@@ -692,7 +692,8 @@ ${(() => {
     </button>
   </div>
   <input type="file" id="import-file" accept=".json" style="display:none" onchange="importData(event)">
-  <button class="btn btn-ghost w100" style="margin-top:12px" onclick="openImportDialog()">📲 Import from Strong / Hevy / FitNotes</button>
+  <button class="btn btn-ghost w100" style="margin-top:12px" onclick="openImportDialog()">Import from other apps</button>
+  <div class="muted fs12" style="margin-top:8px">Apple Health, Strava, Garmin, Strong, Hevy, FitNotes</div>
   <div class="muted fs11" id="last-export-label" style="margin-top:12px">
     ${(() => {
       const ts = localStorage.getItem('forge_last_export');

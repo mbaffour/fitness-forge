@@ -18,6 +18,9 @@ const CARDIO_TYPES = [
   { id: 'other',    label: 'Other',      icon: '⚡' },
 ];
 
+let _shown = 30;
+window.cardioMore = () => { _shown += 60; refreshCardioSection(); };
+
 export function renderCardioLog() {
   const { cardioLog } = state;
 
@@ -69,7 +72,7 @@ ${cardioLog.length > 0 ? `
 
   <div class="sec-head" style="margin-bottom:12px">${cardioLog.length} Sessions Logged</div>
   <div class="card">
-    ${cardioLog.slice(0, 30).map(e => {
+    ${cardioLog.slice(0, _shown).map(e => {
       const type = CARDIO_TYPES.find(t => t.id === e.type);
       const dur  = e.durationSeconds ? formatDur(e.durationSeconds) : (e.durationMinutes ? e.durationMinutes + ' min' : '—');
       const pace = e.durationMinutes && e.distanceMiles > 0
@@ -95,6 +98,7 @@ ${cardioLog.length > 0 ? `
       `;
     }).join('')}
   </div>
+  ${cardioLog.length > _shown ? `<button class="btn btn-secondary w100" style="margin-top:12px" onclick="cardioMore()">Show more · ${(cardioLog.length - _shown).toLocaleString()} left</button>` : ''}
 ` : `
   <div class="card tc" style="padding:48px">
     <div style="font-size:40px;margin-bottom:12px">🏃</div>

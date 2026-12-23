@@ -99,9 +99,11 @@ function _renderHeatmap(activityLog) {
 </div>`;
 }
 
+let _shown = 20;
+window.activityMore = () => { _shown += 60; const el = document.getElementById('page-activity'); if (el) { el.innerHTML = renderActivity(); scheduleActivityCharts(); } };
 function _groupByDate(activityLog) {
   const groups = {};
-  activityLog.slice(0, 20).forEach(e => {
+  activityLog.slice(0, _shown).forEach(e => {
     if (!groups[e.date]) groups[e.date] = [];
     groups[e.date].push(e);
   });
@@ -206,13 +208,14 @@ ${activityLog.length > 0 ? `
       <div style="display:flex;align-items:center;gap:10px">
         <span style="font-size:20px">${_getIcon(e.type)}</span>
         <div>
-          <div style="font-size:14px;font-weight:500">${e.type}</div>
-          <div class="muted fs11">${e.durationMin}min · ${e.intensity} · ${e.calories} cal${e.distance ? ' · ' + toDisplayDist(e.distance) + ' ' + distUnitLabel() : ''}${e.hr ? ' · ' + e.hr + 'bpm' : ''}</div>
+          <div style="font-size:14px;font-weight:500">${e.type === 'Custom' && e.notes ? e.notes : e.type}</div>
+          <div class="muted fs11">${e.durationMin}min${e.intensity ? ` · ${e.intensity}` : ''} · ${e.calories} cal${e.distance ? ' · ' + toDisplayDist(e.distance) + ' ' + distUnitLabel() : ''}${e.hr ? ' · ' + e.hr + 'bpm' : ''}${e.type !== 'Custom' && e.notes ? ` · ${e.notes}` : ''}</div>
         </div>
       </div>
       <button class="btn-remove" onclick="deleteActivity(${e.id})" title="Remove">✕</button>
     </div>`).join('')}
   </div>`).join('')}
+  ${activityLog.length > _shown ? `<button class="btn btn-secondary w100" style="margin-top:12px" onclick="activityMore()">Show more · ${(activityLog.length - _shown).toLocaleString()} left</button>` : ''}
 </div>
 ` : `
 <div class="card tc mb24" style="padding:40px;margin-bottom:24px">

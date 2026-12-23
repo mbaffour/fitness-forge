@@ -654,6 +654,59 @@ export function getSessionsForExercise(exId, limit = 10) {
 
 // ── NEW: CARDIO LOG ──
 
+// Years of imported history has to fit; an entry is 150 to 300 bytes.
+const CARDIO_MAX = 1500, ACTIVITY_MAX = 1500, SLEEP_MAX = 1500;
+
+/**
+ * Add imported history in one save (see engine/health-import.js, which has
+ * already bounded the numbers and dropped what the log holds). Returns
+ * { ok, undo }: if storage is full nothing is kept, and undo() puts back
+ * exactly what was there.
+ */
+export function addImported({ workouts = [], body = [], sleep = [], rhr = [] }) {
+  const KEYS = ['cardioLog', 'activityLog', 'bodyLog', 'sleepLog', 'metricDefs', 'metricLog'];
+  const before = Object.fromEntries(KEYS.map((k) => [k, state[k]]));
+  const restore = () => { Object.assign(state, before); return save(); };
+  const cardio = [], activity = [];
+  for (const w of workouts) {
+    const name = cleanText(w.name, 120) || '';
+    if (w.log === 'cardio') {
+      const route = Array.isArray(w.route) && w.route.length > 1 ? w.route : null;
+      cardio.push({ id: _uid(), date: new Date(w.start).toISOString(), type: w.type, ...(w.activity ? { activity: w.activity } : {}),
+        distanceMiles: w.distM ? Math.round((w.distM / 1609.344) * 1000) / 1000 : null, distM: w.distM || 0,
+        durationMinutes: Math.round(w.sec / 6) / 10, durationSeconds: w.sec, timeSec: w.sec, avgHR: w.hr || null, from: w.from,
+        ...(w.indoor && w.activity ? { surface: 'Indoor' } : {}), ...(w.climbM ? { elevGainFt: Math.round(w.climbM * 3.28084) } : {}),
+        ...(route ? { source: 'gps', surface: 'Outdoor', route, splits: w.splits || [], splitM: w.splitM || 0 } : {}), notes: name });
+    } else {
+      const e = { type: w.type, durationMin: Math.round(w.sec / 60), date: localDateStr(new Date(w.start)), start: w.start, distance: w.distM ? Math.round(w.distM / 16.09344) / 100 : null,
+        hr: w.hr || null, notes: [cleanText(w.label, 60), name].filter(Boolean).join(' · '), from: w.from };
+      activity.push({ id: _uid(), ...e, calories: w.kcal || _calcActivityCalories(e) });
+    }
+  }
+  const newest = (key) => (a, b) => String(b?.[key] || '').localeCompare(String(a?.[key] || ''));
+  state.cardioLog = [...cardio, ...before.cardioLog].sort((a, b) => (Date.parse(b?.date) || 0) - (Date.parse(a?.date) || 0)).slice(0, CARDIO_MAX);
+  // Routes are the heavy part; the tracker keeps them on the 20 most recent.
+  let kept = 0;
+  state.cardioLog = state.cardioLog.map((e) => { if (!e?.route || ++kept <= 20) return e; const { route, ...rest } = e; return rest; });
+  state.activityLog = [...activity, ...before.activityLog].sort(newest('date')).slice(0, ACTIVITY_MAX);
+  state.bodyLog = [...body.map((b) => ({ id: _uid(), date: new Date(b.ms).toISOString(), weight: b.weight, bodyFatPct: b.fat, measurements: {}, notes: '', from: 'apple' })), ...before.bodyLog];
+  _sortBodyLog();
+  state.bodyLog = state.bodyLog.slice(0, BODY_LOG_MAX);
+  // Quality is not something a watch can say, so it is left out of the entry
+  // and counted as average in the score.
+  state.sleepLog = [...sleep.map((n) => ({ id: _uid(), date: n.day, bedtime: n.bed, wakeTime: n.wake, durationHours: n.hours, score: _calcSleepScore(n.hours, 3), notes: '', from: 'apple' })), ...before.sleepLog].sort(newest('date')).slice(0, SLEEP_MAX);
+  if (rhr.length) {
+    state.metricDefs = { ...before.metricDefs };
+    let id = Object.keys(state.metricDefs).find((k) => state.metricDefs[k]?.name?.toLowerCase() === 'resting heart rate');
+    if (!id) { id = 'm_resting_heart_rate'; state.metricDefs[id] = _cleanMetricDef({ name: 'Resting heart rate', unit: 'bpm', dir: 'down', decimals: 0 }); }
+    const have = new Set(before.metricLog.filter((e) => e.metric === id).map((e) => localDateStr(new Date(e.date))));
+    state.metricLog = [...rhr.filter((r) => !have.has(r.day)).map((r) => ({ id: _uid(), metric: id, value: r.v, date: new Date(r.ms).toISOString() })), ...before.metricLog]
+      .sort((a, b) => Date.parse(b.date) - Date.parse(a.date)).slice(0, METRIC_LOG_MAX);
+  }
+  if (!save()) { restore(); return { ok: false, undo: () => {} }; }
+  return { ok: true, undo: restore };
+}
+
 export function addCardioEntry(entry) {
   if (entry && typeof entry === 'object') {
     if (entry.notes != null) entry.notes = cleanText(entry.notes, 2000);
@@ -666,7 +719,7 @@ export function addCardioEntry(entry) {
     if (entry.avgHR != null) entry.avgHR = clampAmount(entry.avgHR, 250, 0) || null;
   }
   state.cardioLog.unshift({ id: _uniqueId(state.cardioLog), ...entry });
-  if (state.cardioLog.length > 200) state.cardioLog.length = 200;
+  if (state.cardioLog.length > CARDIO_MAX) state.cardioLog.length = CARDIO_MAX;
   updateStreak();
   save();
 }
@@ -1046,7 +1099,7 @@ export function addSleepEntry(entry) {
   // was whichever entry was typed last, not the latest night.
   const at = state.sleepLog.findIndex(e => !(String(e?.date || '') > String(full.date || '')));
   state.sleepLog.splice(at < 0 ? state.sleepLog.length : at, 0, full);
-  if (state.sleepLog.length > 365) state.sleepLog.length = 365;
+  if (state.sleepLog.length > SLEEP_MAX) state.sleepLog.length = SLEEP_MAX;
   save();
   return full;
 }
@@ -1108,7 +1161,7 @@ export function addActivityEntry(entry) {
   // Newest day first, so back-dated entries group under their own date.
   const at = state.activityLog.findIndex(e => !(String(e?.date || '') > String(full.date || '')));
   state.activityLog.splice(at < 0 ? state.activityLog.length : at, 0, full);
-  if (state.activityLog.length > 500) state.activityLog.length = 500;
+  if (state.activityLog.length > ACTIVITY_MAX) state.activityLog.length = ACTIVITY_MAX;
   updateStreak();
   save();
   return full;
