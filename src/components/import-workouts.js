@@ -1,12 +1,16 @@
 // ═══════════════════════════════════════════
 //   FITNESS FORGE — Import from other apps
-//   Parses Strong / Hevy / FitNotes CSV exports
-//   into Fitness Forge sessions. Weights are
-//   normalized to canonical lbs on the way in.
+//   Strong / Hevy / FitNotes CSV → sessions with
+//   sets (weights normalized to lbs), and the
+//   dialog for those plus Apple Health, Strava,
+//   GPX and TCX (parsed in engine/health-import.js).
 // ═══════════════════════════════════════════
 
-import { state, save, recordPR, cleanText, clampWeight, clampReps } from '../store.js';
+import { state, save, recordPR, cleanText, clampWeight, clampReps, addImported, localDateStr, distUnitLabel } from '../store.js';
 import { EXERCISES } from '../data/exercises.js';
+import * as H from '../engine/health-import.js';
+import { toast } from './ui.js';
+import { cue } from './feedback.js';
 
 const LBS_PER_KG = 2.20462;
 
@@ -225,75 +229,255 @@ export function importParsed(parsed, unit) {
 }
 
 // ── UI ──
-window.closeImportDialog = () => { document.getElementById('import-modal')?.remove(); document.body.style.overflow = ''; };
+// One Import for everything: the file says what it is.
+const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const plural = (n, w) => `${n.toLocaleString()} ${w}${n === 1 ? '' : 's'}`;
+let _pendingParsed = null, _found = null, _run = 0, _undo = null, _busy = false, _prevFocus = null;
 
-let _pendingParsed = null;
+window.closeImportDialog = () => {
+  _run++; _found = _pendingParsed = _undo = null;      // a scan in progress stops at its next chunk
+  document.getElementById('import-modal')?.remove(); document.body.style.overflow = '';
+  if (_prevFocus?.isConnected) _prevFocus.focus({ preventScroll: true });
+};
 
+const HOW = [
+  ['Apple Health', 'On your iPhone, open <b>Health</b>, tap your picture, then <b>Export All Health Data</b>. Save the file, then choose it here. Brings workouts, weight, body fat, sleep and resting heart rate.'],
+  ['Strava', 'On strava.com: <b>Settings</b>, <b>My Account</b>, <b>Download or Delete Your Account</b>, then <b>Request Your Archive</b>. Choose the zip that is emailed to you. Stop there; you do not need to delete anything. For one activity, use <b>Export GPX</b> from its menu.'],
+  ['Strong, Hevy or FitNotes', 'Export a CSV from that app. Brings your sets, reps and weights.'],
+  ['Garmin and others', 'Export one activity as <b>GPX</b> or <b>TCX</b>. Coros, Komoot, Polar and most others can do the same.'],
+];
 window.openImportDialog = () => {
-  document.getElementById('import-modal')?.remove();
-  _pendingParsed = null;
+  window.closeImportDialog();
+  _prevFocus = document.activeElement;
   const overlay = document.createElement('div');
   overlay.className = 'modal-overlay';
   overlay.id = 'import-modal';
   overlay.innerHTML = `
-<div class="modal" style="max-width:440px" onclick="event.stopPropagation()">
+<div class="modal imp" role="dialog" aria-modal="true" aria-labelledby="imp-t" onclick="event.stopPropagation()">
   <div class="modal-head">
-    <div><div class="label" style="margin-bottom:4px">Migrate</div><div class="display" style="font-size:1.3rem">Import workouts</div></div>
+    <div class="modal-title" id="imp-t">Import your history</div>
     <button class="modal-close" onclick="closeImportDialog()" aria-label="Close">✕</button>
   </div>
-  <div class="modal-body">
-    <p class="dim fs12" style="line-height:1.6;margin-bottom:14px">Import your history from <strong>Strong</strong>, <strong>Hevy</strong>, or <strong>FitNotes</strong>. Export a CSV from that app, then choose it here. Weights convert to your stored unit; sessions are added to your log.</p>
-    <label class="label">Source weight unit</label>
-    <select id="import-unit" class="form-input" style="width:100%;margin:6px 0 14px">
-      <option value="lbs">Pounds (lbs)</option>
-      <option value="kg">Kilograms (kg)</option>
-    </select>
-    <div class="dim fs11" style="margin-bottom:6px">(Hevy exports are always kg and auto-detected.)</div>
-    <input type="file" id="import-csv-file" accept=".csv,text/csv" class="form-input" style="width:100%;box-sizing:border-box"
-           onchange="previewImport(this.files[0])">
-    <div id="import-preview" style="margin-top:14px"></div>
-  </div>
+  <div class="modal-body" id="imp-body"></div>
 </div>`;
-  overlay.addEventListener('click', () => window.closeImportDialog());
+  overlay.addEventListener('click', () => { if (!_busy) window.closeImportDialog(); });
+  overlay.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') window.closeImportDialog();
+    if (e.key !== 'Tab') return;
+    const f = [...overlay.querySelectorAll('button, input:not([hidden]), select, summary')].filter((x) => x.offsetParent && !x.disabled);
+    const a = f[0], z = f[f.length - 1];
+    if (e.shiftKey ? document.activeElement === a : document.activeElement === z) { e.preventDefault(); (e.shiftKey ? z : a)?.focus(); }
+  });
   document.body.appendChild(overlay);
   document.body.style.overflow = 'hidden';
+  _pickView();
+  overlay.querySelector('.modal-close').focus({ preventScroll: true });
+};
+const _body = (html) => { const b = document.getElementById('imp-body'); if (b) b.innerHTML = html; };
+
+function _pickView(error = '') {
+  _busy = false;
+  _body(`
+  ${error ? `<div class="imp-err" role="alert">${error}</div>` : ''}
+  <button class="btn btn-fire btn-lg w100" onclick="document.getElementById('imp-file').click()">Choose a file</button>
+  <input type="file" id="imp-file" hidden aria-label="File to import" onchange="importFile(this.files[0])">
+  <p class="imp-note">The file is read on this device and is not sent anywhere. You see what is in it before anything is added.</p>
+  <div class="imp-how">${HOW.map(([t, d]) => `<details><summary>${t}</summary><p>${d}</p></details>`).join('')}</div>`);
+}
+
+const ERR = {
+  'not-a-zip': 'That zip could not be opened. It may not have finished downloading.',
+  'zip-unsupported': 'That zip is protected or packed in a way this app cannot read. Unzip it first, then choose the file inside.',
+  'not-health': 'No Apple Health data was found in that file.',
+  'nothing-inside': 'That zip has no Apple Health or Strava data in it.',
+  'not-a-track': 'That file is not a GPX or TCX activity.',
+  'no-times': 'That activity has no start time or duration, so it cannot be logged. A planned route looks like this.',
+  'strava-columns': 'The activity list in that Strava file could not be read. Strava writes it in your account language; set Strava to English and request the archive again.',
+  'too-big': 'A file in there is too big to read safely.',
+  fit: 'FIT files cannot be read yet. In Strava or Garmin, use Export GPX or Export TCX instead.',
+  csv: 'That CSV was not recognized. It should come from Strong, Hevy, FitNotes or Strava.',
+  old: 'This browser is too old to open zip files. Unzip it in the Files app first, then choose <b>export.xml</b>.',
+  other: 'That file was not recognized. Choose an Apple Health or Strava zip, a GPX or TCX activity, or a CSV.',
 };
 
-window.previewImport = (file) => {
+window.importFile = async (file) => {
   if (!file) return;
-  const reader = new FileReader();
-  reader.onload = () => {
-    const parsed = parseWorkoutCSV(String(reader.result));
-    _pendingParsed = parsed;
-    const box = document.getElementById('import-preview');
-    if (parsed.format === 'unknown' || !parsed.sessions.length) {
-      box.innerHTML = `<div class="dim fs12" style="color:var(--danger)">Couldn't recognize this CSV. Make sure it's a Strong, Hevy, or FitNotes export.</div>`;
-      return;
-    }
-    if (parsed.sourceUnit === 'kg') document.getElementById('import-unit').value = 'kg';
-    const sets = parsed.sessions.reduce((n, s) => n + s.rows.length, 0);
-    box.innerHTML = `
-      <div class="card" style="padding:12px;margin-bottom:12px">
-        <div class="fs13"><strong>${parsed.format}</strong> detected</div>
-        <div class="dim fs12" style="margin-top:4px">${parsed.sessions.length} sessions · ${sets} sets</div>
-      </div>
-      <button class="btn btn-fire btn-lg w100" onclick="confirmImport()">Import ${parsed.sessions.length} Sessions</button>`;
+  const run = ++_run, gone = () => run !== _run;
+  const name = file.name.toLowerCase();
+  _busy = true;
+  _body(`<div class="imp-prog"><div class="imp-prog-t" id="imp-pt">Reading ${esc(file.name)}</div><div class="imp-bar" role="progressbar" aria-label="Reading the file" aria-valuemin="0" aria-valuemax="100"><i id="imp-pb"></i></div>
+    <p class="imp-note">A long health history can take a minute or two. Keep the app open.</p><button class="btn btn-secondary" onclick="importCancel()">Cancel</button></div>`);
+  let shown = -1;
+  const progress = (total) => (n) => {
+    const pct = Math.min(99, Math.round((n / total) * 100));
+    if (pct === shown || gone()) return;
+    shown = pct;
+    const b = document.getElementById('imp-pb'); if (b) { b.style.width = `${pct}%`; b.parentElement.setAttribute('aria-valuenow', pct); }
   };
-  reader.readAsText(file);
+  try {
+    const head = new Uint8Array(await file.slice(0, 4).arrayBuffer());
+    const zip = head[0] === 0x50 && head[1] === 0x4b, gz = head[0] === 0x1f && head[1] === 0x8b;
+    if ((zip || gz) && !_canInflate()) throw new Error('old');
+    let r;
+    if (zip) r = await _readZip(file, progress, gone);
+    else if (/\.fit(\.gz)?$/.test(name)) throw new Error('fit');
+    else {
+      const start = await H.textOf(file.slice(0, 4096).stream()).catch(() => '');
+      if (!gz && /<HealthData|<!DOCTYPE HealthData/.test(start)) r = await _apple(H.scanApple(_counted(file, progress(file.size)), gone));
+      else {
+        if (file.size > 60e6) throw new Error('too-big');
+        const text = await H.textOf(gz ? H.gunzip(file, progress(file.size)) : file.stream());
+        if (/^\s*(?:\ufeff)?\s*</.test(text)) r = _track(text);
+        else r = await _csv(text);
+      }
+    }
+    if (gone()) return;
+    _busy = false;
+    if (r.csv) return _csvView(r.csv);
+    _found = r; _foundView();
+  } catch (e) {
+    if (gone() || e?.message === 'cancelled') return;
+    if (!ERR[e?.message]) console.error('[forge] import failed:', e);
+    _pickView(ERR[e?.message] || ERR.other);
+  }
 };
+window.importCancel = () => { _run++; _pickView(); };
+const _canInflate = () => { try { return !!new DecompressionStream('deflate-raw'); } catch { return false; } };
+const _counted = (file, on) => { let n = 0; return file.stream().pipeThrough(new TransformStream({ transform(c, k) { n += c.byteLength; on(n); k.enqueue(c); } })); };
 
+async function _readZip(file, progress, gone) {
+  const z = await H.openZip(file);
+  const find = (re) => z.entries.find((e) => re.test(e.name));
+  const strava = find(/(^|\/)activities\.csv$/i);
+  if (strava) {
+    const rows = _parseCSV(await H.textOf(await z.stream(strava, progress(strava.csize))));
+    const text = async (name) => { const e = z.entries.find((x) => x.name === name || x.name.endsWith(`/${name}`)); if (!e) return null; const s = await z.stream(e); return H.textOf(/\.gz$/i.test(name) ? s.pipeThrough(new DecompressionStream('gzip')) : s); };
+    const workouts = await H.parseStrava(rows, async (n) => { const x = await text(n); const m = x && /<(?:\w+:)?(?:trkpt|Trackpoint)\b[\s\S]*?<(?:\w+:)?[tT]ime>([^<]+)</.exec(x); return m ? Date.parse(m[1]) : null; });
+    return { from: 'Strava', workouts, body: [], sleep: [], rhr: [], text };
+  }
+  // The main file is named in the phone's language. It is the biggest XML that
+  // is not the clinical copy beside it.
+  const xml = z.entries.filter((e) => /\.xml$/i.test(e.name) && !/cda\.xml$/i.test(e.name)).sort((a, b) => b.size - a.size)[0];
+  if (xml) {
+    const text = async (p) => { const n = String(p).split('/').pop(); const e = z.entries.find((x) => x.name.endsWith(`/${n}`)); return e ? H.textOf(await z.stream(e)) : null; };
+    return { ...(await _apple(H.scanApple(await z.stream(xml, progress(xml.csize)), gone))), text };
+  }
+  const one = z.entries.filter((e) => /\.(gpx|tcx)$/i.test(e.name));
+  if (one.length === 1) return _track(await H.textOf(await z.stream(one[0])));
+  throw new Error('nothing-inside');
+}
+const _apple = async (scan) => ({ from: 'Apple Health', ...(await scan) });
+function _track(text) {
+  const t = H.parseTrack(text);
+  return { from: 'File', workouts: [t.workout], one: t, body: [], sleep: [], rhr: [], text: async () => text };
+}
+async function _csv(text) {
+  const rows = _parseCSV(text), head = (rows[0] || []).map((h) => h.trim().toLowerCase());
+  if (head.includes('activity id') || head.includes('activity type')) return { from: 'Strava', workouts: await H.parseStrava(rows), body: [], sleep: [], rhr: [] };
+  const p = parseWorkoutCSV(text);
+  if (p.format === 'unknown' || !p.sessions.length) throw new Error(rows.length > 1 && head.length > 2 ? 'csv' : 'other');
+  return { csv: p };
+}
+
+// ── What was found, and what to add ──
+const _span = (ms) => { if (!ms.length) return ''; const f = (t) => new Date(t).toLocaleDateString([], { month: 'short', year: 'numeric' }); const a = f(Math.min(...ms)), b = f(Math.max(...ms)); return a === b ? a : `${a} to ${b}`; };
+const range = (l, k) => { let a = Infinity, b = -Infinity; for (const x of l) { if (x[k] < a) a = x[k]; if (x[k] > b) b = x[k]; } return l.length ? _span([a, b]) : ''; };
+const KINDS = [['run', 'Run'], ['walk', 'Walk'], ['hike', 'Hike'], ['ride', 'Ride']];
+
+function _foundView() {
+  const F = _found;
+  const { fresh, dupes } = H.newWorkouts(F.workouts, state);
+  const days = (l) => new Set(l.map((e) => localDateStr(new Date(e.date))));
+  const body = H.newDays(F.body, days(state.bodyLog.filter((e) => Number(e?.weight) > 0 || Number(e?.bodyFatPct) > 0)));
+  const sleep = H.newDays(F.sleep, new Set(state.sleepLog.map((e) => e?.date)));
+  const rid = Object.keys(state.metricDefs).find((k) => state.metricDefs[k]?.name?.toLowerCase() === 'resting heart rate');
+  const rhr = H.newDays(F.rhr, days(state.metricLog.filter((e) => e.metric === rid)));
+  const cardio = fresh.filter((w) => w.log === 'cardio'), walks = cardio.filter((w) => w.type === 'walk'), moves = cardio.filter((w) => w.type !== 'walk'), other = fresh.filter((w) => w.log !== 'cardio');
+  Object.assign(F, { groups: { moves, walks, other, body, sleep, rhr }, dupes: dupes.length });
+  if (F.one) return _oneView(fresh[0]);
+  const row = (id, label, list, all, when) => (all ? `<label class="imp-row ${list.length ? '' : 'is-off'}"><input type="checkbox" data-g="${id}" ${list.length ? 'checked' : 'disabled'} onchange="importCount()"><span><b>${label}</b><small>${list.length ? when : 'All already here'}</small></span><em>${list.length.toLocaleString()}</em></label>` : '');
+  const kinds = (l) => { const c = {}; for (const w of l) { const k = w.label || w.type; c[k] = (c[k] || 0) + 1; } const N = { run: 'run', bike: 'ride', swim: 'swim', hike: 'hike', row: 'row' }, M = { jumprope: 'jump rope', other: 'stairs and mixed', Weightlifting: 'lifting', Custom: 'other' }; return Object.entries(c).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, n]) => (N[k] ? plural(n, N[k]) : `${n.toLocaleString()} ${M[k] || k.toLowerCase()}`)).join(', '); };
+  const any = (f) => F.workouts.some(f);
+  const rows = [
+    row('moves', 'Runs, rides and cardio', moves, any((w) => w.log === 'cardio' && w.type !== 'walk'), kinds(moves)),
+    row('walks', 'Walks', walks, any((w) => w.type === 'walk'), range(walks, 'start')),
+    row('other', 'Other workouts', other, any((w) => w.log !== 'cardio'), kinds(other)),
+    row('body', 'Weight and body fat', body, F.body.length, range(body, 'ms')),
+    row('sleep', 'Nights of sleep', sleep, F.sleep.length, sleep.length ? _span([Date.parse(`${sleep[0].day}T12:00`), Date.parse(`${sleep[sleep.length - 1].day}T12:00`)]) : ''),
+    row('rhr', 'Resting heart rate', rhr, F.rhr.length, range(rhr, 'ms')),
+  ].join('');
+  if (!rows) return _pickView('That file has nothing this app can use.');
+  _body(`
+  <div class="imp-from">${esc(F.from)}</div>
+  <div class="imp-rows">${rows}</div>
+  ${dupes.length ? `<p class="imp-note">${plural(dupes.length, 'workout')} left out because ${dupes.length === 1 ? 'it is' : 'they are'} already in your log.</p>` : ''}
+  ${other.some((w) => w.type === 'Weightlifting') ? '<p class="imp-note">Lifting comes in as time only. Sets and weights are not in this file.</p>' : ''}
+  <button class="btn btn-fire btn-lg w100" id="imp-go" onclick="importAdd()"></button>
+  <button class="btn btn-ghost w100" onclick="importCancel()">Choose another file</button>`);
+  window.importCount();
+}
+function _oneView(w) {
+  if (!w) return _pickView('That activity is already in your log.');
+  const F = _found, km = distUnitLabel() === 'km';
+  _body(`
+  <div class="imp-from">${new Date(w.start).toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' })}</div>
+  ${w.name ? `<div class="imp-name">${esc(w.name)}</div>` : ''}
+  <div class="sum-stats"><div><b>${w.distM ? (w.distM / (km ? 1000 : 1609.344)).toFixed(2) : '–'}</b><span>${km ? 'km' : 'mi'}</span></div><div><b>${Math.floor(w.sec / 60)}:${String(w.sec % 60).padStart(2, '0')}</b><span>time</span></div></div>
+  <div class="label" id="imp-k">This was a ${F.one.sure ? '' : '(check this, the file does not say)'}</div>
+  <div class="seg imp-kind" role="group" aria-labelledby="imp-k">${KINDS.map(([id, l]) => `<button class="seg-btn ${w.activity === id ? 'active' : ''}" aria-pressed="${w.activity === id}" onclick="importKind('${id}')">${l}</button>`).join('')}</div>
+  <button class="btn btn-fire btn-lg w100" id="imp-go" onclick="importAdd()">Add to my log</button>
+  <button class="btn btn-ghost w100" onclick="importCancel()">Choose another file</button>`);
+}
+window.importKind = (id) => { const w = _found?.one?.workout; if (!w || !KINDS.some(([k]) => k === id)) return; Object.assign(w, { log: 'cardio', type: id === 'ride' ? 'bike' : id, activity: id, label: undefined }); _foundView(); };
+const _chosen = () => { const g = {}; for (const [k, l] of Object.entries(_found.groups)) g[k] = _found.one || document.querySelector(`#imp-body [data-g="${k}"]`)?.checked ? l : []; return g; };
+window.importCount = () => {
+  const n = Object.values(_chosen()).reduce((t, l) => t + l.length, 0), b = document.getElementById('imp-go');
+  if (b) { b.disabled = !n; b.textContent = n ? `Add ${plural(n, 'item')}` : 'Nothing new to add'; }
+};
+window.importAdd = async () => {
+  if (!_found) return;
+  const F = _found, g = _chosen(), run = ++_run, b = document.getElementById('imp-go');
+  if (b) { b.disabled = true; b.textContent = 'Adding…'; }
+  const workouts = [...g.moves, ...g.walks, ...g.other];
+  // Routes for the 20 newest that have one: that is how many the app keeps.
+  if (F.text) for (const w of workouts.filter((x) => x.activity && (F.one || /\.(gpx|tcx)(\.gz)?$/i.test(x.file || ''))).sort((x, y) => y.start - x.start).slice(0, 20)) {
+    try {
+      const t = H.parseTrack(await F.text(w.file)), all = H.buildRoute(t.pts, w.distM);
+      if (t.route.length > 1) { w.route = all.route; w.splitM = distUnitLabel() === 'km' ? 1000 : 1609.344; w.splits = H.splitsOf(all.raw, w.splitM); }
+    } catch { /* the workout is still worth adding without its map */ }
+  }
+  if (run !== _run) return;
+  const r = addImported({ workouts, body: g.body, sleep: g.sleep, rhr: g.rhr });
+  if (!r.ok) return _pickView('There is not enough storage left on this device for all of that. Nothing was added. Try again with fewer boxes ticked.');
+  _undo = r.undo; cue('achievement');
+  const said = [[g.moves.length + g.walks.length + g.other.length, 'workout'], [g.body.length, 'weigh-in'], [g.sleep.length, 'night'], [g.rhr.length, 'heart rate reading']].filter(([n]) => n).map(([n, w]) => plural(n, w)).join(', ');
+  _body(`
+  <div class="sum-ok">✓ Added</div><div class="imp-name">${said}</div>
+  <p class="imp-note">Import a newer export any time. Only what is new will be added.</p>
+  <button class="btn btn-fire btn-lg w100" onclick="closeImportDialog();navigate('${workouts.length ? (g.moves.length || g.walks.length ? 'cardio' : 'activity') : g.body.length || g.rhr.length ? 'body' : 'sleep'}')">See it</button>
+  <button class="btn btn-ghost w100" onclick="importUndo()">Undo</button>`);
+  window.refreshCurrentPage?.();
+};
+window.importUndo = () => { _undo?.(); _undo = null; _pickView(); toast('Import undone.'); window.refreshCurrentPage?.(); };
+
+// ── Strong, Hevy, FitNotes: sets, reps and weights ──
+function _csvView(parsed) {
+  _pendingParsed = parsed;
+  const sets = parsed.sessions.reduce((n, s) => n + s.rows.length, 0);
+  _body(`
+  <div class="imp-from">${parsed.format}</div>
+  <div class="imp-name">${plural(parsed.sessions.length, 'session')}, ${plural(sets, 'set')}</div>
+  <label class="label" for="import-unit">Weights in this file are in</label>
+  <select id="import-unit" class="form-input" style="width:100%;margin:6px 0 16px"><option value="lbs">Pounds (lbs)</option><option value="kg" ${parsed.sourceUnit === 'kg' ? 'selected' : ''}>Kilograms (kg)</option></select>
+  <button class="btn btn-fire btn-lg w100" onclick="confirmImport()">Add ${plural(parsed.sessions.length, 'session')}</button>
+  <button class="btn btn-ghost w100" onclick="importCancel()">Choose another file</button>`);
+}
 window.confirmImport = () => {
   if (!_pendingParsed) return;
-  const unit = document.getElementById('import-unit')?.value || 'lbs';
-  const r = importParsed(_pendingParsed, unit);
-  const box = document.getElementById('import-preview');
-  box.innerHTML = `
-    <div class="card" style="padding:14px">
-      <div class="fs13" style="color:var(--forge-green);margin-bottom:6px">✓ Imported ${r.sessCount} sessions</div>
-      <div class="dim fs12" style="line-height:1.7">
-        ${r.setCount} sets · ${r.prCount} PRs detected<br>
-        ${r.matched} exercises matched${r.unmatched ? ` · ${r.unmatched} kept by name` : ''}${r.skipped ? `<br>${r.skipped} skipped (already imported, undated or impossible numbers)` : ''}
-      </div>
-      <button class="btn btn-fire w100" style="margin-top:12px" onclick="closeImportDialog();navigate('progress')">View Progress →</button>
-    </div>`;
+  const r = importParsed(_pendingParsed, document.getElementById('import-unit')?.value || 'lbs');
+  _pendingParsed = null;
+  _body(`
+  <div class="sum-ok">✓ Added</div><div class="imp-name">${plural(r.sessCount, 'session')}, ${plural(r.setCount, 'set')}</div>
+  <p class="imp-note">${plural(r.prCount, 'record')} found. ${plural(r.matched, 'exercise entry').replace('entrys', 'entries')} matched${r.unmatched ? `, ${r.unmatched} kept by name` : ''}.${r.skipped ? ` ${r.skipped} skipped: already here, undated or impossible numbers.` : ''}</p>
+  <button class="btn btn-fire btn-lg w100" onclick="closeImportDialog();navigate('progress')">See progress</button>`);
 };

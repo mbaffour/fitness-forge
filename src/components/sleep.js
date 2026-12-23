@@ -244,7 +244,7 @@ ${sleepLog.length > 0 ? `
   <div style="display:flex;align-items:center;justify-content:space-between;padding:12px 0;border-bottom:1px solid var(--border)">
     <div>
       <div style="font-size:14px;font-weight:500">${e.date} <span style="font-size:13px;color:var(--text-3);margin-left:4px">${e.bedtime || "—"} → ${e.wakeTime || "—"}</span></div>
-      <div class="muted fs11" style="margin-top:3px">${_fmtDuration(e.durationHours)} · ${FEELINGS[e.feeling-1] || ''} ${FEELING_LABELS[(e.feeling||3)-1] || ""}${e.notes ? ' · ' + e.notes.slice(0,40) : ''}</div>
+      <div class="muted fs11" style="margin-top:3px">${_fmtDuration(e.durationHours)} · ${e.feeling ? `${FEELINGS[e.feeling-1] || ''} ${FEELING_LABELS[e.feeling-1] || ""}` : e.from === 'apple' ? 'from Apple Health' : ''}${e.notes ? ' · ' + e.notes.slice(0,40) : ''}</div>
     </div>
     <div style="display:flex;align-items:center;gap:8px">
       <span class="tag ${_scoreTag(e.score)}">${e.score}</span>
