@@ -188,7 +188,7 @@ const CARDIO_RE = /elliptical|treadmill|stationary bike|rowing machine|stair ?ma
 // Explosive variants are trained well below the strength version of the lift.
 const PLYO_RE = /\bjump|plyo|explosive|\bhop\b|bound|depth drop|clap/i;
 
-function movementPattern(exId, ex) {
+export function movementPattern(exId, ex) {
   if (PATTERN_BY_ID[exId]) return PATTERN_BY_ID[exId];
   const name = ex?.name || '';
   for (const [re, pat] of PATTERN_BY_NAME) if (re.test(name)) return pat;
@@ -253,7 +253,7 @@ const NATIVE_IMPLEMENT = {
 };
 const SUBSTITUTION = { barbell: 1.15, machine: 1.05, cable: 0.85, dumbbell: 0.75, kettlebell: 0.60, other: 0.80 };
 
-function implementOf(exId, ex) {
+export function implementOf(exId, ex) {
   const req = ex?.requires || [];
   if (req.includes('resistance_bands')) return 'band';
   if (req.includes('barbell'))          return 'barbell';
@@ -316,6 +316,30 @@ function roundLoad(w) {
 const BAR_LB = 45;         // an empty olympic bar — you cannot load less
 const LIGHT_BAR_LB = 15;   // lightest EZ / fixed / training bar
 
+// 1RM estimate for this person on this pattern, as total external load.
+function _oneRm(pattern, impl, profile, levelFactor) {
+  let oneRm = bodyweightScale(profile.weight) * (PATTERN_1RM[pattern] ?? PATTERN_1RM.other_compound)
+            * levelFactor * sexFactor(profile.sex, pattern) * ageFactor(profile.age);
+  // A vertical pull already moves bodyweight; the stack only makes up the rest.
+  if (pattern === 'vert_pull') oneRm *= 0.9;
+  // Only discount when the implement differs from the one the standard assumes.
+  if (impl !== (NATIVE_IMPLEMENT[pattern] || 'barbell')) oneRm *= SUBSTITUTION[impl] ?? 0.8;
+  return oneRm;
+}
+const isPair = (impl, ex) => (impl === 'dumbbell' || impl === 'kettlebell') && !SINGLE_IMPLEMENT.test(ex?.name || '');
+
+// What an intermediate lifter of this build would be expected to lift once, in
+// the units the logger stores (one dumbbell of a pair). Null where a load says
+// nothing about strength: bodyweight, bands, jumps, cardio machines.
+export function standardOneRm(exId, profile) {
+  const ex = EXERCISES[exId];
+  if (!ex || !(profile?.weight > 0) || isUnloaded(exId, ex) || CARDIO_RE.test(ex.name || '') || PLYO_RE.test(ex.name || '')) return null;
+  const impl = implementOf(exId, ex), pattern = movementPattern(exId, ex);
+  if (impl === 'band' || pattern === 'carry' || pattern === 'core_loaded') return null;
+  const v = _oneRm(pattern, impl, profile, 1);
+  return isPair(impl, ex) ? v / 2 : v;
+}
+
 /**
  * coldStartWeight(exId, profile, reps)
  * Returns a starting load in canonical lbs, or null when the movement carries
@@ -334,21 +358,8 @@ function coldStartWeight(exId, profile, reps = 8) {
   if (impl === 'band') return null;               // bands are not measured in lbs
 
   const pattern = movementPattern(exId, ex);
-  const base    = PATTERN_1RM[pattern] ?? PATTERN_1RM.other_compound;
   const level   = profile.level || 'intermediate';
-
-  // 1RM estimate for this person on this pattern, as total external load.
-  let oneRm = bodyweightScale(bw) * base
-            * (LEVEL_FACTOR[level] ?? 1.0)
-            * sexFactor(profile.sex, pattern)
-            * ageFactor(profile.age);
-
-  // A vertical pull already moves bodyweight; the stack only makes up the rest.
-  if (pattern === 'vert_pull') oneRm *= 0.9;
-
-  // Only discount when the implement differs from the one the standard assumes.
-  const native = NATIVE_IMPLEMENT[pattern] || 'barbell';
-  if (impl !== native) oneRm *= SUBSTITUTION[impl] ?? 0.8;
+  const oneRm   = _oneRm(pattern, impl, profile, LEVEL_FACTOR[level] ?? 1.0);
 
   // First session on this lift: leave headroom for technique.
   let load = loadForReps(oneRm, reps) * (level === 'beginner' ? 0.78 : 0.85);
@@ -360,7 +371,7 @@ function coldStartWeight(exId, profile, reps = 8) {
   load = Math.min(load, bw * (PATTERN_CAP[pattern] ?? DEFAULT_CAP));
 
   // Per-implement, not total, for anything held in the hands.
-  if ((impl === 'dumbbell' || impl === 'kettlebell') && !SINGLE_IMPLEMENT.test(ex?.name || '')) {
+  if (isPair(impl, ex)) {
     load /= 2;
   }
   // One hand holds a carry or a suitcase lift, and a hand holds about what it

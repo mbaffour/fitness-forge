@@ -4,7 +4,7 @@
 //   or manual builder. Zero hardcoded values.
 // ═══════════════════════════════════════════
 
-import { upsertExercise, removeExercise, EQUIP_ITEMS, goalsOf } from './data/exercises.js';
+import { upsertExercise, removeExercise, EQUIP_ITEMS, goalsOf, setExercisePrefs, regionOf } from './data/exercises.js';
 import { calcMacros } from './engine/bmr.js';
 import { sanitizeP500 } from './engine/project500.js';
 
@@ -32,7 +32,7 @@ const defaultState = {
   achievements: [],     // unlocked achievements
   prs:          {},     // { exId: { weight, reps, date, e1rm } }
   streak:       { current: 0, longest: 0, lastSessionDate: null },
-  settings:     { weightUnit: 'lbs', distanceUnit: 'miles', restSeconds: 90, theme: 'heat', sound: true, haptics: true, restNotify: false, tourDone: false, progression: 'double' },
+  settings:     { weightUnit: 'lbs', distanceUnit: 'miles', restSeconds: 90, theme: 'heat', sound: true, haptics: true, restNotify: false, tourDone: false, progression: 'double', autoWarmup: true },
   // ── v2.7 additions ──
   fastingLog:  [],      // [{ id, date, protocol, plannedHours, startTime, endTime, actualHours, completed }]
   activeFast:  null,    // { startTime: ISO, protocol: '16:8', plannedHours: 16 } | null
@@ -67,6 +67,12 @@ const defaultState = {
   // ── v3.38 additions ──
   gamify:      { seen: null },  // what the celebration layer has already shown (XP itself is derived, never stored)
   // ── v3.42 additions ──
+  // ── v3.57 additions ──
+  exPrefs:     {},    // { exId: 'more'|'less'|'never' }, what the person wants suggested
+  exNotes:     {},    // { exId: text }, shown every time that exercise comes up
+  savedWorkouts: [],  // [{ id, name, exercises:[{ id, sets, reps }] }]
+  recoveryAdj: {},    // { muscle: { t: ms, to: 'sore'|'fresh' } }, the person's own word
+  todayMods:   null,  // { date, minutes, place, items, supersets }, for one day only
   p500:        null,  // Project 500 — program, tests, log, readiness (engine/project500.js; sanitised on load)
 };
 
@@ -90,10 +96,10 @@ export const state = (() => {
       const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
       for (const k of ['workoutLog', 'sessions', 'cardioLog', 'nutritionLog', 'bodyLog',
                        'achievements', 'fastingLog', 'sleepLog', 'activityLog',
-                       'gymProfiles', 'bodyMapTray', 'bodyMapSel', 'metricLog']) {
+                       'gymProfiles', 'bodyMapTray', 'bodyMapSel', 'metricLog', 'savedWorkouts']) {
         parsed[k] = arr(parsed[k]);
       }
-      for (const k of ['prs', 'customExercises', 'metricDefs', 'gamify']) parsed[k] = obj(parsed[k]);
+      for (const k of ['prs', 'customExercises', 'metricDefs', 'gamify', 'exPrefs', 'exNotes', 'recoveryAdj']) parsed[k] = obj(parsed[k]);
 
       return {
         ...defaultState,
@@ -258,6 +264,14 @@ function _deepClean(v, depth) {
       seen.add(e.id);
     });
     _sortBodyLog();
+    // v3.57: every id reaches an inline handler, every value is one of a few.
+    state.exPrefs = Object.fromEntries(Object.entries(pruneIdMap(state.exPrefs)).filter(([, v]) => ['more', 'less', 'never'].includes(v)));
+    state.exNotes = Object.fromEntries(Object.entries(pruneIdMap(state.exNotes)).map(([k, v]) => [k, cleanText(v, 300)]).filter(([, v]) => v));
+    state.recoveryAdj = Object.fromEntries(Object.entries(pruneIdMap(state.recoveryAdj)).filter(([k, v]) => regionOf(k) && Number.isFinite(v?.t) && ['sore', 'fresh'].includes(v.to)));
+    state.todayMods = _cleanToday(state.todayMods);
+    // The Body Map kept one unnamed session waiting; it is a saved workout now.
+    if (state.bodyMapTray.length) { state.savedWorkouts.unshift({ id: _uid(), name: 'Body map session', exercises: state.bodyMapTray }); state.bodyMapTray = []; }
+    state.savedWorkouts = state.savedWorkouts.map(_cleanSaved).filter(Boolean).slice(0, 50);
     // Metric ids reach inline handlers just as exercise ids do.
     state.metricDefs = cleanMetricDefs(state.metricDefs);
     state.metricLog = cleanMetricLog(state.metricLog, state.metricDefs);
@@ -273,6 +287,66 @@ function _deepClean(v, depth) {
 // Merge any persisted custom exercises into the shared EXERCISES map at boot so
 // they show up everywhere (library, generator, active workout) like built-ins.
 for (const [id, ex] of Object.entries(state.customExercises || {})) upsertExercise(id, ex);
+setExercisePrefs(state.exPrefs);
+
+// ── WHAT THE PERSON WANTS SUGGESTED ──
+export function setExPref(id, pref) {
+  if (!isValidId(id)) return;
+  if (['more', 'less', 'never'].includes(pref)) state.exPrefs[id] = pref; else delete state.exPrefs[id];
+  setExercisePrefs(state.exPrefs);
+  return save();
+}
+export function setExNote(id, text) {
+  if (!isValidId(id)) return;
+  const t = cleanText(text, 300);
+  if (t) state.exNotes[id] = t; else delete state.exNotes[id];
+  return save();
+}
+export function setMuscleFeel(id, to) {
+  if (!regionOf(id)) return;
+  if (to === 'sore' || to === 'fresh') state.recoveryAdj[id] = { t: Date.now(), to }; else delete state.recoveryAdj[id];
+  return save();
+}
+
+// ── SAVED WORKOUTS ──
+function _cleanSaved(w) {
+  if (!w || typeof w !== 'object' || !Array.isArray(w.exercises)) return null;
+  const exercises = w.exercises.filter((e) => isValidId(e?.id)).slice(0, 30).map((e) => ({
+    id: e.id, sets: Math.min(10, Math.max(1, parseInt(e.sets) || 3)), reps: cleanText(e.reps, 20) || '8–12' }));
+  if (!exercises.length) return null;
+  return { id: Number.isFinite(w.id) ? w.id : _uid(), name: cleanText(w.name, 60) || 'My workout', exercises };
+}
+export function saveWorkoutAs(name, exercises) {
+  const w = _cleanSaved({ id: _uid(), name, exercises });
+  if (!w) return null;
+  state.savedWorkouts = [w, ...state.savedWorkouts].slice(0, 50);
+  return save() ? w : null;
+}
+export function renameSavedWorkout(id, name) { const w = state.savedWorkouts.find((x) => x.id === id); const n = cleanText(name, 60); if (w && n) { w.name = n; save(); } }
+export function deleteSavedWorkout(id) {
+  const i = state.savedWorkouts.findIndex((x) => x.id === id); if (i < 0) return null;
+  const [w] = state.savedWorkouts.splice(i, 1); save();
+  return () => { state.savedWorkouts.splice(Math.min(i, state.savedWorkouts.length), 0, w); save(); };
+}
+
+// ── JUST TODAY ──
+// How long there is and where the person is, for one calendar day. Tomorrow it
+// is gone, and the plan was never touched.
+function _cleanToday(m) {
+  if (!m || typeof m !== 'object' || !/^\d{4}-\d{2}-\d{2}$/.test(m.date)) return null;
+  const known = new Set(EQUIP_ITEMS.map((i) => i.id));
+  return { date: m.date, minutes: Number.isFinite(m.minutes) && m.minutes >= 10 && m.minutes <= 180 ? Math.round(m.minutes) : null,
+           place: cleanText(m.place, 40) || null, items: Array.isArray(m.items) ? m.items.filter((i) => known.has(i)) : null, supersets: m.supersets !== false };
+}
+export function todayMods() {
+  const m = state.todayMods;
+  return m && m.date === localDateStr() ? m : { date: localDateStr(), minutes: null, place: null, items: null, supersets: true };
+}
+export function setTodayMods(patch) {
+  const m = _cleanToday({ ...todayMods(), ...patch });
+  state.todayMods = m && (m.minutes || m.items || !m.supersets) ? m : null;
+  return save();
+}
 
 export function addCustomExercise(ex) {
   const base = (ex.name || 'custom').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '').slice(0, 24) || 'exercise';
@@ -576,6 +650,9 @@ export function getOwnedItems() {
   if (active) return active.items.slice();
   return (_PRESET_ITEMS[state.profile?.equipment] || _PRESET_ITEMS.full_gym).slice();
 }
+
+// What is within reach right now: today's place if one was chosen.
+export function ownedToday() { return todayMods().items?.slice() || getOwnedItems(); }
 
 export function saveGymProfile(name, items) {
   const id = Date.now();

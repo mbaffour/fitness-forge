@@ -2,6 +2,9 @@
 //   FITNESS FORGE — Analytics Dashboard
 // ═══════════════════════════════════════════
 
+import { weekNow } from './session-view.js';
+import { strength, bandOf } from '../engine/muscle-progress.js';
+import { programProfile } from './program-coach.js';
 import { state, toDisplayWeight, weightUnitLabel, formatWeight, localDateStr } from '../store.js';
 import { EXERCISES, isStretch, REGIONS, SUB_REGIONS, targetsOf, subOf } from '../data/exercises.js';
 import { pushPullOf } from '../engine/overload.js';
@@ -334,6 +337,31 @@ ${prs.length ? `<div class="card mb24" style="margin-bottom:24px"><div class="pr
 `;
 }
 
+// Sets per muscle this week, each on its own range. Furthest behind first.
+function _setsCard() {
+  const w = weekNow(), full = w.filter((x) => x.done >= x.lo).length;
+  return `
+<section class="card sets-card" style="margin:12px 0"><div class="card-head"><h2>Sets this week</h2><span>${full} of ${w.length} muscles there</span></div>
+  ${w.map((x) => `<button class="sets-row" onclick="bodyMapTarget(['${x.id}'])" aria-label="${x.label}: ${x.done} sets, aim for ${x.lo} to ${x.hi}. Train it"><span>${x.label}</span><i class="sets-bar"><u class="${x.done >= x.lo ? 'full' : ''}" style="width:${Math.min(100, (x.done / x.hi) * 100).toFixed(0)}%"></u><s style="left:${((x.lo / x.hi) * 100).toFixed(0)}%"></s></i><b>${x.done}<small> of ${x.lo}–${x.hi}</small></b></button>`).join('')}
+  <p class="dim fs13" style="margin-top:10px">Hard sets since Monday; a muscle that helps counts half. The mark is where most of the benefit starts for your level and goal.</p>
+</section>`;
+}
+
+// How strong each muscle is for this person's build, and which way it is going.
+function _strengthCard() {
+  const s = strength({ sessions: state.sessions, profile: programProfile(state.profile || {}, state.bodyLog || []) });
+  if (!s) return state.profile?.weight || (state.bodyLog || []).length ? '' : `
+<section class="card mb24" style="margin-bottom:24px"><div class="card-head"><h2>Strength score</h2></div><p class="dim">Add your bodyweight to see how strong each muscle is for your size.</p><button class="btn btn-secondary" style="margin-top:12px" onclick="navigate('body')">Add bodyweight</button></section>`;
+  const ch = (n) => (n == null ? '<em></em>' : n === 0 ? '<em>same</em>' : `<em class="${n > 0 ? 'up' : ''}">${n > 0 ? '+' : '−'}${Math.abs(n)}</em>`);
+  return `
+<section class="card str-card" style="margin:12px 0 24px"><div class="card-head"><h2>Strength score</h2><span>${s.band}</span></div>
+  <div class="big-n">${s.overall}</div>
+  <div class="big-sub">${s.change == null ? 'Four weeks of training will show which way it is going' : s.change === 0 ? 'Same as four weeks ago' : `<span class="${s.change > 0 ? 'up' : ''}">${s.change > 0 ? '+' : '−'}${Math.abs(s.change)}</span> in four weeks`}</div>
+  <div class="str-list">${s.muscles.map((m) => `<button class="sets-row" onclick="openExDetail('${m.from[0]}')" aria-label="${m.label}: ${m.score}, ${bandOf(m.score)}, from ${EXERCISES[m.from[0]]?.name}"><span>${m.label}</span><i class="sets-bar"><u style="width:${Math.min(100, m.score)}%"></u><s style="left:50%"></s></i><b>${m.score}${ch(m.change)}</b></button>`).join('')}</div>
+  <p class="dim fs13" style="margin-top:10px">50, the mark, is an intermediate lifter of your weight, age and sex. It comes from your best sets of the last eight weeks and general strength standards, not from other users.</p>
+</section>`;
+}
+
 function _startOfWeek() {
   const now = new Date();
   const d = new Date(now);
@@ -505,6 +533,7 @@ export function renderAnalytics() {
 </div>
 
 ${_weekCard()}
+${(state.sessions || []).length ? _setsCard() + _strengthCard() : ''}
 
 <!-- 4-IN-1 TREND CHART -->
 <div class="sec-head" style="margin-bottom:12px">30-Day Trends</div>

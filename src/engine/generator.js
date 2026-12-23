@@ -3,7 +3,7 @@
 //   Builds a personalized plan from user profile
 // ═══════════════════════════════════════════
 
-import { EXERCISES, CARDIO_STRUCTURES, getExercisesForGroup, rankedForGroup, stapleRank, goalsOf, exerciseAvailable, toItemSet } from '../data/exercises.js';
+import { EXERCISES, CARDIO_STRUCTURES, getExercisesForGroup, rankedForGroup, stapleRank, prefOf, goalsOf, exerciseAvailable, toItemSet } from '../data/exercises.js';
 import { calorieAdjust } from './bmr.js';
 
 // ── PROGRESSIVE-OVERLOAD FULL-BODY VARIANTS ──
@@ -25,10 +25,13 @@ function pick(pool, equip, level, count) {
     EXERCISES[id] &&
     EXERCISES[id].equip.includes(equip) &&
     allowed.includes(EXERCISES[id].diff) &&
-    exerciseAvailable(EXERCISES[id], owned)   // the preset list and what a lift needs had drifted apart
+    exerciseAvailable(EXERCISES[id], owned, id)   // the preset list and what a lift needs had drifted apart
   );
-  // Shuffle and take count
-  return filtered.sort(() => Math.random() - 0.5).slice(0, count);
+  // Never means never while there is anything else to give; liked ones go first
+  // two times in three, so a plan still varies.
+  const ok = filtered.filter((id) => prefOf(id) !== 'never');
+  const w = (id) => Math.random() + (prefOf(id) === 'more' ? -0.67 : prefOf(id) === 'less' ? 0.67 : 0);
+  return (ok.length ? ok : filtered).map((id) => [w(id), id]).sort((a, b) => a[0] - b[0]).map((x) => x[1]).slice(0, count);
 }
 
 // Held for time: a rep count makes no sense beside them.
@@ -57,7 +60,7 @@ const FILL_PUSH = ['ohp_db', 'db_fly', 'front_raise', 'tri_oh'];
 const FILL_PULL = ['row_db', 'row_chest', 'rear_delt_fly', 'shrug_db', 'curl_hammer', 'curl_db'];
 function topUp(list, ids, equip, level, min = 4) {
   const out = list.filter(Boolean), owned = toItemSet(equip);
-  const pool = owned.size ? ids.filter((id) => exerciseAvailable(EXERCISES[id], owned)) : ids === FILL_PUSH
+  const pool = owned.size ? ids.filter((id) => exerciseAvailable(EXERCISES[id], owned, id)) : ids === FILL_PUSH
     ? ['chest', 'shoulders', 'triceps'].flatMap((x) => noKit(x, level)) : ['back', 'biceps', 'traps'].flatMap((x) => noKit(x, level));
   for (const id of pool) if (out.length < min && !out.some((e) => e.id === id)) out.push(exRow(id, '3', '10–12', '60s', ''));
   return out;
@@ -269,6 +272,8 @@ function pickForGroup(group, equip, level, used) {
   const top  = pool.filter(e => stapleRank(e, group) === best);
   const comp = top.filter(e => e.type === 'compound');
   const src  = comp.length ? comp : top;
+  const liked = src.filter((e) => prefOf(e.id) === 'more');
+  if (liked.length && Math.random() < 0.67) return liked[Math.floor(Math.random() * liked.length)];
   return src[Math.floor(Math.random() * src.length)];
 }
 

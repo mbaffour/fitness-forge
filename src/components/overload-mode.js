@@ -10,7 +10,7 @@ import { EXERCISES, MUSCLE_GROUPS, getExercisesForGroup, goalsOf } from '../data
 import { OVERLOAD_VARIANTS, buildFullBodyOverload } from '../engine/generator.js';
 import { suggestNextSet } from '../engine/overload.js';
 import { muscleFigure } from './analytics.js';
-import { exListHTML, sessionBriefHTML, perHand } from './session-view.js';
+import { exListHTML, sessionBriefHTML, sessionStatsHTML, fitNoteHTML, fitToday, forLogger, perHand } from './session-view.js';
 
 // Cache the built plan so re-renders (opening the modal, logging) don't reshuffle
 // the workout. Keyed by profile + phase + variant; cleared by an explicit shuffle.
@@ -92,9 +92,8 @@ export function renderOverloadMode() {
   const total  = MUSCLE_GROUPS.length;
   const swk    = sessionsThisWeek();
 
-  const exercisesJson = JSON.stringify(plan.exercises.map(ex => ({
-    id: ex.id, name: ex.name, sets: ex.sets, reps: ex.reps, muscle: ex.muscle,
-  }))).replace(/'/g, '&#39;');
+  const fit = fitToday(plan.exercises), session = fit.list;
+  const exercisesJson = JSON.stringify(forLogger(session)).replace(/'/g, '&#39;');
 
   const coverageGrid = MUSCLE_GROUPS.map((g) => `<div class="mt ${cov[g.id] ? '' : 'is-none'}">${muscleFigure(g.id, cov[g.id] ? 'var(--fire)' : 'var(--body-muscle)')}<span class="mt-name">${g.label}</span><span class="mt-note">${cov[g.id] || 0}× a week</span></div>`).join('');
 
@@ -129,10 +128,12 @@ export function renderOverloadMode() {
 
 <!-- WORKOUT CARD -->
 <div class="card wo-card">
-  <div class="card-head"><h2>${plan.label}</h2><span>${plan.exercises.length} exercises</span></div>
-  ${plan.exercises.length ? `<button class="btn btn-fire btn-lg w100" onclick='window.overloadStart("${plan.label}", ${exercisesJson})'>Start workout</button>
-  ${sessionBriefHTML(plan.exercises)}
-  ${exListHTML(plan.exercises, (ex) => { const t = targetLine(ex); return { below: t.load, extra: t.tag === 'target' ? t.rationale : '' }; })}` : '<div class="dim tc" style="padding:24px">No exercises for your equipment. Try Full Gym in Settings.</div>'}
+  <div class="card-head"><h2>${plan.label}</h2></div>
+  ${session.length ? `${sessionStatsHTML(session)}
+  ${fitNoteHTML(fit)}
+  <button class="btn btn-fire btn-lg w100" onclick='window.overloadStart("${plan.label}", ${exercisesJson})'>Start workout</button>
+  ${sessionBriefHTML(session)}
+  ${exListHTML(session, (ex) => { const t = targetLine(ex); return { below: t.load, extra: t.tag === 'target' ? t.rationale : '' }; })}` : '<div class="dim tc" style="padding:24px">No exercises for your equipment. Try Full Gym in Settings.</div>'}
 </div>
 
 <!-- COVERAGE HEATMAP -->

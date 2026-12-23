@@ -710,6 +710,33 @@ for (const [id, tags] of Object.entries(EX_EQUIP)) {
   }
 }
 
+// The bulk libraries file pull-ups, strap rows and sled work under "body only",
+// so they were offered to people with no bar, no straps and no sled. Checked
+// one by one. Where the kit is something a person can own, it is required.
+const KIT_FIXES = {
+  pull_up_bar: ['fx_Chin_Up', 'fx_Gironda_Sternum_Chins', 'fx_Gorilla_Chin_Crunch', 'fx_Hanging_Leg_Raise', 'fx_Hanging_Pike', 'fx_Kipping_Muscle_Up', 'fx_Mixed_Grip_Chin',
+    'fx_One_Arm_Chin_Up', 'fx_Rocky_Pull_Ups_Pulldowns', 'fx_Scapular_Pull_Up', 'fx_Side_To_Side_Chins', 'fx_V_Bar_Pullup', 'fx_Weighted_Pull_Ups', 'fx_Wide_Grip_Rear_Pull_Up',
+    'fx_Band_Assisted_Pull_Up', 'fx_One_Handed_Hang', 'wg_neutral_grip_pull_up', 'wg_weighted_chin_up', 'wg_towel_pull_up'],
+  rings_trx: ['fx_Inverted_Row_with_Straps', 'fx_Suspended_Fallout', 'fx_Suspended_Push_Up', 'fx_Suspended_Reverse_Crunch', 'fx_Suspended_Row', 'fx_Suspended_Split_Squat'],
+  resistance_bands: ['fx_Band_Assisted_Pull_Up', 'fx_Seated_Band_Hamstring_Curl', 'fx_Weighted_Sit_Ups___With_Bands'],
+};
+for (const [item, ids] of Object.entries(KIT_FIXES)) for (const id of ids) {
+  const ex = EXERCISES[id];
+  if (ex && !ex.requires.includes(item)) ex.requires = [...ex.requires, item];
+}
+// Kit that only a gym has and no equipment chip covers: sleds, stones, dip
+// bars, loose plates, a back-extension bench. Someone with a barbell or
+// machines is taken to have a gym around them; nobody else is offered these.
+const GYM_ONLY = new Set(['fx_Crucifix', 'wgr_915', 'fx_Rickshaw_Carry', 'fx_Rickshaw_Deadlift', 'fx_Rope_Climb', 'fx_Sledgehammer_Swings', 'fx_Weighted_Squat', 'fx_Bodyweight_Mid_Row', 'fx_Body_Tricep_Press', 'fx_Svend_Press',
+  'fx_Forward_Drag_with_Press', 'fx_Yoke_Walk', 'fx_Hyperextensions_Back_Extensions', 'wg_weighted_push_up', 'wg_back_extension', 'wg_glute_focused_back_extension']);
+const GYM_TAGS = ['sled', 'strongman', 'battle_ropes', 'dip_station', 'plate'];
+const NOT_GYM = new Set(['fx_Bench_Dips', 'wg_chair_dip']);       // any chair will do
+export function needsGym(id) {
+  const ex = EXERCISES[id];
+  if (!id || !ex || ex.requires?.length || NOT_GYM.has(id)) return false;
+  return GYM_ONLY.has(id) || (EX_EQUIP[id] || []).some((t) => GYM_TAGS.includes(t));
+}
+
 // The specific kit an exercise uses, past the ten coarse `requires` buckets:
 // 'smith', 'preacher', 'leg_press', 'landmine'… See tools/import-exercise-meta.mjs.
 export function equipTags(id) { return EX_EQUIP[id] || []; }
@@ -736,21 +763,30 @@ export function toItemSet(equipOrItems) {
 }
 
 // An exercise is available iff every item it requires is owned.
-export function exerciseAvailable(ex, ownedSet) {
+export function exerciseAvailable(ex, ownedSet, id = ex?.id) {
+  if (id && needsGym(id) && !ownedSet.has('barbell') && !ownedSet.has('machine')) return false;
   return (ex.requires || []).every(i => ownedSet.has(i));
 }
 
 // Item-level version of getExercisesForGroup — pass an owned-item Set/array.
+// ── WHAT THE PERSON LIKES ────────────────────────────────────────────────────
+// 'more' | 'less' | 'never' by exercise id. store.js hands the saved choices
+// over at boot, so every generator follows them without reading app state.
+let _prefs = {};
+export function setExercisePrefs(map) { _prefs = map || {}; }
+export const prefOf = (id) => (Object.hasOwn(_prefs, id) ? _prefs[id] : null);
+
 export function getExercisesForItems(groupId, ownedItems, level) {
   const diffMap = { beginner:['beg'], intermediate:['beg','int'], advanced:['beg','int','adv'] };
   const allowed = diffMap[level] || ['beg','int'];
   const owned = toItemSet(ownedItems);
   return Object.entries(EXERCISES)
-    .filter(([,ex]) =>
+    .filter(([id, ex]) =>
       !ex.caliOnly &&
       ex.groups?.includes(groupId) &&
       allowed.includes(ex.diff) &&
-      exerciseAvailable(ex, owned)
+      prefOf(id) !== 'never' &&
+      exerciseAvailable(ex, owned, id)
     )
     .map(([id,ex]) => ({ id, ...ex }));
 }
@@ -822,7 +858,9 @@ export function stapleRank(ex, groupId) {
                 : /^fx_/.test(ex.id) ? 2
                 : /^wg_/.test(ex.id) ? 1
                 : 0;
-  return primary + source;
+  // A liked lift joins the staples of its muscle; one shown less waits behind.
+  const pref = prefOf(ex.id);
+  return primary + (pref === 'more' ? 0 : pref === 'less' ? 3 : source);
 }
 
 // Within a tier, a band version is the last resort — it only reaches a full-gym
@@ -839,9 +877,10 @@ function implementRank(ex) {
 // many as they need, or read the top rank to randomise within the best tier.
 export function rankedForGroup(list, groupId) {
   return list
-    .filter(isStrengthExercise)
+    .filter((ex) => isStrengthExercise(ex) && prefOf(ex.id) !== 'never')
     .sort((a, b) =>
       stapleRank(a, groupId) - stapleRank(b, groupId) ||
+      (prefOf(a.id) === 'more' ? 0 : 1) - (prefOf(b.id) === 'more' ? 0 : 1) ||
       implementRank(a) - implementRank(b) ||
       (a.type === 'compound' ? 0 : 1) - (b.type === 'compound' ? 0 : 1) ||
       (a.name || '').localeCompare(b.name || ''));

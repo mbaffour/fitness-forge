@@ -5,20 +5,15 @@
 //   instant targeted workout or stack several muscles into one session.
 // ═══════════════════════════════════════════
 
-import { state, getOwnedItems, formatWeight, save } from '../store.js';
+import { state, ownedToday, formatWeight, save, setMuscleFeel } from '../store.js';
 import { EXERCISES, getExercisesForItems, isStrengthExercise, isStretch, rankedForGroup, equipTags, regionOf, parentOf, subOf, targetsOf } from '../data/exercises.js';
 import { renderBodyFigures } from './analytics.js';
-import { exFacts, exRowHTML as sessionRowHTML, sessionBriefHTML, sessionFactsHTML, perHand, muscleTileHTML, recoveryNow, recLegendHTML } from './session-view.js';
+import { exFacts, sessionBriefHTML, sessionStatsHTML, fitNoteHTML, fitToday, forLogger, saveSession, exRowsHTML, perHand, muscleTileHTML, recoveryNow, weekNow, needNow, recLegendHTML } from './session-view.js';
 import { freshSplit, byFreshness, readyText, lastText } from '../engine/recovery.js';
 import { suggestNextSet } from '../engine/overload.js';
 import { cue, reducedMotion } from './feedback.js';
 import { toast } from './ui.js';
 import { exThumbHTML, hasMotion } from './modal.js';
-
-// Building session ("add to session" mode) — persists across taps within a
-// visit; cleared on start or by the user. Kept in state so a mid-build reload
-// doesn't lose it.
-function tray() { return state.bodyMapTray || (state.bodyMapTray = []); }
 
 // A selection id is a REGION: one of the 12 groups, or a refinement (lower
 // back, obliques, adductors, neck) that the figure draws on its own.
@@ -49,7 +44,7 @@ function pickForGroup(groupId, n = 8) {
   // Query the parent group, then keep what actually trains this region:
   // "Back" no longer lists back extensions now that Lower Back is its own
   // target, and "Lower Back" lists only those.
-  const list = getExercisesForItems(parentOf(groupId), getOwnedItems(), level)
+  const list = getExercisesForItems(parentOf(groupId), ownedToday(), level)
     .filter(isStrengthExercise)
     .filter(ex => targetsOf(ex).has(groupId));
   // Exercises you've actually logged surface first — they carry real history,
@@ -128,7 +123,7 @@ function stretchDose(ex) {
 // kept but labelled and ranked last. Animated ones lead: a moving demo teaches
 // a stretch better than a still.
 function pickStretches(groupId) {
-  const owned = new Set(getOwnedItems());
+  const owned = new Set(ownedToday());
   const rank = (ex) =>
     (isSMR(ex) ? 4 : 0) + (hasMotion(ex.id) ? 0 : 1) + (ex.timed ? 0 : 1);
   const all = Object.entries(EXERCISES)
@@ -215,7 +210,7 @@ function exRowHTML(ex, picked, groupId) {
   </div>`;
 }
 
-function groupSectionHTML(groupId, picked, recs) {
+function groupSectionHTML(groupId, picked, recs, week) {
   const g = GROUP(groupId);
   const all = pickForGroup(groupId, Infinity);
   const picks = _showAll ? all.slice(0, 30) : all.slice(0, 5);
@@ -235,16 +230,18 @@ function groupSectionHTML(groupId, picked, recs) {
       <div>
         <div class="bm-panel-title">${g.label}</div>
         <div class="bm-recov bm-${rec.tone}">${rec.label}</div>
+        ${week[groupId] ? `<div class="bm-recov">${week[groupId].done} sets this week, aim for ${week[groupId].lo} to ${week[groupId].hi}</div>` : ''}
       </div>
       <button class="btn btn-ghost btn-sm" onclick="bodyMapTap('${groupId}')">Remove</button>
     </div>
+    <div class="bm-feel" role="group" aria-label="How ${g.label} feels">${[['sore', 'Feels sore'], ['fresh', 'Feels fresh']].map(([v, l]) => { const on = recs.find((r) => r.id === groupId)?.said === v; return `<button class="seg-btn${on ? ' active' : ''}" aria-pressed="${on}" onclick="bodyMapFeel('${groupId}','${on ? '' : v}')">${l}</button>`; }).join('')}</div>
     <div class="bm-ex-list">${picks.map((ex) => exRowHTML(ex, picked, groupId)).join('')}</div>
   </div>`;
 }
 
 // Nothing chosen: what is fresh, and every muscle to pick from.
 function freshHTML(recs) {
-  const split = freshSplit(recs);
+  const split = freshSplit(recs, Date.now(), needNow());
   return `
   <div class="card">
     <div class="card-head"><h2>${split ? `Fresh for ${split.id === 'legs' ? 'legs' : `${/^[aeiou]/.test(split.id) ? 'an' : 'a'} ${split.id} session`}` : 'Take it easy'}</h2></div>
@@ -287,10 +284,10 @@ function panelHTML(recs = recoveryNow()) {
     <div class="dim fs11 tc" style="margin-top:8px">Holds open a timer · ▶ on any stretch for its demo and steps</div>
   </div>`;
   }
-  const session = selectedExercises(recs), picked = new Set(session.map((e) => e.id));
+  const picks = selectedExercises(recs), fit = fitToday(picks), session = fit.list, picked = new Set(picks.map((e) => e.id));
+  const week = Object.fromEntries(weekNow().map((w) => [w.id, w]));
   const anyMore = chosen.some(id => pickForGroup(id, Infinity).length > 5);
   const labels = chosen.map((id, i) => { const l = GROUP(id)?.label || ''; return i ? l.toLowerCase() : l; }).join(', ');
-  const sets = session.reduce((n, e) => n + e.sets, 0);
   return `
   <div class="bm-panel card">
     <div class="bm-panel-head">
@@ -298,32 +295,20 @@ function panelHTML(recs = recoveryNow()) {
       <button class="btn btn-ghost btn-sm" onclick="bodyMapClearSel()">Clear</button>
     </div>
     ${session.length ? `
-    <div class="today-stats"><div><b>${session.length}</b><span>exercise${session.length === 1 ? '' : 's'}</span></div><div><b>${sets}</b><span>sets</span></div><div><b>${Math.max(5, Math.round((sets * 120 + 300) / 300) * 5)}</b><span>min</span></div></div>
+    ${sessionStatsHTML(session)}
+    ${fitNoteHTML(fit)}
     <div class="bm-panel-actions">
       <button class="btn btn-fire btn-lg" onclick="bodyMapStartSel()">Start workout</button>
       <button class="btn btn-secondary btn-lg" onclick="bodyMapAddSel()">Save for later</button>
     </div>
     ${sessionBriefHTML(session, { rec: recs })}
     <h3 class="brief-h">Exercises</h3>
-    <div class="ex-list">${session.map((e) => sessionRowHTML(e, { below: loadText(setPlan({ ...EXERCISES[e.id], id: e.id })).replace(/ × .*/, '') })).join('')}</div>` : '<p class="dim">Nothing picked yet. Add exercises below.</p>'}
+    <div class="ex-list">${exRowsHTML(session, (e) => ({ below: loadText(setPlan({ ...EXERCISES[e.id], id: e.id })).replace(/ × .*/, '') }))}</div>` : '<p class="dim">Nothing picked yet. Add exercises below.</p>'}
   </div>
   <div class="bm-panel card">
     <h2 class="bm-title">Change the exercises</h2>
-    ${chosen.map((id) => groupSectionHTML(id, picked, recs)).join('')}
+    ${chosen.map((id) => groupSectionHTML(id, picked, recs, week)).join('')}
     ${anyMore ? `<button class="btn btn-ghost btn-sm bm-more" onclick="bodyMapToggleAll()">${_showAll ? 'Show fewer' : 'Show more per muscle'}</button>` : ''}
-  </div>`;
-}
-
-// ── SESSION TRAY (add-to-session mode) ───────────────────────────────────────
-function trayHTML() {
-  const t = tray();
-  if (!t.length) return '';
-  return `
-  <div class="bm-tray card">
-    <div class="card-head"><h2>Saved session</h2><button class="sec-link" onclick="bodyMapClearTray()">Clear</button></div>
-    <p class="rec-lead">${t.length} exercise${t.length === 1 ? '' : 's'}</p>
-    ${sessionFactsHTML(t)}
-    <button class="btn ${sel().length ? 'btn-secondary' : 'btn-fire'} btn-lg w100" onclick="bodyMapStartTray()">Start saved session</button>
   </div>`;
 }
 
@@ -356,7 +341,7 @@ export function renderBodyMap() {
     ${chips}
   </div>
   <div id="bm-panel-slot">${panelHTML(recs)}</div>
-  <div id="bm-tray-slot">${_mode === 'train' ? trayHTML() : ''}</div>`;
+`;
 }
 
 function rerender() {
@@ -420,13 +405,11 @@ function selectedExercises(recs = recoveryNow()) {
   return out;
 }
 
+const _selName = () => { const l = sel().map((id) => GROUP(id)?.label).filter(Boolean); return l.length === 1 ? `${l[0]} session` : l.map((x, i) => (i ? x.toLowerCase() : x)).join(', '); };
 window.bodyMapStartSel = () => {
-  const chosen = sel();
-  const exercises = selectedExercises();
+  const chosen = sel().slice(), label = _selName();
+  const exercises = forLogger(fitToday(selectedExercises()).list);
   if (!exercises.length) return;
-  const label = chosen.length === 1
-    ? `${GROUP(chosen[0])?.label} session`
-    : chosen.map(id => GROUP(id)?.label).join(', ');
   state.bodyMapSel = []; clearPicks();
   save();
   window.startActiveWorkout(`bodymap-${chosen.join('-')}`, label, exercises, 'strength');
@@ -434,27 +417,14 @@ window.bodyMapStartSel = () => {
 
 window.bodyMapAddSel = () => {
   const exercises = selectedExercises();
-  if (!exercises.length) return;
-  const t = tray();
-  const have = new Set(t.map(e => e.id));
-  let added = 0;
-  for (const e of exercises) if (!have.has(e.id)) { t.push(e); added++; }
-  state.bodyMapSel = []; clearPicks();
-  save();
+  if (exercises.length) saveSession(_selName(), exercises);
+};
+window.bodyMapFeel = (id, to) => {
+  if (!GROUP(id)) return;
+  cue('select');
+  setMuscleFeel(id, to || null);
   rerender();
-  toast(added ? `${added} exercise${added === 1 ? '' : 's'} saved` : 'Already saved');
 };
-
-window.bodyMapStartTray = () => {
-  const t = tray();
-  if (!t.length) return;
-  const exercises = t.slice();
-  state.bodyMapTray = [];
-  save();
-  window.startActiveWorkout('bodymap-session', 'Body map session', exercises, 'strength');
-};
-
-window.bodyMapClearTray = () => { state.bodyMapTray = []; save(); rerender(); };
 
 window.bodyMapMode = (mode) => {
   if (mode !== 'train' && mode !== 'stretch') return;

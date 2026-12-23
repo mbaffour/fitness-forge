@@ -12,7 +12,8 @@ import { cue } from './feedback.js';
 import { exThumbHTML } from './modal.js';
 import { programProgress as progress, sessionKey, requiredItems, sessionMinutes, prescribedSession } from './program-tools.js';
 import { programVisualsHTML } from './program-visuals.js';
-import { exRowHTML, sessionFactsHTML, perHand } from './session-view.js';
+import { exRowHTML, sessionFactsHTML, fitToday, fitNoteHTML, forLogger, perHand } from './session-view.js';
+import { estMinutes } from '../engine/session-fit.js';
 import { programSuggestion, programProfile } from './program-coach.js';
 
 let _tab = 'programs';   // programs | challenges
@@ -49,6 +50,7 @@ const ITEM_LABEL = {
 };
 
 // ── ACTIVE PROGRAM CARD ──────────────────────────────────────────────────────
+const changed = (f) => f.swapped.length || f.dropped.length || f.cut.length || f.added.length;
 function activeHTML() {
   const gp = active();
   if (!gp) return '';
@@ -59,15 +61,17 @@ function activeHTML() {
   const viewWeek = Math.min(p.week, _viewWeek || p.week);
 
   const rows = prog.sessions.map((base, i) => {
-    const s = prescribedSession(prog, i, viewWeek, trainingProfile());
+    const base2 = prescribedSession(prog, i, viewWeek, trainingProfile()), fit = fitToday(base2.exercises);
+    const s = { ...base2, exercises: fit.list };
     const key = sessionKey(viewWeek, i);
     const isDone = (gp.done || []).includes(key);
     return `
     <div class="pg-day ${isDone ? 'is-done' : ''}">
       <div class="pg-day-main">
         <div class="pg-day-name">${isDone ? '✓ ' : ''}${s.label}</div>
-        <div class="pg-day-meta">${s.exercises.length} exercises · ~${sessionMinutes(s)} min</div>
+        <div class="pg-day-meta">${s.exercises.length} exercises · ~${changed(fit) ? estMinutes(s.exercises) : sessionMinutes(s)} min</div>
         ${sessionFactsHTML(s.exercises)}
+        ${changed(fit) && !isDone ? fitNoteHTML(fit) : ''}
       </div>
       ${isDone
         ? `<button class="btn btn-ghost btn-sm" onclick="programUndoSession(${i}, ${viewWeek})">Undo</button>`
@@ -114,7 +118,7 @@ function activeHTML() {
         onclick="programViewWeek(${w})" ${w > p.week ? 'disabled' : ''} aria-label="View week ${w}" aria-pressed="${w === viewWeek}">${w < p.week || complete ? '✓' : w}<span>W${w}</span></button>`).join('')}
     </div>
     ${complete ? `<div class="pg-done-banner">🏆 Program complete — ${prog.goal}. Pick a new target below.</div>` : ''}
-    <div class="sec-head" style="margin:18px 0 10px">Week ${viewWeek} sessions</div>
+    <div class="sec-head" style="margin:18px 0 10px">Week ${viewWeek} sessions<button class="sec-link" onclick="openAdjustToday()">Adjust today</button></div>
     <div class="pg-days">${rows}</div>
 
     ${miles ? `<div class="sec-head" style="margin:18px 0 10px">Milestones</div><div class="pg-miles">${miles}</div>` : ''}
@@ -421,13 +425,7 @@ window.programStartSession = (idx, week = null) => {
   const viewWeek = Math.min(p.week, Math.max(1, Number(week) || p.week));
   const sess = prescribedSession(prog, idx, viewWeek, trainingProfile());
   if (!sess) return;
-  const exercises = sess.exercises.map(e => ({
-    id: e.id,
-    name: EXERCISES[e.id]?.name || e.id,
-    sets: e.sets,
-    reps: e.reps,
-    muscle: EXERCISES[e.id]?.muscle || '',
-  }));
+  const exercises = forLogger(fitToday(sess.exercises).list);
   // Progress is earned only when working sets are saved.
   const key = sessionKey(viewWeek, idx);
   window.startActiveWorkout(`program-${prog.id}-${key}`, `${prog.name} · ${sess.label}`, exercises, 'strength', prog.overload ? {

@@ -10,7 +10,7 @@ import { EQUIP_ITEMS, LOCATION_PRESETS, MUSCLE_GROUPS, EXERCISES, getExercisesFo
 import { buildFullBodyOverload, OVERLOAD_VARIANTS } from '../engine/generator.js';
 import { suggestNextSet } from '../engine/overload.js';
 import { muscleFigure } from './analytics.js';
-import { exListHTML, sessionBriefHTML, perHand } from './session-view.js';
+import { exListHTML, sessionBriefHTML, sessionStatsHTML, fitNoteHTML, fitToday, forLogger, perHand } from './session-view.js';
 import { sectionHead, icon } from './ui.js';
 
 // Session-local selection (seeded from the active gym profile / onboarding preset).
@@ -62,7 +62,8 @@ export function renderEquipment() {
 
   const coverageGrid = MUSCLE_GROUPS.map((g) => `<div class="mt ${cov[g.id] ? '' : 'is-none'}">${muscleFigure(g.id, cov[g.id] ? 'var(--fire)' : 'var(--body-muscle)')}<span class="mt-name">${g.label}</span><span class="mt-note">${cov[g.id] || 'None'}</span></div>`).join('');
 
-  const exercisesJson = JSON.stringify(_plan.map(ex => ({ id: ex.id, name: ex.name, sets: ex.sets, reps: ex.reps, muscle: ex.muscle }))).replace(/'/g, '&#39;');
+  const fit = fitToday(_plan, { place: false }), session = fit.list;
+  const exercisesJson = JSON.stringify(forLogger(session)).replace(/'/g, '&#39;');
 
   // Saved profiles could be created and switched but never renamed or
   // removed — the handlers existed with no button wired to them.
@@ -103,10 +104,12 @@ ${sectionHead('Session')}
 </div>
 
 <div class="card wo-card">
-  <div class="card-head"><h2>Full body ${OVERLOAD_VARIANTS[_variant].key}</h2><span>${_plan.length} exercises</span></div>
-  ${_plan.length ? `<button class="btn btn-fire btn-lg w100" onclick='window.equipStart(${exercisesJson})'>Start workout</button>
-  ${sessionBriefHTML(_plan)}
-  ${exListHTML(_plan, (ex) => { const t = targetLine(ex); return { below: t.load, extra: t.tag === 'target' ? t.why : '' }; })}` : '<div class="dim tc" style="padding:24px">Select some equipment above to build a session.</div>'}
+  <div class="card-head"><h2>Full body ${OVERLOAD_VARIANTS[_variant].key}</h2></div>
+  ${session.length ? `${sessionStatsHTML(session)}
+  ${fitNoteHTML(fit)}
+  <button class="btn btn-fire btn-lg w100" onclick='window.equipStart(${exercisesJson})'>Start workout</button>
+  ${sessionBriefHTML(session)}
+  ${exListHTML(session, (ex) => { const t = targetLine(ex); return { below: t.load, extra: t.tag === 'target' ? t.why : '' }; })}` : '<div class="dim tc" style="padding:24px">Select some equipment above to build a session.</div>'}
 </div>
 
 ${sectionHead('Coverage with this equipment')}
