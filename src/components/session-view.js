@@ -211,12 +211,12 @@ const TIMES = [20, 30, 45, 60, 75];
 function adjustBody() {
   const m = todayMods(), mine = getOwnedItems().slice().sort().join();
   const chip = (on, label, call) => `<button class="seg-btn${on ? ' active' : ''}" aria-pressed="${on}" onclick="${call}">${label}</button>`;
-  const spots = LOCATION_PRESETS.map((l) => [l.label, `'${l.id}'`]).concat((state.gymProfiles || []).map((g) => [g.name, Number(g.id)]));
+  const spots = LOCATION_PRESETS.map((l) => [l.label, l.id]).concat((state.gymProfiles || []).map((g) => [g.name, Number(g.id)]));
   return `
   <h3 class="brief-h">Time</h3>
   <div class="snd-chips" role="group" aria-label="Time">${chip(!m.minutes, 'As planned', 'adjustToday({ minutes: null })')}${TIMES.map((t) => chip(m.minutes === t, `${t} min`, `adjustToday({ minutes: ${t} })`)).join('')}</div>
   <h3 class="brief-h">Where</h3>
-  <div class="snd-chips" role="group" aria-label="Where">${chip(!m.items, 'My usual gym', 'adjustToday({ items: null })')}${spots.filter(([l, id]) => itemsFor(id)?.slice().sort().join() !== mine).map(([l, id]) => chip(!!m.items && m.place === l, l, `adjustToday({ at: ${id} })`)).join('')}</div>
+  <div class="snd-chips" role="group" aria-label="Where">${chip(!m.items, 'My usual gym', 'adjustToday({ items: null })')}${spots.filter(([l, id]) => itemsFor(id)?.slice().sort().join() !== mine).map(([l, id]) => chip(!!m.items && m.place === l, l, `adjustToday({ at: ${typeof id === 'number' ? id : `'${id}'`} })`)).join('')}</div>
   <div class="snd-row adj-ss"><div><div class="snd-name">Supersets to save time</div><div class="snd-note">Pairs small exercises that use different muscles</div></div><button class="switch" role="switch" aria-checked="${m.supersets}" aria-label="Supersets to save time" onclick="adjustToday({ supersets: ${!m.supersets} })"><i></i></button></div>
   <p class="dim fs13">This is for today only. Your plan stays as it is.</p>`;
 }
