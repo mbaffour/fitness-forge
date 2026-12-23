@@ -8,7 +8,7 @@
 import { EXERCISES, MUSCLE_GROUPS, EQUIPMENT_OPTIONS, EQUIP_ITEMS } from '../data/exercises.js';
 import { exPreviewHTML } from './modal.js';
 import { MOVEMENT_PATTERNS, movementPattern } from './movement-patterns.js';
-import { pageHeader, sectionHead } from './ui.js';
+import { pageHeader, icon } from './ui.js';
 import { addCustomExercise, deleteCustomExercise } from '../store.js';
 
 // Filter state (module-level so it survives re-renders within a visit)
@@ -19,6 +19,7 @@ let _diff  = 'all';
 let _pattern = 'all';
 let _collection = 'all';
 let _shown = 60;
+let _open = false;   // the filter panel
 const attr = value => String(value).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
 
 const DIFF_OPTIONS = [
@@ -71,12 +72,12 @@ function _resultsHTML() {
   const list = _filtered();
   if (!list.length) {
     return `<div class="card tc p-6"><div style="font-size:40px;margin-bottom:12px">🔍</div>
-      <div class="dim fs13">No exercises match. Try clearing a filter.</div></div>`;
+      <div class="dim fs13" style="margin-bottom:16px">No exercises match.</div>
+      ${_active().length || _q ? '<button class="btn btn-secondary" onclick="libClear()">Clear search and filters</button>' : ''}</div>`;
   }
   const shown = list.slice(0, _shown);
   const more  = list.length - shown.length;
   return `
-<div class="dim fs12" style="margin-bottom:12px">${list.length} exercise${list.length === 1 ? '' : 's'}${more > 0 ? ` · showing ${shown.length}` : ''}</div>
 <div class="lib-grid">${shown.map(([id, ex]) => _cardHTML(id, ex)).join('')}</div>
 ${more > 0 ? `<button class="btn btn-secondary lib-load-more" onclick="libLoadMore()">Show ${Math.min(_CAP, more)} more · ${more} remaining</button>` : ''}`;
 }
@@ -84,7 +85,40 @@ ${more > 0 ? `<button class="btn btn-secondary lib-load-more" onclick="libLoadMo
 function _refreshResults() {
   const el = document.getElementById('lib-results');
   if (el) el.innerHTML = _resultsHTML();
+  _refreshBar();
 }
+
+// What is narrowing the list, as [label, handler to undo it]. Muscle is left
+// out: its row is always on screen.
+function _active() {
+  return [
+    _collection === 'coached' && ['Coached', "libSetCollection('all')"],
+    _pattern !== 'all' && [MOVEMENT_PATTERNS.find((p) => p.id === _pattern)?.label, "libSetPattern('all')"],
+    _equip !== 'all' && [EQUIPMENT_OPTIONS.find((o) => o.id === _equip)?.label, "libSetEquip('all')"],
+    _diff !== 'all' && [DIFF_OPTIONS.find((o) => o.id === _diff)?.label, "libSetDiff('all')"],
+  ].filter(Boolean);
+}
+const _filterBtn = () => { const n = _active().length; return `${icon('sliders-horizontal')}<span>Filters</span>${n ? `<b>${n}</b>` : ''}`; };
+function _barHTML() {
+  const n = _filtered().length;
+  return `<span>${n.toLocaleString()} exercise${n === 1 ? '' : 's'}</span>${_active().map(([l, fn]) => `<button class="lib-on" onclick="${fn}" aria-label="Remove filter: ${l}">${l} ✕</button>`).join('')}
+  <button class="sec-link" onclick="libOpenCreate()">Create your own</button>`;
+}
+function _refreshBar() {
+  const bar = document.getElementById('lib-bar'); if (bar) bar.innerHTML = _barHTML();
+  const b = document.getElementById('lib-filter-btn'); if (b) b.innerHTML = _filterBtn();
+  const d = document.getElementById('lib-done'); if (d) d.textContent = `Show ${_filtered().length.toLocaleString()} exercises`;
+}
+window.libToggleFilters = () => {
+  _open = !_open;
+  const p = document.getElementById('lib-panel'); if (p) p.hidden = !_open;
+  document.getElementById('lib-filter-btn')?.setAttribute('aria-expanded', String(_open));
+};
+window.libClear = () => {
+  _q = ''; _grp = _equip = _diff = _pattern = _collection = 'all'; _shown = _CAP;
+  const i = document.querySelector('#page-library .lib-search'); if (i) i.value = '';
+  _refreshChips(); _refreshResults();
+};
 
 function _refreshChips() {
   document.querySelectorAll('#lib-pattern-seg .seg-btn').forEach(b => { b.classList.toggle('active', b.dataset.pattern === _pattern); b.setAttribute('aria-pressed', String(b.dataset.pattern === _pattern)); });
@@ -93,10 +127,10 @@ function _refreshChips() {
     btn.classList.toggle('active', btn.dataset.grp === _grp);
   });
   document.querySelectorAll('#lib-equip-seg .seg-btn').forEach(btn => {
-    btn.classList.toggle('active', btn.dataset.equip === _equip);
+    btn.classList.toggle('active', btn.dataset.equip === _equip); btn.setAttribute('aria-pressed', String(btn.dataset.equip === _equip));
   });
   document.querySelectorAll('#lib-diff-seg .seg-btn').forEach(btn => {
-    btn.classList.toggle('active', btn.dataset.diff === _diff);
+    btn.classList.toggle('active', btn.dataset.diff === _diff); btn.setAttribute('aria-pressed', String(btn.dataset.diff === _diff));
   });
 }
 
@@ -201,40 +235,29 @@ window.libOpenCreate = () => {
 };
 
 export function renderLibrary() {
-  const total = Object.keys(EXERCISES).length;
+  const row = (label, id, body) => `<div class="lib-frow"><div class="label">${label}</div><div id="${id}" class="seg">${body}</div></div>`;
+  const b = (attrName, val, cur, fn, label) => `<button class="seg-btn ${cur === val ? 'active' : ''}" data-${attrName}="${val}" onclick="${fn}('${val}')" aria-pressed="${cur === val}">${label}</button>`;
   return `
-${pageHeader('Exercise Library', { eyebrow: 'Reference', sub: `${total} exercises · cues, mistakes & demos — tap any card` })}
+${pageHeader('Exercise Library')}
 
-<div style="display:flex;gap:8px;align-items:center;margin-bottom:var(--s-4)">
-  <input type="search" class="lib-search" style="margin:0;flex:1" placeholder="Search exercises… (press / anywhere)"
-         value="${attr(_q)}" oninput="libSetQ(this.value)" aria-label="Search exercises">
-  <button class="btn btn-fire" style="white-space:nowrap" onclick="libOpenCreate()">＋ Create</button>
+<div class="lib-top">
+  <input type="search" class="lib-search" placeholder="Search exercises" value="${attr(_q)}" oninput="libSetQ(this.value)" aria-label="Search exercises">
+  <button class="btn btn-secondary lib-filter-btn" id="lib-filter-btn" onclick="libToggleFilters()" aria-expanded="${_open}" aria-controls="lib-panel">${_filterBtn()}</button>
 </div>
 
-<div class="lib-filters">
-  <div id="lib-collection-seg" class="seg" style="margin-bottom:10px">
-    <button class="seg-btn ${_collection === 'all' ? 'active' : ''}" data-collection="all" onclick="libSetCollection('all')" aria-pressed="${_collection === 'all'}">All exercises</button>
-    <button class="seg-btn ${_collection === 'coached' ? 'active' : ''}" data-collection="coached" onclick="libSetCollection('coached')" aria-pressed="${_collection === 'coached'}">New coached movements · ${Object.values(EXERCISES).filter(e => e.coached).length}</button>
-  </div>
-  <div id="lib-pattern-seg" class="seg lib-pattern-seg" style="margin-bottom:10px">
-    <button class="seg-btn ${_pattern === 'all' ? 'active' : ''}" data-pattern="all" onclick="libSetPattern('all')" aria-pressed="${_pattern === 'all'}">All patterns</button>
-    ${MOVEMENT_PATTERNS.map(p => `<button class="seg-btn ${_pattern === p.id ? 'active' : ''}" data-pattern="${p.id}" onclick="libSetPattern('${p.id}')" aria-pressed="${_pattern === p.id}">${p.label}</button>`).join('')}
-  </div>
-  <div id="lib-equip-seg" class="seg" style="margin-bottom:10px">
-    <button class="seg-btn ${_equip === 'all' ? 'active' : ''}" data-equip="all" onclick="libSetEquip('all')">All Equipment</button>
-    ${EQUIPMENT_OPTIONS.map(o => `
-      <button class="seg-btn ${_equip === o.id ? 'active' : ''}" data-equip="${o.id}" onclick="libSetEquip('${o.id}')">${o.label}</button>`).join('')}
-  </div>
-  <div id="lib-diff-seg" class="seg" style="margin-bottom:10px">
-    ${DIFF_OPTIONS.map(o => `
-      <button class="seg-btn ${_diff === o.id ? 'active' : ''}" data-diff="${o.id}" onclick="libSetDiff('${o.id}')">${o.label}</button>`).join('')}
-  </div>
-  <div id="lib-grp-chips" class="lib-chips">
-    <button class="lib-chip ${_grp === 'all' ? 'active' : ''}" data-grp="all" onclick="libSetGrp('all')">All</button>
-    ${MUSCLE_GROUPS.map(g => `
-      <button class="lib-chip ${_grp === g.id ? 'active' : ''}" data-grp="${g.id}" style="--chip:${g.color}" onclick="libSetGrp('${g.id}')">${g.label}</button>`).join('')}
-  </div>
+<div class="lib-panel card" id="lib-panel" ${_open ? '' : 'hidden'}>
+  ${row('Movement', 'lib-pattern-seg', b('pattern', 'all', _pattern, 'libSetPattern', 'Any') + MOVEMENT_PATTERNS.map((p) => b('pattern', p.id, _pattern, 'libSetPattern', p.label)).join(''))}
+  ${row('Equipment', 'lib-equip-seg', b('equip', 'all', _equip, 'libSetEquip', 'Any') + EQUIPMENT_OPTIONS.map((o) => b('equip', o.id, _equip, 'libSetEquip', o.label)).join(''))}
+  ${row('Level', 'lib-diff-seg', DIFF_OPTIONS.map((o) => b('diff', o.id, _diff, 'libSetDiff', o.id === 'all' ? 'Any' : o.label)).join(''))}
+  ${row('Collection', 'lib-collection-seg', b('collection', 'all', _collection, 'libSetCollection', 'All exercises') + b('collection', 'coached', _collection, 'libSetCollection', `Coached · ${Object.values(EXERCISES).filter((e) => e.coached).length}`))}
+  <button class="btn btn-secondary w100" id="lib-done" onclick="libToggleFilters()">Show ${_filtered().length.toLocaleString()} exercises</button>
 </div>
+
+<div id="lib-grp-chips" class="lib-chips lib-scroll" role="group" aria-label="Muscle">
+  <button class="lib-chip ${_grp === 'all' ? 'active' : ''}" data-grp="all" onclick="libSetGrp('all')">All muscles</button>
+  ${MUSCLE_GROUPS.map((g) => `<button class="lib-chip ${_grp === g.id ? 'active' : ''}" data-grp="${g.id}" onclick="libSetGrp('${g.id}')">${g.label}</button>`).join('')}
+</div>
+<div class="lib-bar" id="lib-bar" aria-live="polite">${_barHTML()}</div>
 
 <div id="lib-results">${_resultsHTML()}</div>
 

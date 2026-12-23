@@ -2,7 +2,7 @@ import { renderOnboarding, renderBuilder } from './components/onboarding.js';
 import { startIconizer, startHolds, startSliders, icon } from './components/ui.js';
 import {
   renderDashboard, renderWorkout, renderSchedule,
-  renderProgress, renderLog, renderSettings,
+  renderProgress, renderHistory, renderCardio, renderSettings,
 } from './components/pages.js';
 import { renderFreestyle } from './components/freestyle.js';
 import { renderCalisthenics } from './components/calisthenics.js';
@@ -189,6 +189,7 @@ const PAGE_META = {
   sleep:        { label: 'Sleep',        icon: '🌙' },
   activity:     { label: 'Activity',     icon: '⚑' },
   body:         { label: 'Body & Metrics', icon: '◉' },
+  history:      { label: 'Workouts',     icon: '≡' },
   cardio:       { label: 'Cardio',       icon: '≡' },
   achievements: { label: 'Rank & Awards', icon: '★' },
   analytics:    { label: 'Analytics',    icon: '◎' },
@@ -208,7 +209,7 @@ const HUBS = [
       { id: 'build', label: 'Build', pages: ['bodymap','stations','equipment','freestyle','calisthenics','hiit'] },
       { id: 'tools', label: 'Tools', pages: ['run','timer','library'] },
     ] },
-  { id: 'log',      label: 'Log',      icon: 'clipboard-list', pages: ['nutrition','fasting','sleep','activity','body','cardio'] },
+  { id: 'log',      label: 'Log',      icon: 'clipboard-list', pages: ['history','cardio','activity','body','nutrition','sleep','fasting'] },
   { id: 'progress', label: 'Progress', icon: 'trending-up', pages: ['progress','analytics','achievements'] },
   { id: 'profile',  label: 'Profile',  icon: 'settings', pages: ['settings'] },
 ];
@@ -248,7 +249,8 @@ const PAGES = {
   sleep:        { render: renderSleep        },
   activity:     { render: renderActivity     },
   body:         { render: renderBodyStats    },
-  cardio:       { render: renderLog          },
+  history:      { render: renderHistory      },
+  cardio:       { render: renderCardio       },
   achievements: { render: renderAchievements },
   analytics:    { render: renderAnalytics    },
   progress:     { render: renderProgress     },
@@ -378,7 +380,8 @@ const PAGE_LABELS = {
   schedule:     'Schedule',
   nutrition:    'Nutrition',    fasting:      'Fasting',
   sleep:        'Sleep',        activity:     'Activity',
-  body:         'Body & Metrics', cardio:       'Cardio Log',
+  body:         'Body & Metrics', cardio:       'Cardio',
+  history:      'Workouts',
   achievements: 'Rank & Awards', analytics:    'Analytics',
   progress:     'Progress',     settings:     'Settings',
 };
@@ -691,8 +694,8 @@ window.logToday = (label, type) => {
 
 window.clearWorkoutLog = () => {
   clearLog();
-  const el = document.getElementById('page-cardio');
-  if (el) el.innerHTML = PAGES.cardio.render();
+  const el = document.getElementById('page-history');
+  if (el) el.innerHTML = PAGES.history.render();
 };
 
 window.resetProgram = () => {

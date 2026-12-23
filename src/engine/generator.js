@@ -3,7 +3,8 @@
 //   Builds a personalized plan from user profile
 // ═══════════════════════════════════════════
 
-import { EXERCISES, CARDIO_STRUCTURES, getExercisesForGroup, rankedForGroup, stapleRank } from '../data/exercises.js';
+import { EXERCISES, CARDIO_STRUCTURES, getExercisesForGroup, rankedForGroup, stapleRank, goalsOf, exerciseAvailable, toItemSet } from '../data/exercises.js';
+import { calorieAdjust } from './bmr.js';
 
 // ── PROGRESSIVE-OVERLOAD FULL-BODY VARIANTS ──
 // Three sessions whose muscle groups, unioned, cover every major group in
@@ -19,26 +20,91 @@ export const OVERLOAD_VARIANTS = [
 function pick(pool, equip, level, count) {
   const diffMap = { beginner: ['beg'], intermediate: ['beg','int'], advanced: ['beg','int','adv'] };
   const allowed = diffMap[level] || ['beg','int'];
+  const owned = toItemSet(equip);
   const filtered = pool.filter(id =>
     EXERCISES[id] &&
     EXERCISES[id].equip.includes(equip) &&
-    allowed.includes(EXERCISES[id].diff)
+    allowed.includes(EXERCISES[id].diff) &&
+    exerciseAvailable(EXERCISES[id], owned)   // the preset list and what a lift needs had drifted apart
   );
   // Shuffle and take count
   return filtered.sort(() => Math.random() - 0.5).slice(0, count);
 }
 
+// Held for time: a rep count makes no sense beside them.
+const HOLDS = { plank: '30–45s', side_plank: '20–30s', hollow: '20–30s', wg_superman_hold: '20–30s', wg_wall_sit: '30–45s' };
+
+// What someone with no equipment can really do for the upper body, easiest
+// first. The bulk libraries mark sled rows, strap rows and band-assisted
+// pull-ups as needing nothing, so ranking them gave those to people with no kit,
+// and the curated pools need at least a bar: a bodyweight Pull day was empty.
+// Checked one by one: floor, wall, door frame or towel only.
+const NO_KIT = {
+  chest:     ['pushup', 'fx_Push_Up_Wide', 'fx_Decline_Push_Up'],
+  shoulders: ['wg_plank_shoulder_tap', 'wg_feet_elevated_pike_push_up'],
+  triceps:   ['fx_Incline_Push_Up_Close_Grip', 'fx_Push_Ups___Close_Triceps_Position'],
+  back:      ['wg_doorway_row', 'wg_superman_hold', 'wg_reverse_snow_angel'],
+  biceps:    ['wg_towel_row', 'wg_doorway_row'],
+  traps:     ['wg_prone_y_raise', 'wg_prone_t_raise'],
+  forearms:  ['wg_towel_row'],
+};
+// Too hard to hand a beginner, whatever the source library says.
+const NOT_FIRST = ['wg_feet_elevated_pike_push_up', 'fx_Push_Ups___Close_Triceps_Position', 'fx_Decline_Push_Up'];
+const noKit = (group, level) => (NO_KIT[group] || []).filter((id) => EXERCISES[id] && !(level === 'beginner' && NOT_FIRST.includes(id)));
+
+// A session that came out thin is filled from a list of its own kind.
+const FILL_PUSH = ['ohp_db', 'db_fly', 'front_raise', 'tri_oh'];
+const FILL_PULL = ['row_db', 'row_chest', 'rear_delt_fly', 'shrug_db', 'curl_hammer', 'curl_db'];
+function topUp(list, ids, equip, level, min = 4) {
+  const out = list.filter(Boolean), owned = toItemSet(equip);
+  const pool = owned.size ? ids.filter((id) => exerciseAvailable(EXERCISES[id], owned)) : ids === FILL_PUSH
+    ? ['chest', 'shoulders', 'triceps'].flatMap((x) => noKit(x, level)) : ['back', 'biceps', 'traps'].flatMap((x) => noKit(x, level));
+  for (const id of pool) if (out.length < min && !out.some((e) => e.id === id)) out.push(exRow(id, '3', '10–12', '60s', ''));
+  return out;
+}
+
 function exRow(id, sets, reps, rest, note='') {
   const ex = EXERCISES[id];
   if (!ex) return null;
+  if (HOLDS[id] && !/s$/.test(reps)) reps = HOLDS[id];
   return { id, name: ex.name, muscle: ex.muscle, sets, reps, rest, note };
+}
+
+// ── GOALS ──
+// `goal` is one id or a list. Each goal changes something different, so several
+// add up instead of one winning:
+//   get_stronger  heavier, lower-rep main lifts from the start
+//   build_muscle  extra arm and isolation work
+//   lose_fat      more leg work, shorter rests between small exercises
+//   athletic      single-leg work, and jumps from phase 3
+//   general       the balanced base every plan starts from
+const has = (goal, id) => [].concat(goal).includes(id);
+const SINGLE_LEG = ['lunge_db', 'lunge_bw', 'stepup', 'bss'];
+
+// The scheme for a main lift. Only a loaded one: five squats with no weight
+// trains nothing.
+function mainScheme(id, s, goal, phase) {
+  if (!has(goal, 'get_stronger') || phase > 2 || !EXERCISES[id]?.requires?.length) return s;
+  return { ...s, sets: '4', reps: phase === 1 ? '6–8' : '5–6', rest: '2.5 min' };
+}
+const finish = (list, goal) => list.filter(Boolean).map((e) => (has(goal, 'lose_fat') && e.rest === '60s' ? { ...e, rest: '45s' } : e));
+
+/** What the chosen goals do to the plan, in words, for the quiz and Settings. */
+export function goalNotes(goals, level) {
+  const kcal = calorieAdjust(goals);
+  return [
+    has(goals, 'get_stronger') && 'heavier, lower-rep main lifts',
+    has(goals, 'build_muscle') && 'extra arm and isolation work',
+    has(goals, 'lose_fat') && 'shorter rests',
+    has(goals, 'athletic') && (level === 'beginner' ? 'single-leg work' : 'single-leg work, and jumps from phase 3'),
+    kcal ? `about ${Math.abs(kcal)} calories a day ${kcal < 0 ? 'under' : 'over'} maintenance` : 'calories at maintenance',
+  ].filter(Boolean);
 }
 
 // ── WORKOUT BUILDERS ──
 
 function buildLower(equip, level, goal, phase) {
-  const isStrength = goal === 'get_stronger';
-  const isFat      = goal === 'lose_fat';
+  const isFat = has(goal, 'lose_fat'), sporty = has(goal, 'athletic');
 
   // Phase determines set/rep scheme
   const schemes = [
@@ -51,24 +117,27 @@ function buildLower(equip, level, goal, phase) {
 
   const squatPool = ['squat_bb','squat_front','squat_db','squat_bw','bss','hack_squat'];
   const hingPool  = ['rdl_bb','rdl_db','deadlift','trap_dl','good_morning'];
-  const accPool   = ['legpress','lunge_db','lunge_bw','lunge_bb','stepup','leg_ext'];
+  const accPool   = sporty ? SINGLE_LEG : ['legpress','lunge_db','lunge_bw','lunge_bb','stepup','leg_ext'];
   const isoPool   = ['legcurl','hipthrust_bb','hipthrust_bw','calfr_bb','calfr_bw','seated_calf','glute_kickback','hip_abduction','hip_adduction'];
   const corePool  = ['plank','deadbug','pallof','hollow','legraise'];
-  const powerPool = ['boxjump','bss'];
 
   const exercises = [];
 
   if (phase === 4 && level === 'advanced' && equip === 'full_gym') {
     exercises.push(exRow('boxjump', '3', '5', '90s', 'Explosive, step down carefully'));
+  } else if (sporty && phase >= 3 && level !== 'beginner') {
+    exercises.push(exRow(equip === 'full_gym' ? 'boxjump' : 'jump_sq', '3', '5', '90s', 'Explosive, full rest between sets'));
   }
 
   const sq = pick(squatPool, equip, level, 1)[0];
-  if (sq) exercises.push(exRow(sq, s.sets, s.reps, s.rest, phase >= 3 ? 'Build toward 1× bodyweight' : 'Focus on depth and control'));
+  const m1 = mainScheme(sq, s, goal, phase);
+  if (sq) exercises.push(exRow(sq, m1.sets, m1.reps, m1.rest, phase >= 3 ? 'Build toward 1× bodyweight' : 'Focus on depth and control'));
 
   const hn = pick(hingPool, equip, level, 1)[0];
-  if (hn) exercises.push(exRow(hn, s.sets, s.reps, s.rest, 'Feel the hamstring stretch'));
+  const m2 = mainScheme(hn, s, goal, phase);
+  if (hn) exercises.push(exRow(hn, m2.sets, m2.reps, m2.rest, 'Feel the hamstring stretch'));
 
-  const acc = pick(accPool, equip, level, isFat ? 2 : 1);
+  const acc = pick(accPool.filter((id) => id !== sq), equip, level, isFat ? 2 : 1);
   acc.forEach(id => exercises.push(exRow(id, '3', '10–12', '60s', 'Control throughout')));
 
   const iso = pick(isoPool, equip, level, 2);
@@ -77,7 +146,7 @@ function buildLower(equip, level, goal, phase) {
   const core = pick(corePool, equip, level, 1)[0];
   if (core) exercises.push(exRow(core, '3', core === 'plank' ? '30–45s' : '10–12', '45s', 'Neutral spine'));
 
-  return exercises.filter(Boolean);
+  return finish(exercises, goal);
 }
 
 function buildUpperPush(equip, level, goal, phase) {
@@ -99,11 +168,12 @@ function buildUpperPush(equip, level, goal, phase) {
 
   // Main chest
   const ch = pick(chestPool, equip, level, 1)[0];
-  if (ch) exercises.push(exRow(ch, s.sets, s.reps, s.rest, phase >= 3 ? 'Build toward 0.85× bodyweight' : 'Control the descent'));
+  const m1 = mainScheme(ch, s, goal, phase);
+  if (ch) exercises.push(exRow(ch, m1.sets, m1.reps, m1.rest, phase >= 3 ? 'Build toward 0.85× bodyweight' : 'Control the descent'));
 
   // Incline if full gym
   if (equip === 'full_gym' && level !== 'beginner') {
-    const inc = pick(['incline_bb','incline_db'], equip, level, 1)[0];
+    const inc = pick(['incline_bb','incline_db'].filter((id) => id !== ch), equip, level, 1)[0];
     if (inc) exercises.push(exRow(inc, '3', '8–10', '90s', '30-degree angle'));
   }
 
@@ -118,13 +188,13 @@ function buildUpperPush(equip, level, goal, phase) {
   }
 
   // Delts
-  exercises.push(exRow('lat_raise', '3', '12–15', '60s', 'Light, strict form'));
+  if (exerciseAvailable(EXERCISES.lat_raise, toItemSet(equip))) exercises.push(exRow('lat_raise', '3', '12–15', '60s', 'Light, strict form'));
 
   // Tricep
-  const tri = pick(triPool, equip, level, goal === 'build_muscle' ? 2 : 1);
+  const tri = pick(triPool, equip, level, has(goal, 'build_muscle') ? 2 : 1);
   tri.forEach(id => exercises.push(exRow(id, '3', '10–12', '60s', '')));
 
-  return exercises.filter(Boolean);
+  return finish(topUp(exercises, FILL_PUSH, equip, level), goal);
 }
 
 function buildUpperPull(equip, level, goal, phase) {
@@ -145,10 +215,11 @@ function buildUpperPull(equip, level, goal, phase) {
   const exercises = [];
 
   const pull = pick(pullPool, equip, level, 1)[0];
-  if (pull) exercises.push(exRow(pull, s.sets, s.reps, s.rest, level === 'beginner' ? 'Use lat pulldown if needed' : 'Full ROM'));
-
   const row1 = pick(rowPool, equip, level, 1)[0];
-  if (row1) exercises.push(exRow(row1, s.sets, s.reps, '90s', 'Squeeze shoulder blades'));
+  const m1 = mainScheme(pull, s, goal, phase), m2 = mainScheme(row1, s, goal, phase);
+  if (pull) exercises.push(exRow(pull, m1.sets, m1.reps, m1.rest, level === 'beginner' ? 'Use lat pulldown if needed' : 'Full ROM'));
+
+  if (row1) exercises.push(exRow(row1, m2.sets, m2.reps, m2 === s ? '90s' : m2.rest, 'Squeeze shoulder blades'));
 
   if (level !== 'beginner') {
     const row2 = pick(rowPool.filter(r => r !== row1), equip, level, 1)[0];
@@ -159,15 +230,15 @@ function buildUpperPull(equip, level, goal, phase) {
     exercises.push(exRow('face_pull', '3', '15–20', '60s', 'External rotation at top — shoulder health'));
   }
 
-  if (goal === 'build_muscle' || phase >= 2) {
+  if (has(goal, 'build_muscle') || phase >= 2) {
     const sh = pick(shruPool, equip, level, 1)[0];
     if (sh) exercises.push(exRow(sh, '3', '12–15', '60s', 'Hold at top'));
   }
 
-  const curl = pick(curlPool, equip, level, goal === 'build_muscle' ? 2 : 1);
+  const curl = pick(curlPool, equip, level, has(goal, 'build_muscle') ? 2 : 1);
   curl.forEach(id => exercises.push(exRow(id, '3', '10–12', '60s', 'No swinging')));
 
-  return exercises.filter(Boolean);
+  return finish(topUp(exercises, FILL_PULL, equip, level), goal);
 }
 
 function buildFullBody(equip, level, goal, phase) {
@@ -185,6 +256,10 @@ function buildFullBody(equip, level, goal, phase) {
 // exercises.js so Overload, Freestyle and Body Map all agree; the choice stays
 // random *within* the best tier so sessions still vary between shuffles.
 function pickForGroup(group, equip, level, used) {
+  if (!toItemSet(equip).size && NO_KIT[group]) {
+    const left = noKit(group, level).filter((id) => !used.has(id));
+    return left.length ? { id: left[0], ...EXERCISES[left[0]] } : null;
+  }
   const all = rankedForGroup(getExercisesForGroup(group, equip, level), group);
   let pool = all.filter(e => !used.has(e.id));
   if (!pool.length) pool = all;
@@ -211,20 +286,27 @@ export function buildFullBodyOverload(equip, level, goal, phase, variant) {
 
   const used = new Set();
   const exercises = [];
+  const legs = v.groups.includes('quads'), sporty = has(goal, 'athletic');
+  if (sporty && legs && phase >= 3 && level !== 'beginner') { used.add('jump_sq'); exercises.push(exRow('jump_sq', '3', '5', '90s', 'Explosive, full rest between sets')); }
+  let main = 0;
   v.groups.forEach(group => {
-    const ex = pickForGroup(group, equip, level, used);
+    const single = sporty && group === 'quads' && getExercisesForGroup(group, equip, level).filter((e) => SINGLE_LEG.includes(e.id) && !used.has(e.id));
+    const ex = single?.length ? single[Math.floor(Math.random() * single.length)] : pickForGroup(group, equip, level, used);
     if (!ex) return;
     used.add(ex.id);
     const isIso = ex.type === 'isolation';
+    // The first two loaded compounds of the day are its main lifts.
+    const m = !isIso && main < 2 && !SINGLE_LEG.includes(ex.id) ? mainScheme(ex.id, s, goal, phase) : s;
+    if (m !== s) main++;
     exercises.push(exRow(
       ex.id,
-      isIso ? '3' : s.sets,
-      isIso ? '12–15' : s.reps,
-      isIso ? '60s' : s.rest,
+      isIso ? (has(goal, 'build_muscle') ? '4' : '3') : m.sets,
+      isIso ? '12–15' : m.reps,
+      isIso ? '60s' : m.rest,
       isIso ? 'Full range, squeeze the contraction' : 'Progressive overload — beat last session'
     ));
   });
-  return exercises.filter(Boolean);
+  return finish(exercises, goal);
 }
 
 function buildCardioSession(type, level) {
@@ -307,7 +389,7 @@ export function buildPhaseWorkouts(equip, level, goal, splitDays) {
       if (label.includes('full body')) {
         // Guaranteed full-muscle coverage across the three weekly sessions.
         exercises = buildFullBodyOverload(equip, level, goal, p, i);
-      } else if (label.includes('lower')) {
+      } else if (/lower|leg/.test(label)) {
         exercises = buildLower(equip, level, goal, p);
       } else if (label.includes('upper push') || label.includes('push')) {
         exercises = buildUpperPush(equip, level, goal, p);
@@ -331,7 +413,9 @@ export function buildPhaseWorkouts(equip, level, goal, splitDays) {
 // ── MAIN GENERATOR ──
 
 export function generateProgram(profile) {
-  const { name, goal, level, equipment, daysPerWeek, cardioLevel, weeks = 16 } = profile;
+  const { name, level, equipment, daysPerWeek, cardioLevel, weeks = 16 } = profile;
+
+  const goal = goalsOf(profile);
 
   // Pick split structure
   const splitBuilders = { 3: build3DaySplit, 4: build4DaySplit, 5: build5DaySplit, 6: build6DaySplit };
@@ -341,16 +425,16 @@ export function generateProgram(profile) {
   const phaseWorkouts = buildPhaseWorkouts(equipment, level, goal, splitDays);
 
   // Cardio prescriptions
-  const cardioPrescriptions = buildCardioPrescriptions(level, goal, cardioLevel);
+  const cardioPrescriptions = buildCardioPrescriptions(level, cardioLevel);
 
   // Strength benchmarks (generic, bodyweight-relative)
-  const benchmarks = buildBenchmarks(level, goal, equipment);
+  const benchmarks = buildBenchmarks(equipment);
 
   // Targets
-  const targets = buildTargets(goal, level);
+  const targets = buildTargets(goal);
 
   return {
-    profile: { name, goal, level, equipment, daysPerWeek, cardioLevel, weeks },
+    profile: { name, goal: goal[0], goals: goal, level, equipment, daysPerWeek, cardioLevel, weeks },
     splitDays,
     phaseWorkouts,
     cardioPrescriptions,
@@ -361,7 +445,7 @@ export function generateProgram(profile) {
   };
 }
 
-function buildCardioPrescriptions(level, goal, cardioLevel) {
+function buildCardioPrescriptions(level, cardioLevel) {
   if (cardioLevel === 'none') return [];
 
   const prescriptions = [];
@@ -393,7 +477,7 @@ function buildCardioPrescriptions(level, goal, cardioLevel) {
   return prescriptions;
 }
 
-function buildBenchmarks(level, goal, equipment) {
+function buildBenchmarks(equipment) {
   if (equipment === 'bodyweight') {
     return [
       { lift: 'Push-Ups',      w1: '3×10', w4: '4×15', w8: '4×20', w12: '3×30', goal: 'Max reps clean form' },
@@ -403,7 +487,6 @@ function buildBenchmarks(level, goal, equipment) {
     ];
   }
 
-  const isStrength = goal === 'get_stronger';
   return [
     { lift: 'Back Squat',   w1: 'BW×0.5', w4: 'BW×0.6', w8: 'BW×0.8', w12: 'BW×0.9',  goal: '1× bodyweight' },
     { lift: 'Deadlift',     w1: 'BW×0.6', w4: 'BW×0.8', w8: 'BW×1.0', w12: 'BW×1.1',  goal: '1.25× bodyweight' },
@@ -413,38 +496,46 @@ function buildBenchmarks(level, goal, equipment) {
   ];
 }
 
-function buildTargets(goal, level) {
+// What to aim for. Each line has a topic, so two goals that both have something
+// to say about protein or sleep say it once.
+export function buildTargets(goals) {
+  const g = goalsOf({ goals: [].concat(goals) });
   const map = {
-    build_muscle: [
-      'Increase muscle mass via progressive overload',
-      'Hit 0.7–1g protein per lb bodyweight daily',
-      'Add weight or reps each week to compounds',
-      'Sleep 7–9 hrs/night for optimal recovery',
-    ],
     lose_fat: [
-      'Preserve muscle while in a calorie deficit',
-      'Stay in 300–500 kcal daily deficit',
-      'Maintain protein at 0.8–1g per lb bodyweight',
-      'Prioritize strength sessions over cardio',
+      ['kcal', g.length > 1 && calorieAdjust(g) === -250 ? 'Stay about 250 kcal under maintenance, so training does not suffer' : 'Stay in 300–500 kcal daily deficit'],
+      ['protein', 'Maintain protein at 0.8–1g per lb bodyweight'],
+      ['keep', 'Preserve muscle while in a calorie deficit'],
+      ['order', 'Prioritize strength sessions over cardio'],
+    ],
+    build_muscle: [
+      ['overload', 'Add weight or reps each week to compounds'],
+      ['protein', 'Hit 0.7–1g protein per lb bodyweight daily'],
+      ['muscle', 'Increase muscle mass via progressive overload'],
+      ['sleep', 'Sleep 7–9 hrs/night for optimal recovery'],
     ],
     get_stronger: [
-      'Build to 1× BW squat, 1.25× BW deadlift',
-      'Train the main compounds 2–3× per week',
-      'Keep reps low (3–6) with heavy loads on key lifts',
-      'Sleep 8–9 hrs — strength gains happen at rest',
-    ],
-    general_fitness: [
-      'Build a consistent 5-day training habit',
-      'Increase weekly step count to 8,000+ / day',
-      'Mix strength, cardio, and mobility each week',
-      'Reduce resting heart rate over 12 weeks',
+      ['lifts', 'Build to 1× BW squat, 1.25× BW deadlift'],
+      ['reps', 'Keep reps low (3–6) with heavy loads on key lifts'],
+      ['freq', 'Train the main compounds 2–3× per week'],
+      ['sleep', 'Sleep 8–9 hrs — strength gains happen at rest'],
     ],
     athletic: [
-      'Improve power and rate of force development',
-      'Add plyometrics and explosive lifts in Phase 3–4',
-      'Prioritize unilateral leg work for sport balance',
-      'Zone 2 cardio 2–3×/week for aerobic base',
+      ['power', 'Improve power and rate of force development'],
+      ['single', 'Prioritize unilateral leg work for sport balance'],
+      ['jumps', 'Add plyometrics and explosive lifts in Phase 3–4'],
+      ['zone2', 'Zone 2 cardio 2–3×/week for aerobic base'],
+    ],
+    general_fitness: [
+      ['habit', 'Build a consistent training habit'],
+      ['steps', 'Increase weekly step count to 8,000+ / day'],
+      ['mix', 'Mix strength, cardio, and mobility each week'],
+      ['hr', 'Reduce resting heart rate over 12 weeks'],
     ],
   };
-  return map[goal] || map['general_fitness'];
+  const each = g.length === 1 ? 4 : g.length === 2 ? 3 : 2, seen = new Set(), out = [];
+  for (const id of Object.keys(map)) if (g.includes(id)) {
+    let n = 0;
+    for (const [topic, text] of map[id]) if (n < each && !seen.has(topic)) { seen.add(topic); out.push(text); n++; }
+  }
+  return out;
 }

@@ -35,24 +35,29 @@ export function calcTDEE(bmr, activityLevel) {
 }
 
 /**
- * Calculate macro targets from TDEE and goal
+ * Daily calories against maintenance for one or several goals.
+ * Losing fat needs a deficit whatever else is chosen, but a smaller one beside
+ * a goal that has to be trained for. Otherwise the largest surplus wins.
+ */
+export function calorieAdjust(goals) {
+  const g = [].concat(goals);
+  if (g.includes('lose_fat')) return g.some((x) => ['build_muscle', 'get_stronger', 'athletic'].includes(x)) ? -250 : -400;
+  const up = { build_muscle: 250, get_stronger: 100, athletic: 200 };
+  return Math.max(0, ...g.map((x) => up[x] || 0));
+}
+
+/**
+ * Calculate macro targets from TDEE and one or several goals
  * Returns { calories, protein, carbs, fat }
  */
-export function calcMacros(tdee, goal, weightLbs) {
+export function calcMacros(tdee, goals, weightLbs) {
   if (!tdee) return null;
+  const g = [].concat(goals);
+  const calories = Math.round(tdee + calorieAdjust(g));
 
-  // Calorie adjustment by goal
-  const calMap = {
-    build_muscle:    Math.round(tdee + 250),
-    lose_fat:        Math.round(tdee - 400),
-    get_stronger:    Math.round(tdee + 100),
-    general_fitness: tdee,
-    athletic:        Math.round(tdee + 200),
-  };
-  const calories = calMap[goal] || tdee;
-
-  // Protein: 0.85g per lb bodyweight
-  const protein = Math.round((weightLbs || 160) * 0.85);
+  // Protein: 0.85g per lb bodyweight, 1g when holding on to muscle in a deficit
+  const keep = g.includes('lose_fat') && (g.includes('build_muscle') || g.includes('get_stronger'));
+  const protein = Math.round((weightLbs || 160) * (keep ? 1 : 0.85));
   // Fat: 25-30% of calories
   const fat = Math.round(calories * 0.27 / 9);
   // Carbs: remainder

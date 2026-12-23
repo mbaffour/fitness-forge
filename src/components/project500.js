@@ -129,10 +129,12 @@ function headerSub(p) {
 function introHTML() {
   return `
 <div class="card p5-intro">
-  <div class="p5-intro-grid">
-    ${P500.phases.map((ph) => `<div class="p5-phase-chip"><span class="label">Phase ${ph.n} · weeks ${ph.weeks[0]}–${ph.weeks[1]}</span><b>${esc(ph.name)}</b><span class="mono fire">${ph.score}${ph.n === 4 ? '' : '+'}</span><span class="muted fs11">${esc(ph.focus)}</span></div>`).join('')}
-  </div>
-  <p class="muted fs12">Five training days, an active-recovery day and a rest day each week. A deload every fourth week, event checks in deload weeks, and a full simulated AFT every twelve. Loads, paces and holds come from <b>your</b> results, not the calendar.</p>
+  <div class="card-head"><h2>Four phases, 52 weeks</h2><span>AFT score</span></div>
+  <ol class="p5-road">${P500.phases.map((ph) => `<li><i>${ph.n}</i><span><b>${esc(ph.name)}</b><small>Weeks ${ph.weeks[0]}–${ph.weeks[1]}</small></span><em>${ph.score}${ph.n === 4 ? '' : '+'}</em></li>`).join('')}</ol>
+  <details class="p5-how"><summary>How it works</summary>
+    <p>Five training days, an active-recovery day and a rest day each week. Every fourth week is lighter and includes event checks, with a full practice test every twelve. Loads, paces and holds come from <b>your</b> results, not the calendar.</p>
+    ${P500.phases.map((ph) => `<p><b>${esc(ph.name)}.</b> ${esc(ph.focus)}</p>`).join('')}
+  </details>
 </div>`;
 }
 

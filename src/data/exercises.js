@@ -28,6 +28,17 @@ export const GOAL_OPTIONS = [
   { id: 'general_fitness', label: 'General Fitness',        desc: 'Health, endurance, tone',       icon: '❤️' },
   { id: 'athletic',        label: 'Athletic Performance',   desc: 'Sport-specific conditioning',   icon: '⚽' },
 ];
+// A person's goals, as valid ids. `profile.goals` is the list; `profile.goal`
+// (its first entry) is what saves from before v3.52 hold, and is kept in step.
+export function goalsOf(profile) {
+  const ids = [].concat(profile?.goals?.length ? profile.goals : profile?.goal);
+  const ok = GOAL_OPTIONS.map((g) => g.id).filter((id) => ids.includes(id));
+  return ok.length ? ok : ['general_fitness'];
+}
+export const goalNames = (profile) => {
+  const n = goalsOf(profile).map((id) => GOAL_OPTIONS.find((g) => g.id === id).label);
+  return n.map((x, i) => (i ? x.toLowerCase() : x[0] + x.slice(1).toLowerCase())).join(', ');
+};
 export const LEVEL_OPTIONS = [
   { id: 'beginner',     label: 'Beginner',     desc: 'Less than 6 months training',       icon: '🌱' },
   { id: 'intermediate', label: 'Intermediate', desc: '6 months – 2 years',                icon: '📈' },
@@ -277,30 +288,31 @@ export const PHASE_DESCS = [
 
 // The individual equipment items a user can own. `bodyweight` is implicit
 // (an exercise with requires:[] needs nothing) and never shown as a chip.
+// `icon` is a name for ui.js icon(), not an emoji.
 export const EQUIP_ITEMS = [
-  { id:'dumbbells',       label:'Dumbbells',      icon:'🏋️' },
-  { id:'barbell',         label:'Barbell',        icon:'🏋️‍♂️' },
-  { id:'bench',           label:'Bench',          icon:'🛋️' },
-  { id:'kettlebell',      label:'Kettlebell',     icon:'🔔' },
-  { id:'resistance_bands',label:'Resistance Bands',icon:'🎗️' },
-  { id:'cable',           label:'Cable Machine',  icon:'🔌' },
-  { id:'pull_up_bar',     label:'Pull-Up Bar',    icon:'🚧' },
-  { id:'machine',         label:'Weight Machines',icon:'⚙️' },
-  { id:'rings_trx',       label:'Rings / TRX',    icon:'💍' },
-  { id:'ab_wheel',        label:'Ab Wheel',       icon:'🎡' },
-  { id:'medicine_ball',   label:'Medicine Ball',  icon:'⚽' },
-  { id:'stability_ball',  label:'Stability Ball', icon:'🔵' },
+  { id:'dumbbells',       label:'Dumbbells',      icon:'dumbbell' },
+  { id:'barbell',         label:'Barbell',        icon:'ff-barbell' },
+  { id:'bench',           label:'Bench',          icon:'ff-bench' },
+  { id:'kettlebell',      label:'Kettlebell',     icon:'ff-kettlebell' },
+  { id:'resistance_bands',label:'Resistance Bands',icon:'ff-band' },
+  { id:'cable',           label:'Cable Machine',  icon:'ff-cable' },
+  { id:'pull_up_bar',     label:'Pull-Up Bar',    icon:'ff-pullup-bar' },
+  { id:'machine',         label:'Weight Machines',icon:'ff-machine' },
+  { id:'rings_trx',       label:'Rings / TRX',    icon:'ff-rings' },
+  { id:'ab_wheel',        label:'Ab Wheel',       icon:'ff-ab-wheel' },
+  { id:'medicine_ball',   label:'Medicine Ball',  icon:'ff-med-ball' },
+  { id:'stability_ball',  label:'Stability Ball', icon:'circle' },
 ];
 const ALL_ITEMS = EQUIP_ITEMS.map(i => i.id);
 
 // One-tap location presets → owned-item sets (Fitbod-style).
 export const LOCATION_PRESETS = [
-  { id:'bodyweight', label:'Bodyweight',   icon:'🤸', items:[] },
-  { id:'home_basic', label:'Home Gym',     icon:'🏠', items:['dumbbells','resistance_bands','pull_up_bar','bench'] },
-  { id:'dumbbells',  label:'Dumbbells',    icon:'💪', items:['dumbbells','bench'] },
-  { id:'kettlebell', label:'Kettlebell',   icon:'🔔', items:['kettlebell'] },
-  { id:'bands',      label:'Bands Only',   icon:'🎗️', items:['resistance_bands'] },
-  { id:'full_gym',   label:'Full Gym',     icon:'🏟️', items:[...ALL_ITEMS] },
+  { id:'bodyweight', label:'Bodyweight',   icon:'person-standing', items:[] },
+  { id:'home_basic', label:'Home Gym',     icon:'house', items:['dumbbells','resistance_bands','pull_up_bar','bench'] },
+  { id:'dumbbells',  label:'Dumbbells',    icon:'dumbbell', items:['dumbbells','bench'] },
+  { id:'kettlebell', label:'Kettlebell',   icon:'ff-kettlebell', items:['kettlebell'] },
+  { id:'bands',      label:'Bands Only',   icon:'ff-band', items:['resistance_bands'] },
+  { id:'full_gym',   label:'Full Gym',     icon:'warehouse', items:[...ALL_ITEMS] },
 ];
 
 // Legacy preset string → owned-item set (keeps getExercisesForGroup callers working).
@@ -717,7 +729,7 @@ export function removeExercise(id) { delete EXERCISES[id]; }
 
 // Normalize an equip argument that may be a legacy preset string, an array, or
 // a Set of item ids, into a Set of owned item ids.
-function toItemSet(equipOrItems) {
+export function toItemSet(equipOrItems) {
   if (equipOrItems instanceof Set) return equipOrItems;
   if (Array.isArray(equipOrItems)) return new Set(equipOrItems);
   return new Set(PRESET_ITEMS[equipOrItems] || []);  // legacy preset string

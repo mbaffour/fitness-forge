@@ -160,11 +160,8 @@ window.deleteCardioEntry = (id) => {
 };
 
 function refreshCardioSection() {
-  // The Log page is mounted as #page-cardio. This looked for #page-log, which
-  // does not exist, so a logged session never appeared until you navigated away.
   const logPage = document.getElementById('page-cardio');
   if (!logPage) return;
-  // Re-render the active tab (cardio)
   const cardioSection = document.getElementById('cardio-section');
   if (cardioSection) {
     cardioSection.innerHTML = renderCardioLog();

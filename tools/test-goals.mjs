@@ -1,0 +1,74 @@
+// Several goals at once: what each one does to the plan, and that they add up.
+// Usage: node tools/test-goals.mjs
+import { goalsOf, goalNames, GOAL_OPTIONS, EXERCISES, exerciseAvailable, toItemSet } from '../src/data/exercises.js';
+import { generateProgram, buildFullBodyOverload, buildTargets, goalNotes } from '../src/engine/generator.js';
+import { calcMacros, calorieAdjust } from '../src/engine/bmr.js';
+
+let pass = 0, fail = 0;
+const ok = (c, m, x = '') => { if (c) pass++; else { fail++; console.log('FAIL', m, x); } };
+const make = (goals, o = {}) => generateProgram({ goals, level: 'intermediate', equipment: 'full_gym', daysPerWeek: 5, cardioLevel: 'light', ...o });
+const day = (p, phase, label) => Object.values(p.phaseWorkouts[`phase${phase}`]).find((d) => d.label === label).exercises;
+
+// reading
+ok(goalsOf({ goal: 'lose_fat' }).join() === 'lose_fat', 'a save with one goal still reads');
+ok(goalsOf({ goals: ['athletic', 'build_muscle', 'x"><img>'] }).join() === 'build_muscle,athletic', 'unknown ids dropped');
+ok(goalsOf(null).join() === 'general_fitness' && goalsOf({ goals: [] }).join() === 'general_fitness', 'nothing chosen');
+ok(goalNames({ goals: ['lose_fat', 'get_stronger'] }) === 'Lose fat, get stronger', 'names', goalNames({ goals: ['lose_fat', 'get_stronger'] }));
+
+// calories: one goal is as it always was
+for (const [g, d] of [['build_muscle', 250], ['lose_fat', -400], ['get_stronger', 100], ['general_fitness', 0], ['athletic', 200]]) ok(calcMacros(2500, g, 180).calories === 2500 + d, `calories ${g}`);
+ok(calorieAdjust(['lose_fat', 'build_muscle']) === -250, 'fat loss with muscle: a smaller deficit');
+ok(calorieAdjust(['lose_fat', 'general_fitness']) === -400, 'general fitness does not soften it');
+ok(calorieAdjust(['get_stronger', 'build_muscle']) === 250, 'surpluses do not stack');
+ok(calcMacros(2500, ['lose_fat', 'build_muscle'], 180).protein === 180 && calcMacros(2500, 'lose_fat', 180).protein === 153, 'more protein to keep muscle in a deficit');
+
+// workouts: random picks, so repeat
+for (let i = 0; i < 60; i++) {
+  const base = make(['general_fitness']), str = make(['get_stronger']), all = make(GOAL_OPTIONS.map((g) => g.id));
+  ok(day(base, 1, 'Lower Body')[0].reps === '10–12', 'base main lift');
+  const s0 = day(str, 1, 'Lower Body')[0];
+  ok(s0.reps === (EXERCISES[s0.id].requires.length ? '6–8' : '10–12'), 'stronger: heavier main lift', JSON.stringify(s0));
+  ok(day(str, 3, 'Lower Body')[0].reps === '4–6', 'later phases keep their own scheme');
+  ok(day(make(['build_muscle']), 1, 'Upper Pull').length > day(base, 1, 'Upper Pull').length, 'muscle: more pulling work');
+  ok(day(make(['lose_fat']), 1, 'Upper Push').every((e) => e.rest !== '60s'), 'fat loss: shorter rests');
+  const mix = make(['get_stronger', 'lose_fat', 'build_muscle']);
+  const push = day(mix, 1, 'Upper Push');
+  ok(push.some((e) => e.rest === '45s') && push.filter((e) => /tri|skull|cgbench|dips/.test(e.id)).length === 2, 'combined: muscle and fat loss both show', JSON.stringify(push));
+  const hn = day(mix, 1, 'Lower Body')[1];
+  ok(hn.reps === '6–8', 'combined: strength shows too', JSON.stringify(hn));
+  ok(/boxjump|jump_sq/.test(day(all, 3, 'Lower Body')[0].id) && !/boxjump|jump_sq/.test(day(all, 1, 'Lower Body')[0].id), 'athletic: jumps from phase 3');
+  for (const p of [1, 2, 3, 4]) for (const d of Object.values(all.phaseWorkouts[`phase${p}`])) {
+    ok(new Set(d.exercises.map((e) => e.id)).size === d.exercises.length, 'no exercise twice', JSON.stringify(d.exercises.map((e) => e.id)));
+    ok(d.exercises.length <= 10 && d.exercises.every((e) => e.sets && e.reps && e.rest), 'a session stays a sane length', d.exercises.length);
+  }
+  const fb = buildFullBodyOverload('dumbbells', 'beginner', ['get_stronger', 'athletic', 'build_muscle'], 1, 0);
+  ok(fb.some((e) => ['lunge_db', 'lunge_bw', 'stepup'].includes(e.id)), 'full body: single-leg work', JSON.stringify(fb.map((e) => e.id)));
+  ok(fb.filter((e) => e.reps === '6–8').length >= 1 && fb.some((e) => e.sets === '4' && e.reps === '12–15'), 'full body: strength and muscle both show', JSON.stringify(fb.map((e) => [e.id, e.sets, e.reps])));
+  ok(!buildFullBodyOverload('bodyweight', 'beginner', ['get_stronger'], 1, 0).some((e) => e.reps === '6–8' && !EXERCISES[e.id].requires.length), 'no low-rep sets without a load');
+  for (const eq of ['full_gym', 'dumbbells', 'home_basic', 'bodyweight']) for (const n of [3, 4, 5, 6]) ok(Object.values(make(['athletic', 'lose_fat'], { equipment: eq, daysPerWeek: n, level: 'beginner' }).phaseWorkouts.phase3).every((d) => d.exercises.length && !d.exercises.some((e) => /boxjump|jump_sq/.test(e.id))), 'beginners get no jumps', `${eq} ${n}`);
+}
+
+// every plan is one the person can do: nothing empty, nothing needing kit they lack
+const NEEDS = /sled|strap|suspended|assisted|sandbag|rope|chin-?up|pull-?up/i;
+for (let i = 0; i < 20; i++) for (const equipment of ['full_gym', 'dumbbells', 'home_basic', 'bodyweight']) for (const level of ['beginner', 'intermediate', 'advanced']) for (const daysPerWeek of [3, 4, 5, 6]) {
+  const p = make([GOAL_OPTIONS[i % 5].id, GOAL_OPTIONS[(i * 2 + 1) % 5].id], { equipment, level, daysPerWeek }), owned = toItemSet(equipment), at = `${equipment} ${level} ${daysPerWeek}`;
+  for (const ph of Object.values(p.phaseWorkouts)) for (const d of Object.values(ph)) {
+    ok(d.exercises.length >= 4, 'at least four exercises', `${at} ${d.label} ${d.exercises.length}`);
+    ok(new Set(d.exercises.map((e) => e.id)).size === d.exercises.length, 'no exercise twice', `${at} ${d.label} ${d.exercises.map((e) => e.id)}`);
+    for (const e of d.exercises) {
+      ok(exerciseAvailable(EXERCISES[e.id], owned), 'has the kit', `${at} ${e.id}`);
+      if (equipment === 'bodyweight') ok(!NEEDS.test(e.name), 'bodyweight means no kit', `${at} ${e.name}`);
+      if (/plank$|superman/i.test(e.name)) ok(/s$/.test(e.reps), 'holds are timed', `${e.name} ${e.reps}`);
+    }
+    if (/leg|lower/i.test(d.label)) ok(!d.exercises.some((e) => (EXERCISES[e.id].groups || [])[0] === 'chest'), 'leg day is legs', `${at} ${d.exercises.map((e) => e.id)}`);
+  }
+}
+
+// targets and words
+ok(buildTargets('build_muscle').length === 4 && buildTargets(['build_muscle', 'lose_fat']).length === 6, 'targets merge');
+const t = buildTargets(GOAL_OPTIONS.map((g) => g.id));
+ok(t.filter((x) => /protein/i.test(x)).length === 1 && t.filter((x) => /sleep/i.test(x)).length <= 1, 'protein and sleep said once', JSON.stringify(t));
+ok(goalNotes(['lose_fat', 'get_stronger']).join().includes('250 calories a day under'), 'notes state the calories');
+
+console.log(fail ? `${fail} failed, ${pass} passed` : `all ${pass} passed`);
+process.exit(fail ? 1 : 0);

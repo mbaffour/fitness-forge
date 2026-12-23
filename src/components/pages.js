@@ -1,14 +1,15 @@
-import { state, save, setPhase, setWeek, logWorkout, clearLog, resetAll, updateProfile, formatWeight, toDisplayWeight, toStoredWeight, weightUnitLabel, displayName, currentStreak, localDateStr, pruneIdMap, cleanCustomExercise, cleanMetricDefs, cleanMetricLog } from '../store.js';
+import { state, save, setPhase, setWeek, logWorkout, clearLog, resetAll, updateProfile, formatWeight, toDisplayWeight, toStoredWeight, weightUnitLabel, displayName, currentStreak, localDateStr, setGoals, pruneIdMap, cleanCustomExercise, cleanMetricDefs, cleanMetricLog } from '../store.js';
 import { rankWidgetHTML } from './achievements.js';
 import { p500DashCardHTML } from './project500.js';
-import { weeklyGoal } from '../engine/gamify.js';
-import { GOAL_OPTIONS, LEVEL_OPTIONS, PHASE_NAMES, PHASE_DESCS, EXERCISES, MUSCLE_GROUPS } from '../data/exercises.js';
+import { weeklyGoal, trainingWeek } from '../engine/gamify.js';
+import { buildPhaseWorkouts, buildTargets, goalNotes } from '../engine/generator.js';
+import { GOAL_OPTIONS, LEVEL_OPTIONS, PHASE_NAMES, PHASE_DESCS, EXERCISES, MUSCLE_GROUPS, goalsOf, goalNames, exerciseAvailable, toItemSet } from '../data/exercises.js';
 import { calcBMR, calcTDEE, calcMacros, ACTIVITY_MULTIPLIERS } from '../engine/bmr.js';
-import { renderCardioLog, scheduleCardioCharts } from './cardio-log.js';
+import { renderCardioLog } from './cardio-log.js';
 import { initStrengthChart, initVolumeChart, initWeeklyFrequencyChart, initMuscleFrequencyChart } from './charts.js';
 import { exPhotoURL, exThumbHTML } from './modal.js';
 import { renderBodyFigures, muscleLoadData } from './analytics.js';
-import { photoLayer } from './ui.js';
+import { photoLayer, pageHeader, toast } from './ui.js';
 import { requestNotifyPermission } from './feedback.js';
 
 const THEMES = [
@@ -23,7 +24,6 @@ const THEMES = [
 ];
 
 // ── HELPERS ──
-const goalLabel  = id => GOAL_OPTIONS.find(g => g.id === id)?.label || id;
 const levelLabel = id => LEVEL_OPTIONS.find(l => l.id === id)?.label || id;
 const equipLabel = (v) => { const t = String(v || '').replace(/_/g, ' ').trim(); return t ? t[0].toUpperCase() + t.slice(1) : ''; };
 function phaseKey(n) { return `phase${n}`; }
@@ -84,7 +84,7 @@ export function renderDashboard() {
   </div>
   ${workoutLog.length ? `
   <section class="dash-recent">
-    <div class="sec-head">Recent${workoutLog.length > 3 ? `<button class="sec-link" onclick="navigate('cardio')">All ${workoutLog.length}</button>` : ''}</div>
+    <div class="sec-head">Recent${workoutLog.length > 3 ? `<button class="sec-link" onclick="navigate('history')">All ${workoutLog.length}</button>` : ''}</div>
     <div class="card list-card">${workoutLog.slice(0, 3).map(logRowHTML).join('')}</div>
   </section>` : ''}
 </div>`;
@@ -139,15 +139,13 @@ const _monday = (d = new Date()) => { const m = new Date(d); m.setHours(0, 0, 0,
 // Monday to Sunday against the person's own goal, the same week and number the
 // training-week streak uses.
 function _weekCardHTML() {
-  const logged = new Set([...(state.sessions || []), ...(state.workoutLog || []), ...(state.cardioLog || [])].map((e) => new Date(e.date).toDateString()));
+  const { trained, count: n, goal } = trainingWeek();
   const mon = _monday(), today = new Date().toDateString();
-  let n = 0;
   const cells = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((l, i) => {
     const d = new Date(mon); d.setDate(mon.getDate() + i);
-    const on = logged.has(d.toDateString()); if (on) n++;
+    const on = trained.has(localDateStr(d));
     return `<div class="wk-day ${on ? 'on' : ''} ${d.toDateString() === today ? 'today' : ''}" title="${d.toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' })}${on ? ', trained' : ''}"><span>${l[0]}</span><i>${on ? '✓' : d.getDate()}</i></div>`;
   }).join('');
-  const goal = weeklyGoal();
   return `<section class="card"><div class="card-head"><h2>This week</h2><span>${n >= goal ? `Goal of ${goal} met` : `${n} of ${goal} days`}</span></div><div class="wk-days">${cells}</div></section>`;
 }
 
@@ -218,7 +216,7 @@ ${todaySchedule?.type === 'cardio' && program.cardioPrescriptions?.length ? rend
 <!-- LOG BUTTON -->
 <div class="wo-acts">
   <button class="btn btn-secondary btn-lg" id="log-btn" onclick="logToday('${todaySchedule?.label || dayName}','${todaySchedule?.type || 'rest'}')">Mark complete</button>
-  <button class="btn btn-secondary btn-lg" onclick="navigate('cardio')">History</button>
+  <button class="btn btn-secondary btn-lg" onclick="navigate('history')">History</button>
 </div>
 
 <!-- Which week you are on is set once and rarely touched, so it sits below
@@ -286,7 +284,7 @@ function renderNonStrengthDay(sched, program) {
   <div class="dim fs13">${sched.type === 'cardio' && program?.cardioPrescriptions?.length
     ? 'See your cardio prescription below ↓'
     : 'Easy movement or full rest — log any cardio you do.'}</div>
-  <button class="btn btn-green btn-sm" style="margin-top:16px" onclick="navigate('cardio');setTimeout(()=>switchLogTab('cardio'),100)">+ Log Cardio →</button>
+  <button class="btn btn-green btn-sm" style="margin-top:16px" onclick="navigate('cardio')">+ Log Cardio →</button>
 </div>`;
 }
 
@@ -469,7 +467,7 @@ ${sessions.length >= 2 ? `
 ` : ''}
 
 <div class="g4 mb24" style="margin-bottom:24px">
-  <div class="stat s-fire"><div class="label">Goal</div><div class="display stat-word">${goalLabel(profile.goal)}</div></div>
+  <div class="stat s-fire"><div class="label">Goals</div><div class="display stat-word">${goalNames(profile)}</div></div>
   <div class="stat s-green"><div class="label">Level</div><div class="display stat-word">${levelLabel(profile.level)}</div></div>
   <div class="stat s-steel"><div class="label">Equipment</div><div class="display stat-word">${equipLabel(profile.equipment) || 'Not set'}</div></div>
   <div class="stat s-ember"><div class="label">PRs</div><div class="display stat-word">${prKeys.length}</div></div>
@@ -544,30 +542,20 @@ ${program.cardioPrescriptions?.length ? `
 `;
 }
 
-// ── LOG (tabbed: Sessions | Cardio) ──
-let activeLogTab = 'sessions';
-
-export function renderLog() {
-  const { workoutLog, cardioLog } = state;
+// ── WORKOUT HISTORY · CARDIO ──
+// These were one page called "Log" under a tab called "Cardio", which opened
+// on strength sessions.
+export function renderHistory() {
+  const { workoutLog } = state;
   return `
-<div class="page-header">
-  <div class="label" style="margin-bottom:6px">Activity</div>
-  <h1 class="display page-title">Log</h1>
-  <div class="page-sub">${workoutLog.length} strength · ${cardioLog.length} cardio sessions</div>
-</div>
-
-<div class="tab-bar mb24" style="margin-bottom:24px">
-  <button class="tab-btn ${activeLogTab === 'sessions' ? 'active' : ''}" onclick="switchLogTab('sessions')">Strength Sessions</button>
-  <button class="tab-btn ${activeLogTab === 'cardio' ? 'active' : ''}" onclick="switchLogTab('cardio')">Cardio</button>
-</div>
-
-<div id="sessions-section" style="display:${activeLogTab === 'sessions' ? 'block' : 'none'}">
-  ${renderSessionsTab(workoutLog)}
-</div>
-<div id="cardio-section" style="display:${activeLogTab === 'cardio' ? 'block' : 'none'}">
-  ${renderCardioLog()}
-</div>
-`;
+${pageHeader('Workouts', { sub: workoutLog.length ? `${workoutLog.length} logged, newest first` : 'Every session you finish is kept here' })}
+${renderSessionsTab(workoutLog)}`;
+}
+export function renderCardio() {
+  const n = state.cardioLog.length;
+  return `
+${pageHeader('Cardio', { sub: n ? `${n} session${n === 1 ? '' : 's'} logged` : 'Runs, rides, swims and rows' })}
+<div id="cardio-section">${renderCardioLog()}</div>`;
 }
 
 function renderSessionsTab(workoutLog) {
@@ -580,15 +568,31 @@ function renderSessionsTab(workoutLog) {
 </div>`;
 
   return `
-<div style="display:flex;justify-content:flex-end;margin-bottom:16px">
-  <button class="btn btn-danger btn-sm" onclick="if(confirm('Clear all log entries?')) { clearWorkoutLog(); }">Clear Log</button>
-</div>
 <div class="card list-card">
   ${workoutLog.map(logRowHTML).join('')}
-</div>`;
+</div>
+<button class="quiet-danger" onclick="if(confirm('Delete all ${workoutLog.length} workouts from your history? This cannot be undone.')) { clearWorkoutLog(); }">Clear workout history</button>`;
 }
 
 // ── SETTINGS ──
+// Goals change the calorie target at once. Workouts are only rebuilt when asked,
+// because that swaps the exercises in them.
+function _goalsHTML(profile) {
+  const goals = goalsOf(profile), built = goalsOf(state.program?.profile);
+  const stale = state.program?.profile && state.program.splitDays?.length && built.join() !== goals.join();
+  // Plans made before v3.52 could hold an empty day, or lifts for kit the person
+  // does not have. They keep their plan, but are offered a working one.
+  const owned = toItemSet(profile.equipment || 'full_gym');
+  const broken = Object.values(state.program?.phaseWorkouts || {}).some((ph) => Object.values(ph || {}).some((d) => Array.isArray(d?.exercises) && (!d.exercises.length || d.exercises.some((e) => EXERCISES[e?.id] && !exerciseAvailable(EXERCISES[e.id], owned)))));
+  const why = stale ? `Your workouts still follow: ${goalNames(state.program.profile).toLowerCase()}.` : 'Some of your workouts are empty or need equipment you do not have.';
+  return `
+<div class="goal-edit" id="goal-edit">
+  <div class="label" id="goal-edit-l">Goals (pick any)</div>
+  <div class="seg" role="group" aria-labelledby="goal-edit-l">${GOAL_OPTIONS.map((o) => `<button class="seg-btn ${goals.includes(o.id) ? 'active' : ''}" data-goal="${o.id}" aria-pressed="${goals.includes(o.id)}" onclick="toggleGoal('${o.id}')">${o.label}</button>`).join('')}</div>
+  <p class="goal-note">${goalNotes(goals, profile.level).join('; ').replace(/^./, (c) => c.toUpperCase())}.</p>
+  ${stale || broken ? `<div class="goal-stale"><p>${why} Updating them picks new exercises. Your schedule, week and history stay.</p><button class="btn btn-secondary" onclick="rebuildForGoals()">Update my workouts</button></div>` : ''}
+</div>`;
+}
 export function renderSettings() {
   const { profile } = state;
 
@@ -637,10 +641,10 @@ ${(() => {
   <div class="card">
     <div class="sec-head" style="margin-bottom:16px">Your profile</div>
     ${profile ? `
+      ${_goalsHTML(profile)}
       <div style="display:flex;flex-direction:column;gap:10px">
         ${[
           ['Name',       displayName()],
-          ['Goal',       goalLabel(profile.goal)],
           ['Level',      levelLabel(profile.level)],
           ['Equipment',  equipLabel(profile.equipment) || '—'],
           ['Days/week',  profile.daysPerWeek],
@@ -874,16 +878,26 @@ ${(() => {
 
 // ── GLOBAL HANDLERS ──
 
-window.switchLogTab = (tab) => {
-  activeLogTab = tab;
-  document.querySelectorAll('.tab-btn').forEach(btn => {
-    btn.classList.toggle('active', btn.textContent.toLowerCase().includes(tab));
-  });
-  const sessEl   = document.getElementById('sessions-section');
-  const cardioEl = document.getElementById('cardio-section');
-  if (sessEl)   sessEl.style.display   = tab === 'sessions' ? 'block' : 'none';
-  if (cardioEl) cardioEl.style.display = tab === 'cardio'   ? 'block' : 'none';
-  if (tab === 'cardio') scheduleCardioCharts();
+function _refreshGoals(focusId) {
+  const el = document.getElementById('goal-edit');
+  if (el) el.outerHTML = _goalsHTML(state.profile);
+  if (focusId) document.querySelector(`#goal-edit [data-goal="${focusId}"]`)?.focus({ preventScroll: true });
+}
+window.toggleGoal = (id) => {
+  const cur = goalsOf(state.profile);
+  const next = cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id];
+  if (!next.length) { toast('Keep at least one goal.'); return; }
+  setGoals(next);
+  _refreshGoals(id);
+};
+window.rebuildForGoals = () => {
+  const p = state.program, pr = state.profile, goals = goalsOf(pr);
+  const before = { phaseWorkouts: p.phaseWorkouts, targets: p.targets, profile: p.profile };
+  p.phaseWorkouts = buildPhaseWorkouts(pr.equipment || 'full_gym', pr.level || 'intermediate', goals, p.splitDays);
+  p.targets = buildTargets(goals);
+  p.profile = { ...p.profile, goals, goal: goals[0] };
+  save(); _refreshGoals();
+  toast('Workouts updated for your goals.', { action: { label: 'Undo', fn: () => { Object.assign(state.program, before); save(); _refreshGoals(); } } });
 };
 
 window.saveRestSetting = (val) => {
@@ -954,7 +968,7 @@ window.saveBMR = () => {
   const tmpProfile = { ...state.profile, ...patches };
   const bmr  = calcBMR(tmpProfile);
   const tdee = calcTDEE(bmr, activity);
-  const macros = state.profile ? calcMacros(tdee, state.profile.goal, weight) : null;
+  const macros = state.profile ? calcMacros(tdee, goalsOf(state.profile), weight) : null;
 
   updateProfile({ ...patches, bmr, tdee, ...(macros || {}) });
 
