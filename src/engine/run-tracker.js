@@ -382,6 +382,13 @@ export function result(run) {
 // ── ROUTE ────────────────────────────────────────────────────────────────────
 // Douglas–Peucker on a local flat projection, so a run of hundreds of points
 // stores as a few hundred bytes while keeping its shape.
+// A loop, not Math.min(...list): years of routes are more points than a call
+// can take as arguments.
+function boundsOf(xy) {
+  const b = [Infinity, -Infinity, Infinity, -Infinity];
+  for (const [x, y] of xy) { if (x < b[0]) b[0] = x; if (x > b[1]) b[1] = x; if (y < b[2]) b[2] = y; if (y > b[3]) b[3] = y; }
+  return b;
+}
 function project(points) {
   if (!points.length) return [];
   const lat0 = rad(points[0][0]);
@@ -413,8 +420,7 @@ export function routePath(points, w = 300, h = 180, pad = 10) {
   const pts = (Array.isArray(points) ? points : []).filter((p) => Array.isArray(p) && Number.isFinite(+p[0]) && Number.isFinite(+p[1])).map((p) => [+p[0], +p[1]]);
   if (pts.length < 2) return null;
   const xy = project(pts);
-  const xs = xy.map((p) => p[0]), ys = xy.map((p) => p[1]);
-  const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
+  const [minX, maxX, minY, maxY] = boundsOf(xy);
   const s = Math.min((w - 2 * pad) / Math.max(1, maxX - minX), (h - 2 * pad) / Math.max(1, maxY - minY));
   const ox = (w - (maxX - minX) * s) / 2, oy = (h - (maxY - minY) * s) / 2;
   const P = xy.map(([x, y]) => [ox + (x - minX) * s, h - (oy + (y - minY) * s)]);
@@ -469,8 +475,7 @@ export function fitView(points, w, h, pad = 24, maxZ = 17) {
   const pts = validPts(points);
   if (!pts.length || !(w > 0) || !(h > 0)) return null;
   const xy = pts.map((p) => worldXY(+p[0], +p[1], 0));
-  const xs = xy.map((p) => p[0]), ys = xy.map((p) => p[1]);
-  const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
+  const [minX, maxX, minY, maxY] = boundsOf(xy);
   let z = maxZ;
   while (z > MAP_MIN_Z && ((maxX - minX) * 2 ** z > w - 2 * pad || (maxY - minY) * 2 ** z > h - 2 * pad)) z--;
   return { z, cx: ((minX + maxX) / 2) * 2 ** z, cy: ((minY + maxY) / 2) * 2 ** z };
@@ -675,8 +680,7 @@ export function fitRoutes(routes, x, y, w, h) {
   const lat0 = rad(rs[0][0][0]);
   const xy = rs.map((r) => r.map(([la, lo]) => [rad(+lo) * Math.cos(lat0) * R_EARTH, rad(+la) * R_EARTH]));
   const all = xy.flat();
-  const xs = all.map((p) => p[0]), ys = all.map((p) => p[1]);
-  const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
+  const [minX, maxX, minY, maxY] = boundsOf(all);
   const s = Math.min(w / Math.max(1, maxX - minX), h / Math.max(1, maxY - minY));
   const ox = x + (w - (maxX - minX) * s) / 2, oy = y + (h - (maxY - minY) * s) / 2;
   return xy.map((r) => r.map(([px, py]) => [ox + (px - minX) * s, oy + (maxY - py) * s]));

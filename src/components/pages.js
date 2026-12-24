@@ -12,7 +12,8 @@ import { exRowsHTML, exListHTML, sessionBriefHTML, sessionFactsHTML, sessionStat
 import { estMinutes } from '../engine/session-fit.js';
 import { freshSplit, byFreshness } from '../engine/recovery.js';
 import { photoLayer, pageHeader, toast, sheet } from './ui.js';
-import { keepCardHTML, keepCopy, backupNudgeHTML } from './vault.js';
+import { keepCardHTML, keepCopy, backupNudgeHTML, putRoutes } from './vault.js';
+import { cleanRoute } from '../engine/past.js';
 import { nextSession } from './programs.js';
 import { reviewNudgeHTML } from './review.js';
 import { requestNotifyPermission, setting, ALARMS, canRingSilent, applyAudioSettings, ring, hush, cue, speak } from './feedback.js';
@@ -1171,7 +1172,9 @@ window.restoreText = async (text) => {
   // in store.js then catches anything an older build left in storage.
   const safe = JSON.stringify(sanitizeBackup(parsed));
   await keepCopy('restore');
+  const routes = (Array.isArray(parsed.routes) ? parsed.routes : []).slice(0, 3000).map((x) => ({ id: Number(x?.id), date: String(x?.date || '').slice(0, 40), route: cleanRoute(x?.route) })).filter((x) => Number.isFinite(x.id) && x.route);
   try { localStorage.setItem('fitness_forge_v1', safe); } catch { return toast('There is not enough room to restore that.', { type: 'danger' }); }
+  await putRoutes(routes);
   window.location.reload();
 };
 window.importData = (evt) => {

@@ -3,10 +3,12 @@
 //   Everything lives in this browser, so this file does what a page can to
 //   keep it there: asks the browser not to clear it, keeps a copy of each of
 //   the last days in a second store, and makes backing up one tap. Progress
-//   photos use the same store (photos.js). Nothing here talks to a server.
+//   photos use the same store (photos.js), and so do the maps of all but the
+//   newest activities. Nothing here talks to a server.
 // ═══════════════════════════════════════════
 
-import { state } from '../store.js';
+import { state, save, ROUTES_HERE } from '../store.js';
+import { cleanRoute } from '../engine/past.js';
 import { sheet, toast } from './ui.js';
 import { deliver } from './photo-share.js';
 
@@ -17,8 +19,8 @@ let _db = null;
 function open() {
   if (_db) return _db;
   _db = new Promise((ok, no) => {
-    const r = indexedDB.open('forge_vault', 1);
-    r.onupgradeneeded = () => { r.result.createObjectStore('copies', { keyPath: 'id' }); r.result.createObjectStore('photos', { keyPath: 'id' }); };
+    const r = indexedDB.open('forge_vault', 2);
+    r.onupgradeneeded = () => { for (const n of ['copies', 'photos', 'routes']) if (!r.result.objectStoreNames.contains(n)) r.result.createObjectStore(n, { keyPath: 'id' }); };
     r.onsuccess = () => { r.result.onversionchange = () => { r.result.close(); _db = null; }; ok(r.result); };
     r.onerror = () => no(r.error); r.onblocked = () => no(new Error('blocked'));
   });
@@ -34,7 +36,43 @@ export async function vault(name, mode, fn) {
   });
 }
 export const vaultAll = (name) => vault(name, 'readonly', (s) => s.getAll());
-export async function emptyVault() { for (const n of ['copies', 'photos']) await vault(n, 'readwrite', (s) => s.clear()).catch(() => {}); window.dispatchEvent(new CustomEvent('forge:photos-gone')); }
+export async function emptyVault() { _routes = null; for (const n of ['copies', 'photos', 'routes']) await vault(n, 'readwrite', (s) => s.clear()).catch(() => {}); window.dispatchEvent(new CustomEvent('forge:photos-gone')); }
+
+// ── ROUTES ──────────────────────────────────────────────────────────────────
+// The main store is a few megabytes and is written whole on every save, so it
+// holds the newest routes and the rest are here, by the id of their activity.
+// The day goes with each, so an id used again never shows another one's map.
+let _routes = null;
+export const routesReady = () => !!_routes || !(state.cardioLog || []).some((e) => e?.routeKept);
+export async function loadRoutes() {
+  if (_routes) return _routes;
+  const m = new Map();
+  try { for (const x of (await vaultAll('routes')) || []) { const route = cleanRoute(x?.route); if (route) m.set(x.id, { date: x.date, route }); } } catch { /* shown as not on this device */ }
+  return (_routes ||= m);
+}
+const _seen = new WeakMap();
+export function routeOf(e) {
+  if (Array.isArray(e?.route)) { if (!_seen.has(e.route)) _seen.set(e.route, cleanRoute(e.route)); return _seen.get(e.route); }
+  const x = e?.routeKept ? _routes?.get(e.id) : null;
+  return x && x.date === e.date ? x.route : null;
+}
+export async function putRoutes(list) {
+  if (!list.length) return true;
+  try { await loadRoutes(); await vault('routes', 'readwrite', (s) => { for (const x of list) s.put({ id: x.id, date: x.date, route: x.route }); }); } catch { return false; }
+  for (const x of list) _routes.set(x.id, { date: x.date, route: x.route });
+  return true;
+}
+export async function dropRoute(...ids) { for (const id of ids) _routes?.delete(id); try { await vault('routes', 'readwrite', (s) => { for (const id of ids) s.delete(id); }); } catch { /* not there */ } }
+// Moves routes past the newest over. One leaves the main store only once it is
+// safely in the other; where there is no other, sixty stay.
+export async function shelveRoutes() {
+  const over = (state.cardioLog || []).filter((e) => e?.route).slice(ROUTES_HERE);
+  if (!over.length) return;
+  if (await putRoutes(over)) for (const e of over) { delete e.route; e.routeKept = true; }
+  else if (over.length > 40) for (const e of over.slice(40)) delete e.route;
+  else return;
+  save();
+}
 
 // ── A COPY OF EACH DAY ──────────────────────────────────────────────────────
 const today = () => { const d = new Date(), p = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`; };
@@ -73,8 +111,12 @@ export async function askToKeep({ tapped = false } = {}) {
 // ── BACKING UP ──────────────────────────────────────────────────────────────
 const lastBackup = () => { try { return parseInt(localStorage.getItem('forge_last_export')) || 0; } catch { return 0; } };
 export async function backUp() {
-  const ok = await deliver(new Blob([JSON.stringify(state)], { type: 'application/json' }), `fitness-forge-backup-${today()}.json`);
+  const far = (state.cardioLog || []).filter((e) => e?.routeKept);
+  if (far.length) await loadRoutes();
+  const routes = far.map((e) => ({ id: e.id, date: e.date, route: routeOf(e) })).filter((x) => x.route);
+  const ok = await deliver(new Blob([JSON.stringify(routes.length ? { ...state, routes } : state)], { type: 'application/json' }), `fitness-forge-backup-${today()}.json`);
   if (!ok) return false;
+  if (routes.length < far.length) toast(`Backed up without ${far.length - routes.length} older map${far.length - routes.length === 1 ? '' : 's'}, which this browser no longer has.`, { type: 'danger', ms: 6000 });
   try { localStorage.setItem('forge_last_export', Date.now()); } catch { /* the file is what matters */ }
   window.refreshCurrentPage?.();
   return true;
@@ -132,7 +174,7 @@ window.restoreCopy = async (id) => {
 // Called once the app knows whether it has anyone's data. Data gone but a copy
 // still here means the main store was lost, not that someone is new.
 export async function guard() {
-  if (state.onboarded) { askToKeep().then((k) => { _kept = k; }); await keepCopy(); await keepCopy('latest'); return; }
+  if (state.onboarded) { shelveRoutes(); askToKeep().then((k) => { _kept = k; }); await keepCopy(); await keepCopy('latest'); return; }
   const c = (await copies())[0];
   if (!c || localStorage.getItem(KEY)) return;
   sheet({ id: 'rescue-sheet', title: 'Your training is still here', body: `<p>This browser lost the app’s main data, but a copy from ${ago(c.at)} with ${Number(c.workouts) || 0} workouts was kept.</p>`, foot: `<button class="btn btn-fire btn-lg w100" onclick="restoreCopy('${/^[\w-]+$/.test(c.id) ? c.id : ''}')">Bring it back</button>` });

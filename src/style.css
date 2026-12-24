@@ -3710,8 +3710,8 @@ html:is([data-theme="day"], [data-theme="vivid"], [data-theme="sherbet"], [data-
 
 /* The strip shares its line with the page tabs. The Log hub has seven, so on a
    laptop only the streak and level stay; on a narrow window it takes its own line. */
-@media (min-width: 769px) and (max-width: 1420px) { .stats-strip > .strip-item:not(:first-child):not(.gm-strip-lv) { display: none; } }
-@media (min-width: 769px) and (max-width: 1160px) { .stats-strip { position: static; padding-top: 16px; } .page { padding-top: 20px; } }
+@media (min-width: 769px) and (max-width: 1540px) { .stats-strip > .strip-item:not(:first-child):not(.gm-strip-lv) { display: none; } }
+@media (min-width: 769px) and (max-width: 1290px) { .stats-strip { position: static; padding-top: 16px; } .page { padding-top: 20px; } }
 
 /* Choosing several goals */
 .option-tick { display: grid; place-items: center; flex: 0 0 24px; width: 24px; height: 24px; margin-left: auto; border-radius: 7px; box-shadow: inset 0 0 0 2px var(--border-hi); color: transparent; font-size: 14px; font-weight: 700; } .option-btn.selected .option-tick { background: var(--fire); box-shadow: none; color: var(--bg); }
@@ -3875,3 +3875,9 @@ body:has(.sheet-ov) .forge-toast { z-index: 10001; bottom: 100px; } body:has(.sh
 @media (min-width: 769px) { .ph-pair { max-width: 560px; } .ph-pair.is-one { max-width: 276px; } }
 .set-row:has(.set-note) { padding-top: 8px; padding-bottom: 4px; } .set-note { margin-top: -4px; }
 .sx-past { margin: 14px 0 4px; } .sx-past-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 8px; } .sx-past-row label { display: grid; gap: 6px; font-size: 14px; font-weight: 500; } .sx-past-row .input { width: 100%; min-width: 0; } .sx-past .set-link { padding: 4px 0; } .keep-note .sec-link { padding: 0; margin: 0; }
+/* Past activities */
+.pa-start .btn-lg { margin-top: 14px; } .pa-start p { margin: 10px 0 0; } .pa-kinds { margin: 20px 0 14px; } .pa-map .snd-chips { margin-bottom: 10px; } .pa-map .snd-chips + p { margin: 0 0 12px; } .pa-map .rt-heat-foot { margin-top: 12px; } .pa-map .rt-route { max-width: none; max-height: 300px; background: var(--bg-3); border: 0; }
+.pa-month { margin: 24px 0 10px; } .pa-list { padding-block: 6px; } .pa-list .ex-row-n { white-space: nowrap; font-variant-numeric: tabular-nums; } .pa-list .ex-row-n b { color: var(--text); font-weight: 600; font-size: 15px; }
+.pa-pic { flex: none; display: grid; place-items: center; width: 52px; height: 52px; border-radius: 10px; background: var(--bg-3); color: var(--text-2); font-size: 22px; } .pa-pic path { fill: none; stroke: var(--fire); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; } .pa-pic .ico path { stroke: currentColor; stroke-width: 2; }
+.pa-del { display: block; margin: 8px auto 0; min-height: 44px; } #past-root .rt-back { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; }
+@media (min-width: 1100px) { .pa-map .rt-map { height: 380px; } }

@@ -800,15 +800,17 @@ export function getSessionsForExercise(exId, limit = 10) {
 // ── NEW: CARDIO LOG ──
 
 // Years of imported history has to fit; an entry is 150 to 300 bytes.
+export const ROUTES_HERE = 20;
 const CARDIO_MAX = 1500, ACTIVITY_MAX = 1500, SLEEP_MAX = 1500;
 
 /**
  * Add imported history in one save (see engine/health-import.js, which has
  * already bounded the numbers and dropped what the log holds). Returns
- * { ok, undo }: if storage is full nothing is kept, and undo() puts back
- * exactly what was there.
+ * { ok, undo, spare }: if storage is full nothing is kept, and undo() puts back
+ * exactly what was there. `maps` gives entries already here the route they lack.
+ * `spare` is the routes past the 20 newest, for the second store (vault.js).
  */
-export function addImported({ workouts = [], body = [], sleep = [], rhr = [] }) {
+export function addImported({ workouts = [], body = [], sleep = [], rhr = [], maps = [] }) {
   const KEYS = ['cardioLog', 'activityLog', 'bodyLog', 'sleepLog', 'metricDefs', 'metricLog'];
   const before = Object.fromEntries(KEYS.map((k) => [k, state[k]]));
   const restore = () => { Object.assign(state, before); return save(); };
@@ -830,9 +832,14 @@ export function addImported({ workouts = [], body = [], sleep = [], rhr = [] }) 
   }
   const newest = (key) => (a, b) => String(b?.[key] || '').localeCompare(String(a?.[key] || ''));
   state.cardioLog = [...cardio, ...before.cardioLog].sort((a, b) => (Date.parse(b?.date) || 0) - (Date.parse(a?.date) || 0)).slice(0, CARDIO_MAX);
-  // Routes are the heavy part; the tracker keeps them on the 20 most recent.
-  let kept = 0;
-  state.cardioLog = state.cardioLog.map((e) => { if (!e?.route || ++kept <= 20) return e; const { route, ...rest } = e; return rest; });
+  const lost = new Map(maps.map((m) => [m.id, m]));
+  if (lost.size) state.cardioLog = state.cardioLog.map((e) => {
+    const m = lost.get(e?.id);
+    return m && !e.route && !e.routeKept ? { ...e, source: 'gps', surface: 'Outdoor', route: m.route, timeSec: e.timeSec || Math.round((e.durationMinutes || 0) * 60), ...(e.splits?.length ? {} : { splits: m.splits, splitM: m.splitM }) } : e;
+  });
+  // Routes are the heavy part: the 20 newest stay here, the rest go beside.
+  let kept = 0; const spare = [];
+  state.cardioLog = state.cardioLog.map((e) => { if (!e?.route || ++kept <= ROUTES_HERE) return e; const { route, ...rest } = e; spare.push({ id: e.id, date: e.date, route }); return { ...rest, routeKept: true }; });
   state.activityLog = [...activity, ...before.activityLog].sort(newest('date')).slice(0, ACTIVITY_MAX);
   state.bodyLog = [...body.map((b) => ({ id: _uid(), date: new Date(b.ms).toISOString(), weight: b.weight, bodyFatPct: b.fat, measurements: {}, notes: '', from: 'apple' })), ...before.bodyLog];
   _sortBodyLog();
@@ -848,8 +855,8 @@ export function addImported({ workouts = [], body = [], sleep = [], rhr = [] }) 
     state.metricLog = [...rhr.filter((r) => !have.has(r.day)).map((r) => ({ id: _uid(), metric: id, value: r.v, date: new Date(r.ms).toISOString() })), ...before.metricLog]
       .sort((a, b) => Date.parse(b.date) - Date.parse(a.date)).slice(0, METRIC_LOG_MAX);
   }
-  if (!save()) { restore(); return { ok: false, undo: () => {} }; }
-  return { ok: true, undo: restore };
+  if (!save()) { restore(); return { ok: false, undo: () => {}, spare: [] }; }
+  return { ok: true, undo: restore, spare };
 }
 
 export function addCardioEntry(entry) {
@@ -866,11 +873,6 @@ export function addCardioEntry(entry) {
   state.cardioLog.unshift({ id: _uniqueId(state.cardioLog), ...entry });
   if (state.cardioLog.length > CARDIO_MAX) state.cardioLog.length = CARDIO_MAX;
   updateStreak();
-  save();
-}
-
-export function removeCardioEntry(id) {
-  state.cardioLog = state.cardioLog.filter(e => e.id !== id);
   save();
 }
 

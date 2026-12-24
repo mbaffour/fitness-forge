@@ -2,7 +2,7 @@
 //   FITNESS FORGE — Cardio Log
 // ═══════════════════════════════════════════
 
-import { state, addCardioEntry, removeCardioEntry, distUnitLabel, toDisplayDist, toStoredDist } from '../store.js';
+import { state, addCardioEntry, distUnitLabel, toDisplayDist, toStoredDist } from '../store.js';
 import { initCardioChart } from './charts.js';
 import { toast } from './ui.js';
 
@@ -92,8 +92,8 @@ ${cardioLog.length > 0 ? `
           ${e.notes ? `<div class="dim fs11" style="margin-top:2px">${e.notes}</div>` : ''}
         </div>
         <div class="muted fs11">${new Date(e.date).toLocaleDateString('en-US',{month:'short',day:'numeric'})}</div>
-        ${['gps', 'track', 'treadmill'].includes(e.source) && e.timeSec > 0 ? `<button class="btn btn-ghost btn-sm rt-open" onclick="rtView(${Number(e.id) || 0})" aria-label="Map, splits and export">${e.route ? '🗺 Map' : 'Splits'} · Export</button>` : ''}
-        <button class="btn-remove" onclick="deleteCardioEntry(${Number(e.id) || 0})" title="Remove">✕</button>
+        ${['gps', 'track', 'treadmill'].includes(e.source) && e.timeSec > 0 ? `<button class="btn btn-ghost btn-sm rt-open" onclick="pastOpen('c', ${Number(e.id) || 0})" aria-label="${e.route || e.routeKept ? 'Map, splits' : 'Splits'} and export">${e.route || e.routeKept ? 'Map' : 'Splits'}</button>` : ''}
+        <button class="btn-remove" onclick="pastRemove('c', ${Number(e.id) || 0})" title="Remove" aria-label="Delete">✕</button>
       </div>
       `;
     }).join('')}
@@ -154,12 +154,6 @@ window.logCardioSession = () => {
     notes,
   });
 
-  refreshCardioSection();
-};
-
-window.deleteCardioEntry = (id) => {
-  if (!confirm('Delete this cardio session?')) return;
-  removeCardioEntry(id);
   refreshCardioSection();
 };
 
