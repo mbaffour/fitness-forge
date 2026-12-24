@@ -88,7 +88,7 @@ window.workoutOpen = (t) => {
   const l = (state.workoutLog || []).find((x) => time(x) === t) || (state.sessions || []).find((x) => time(x) === t); if (!l) return;
   W = { date: l.date }; const x = here(), can = x.s && !x.s.game && x.s.exercises?.some((e) => EXERCISES[e?.exId]);
   sheet({ id: 'workout', title: x.l.label || 'Workout', width: 560, body: bodyHTML(x), onClose: () => { W = null; },
-    foot: can && !document.body.classList.contains('session-active') && Number.isFinite(x.s.id) ? `<div class="sure-acts"><button class="btn btn-secondary btn-lg" onclick="workoutEdit()">Edit</button><button class="btn btn-fire btn-lg" onclick="workoutAgain(${x.s.id})">Do it again</button></div>` : '' });
+    foot: can && !document.body.classList.contains('session-on') && Number.isFinite(x.s.id) ? `<div class="sure-acts"><button class="btn btn-secondary btn-lg" onclick="workoutEdit()">Edit</button><button class="btn btn-fire btn-lg" onclick="workoutAgain(${x.s.id})">Do it again</button></div>` : '' });
 };
 window.workoutName = (n = null) => {
   if (!W) return;

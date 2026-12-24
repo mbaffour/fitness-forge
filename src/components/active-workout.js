@@ -17,7 +17,7 @@ import { openPicker, closePicker } from './picker.js';
 import { warmupSets, estMinutes, altFor } from '../engine/session-fit.js';
 import { EXERCISES, isTimedMove, isStretch, subOf, regionOf } from '../data/exercises.js';
 import { cue, ring, hush, queueCues, clearQueue, speak, setting, acquireWakeLock, releaseWakeLock, notify, countUp, reducedMotion } from './feedback.js';
-import { toast, hideToast, icon, leave, sheet } from './ui.js';
+import { toast, hideToast, icon, leave, sheet, sure } from './ui.js';
 
 let sessionState = null;  // current in-progress session
 let timerInterval = null;
@@ -99,7 +99,7 @@ function tickRest() {
   if (left === _rest.shown) return;
   // Soft ticks for the last 3 s — not when a nudge or a resume lands there.
   if (left <= 3 && _rest.shown === left + 1 && _rest.pausedLeft == null) cue('tick');
-  _rest.shown = left;
+  _rest.shown = left; _paintBar();
   const cd = document.getElementById('rest-cd');
   if (cd) cd.textContent = _restTxt(left);
   document.getElementById('rest-timer-bar')?.classList.toggle('urgent', left <= 10);
@@ -118,7 +118,7 @@ function _restDone(overMs) {
   const bar = document.getElementById('rest-timer-bar');
   if (!bar) return;
   const over = Math.round(overMs / 1000);
-  bar.classList.add('is-done');
+  bar.classList.add('is-done'); if (_aside) _paintBar();
   bar.innerHTML = `<div class="rest-main"><div class="rest-done-flash" role="status">Rest done${over > 4 ? ` · ${_restTxt(over)}${over < 60 ? 's' : ''} ago` : ''}</div>${nextUp ? `<div class="rest-next">${nextUp}</div>` : ''}</div>`;
   if (setting('repeat') === 'until') bar.insertAdjacentHTML('beforeend', '<div class="rest-controls"><button class="rest-btn" onclick="stopRestAlarm()">Stop the alarm</button></div>');
   _restSpace();
@@ -160,6 +160,7 @@ function stopRestTimer() {
   _restoreTitle();
   document.getElementById('rest-timer-bar')?.remove();
   document.documentElement.style.removeProperty('--rest-h');
+  if (_aside) _paintBar();
 }
 
 window.toggleRestPause = () => {
@@ -226,10 +227,18 @@ function _noonOf(day) {
   return new Date(at).toISOString();
 }
 
-export function startActiveWorkout(workoutId, workoutLabel, exercises, workoutType, programContext = null) {
+export async function startActiveWorkout(workoutId, workoutLabel, exercises, workoutType, programContext = null) {
   if (!exercises?.length) {
     toast('There are no exercises in this session', { type: 'danger' });
     return;
+  }
+  // One is still running behind the page. With nothing done in it there is
+  // nothing to lose; otherwise they are asked, and No goes back to it.
+  if (sessionState) {
+    const s = sessionState, n = s.exercises.reduce((a, e) => a + _doneSets(e), 0);
+    if ((n || s.edit) && !await sure(`Drop the workout you have open? ${s.workoutLabel}, ${s.edit ? 'your changes to it' : n === 1 ? '1 set' : `${n} sets`} not saved yet.`, 'Drop it')) { window.openWorkout(); return; }
+    if (sessionState === s) closeOverlay({ quiet: true });
+    if (sessionState) return;
   }
 
   startTime = Date.now();
@@ -318,7 +327,7 @@ function _saveDraft() {
   if (!sessionState) return;
   const notes = document.getElementById('session-notes')?.value;
   if (notes != null) sessionState.notes = notes;
-  try { localStorage.setItem(DRAFT_KEY, JSON.stringify({ v: 1, startTime, session: sessionState, y: Math.round(document.getElementById('active-session-overlay')?.scrollTop || 0),
+  try { localStorage.setItem(DRAFT_KEY, JSON.stringify({ v: 1, startTime, session: sessionState, aside: !!_aside, y: _aside ? _aside.y : Math.round(document.getElementById('active-session-overlay')?.scrollTop || 0),
     rest: _rest && { endAt: _rest.endAt, total: _rest.total, pausedLeft: _rest.pausedLeft, at: sessionState.exercises.indexOf(_rest.ex) } })); } catch { /* storage full/blocked — the save banner covers it */ }
 }
 window.saveSessionDraft = _saveDraft;
@@ -361,6 +370,7 @@ export function resumeActiveWorkout() {
     startRestTimer(left / 1000, of);
     if (_rest) { _rest.total = Math.max(left, Math.min(900000, Number(r.total) || left)); if (Number.isFinite(r.pausedLeft)) window.toggleRestPause(); }
   }
+  if (d.aside) { window.leaveWorkout(false); return true; }
   acquireWakeLock();
   toast(sessionState.edit ? 'You were changing this workout' : 'Resumed your unfinished session');
   return true;
@@ -370,6 +380,7 @@ function startTimer() {
   clearInterval(timerInterval);
   const tick = () => {
     const el = document.getElementById('session-timer');
+    _paintBar();
     // An earlier day has no clock to run, so its place says which day this is.
     if (el && sessionState?.past) { el.textContent = new Date(`${sessionState.past.day}T12:00:00`).toLocaleDateString([], { month: 'short', day: 'numeric' }); return; }
     if (el && startTime) el.textContent = formatDuration(Date.now() - startTime);
@@ -402,9 +413,11 @@ function renderOverlay() {
   overlay.className = 'active-session-overlay';
   overlay.innerHTML = buildOverlayHTML();
   mainArea.appendChild(overlay);
+  document.getElementById('session-notes').value = sessionState.notes || '';   // before anything saves the draft from it
   _bindBlocks();
   _startSwipe(overlay);
-  document.body.classList.add('session-active');  // focus mode: hide nav chrome
+  document.body.classList.add('session-active', 'session-on');  // focus mode: hide nav chrome
+  window.syncLayers?.();
   window.scrollTo(0, 0);   // started from low on a page — open at the header
   updateVolumeDisplay();
 }
@@ -414,6 +427,7 @@ function buildOverlayHTML() {
   return `
 <div class="session-bar">
   <div class="session-bar-row">
+    <button type="button" class="session-aside" onclick="leaveWorkout()" aria-label="Look around the app, the workout keeps running">${icon('chevron-right')}</button>
     <div class="session-bar-main">
       <h1 class="session-title">${s.workoutLabel}</h1>
       <div class="session-meta">
@@ -448,6 +462,67 @@ ${/^p500-/.test(s.workoutId || '') ? '' : `<div class="sx-past" id="sx-past">${_
 </div>
 `;
 }
+
+// ── LOOKING AROUND ──
+// The workout keeps running while the rest of the app is used: its page is put
+// away as it stands, and a bar with the clock, or the rest, brings it back.
+let _aside = null;   // { y, unit } while it is put away
+window.inWorkout = (id) => !!sessionState?.exercises.some((e) => e.exId === id);
+window.leaveWorkout = (move = true) => {
+  const ov = document.getElementById('active-session-overlay');
+  if (!sessionState || _aside || !ov) return;
+  const notes = document.getElementById('session-notes'); if (notes) sessionState.notes = notes.value;
+  document.activeElement?.blur?.();
+  _aside = { y: Math.round(ov.scrollTop), unit: weightUnitLabel() };
+  if (move && !reducedMotion()) { ov.classList.remove('is-new'); ov.classList.add('is-aside-going'); setTimeout(() => { ov.classList.remove('is-aside-going'); ov.hidden = !!_aside; }, 200); } else ov.hidden = true;
+  ov.inert = true;
+  document.body.classList.remove('session-active');
+  document.getElementById('main-area')?.querySelectorAll('.page').forEach((p) => { p.style.display = ''; });
+  releaseWakeLock();
+  _paintBar(); _restSpace(); _saveDraft(); window.syncLayers?.();
+  window.refreshCurrentPage?.();
+  if (move) document.getElementById('sx-mini')?.focus({ preventScroll: true });
+};
+window.openWorkout = () => {
+  if (!sessionState || !_aside) return;
+  const was = _aside; _aside = null;
+  document.getElementById('sx-mini')?.remove(); document.documentElement.style.removeProperty('--mini-h');
+  document.querySelectorAll('.modal-overlay').forEach((m) => leave(m)); document.body.style.overflow = '';
+  let ov = document.getElementById('active-session-overlay');
+  // The page around it was built again, or weights are now shown in the other unit.
+  if (!ov || was.unit !== weightUnitLabel()) { ov?.remove(); editingSet = null; renderOverlay(); ov = document.getElementById('active-session-overlay'); if (!ov) { _aside = was; return; } document.getElementById('session-notes').value = sessionState.notes || ''; }
+  ov.hidden = false; ov.inert = false; ov.classList.remove('is-aside-going'); ov.classList.add('is-new');
+  document.getElementById('main-area').querySelectorAll('.page').forEach((p) => { p.style.display = 'none'; });
+  document.body.classList.add('session-active');
+  ov.scrollTop = was.y;
+  startTimer(); updateVolumeDisplay(); _restSpace(); acquireWakeLock(); window.syncLayers?.();
+  const h = ov.querySelector('.session-title'); if (h) { h.tabIndex = -1; h.focus({ preventScroll: true }); }
+};
+function _paintBar() {
+  let el = document.getElementById('sx-mini');
+  if (!sessionState || !_aside || !document.getElementById('main-area')) { if (el) { el.remove(); document.documentElement.style.removeProperty('--mini-h'); } return; }
+  if (!el) {
+    el = document.createElement('button'); el.type = 'button'; el.id = 'sx-mini'; el.className = 'sx-mini'; el.onclick = () => window.openWorkout();
+    el.innerHTML = `<span class="sx-mini-main"><b></b><small></small></span><span class="sx-mini-t"></span>${icon('chevron-right')}<i></i>`;
+    document.body.appendChild(el); document.documentElement.style.setProperty('--mini-h', '64px');
+  }
+  let n = 0, all = 0; for (const ex of sessionState.exercises) { const d = _doneSets(ex); n += d; all += Math.max(ex.targetSets, d); }
+  const resting = !!_rest, over = !_rest && !!document.querySelector('.rest-timer-bar.is-done');
+  const set = (q, t) => { const x = el.querySelector(q); if (x.textContent !== t) x.textContent = t; };
+  set('b', sessionState.workoutLabel || 'Workout');
+  set('small', resting ? `${_rest.pausedLeft == null ? 'Rest' : 'Rest paused'}${_restNext() ? `, then ${_restNext()}` : ''}` : over ? 'Rest done' : `${n} of ${all} sets`);
+  set('.sx-mini-t', resting ? _restTxt(Math.max(0, Math.ceil(_restMs() / 1000))) : sessionState.past ? '' : formatDuration(Date.now() - startTime));
+  el.classList.toggle('is-rest', resting); el.classList.toggle('is-over', over);
+  el.querySelector('i').style.transform = `scaleX(${resting ? Math.min(1, _restMs() / _rest.total) : all ? n / all : 0})`;
+  const say = `Back to your workout, ${sessionState.workoutLabel}`; if (el.getAttribute('aria-label') !== say) el.setAttribute('aria-label', say);
+}
+// From an exercise's own page, while a workout is put away.
+window.addToWorkout = (id) => {
+  if (!sessionState || !EXERCISES[id]) return;
+  if (sessionState.exercises.some((e) => e.exId === id)) { toast('It is already in your workout'); return; }
+  const s = sessionState; _addEx(id); _paintBar(); cue('select');
+  toast(`${EXERCISES[id].name} added to your workout`, { action: { label: 'Undo', fn: () => { const i = sessionState === s ? s.exercises.findIndex((e) => e.exId === id && !e.sets.length) : -1; if (i >= 0) { _rebuild(() => { s.exercises.splice(i, 1); }); _paintBar(); } } } });
+};
 
 // ── AN EARLIER DAY ──
 // A workout written down afterwards: which day, and how long it took. The rest
@@ -1324,7 +1399,7 @@ function updateVolumeDisplay() {
   _saveDraft();   // every set change funnels through here
 }
 
-function closeOverlay() {
+function closeOverlay({ quiet = false } = {}) {
   hideToast();   // an Undo or a question about this session must not outlive it
   clearInterval(timerInterval);
   stopRestTimer();
@@ -1335,10 +1410,12 @@ function closeOverlay() {
   editingSet   = null;
   sessionState = null;
   startTime    = null;
+  _aside = null; _paintBar();
 
   const overlay = document.getElementById('active-session-overlay');
   if (overlay) leave(overlay);
-  document.body.classList.remove('session-active');  // exit focus mode
+  document.body.classList.remove('session-active', 'session-on');  // exit focus mode
+  window.syncLayers?.();
 
   // Restore pages
   const mainArea = document.getElementById('main-area');
@@ -1348,7 +1425,7 @@ function closeOverlay() {
 
   // The page underneath was rendered before the session — re-render it so the
   // streak, session count and today's card reflect what was just logged.
-  window.refreshCurrentPage?.();
+  if (!quiet) window.refreshCurrentPage?.();
 }
 
 function showPRToast(exName, weight, reps, e1rm) {

@@ -189,6 +189,8 @@ function _todayCardHTML() {
   } else {
     cta = '<button class="btn btn-secondary btn-lg w100" onclick="navigate(\'workout\')">Recovery plan</button>';
   }
+  // One already running comes first: the button goes back to it.
+  if (has && !done && document.body.classList.contains('session-on')) cta = '<button class="btn btn-fire btn-lg w100" onclick="openWorkout()">Back to your workout</button>';
   return `
 <section class="card today-card${photoEx ? ' has-photo' : ''}">
   <div class="today-top">

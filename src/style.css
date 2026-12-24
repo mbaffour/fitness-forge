@@ -4047,3 +4047,25 @@ button, summary, [onclick], [role="button"], .tabbar, .mobile-topbar, .ex-thumb,
 /* An exercise opened between sets sits on the rest bar, not under it. */
 @media (max-width: 768px) { .modal-overlay:not(.sheet-ov):not(.pic-ov) { --foot: max(var(--kb, 0px), var(--rest-h, 0px)); padding-bottom: var(--foot); } .modal-overlay:not(.sheet-ov):not(.pic-ov) > .modal { max-height: calc(92dvh - var(--foot)); } }
 @media (max-width: 430px) { .rir-selector { flex-wrap: wrap; } .rir-cap { flex: 0 0 100%; } }
+
+/* ── A workout put away (v3.71): it keeps running, and this brings it back ── */
+.session-aside { flex: 0 0 auto; display: grid; place-items: center; width: 44px; height: 44px; margin: 0 -4px 0 -12px; padding: 0; background: none; border: 0; border-radius: 10px; color: var(--text-2); font-size: 22px; cursor: pointer; }
+.session-aside svg, .sx-mini > .ic svg { display: block; } .session-aside > * { transform: rotate(90deg); }
+.active-session-overlay[hidden] { display: none; }
+.active-session-overlay.is-aside-going { z-index: 88; animation: asideGo .2s ease-in forwards; } @keyframes asideGo { to { transform: translateY(100%); } }
+body.session-on:not(.session-active) .rest-timer-bar { display: none; }
+.sx-mini { position: fixed; z-index: 89; right: 24px; bottom: 24px; width: 360px; min-height: 56px; display: flex; align-items: center; gap: 12px; padding: 8px 14px 9px 16px; overflow: hidden; text-align: left; font: inherit; color: var(--text); background: var(--bg-4); border: 0; border-radius: 14px; cursor: pointer; animation: miniIn .24s cubic-bezier(.2,.8,.2,1); }
+@keyframes miniIn { from { transform: translateY(16px); opacity: 0; } }
+.sx-mini-main { flex: 1; min-width: 0; display: grid; gap: 1px; } .sx-mini-main > * { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sx-mini b { font-size: 15px; font-weight: 600; } .sx-mini small { font-size: 13px; color: var(--text-2); }
+.sx-mini-t { font-size: 1.05rem; font-weight: 650; font-variant-numeric: tabular-nums; } .sx-mini.is-rest .sx-mini-t { color: var(--steel); } .sx-mini.is-over small { color: var(--green); }
+.sx-mini > :nth-child(3) { flex: none; font-size: 20px; color: var(--text-2); transform: rotate(-90deg); }
+.sx-mini > i { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: var(--green); transform-origin: 0 50%; transform: scaleX(0); } .sx-mini.is-rest > i { background: var(--steel); }
+.forge-toast { bottom: calc(24px + max(var(--rest-h, 0px), var(--mini-h, 0px))); } .it-mini { bottom: calc(24px + var(--mini-h, 0px)); } .rt-mini { bottom: calc(78px + var(--mini-h, 0px)); }
+.main { padding-bottom: var(--mini-h, 0px); } .ex-toworkout { margin-bottom: 16px; }
+@media (max-width: 768px) {
+  .sx-mini { left: 8px; right: 8px; width: auto; bottom: calc(62px + env(safe-area-inset-bottom, 0px)); }
+  .forge-toast { bottom: calc(78px + var(--mini-h, 0px) + env(safe-area-inset-bottom, 0px)); } .it-mini { bottom: calc(76px + var(--mini-h, 0px) + env(safe-area-inset-bottom, 0px)); } .rt-mini { bottom: calc(132px + var(--mini-h, 0px) + env(safe-area-inset-bottom, 0px)); }
+  main { padding-bottom: calc(76px + var(--mini-h, 0px) + env(safe-area-inset-bottom, 0px)) !important; }
+}
+@media (prefers-reduced-motion: reduce) { .sx-mini, .active-session-overlay.is-aside-going { animation: none; } }

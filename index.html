@@ -61,7 +61,7 @@
           // so it would never look for an update. Check when it comes back —
           // but not mid-workout: an update reloads the page (sw.js activate).
           document.addEventListener('visibilitychange', () => {
-            if (document.visibilityState === 'visible' && !document.body.classList.contains('session-active')) {
+            if (document.visibilityState === 'visible' && !document.body.classList.contains('session-on')) {
               reg?.update().catch(() => {});
             }
           });

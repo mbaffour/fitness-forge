@@ -311,7 +311,7 @@ let _at = { i: 0, page: 'dashboard' };
 const _ys = {};                      // how far down each entry was
 try { history.scrollRestoration = 'manual'; } catch { /* it stays the browser's */ }
 const _put = (how, e) => { _at = e; try { history[how](e, '', `#${e.page}`); } catch { /* a browser that has had enough of them */ } };
-const OVER = '.modal-overlay:not(.is-leaving):not(.hiit-modal-overlay), #hiit-modal-overlay.open, .gm-lu:not(.is-shut), #play-on, .session-summary-toast, #rt-lock, .sidebar.open';
+const OVER = '.modal-overlay:not(.is-leaving):not(.hiit-modal-overlay), #hiit-modal-overlay.open, .gm-lu:not(.is-shut), #play-on, .session-summary-toast, #rt-lock, .sidebar.open, body.session-active #active-session-overlay';
 // What is open over the page, the one on top last. An activity opened from the
 // list on Past activities counts too: it is a screen of its own.
 function layers() {
@@ -329,6 +329,7 @@ function closeTop() {
   const el = layers().at(-1);
   if (el === 'past') window.pastBack(true);
   else if (el.id === 'sidebar') closeSidebar();
+  else if (el.id === 'active-session-overlay') window.leaveWorkout();      // it keeps running, a bar brings it back
   else if (el.id === 'rt-lock') return false;                 // in a pocket: only the hold opens it
   else if (el.matches('.session-summary-toast')) el.querySelector('.sum-acts .btn-fire')?.click();
   else (el.contains(document.activeElement) ? document.activeElement : el).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
@@ -341,7 +342,7 @@ window.addEventListener('popstate', (e) => {
   _ys[from.i] = window.scrollY; _at = to;
   if (back && layers().length) { const shut = closeTop(); _open = layers().length; if (!shut || to.page !== currentPage) _stay(); return; }
   if (document.body.classList.contains('session-active')) {   // never swap the page under a workout
-    if (back) { _stay(); toast('Finish or discard the workout to leave it'); }
+    if (back) _stay();
     return;
   }
   if (to.page === currentPage) { if (back && to.i > 0) history.back(); return; }
@@ -399,7 +400,7 @@ function takeLink() {
 function showLink() {
   if (!_link || !state.onboarded || !state.program) return;
   const code = _link; _link = null;
-  if (document.body.classList.contains('session-active')) { toast('Finish your workout, then open that link again'); return; }
+  if (document.body.classList.contains('session-on')) { toast('Finish your workout, then open that link again'); return; }
   if (code[0] === '#') { if (!takeDare(code)) toast('That link is damaged or incomplete. Ask for it again.', { type: 'danger' }); return; }
   openShared(code).then((ok) => { if (!ok) toast('That link is damaged or incomplete. Ask for it again.', { type: 'danger' }); });
 }
@@ -586,7 +587,9 @@ function navigate(pageId, pushHistory = true) {
   const cancel = () => buildShell();
   if (pageId === 'onboard') { renderOnboarding(done, cancel); return; }
   if (pageId === 'builder') { renderBuilder(done, cancel); return; }
-  if (!isPage(pageId) || pageId === currentPage) return;
+  if (!isPage(pageId)) return;
+  if (document.body.classList.contains('session-active')) window.leaveWorkout(false);   // a link followed from inside a workout
+  if (pageId === currentPage) return;
 
   if (pushHistory) {
     // An entry left by something opened over this page is used for the next one.
@@ -753,6 +756,7 @@ window.clearWorkoutLog = () => {
 };
 
 window.resetProgram = async () => {
+  window.discardActiveWorkout();
   resetAll();
   await emptyVault();
   boot();
@@ -995,7 +999,7 @@ setInterval(newDay, 60000);
 // It used to reload whatever was on screen, half-typed or not. Now it waits: at
 // once if nothing has been touched, by itself after a while away, or when asked.
 let _newer = false, _touched = false, _left = 0;
-const busy = () => document.body.classList.contains('session-active') || layers().length || document.querySelector('#it-mini, .it-mini, #rt-mini, .rt-mini, #rt-run, .it-runcard')
+const busy = () => document.body.classList.contains('session-on') || layers().length || document.querySelector('#it-mini, .it-mini, #rt-mini, .rt-mini, #rt-run, .it-runcard')
   || [...document.querySelectorAll('input:not([type=checkbox]):not([type=radio]), textarea')].some((x) => x.offsetParent && x.value !== x.defaultValue && x.type !== 'range');
 addEventListener('pointerdown', () => { _touched = true; }, { capture: true, passive: true });
 addEventListener('keydown', () => { _touched = true; }, { capture: true });

@@ -338,6 +338,7 @@ export function showExerciseModal(ex) {
 
     <!-- ── ANIMATED EXERCISE PREVIEW ─────── -->
     ${exPreviewHTML(ex)}
+    ${document.body.classList.contains('session-on') && !document.body.classList.contains('session-active') ? `<button class="btn btn-secondary btn-lg w100 ex-toworkout" onclick="addToWorkout('${ex.id}')">Add to your workout</button>` : ''}
 
     <!-- ── MUSCLES TRAINED ─────────────── -->
     ${exerciseBriefHTML(ex, [['Primary', primary], ['Secondary', secondary], ['Stabilizers', stabilizers]])}

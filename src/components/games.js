@@ -106,7 +106,7 @@ function start(g) { NOW = G.cleanGame({ ...g, turn: 0, spent: 0 }); _over = null
 window.playDrop = async () => { if (NOW?.turn && !await sure('Throw this game away? Nothing from it is kept.', 'Throw away')) return; NOW = null; keep(); redraw(); };
 window.playOn = () => {
   if (!NOW || document.getElementById('play-on')) return;
-  if (document.body.classList.contains('session-active')) { toast('Finish your workout first'); return; }
+  if (document.body.classList.contains('session-on')) { toast('Finish your workout first'); return; }
   NOW.from = Date.now(); keep();
   const back = document.activeElement, el = document.createElement('div'); el.id = 'play-on'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', titleOf(NOW)); el._back = back;
   document.body.append(el); document.body.style.overflow = 'hidden'; acquireWakeLock(); draw(true);
