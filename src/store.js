@@ -8,6 +8,7 @@ import { upsertExercise, removeExercise, EQUIP_ITEMS, goalsOf, setExercisePrefs,
 import { calcMacros } from './engine/bmr.js';
 import { sanitizeP500 } from './engine/project500.js';
 import { setOwnPlans } from './data/programs.js';
+import { setLoadUnit } from './engine/overload.js';
 import { cleanGear, gearFor, kindOf } from './engine/past.js';
 import { cleanFeel } from './engine/checkin.js';
 import { cleanPlates } from './engine/plates.js';
@@ -148,6 +149,7 @@ export const state = (() => {
 let _lastSaveOk = true;
 
 export function save() {
+  setLoadUnit(state.settings?.weightUnit);
   try {
     localStorage.setItem(KEY, JSON.stringify(state));
     window.dispatchEvent?.(new CustomEvent('forge:saved'));
@@ -307,6 +309,7 @@ function _deepClean(v, depth) {
 for (const [id, ex] of Object.entries(state.customExercises || {})) upsertExercise(id, ex);
 setExercisePrefs(state.exPrefs);
 setOwnPlans(state.myPlans);
+setLoadUnit(state.settings?.weightUnit);
 
 // ── WHAT THE PERSON WANTS SUGGESTED ──
 export function setExPref(id, pref) {
@@ -454,7 +457,9 @@ export function weightUnitLabel() {
 export function formatWeight(lbs, withLabel = true) {
   if (lbs == null || lbs === '' || isNaN(lbs)) return withLabel ? `– ${weightUnitLabel()}` : '–';
   const kg = state.settings?.weightUnit === 'kg';
-  const val = kg ? Math.round(lbs / LBS_PER_KG) : Math.round(lbs);
+  const v = kg ? lbs / LBS_PER_KG : Number(lbs);
+  // Halves matter on the bar (62.5 kg, 137.5 lbs) and not in a week's total.
+  const val = Math.abs(v) < 1000 ? Math.round(v * 2) / 2 : Math.round(v);
   const num = val.toLocaleString();
   return withLabel ? `${num} ${kg ? 'kg' : 'lbs'}` : num;
 }
@@ -595,8 +600,7 @@ export function toDisplayWeight(lbs) {
   if (lbs == null || lbs === '' || isNaN(lbs)) return '';
   const kg = state.settings?.weightUnit === 'kg';
   const val = kg ? lbs / LBS_PER_KG : lbs;
-  const step = kg ? 0.5 : 1;
-  return Math.round(val / step) * step;
+  return Math.round(val * 2) / 2;
 }
 
 // ── DISTANCE ──

@@ -45,12 +45,12 @@ for (let i = 0; i < 60; i++) {
   ok(fb.some((e) => ['lunge_db', 'lunge_bw', 'stepup'].includes(e.id)), 'full body: single-leg work', JSON.stringify(fb.map((e) => e.id)));
   ok(fb.filter((e) => e.reps === '6–8').length >= 1 && fb.some((e) => e.sets === '4' && e.reps === '12–15'), 'full body: strength and muscle both show', JSON.stringify(fb.map((e) => [e.id, e.sets, e.reps])));
   ok(!buildFullBodyOverload('bodyweight', 'beginner', ['get_stronger'], 1, 0).some((e) => e.reps === '6–8' && !EXERCISES[e.id].requires.length), 'no low-rep sets without a load');
-  for (const eq of ['full_gym', 'dumbbells', 'home_basic', 'bodyweight']) for (const n of [3, 4, 5, 6]) ok(Object.values(make(['athletic', 'lose_fat'], { equipment: eq, daysPerWeek: n, level: 'beginner' }).phaseWorkouts.phase3).every((d) => d.exercises.length && !d.exercises.some((e) => /boxjump|jump_sq/.test(e.id))), 'beginners get no jumps', `${eq} ${n}`);
+  for (const eq of ['full_gym', 'dumbbells', 'home_basic', 'bodyweight']) for (const n of [2, 3, 4, 5, 6]) ok(Object.values(make(['athletic', 'lose_fat'], { equipment: eq, daysPerWeek: n, level: 'beginner' }).phaseWorkouts.phase3).every((d) => d.exercises.length && !d.exercises.some((e) => /boxjump|jump_sq/.test(e.id))), 'beginners get no jumps', `${eq} ${n}`);
 }
 
 // every plan is one the person can do: nothing empty, nothing needing kit they lack
 const NEEDS = /sled|strap|suspended|assisted|sandbag|rope|chin-?up|pull-?up/i;
-for (let i = 0; i < 20; i++) for (const equipment of ['full_gym', 'dumbbells', 'home_basic', 'bodyweight']) for (const level of ['beginner', 'intermediate', 'advanced']) for (const daysPerWeek of [3, 4, 5, 6]) {
+for (let i = 0; i < 20; i++) for (const equipment of ['full_gym', 'dumbbells', 'home_basic', 'bodyweight']) for (const level of ['beginner', 'intermediate', 'advanced']) for (const daysPerWeek of [2, 3, 4, 5, 6]) {
   const p = make([GOAL_OPTIONS[i % 5].id, GOAL_OPTIONS[(i * 2 + 1) % 5].id], { equipment, level, daysPerWeek }), owned = toItemSet(equipment), at = `${equipment} ${level} ${daysPerWeek}`;
   for (const ph of Object.values(p.phaseWorkouts)) for (const d of Object.values(ph)) {
     ok(d.exercises.length >= 4, 'at least four exercises', `${at} ${d.label} ${d.exercises.length}`);
@@ -70,5 +70,11 @@ const t = buildTargets(GOAL_OPTIONS.map((g) => g.id));
 ok(t.filter((x) => /protein/i.test(x)).length === 1 && t.filter((x) => /sleep/i.test(x)).length <= 1, 'protein and sleep said once', JSON.stringify(t));
 ok(goalNotes(['lose_fat', 'get_stronger']).join().includes('250 calories a day under'), 'notes state the calories');
 
+// A whole-body day is made of lifts people know, not whatever sorts first.
+{ const { STAPLES, EXERCISES: X } = await import('../src/data/exercises.js'), all = new Set(Object.values(STAPLES).flat());
+  for (const [g, l] of Object.entries(STAPLES)) for (const id of l) ok(X[id]?.groups.includes(g), 'a staple trains its muscle', `${g} ${id}`);
+  for (let i = 0; i < 30; i++) for (const level of ['beginner', 'intermediate', 'advanced']) for (const equipment of ['full_gym', 'dumbbells', 'home_basic']) for (const daysPerWeek of [2, 3]) for (const w of Object.values(make(['general'], { equipment, daysPerWeek, level }).phaseWorkouts)) for (const d of Object.values(w)) {
+    const odd = d.exercises.filter((e) => !all.has(e.id)); ok(odd.length === 0, 'whole-body days use the staples', `${equipment} ${level}: ${odd.map((e) => e.name)}`);
+    if (equipment === 'full_gym') ok(!d.exercises.some((e) => /band/i.test(e.name)), 'no bands in a full gym', d.exercises.map((e) => e.name).join()); } }
 console.log(fail ? `${fail} failed, ${pass} passed` : `all ${pass} passed`);
 process.exit(fail ? 1 : 0);

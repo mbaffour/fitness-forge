@@ -5,12 +5,33 @@
 
 import { EXERCISES, forceOf, isStretch } from '../data/exercises.js';
 
-// Weight increments by exercise category and level
-const INCREMENT = {
-  compound_bb: { beginner: 5, intermediate: 2.5, advanced: 2.5 },
-  compound_db: { beginner: 5, intermediate: 2.5, advanced: 2.5 },
-  isolation:   { beginner: 2.5, intermediate: 2.5, advanced: 2.5 },
+// ── WEIGHTS THAT EXIST ──────────────────────────────────────────────────────
+// Everything is stored in pounds, but a person picks up what is on the rack in
+// their unit. A suggestion is always a rung of the right ladder: "add 2.5 lbs"
+// to a 50 lb dumbbell, or a 5.5 kg one, is advice nobody can follow.
+const LB_PER_KG = 2.20462;
+let _kg = false;
+export function setLoadUnit(unit) { _kg = unit === 'kg'; }
+const range = (a, b, step) => Array.from({ length: Math.floor((b - a) / step) + 1 }, (_, i) => a + i * step);
+const RACK = {
+  lbs: { dumbbell: [3, 5, 8, 10, 12, ...range(15, 200, 5)], kettlebell: range(10, 200, 5), other: range(5, 1500, 5) },
+  kg:  { dumbbell: [...range(1, 10, 1), ...range(12.5, 100, 2.5)], kettlebell: [4, 6, 8, 10, 12, 14, 16, 20, 24, 28, 32, 36, 40, 44, 48, 56, 64], other: range(2.5, 700, 2.5) },
 };
+const shown = (lbs) => Math.round((_kg ? lbs / LB_PER_KG : lbs) * 20) / 20;
+const stored = (v) => (_kg ? v * LB_PER_KG : v);
+export const unitName = () => (_kg ? 'kg' : 'lbs');
+// A gym with 12, 14 and 16 kg dumbbells is known by what was lifted there.
+function rack(impl, last) {
+  const list = RACK[_kg ? 'kg' : 'lbs'][impl] || RACK[_kg ? 'kg' : 'lbs'].other, v = last ? shown(last) : 0;
+  if (!v || list.includes(v)) return list;
+  if (_kg && impl === 'dumbbell' && v > 10 && v % 2 === 0) return [...range(1, 10, 1), ...range(12, 100, 2)];
+  const step = _kg ? (v % 1.25 ? 1 : 1.25) : 2.5;                      // small plates, or a machine with its own steps
+  return range(0, 60, 1).map((i) => Math.round((v + (i - 30) * step) * 100) / 100).filter((x) => x > 0);
+}
+const nearestOn = (lbs, impl, last) => { const v = shown(lbs); return stored(rack(impl, last).reduce((a, b) => (Math.abs(b - v) < Math.abs(a - v) - 1e-9 ? b : a))); };
+const stepUp = (lbs, impl) => { const v = shown(lbs), n = rack(impl, lbs).find((x) => x > v + 1e-9); return stored(n == null ? v + (_kg ? 4 : 10) : n); };
+const stepDown = (lbs, impl, to) => { const v = shown(lbs), t = shown(to), below = rack(impl, lbs).filter((x) => x < v - 1e-9); return below.length ? stored(below.reduce((a, b) => (Math.abs(b - t) < Math.abs(a - t) ? b : a))) : lbs; };
+const more = (from, to) => `add ${Math.round((shown(to) - shown(from)) * 100) / 100} ${unitName()}`;
 
 // Bodyweight exercises — tracked by reps only
 const BW_EXERCISES = new Set([
@@ -184,6 +205,7 @@ const PATTERN_BY_GROUP = {
 };
 
 const CARDIO_RE = /elliptical|treadmill|stationary bike|rowing machine|stair ?master|jacobs ladder|arc trainer|airdyne|ski ?erg|\bcycling\b|\bjogging\b|\brunning\b|\bwalking\b/i;
+const isCardio = (name) => CARDIO_RE.test(name) && !/lunge/i.test(name);      // a walking lunge is a lift
 
 // Explosive variants are trained well below the strength version of the lift.
 const PLYO_RE = /\bjump|plyo|explosive|\bhop\b|bound|depth drop|clap/i;
@@ -307,14 +329,8 @@ function ageFactor(age) {
 // Inverse Epley: the load you can move for `reps` given a 1RM.
 const loadForReps = (oneRm, reps) => oneRm / (1 + Math.max(1, reps) / 30);
 
-function roundLoad(w) {
-  if (w < 12) return Math.round(w);              // small dumbbells come in 1s
-  if (w < 25) return Math.round(w / 2.5) * 2.5;
-  return Math.round(w / 5) * 5;
-}
-
-const BAR_LB = 45;         // an empty olympic bar — you cannot load less
-const LIGHT_BAR_LB = 15;   // lightest EZ / fixed / training bar
+const barOf = () => stored(_kg ? 20 : 45);        // an empty olympic bar — you cannot load less
+const lightBarOf = () => stored(_kg ? 7.5 : 15);   // lightest EZ / fixed / training bar
 
 // 1RM estimate for this person on this pattern, as total external load.
 function _oneRm(pattern, impl, profile, levelFactor) {
@@ -333,7 +349,7 @@ const isPair = (impl, ex) => (impl === 'dumbbell' || impl === 'kettlebell') && !
 // nothing about strength: bodyweight, bands, jumps, cardio machines.
 export function standardOneRm(exId, profile) {
   const ex = EXERCISES[exId];
-  if (!ex || !(profile?.weight > 0) || isUnloaded(exId, ex) || CARDIO_RE.test(ex.name || '') || PLYO_RE.test(ex.name || '')) return null;
+  if (!ex || !(profile?.weight > 0) || isUnloaded(exId, ex) || isCardio(ex.name || '') || PLYO_RE.test(ex.name || '')) return null;
   const impl = implementOf(exId, ex), pattern = movementPattern(exId, ex);
   if (impl === 'band' || pattern === 'carry' || pattern === 'core_loaded') return null;
   const v = _oneRm(pattern, impl, profile, 1);
@@ -352,7 +368,7 @@ function coldStartWeight(exId, profile, reps = 8) {
   const ex = EXERCISES[exId];
   if (isUnloaded(exId, ex)) return null;
 
-  if (CARDIO_RE.test(ex?.name || '')) return null;   // cardio machine, not a lift
+  if (isCardio(ex?.name || '')) return null;   // cardio machine, not a lift
 
   const impl = implementOf(exId, ex);
   if (impl === 'band') return null;               // bands are not measured in lbs
@@ -378,17 +394,22 @@ function coldStartWeight(exId, profile, reps = 8) {
   // would as one of a pair: the grip and the trunk are the limit, not the legs.
   if ((impl === 'dumbbell' || impl === 'kettlebell') && /suitcase|\bmarch\b/i.test(ex?.name || '') && pattern !== 'goblet') load *= 0.6;
 
-  load = roundLoad(load);
+  // A swing or a goblet squat is one bell: where a pair would be heavy, it is
+  // the grip and the learning that limit it.
+  if (impl === 'kettlebell' && pattern !== 'goblet' && !isPair(impl, ex)) load = Math.min(70, load * 0.6);
+
+  if (load < 2) return null;                      // lighter than the smallest dumbbell — reps only
+  load = nearestOn(load, impl);
 
   // Below the bar is not a weight you can load on a big barbell lift, and an
   // empty bar is the standard place to start one. Accessory barbell work is
   // exempt — EZ and fixed bars go lighter.
   if (impl === 'barbell') {
     return ISOLATION_PATTERNS.has(pattern)
-      ? Math.max(LIGHT_BAR_LB, load)   // EZ / fixed / training bar
-      : Math.max(BAR_LB, load);
+      ? Math.max(lightBarOf(), load)   // EZ / fixed / training bar
+      : Math.max(barOf(), load);
   }
-  return load >= 2 ? load : null;   // lighter than the smallest dumbbell — reps only
+  return load;
 }
 
 // Say what the number is based on, so a first-session load does not read as an
@@ -399,7 +420,7 @@ function coldStartRationale(profile, weight, isBodyweight) {
     return 'Add your bodyweight in Profile and starting weights get estimated for you.';
   }
   if (weight == null) return 'No fixed load here — work to the rep target.';
-  const bits = [`${Math.round(profile.weight)} lb bodyweight`];
+  const bits = [`${Math.round(shown(profile.weight))} ${unitName()} bodyweight`];
   if (profile.level) bits.push(profile.level);
   if (profile.age)   bits.push(`age ${profile.age}`);
   return `Start estimate from ${bits.join(' · ')} — deliberately light. Adjust after set 1.`;
@@ -479,8 +500,7 @@ export function suggestNextSet(exId, targetRepsStr, sessions, profile, scheme = 
   }
 
   const signal = classifySignal(avgReps, avgRIR, targetMin, targetMax);
-  const incTable = INCREMENT[exType === 'bodyweight' ? 'compound_bb' : exType] || INCREMENT.compound_bb;
-  const increment = incTable[level] || 2.5;
+  const impl = implementOf(exId, EXERCISES[exId]);
 
   if (isBodyweight) {
     const best = Math.max(0, ...workingSets.map(x => x.reps || 0));
@@ -500,33 +520,37 @@ export function suggestNextSet(exId, targetRepsStr, sessions, profile, scheme = 
   const topReps = Math.max(0, ...workingSets.map(s => s.reps || 0));
   if (scheme === 'linear') {
     if (signal === 'MISS' && prevWasAlsoMiss) {
-      return { weight: roundToNearest(lastTopWeight * 0.9, 2.5), reps: targetMin, rationale: 'Linear — two misses, deload 10% and climb again.' };
+      return { weight: stepDown(lastTopWeight, impl, lastTopWeight * 0.9), reps: targetMin, rationale: 'Linear — two misses, deload 10% and climb again.' };
     }
     if (signal === 'MISS') {
       return { weight: lastTopWeight, reps: targetMin, rationale: 'Linear — repeat this weight, then add next time.' };
     }
-    return { weight: roundToNearest(lastTopWeight + increment, 2.5), reps: targetMin, rationale: `Linear — add ${increment} lbs every session.` };
+    const up = stepUp(lastTopWeight, impl);
+    return { weight: up, reps: targetMin, rationale: `Linear — ${more(lastTopWeight, up)} every session.` };
   }
   if (scheme === 'greyskull') {
     if (topReps >= targetMin * 2) {
-      return { weight: roundToNearest(lastTopWeight + increment * 2, 2.5), reps: targetMin, rationale: `Greyskull — big AMRAP (${topReps}), double jump +${increment * 2} lbs.` };
+      const up = stepUp(stepUp(lastTopWeight, impl), impl);
+      return { weight: up, reps: targetMin, rationale: `Greyskull — big AMRAP (${topReps}), double jump: ${more(lastTopWeight, up)}.` };
     }
     if (signal === 'MISS') {
-      return { weight: roundToNearest(lastTopWeight * 0.9, 2.5), reps: targetMin, rationale: 'Greyskull — missed, deload 10% and rebuild.' };
+      return { weight: stepDown(lastTopWeight, impl, lastTopWeight * 0.9), reps: targetMin, rationale: 'Greyskull — missed, deload 10% and rebuild.' };
     }
-    return { weight: roundToNearest(lastTopWeight + increment, 2.5), reps: targetMin, rationale: `Greyskull — AMRAP hit, add ${increment} lbs. Last set: go to failure.` };
+    const up = stepUp(lastTopWeight, impl);
+    return { weight: up, reps: targetMin, rationale: `Greyskull — AMRAP hit, ${more(lastTopWeight, up)}. Last set: go to failure.` };
   }
 
   // ── Default: double progression ──
   if (signal === 'HIT_UPPER') {
-    const nextW = roundToNearest(lastTopWeight + increment, 2.5);
-    return { weight: nextW, reps: targetMin, rationale: `Hit the top of your range — add ${increment} lbs.` };
+    const up = lastTopWeight > 0 ? stepUp(lastTopWeight, impl) : 0;
+    if (!up) return { weight: coldStartWeight(exId, profile, targetMin), reps: targetMin, rationale: 'Top of your range with no weight. Time to add some.' };
+    return { weight: up, reps: targetMin, rationale: `Hit the top of your range — ${more(lastTopWeight, up)}.` };
   }
   if (signal === 'HIT_LOWER') {
     return { weight: lastTopWeight, reps: Math.min(Math.round(avgReps) + 1, targetMax), rationale: 'Good effort — push for one more rep.' };
   }
   if (signal === 'MISS' && prevWasAlsoMiss) {
-    const deloadW = roundToNearest(lastTopWeight * 0.9, 2.5);
+    const deloadW = stepDown(lastTopWeight, impl, lastTopWeight * 0.9);
     return { weight: deloadW, reps: targetMax, rationale: 'Deload — reset and rebuild with lighter weight.' };
   }
   // Single miss — hold weight
@@ -539,9 +563,6 @@ function classifySignal(avgReps, avgRIR, targetMin, targetMax) {
   return 'MISS';
 }
 
-function roundToNearest(val, nearest) {
-  return Math.round(val / nearest) * nearest;
-}
 
 /**
  * Epley formula for estimated 1-rep max

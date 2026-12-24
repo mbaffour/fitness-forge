@@ -258,7 +258,7 @@ function buildFullBody(equip, level, goal, phase) {
 // first, curated staples above the bulk libraries, no cardio/SMR) lives in
 // exercises.js so Overload, Freestyle and Body Map all agree; the choice stays
 // random *within* the best tier so sessions still vary between shuffles.
-function pickForGroup(group, equip, level, used) {
+function pickForGroup(group, equip, level, used, turn = 0, seed = Math.random()) {
   if (!toItemSet(equip).size && NO_KIT[group]) {
     const left = noKit(group, level).filter((id) => !used.has(id));
     return left.length ? { id: left[0], ...EXERCISES[left[0]] } : null;
@@ -271,15 +271,22 @@ function pickForGroup(group, equip, level, used) {
   const best = stapleRank(pool[0], group);
   const top  = pool.filter(e => stapleRank(e, group) === best);
   const comp = top.filter(e => e.type === 'compound');
-  const src  = comp.length ? comp : top;
+  let src = comp.length ? comp : top;
+  if (best < 0) {
+    // Of the staples, the first three that can be done; bands only where there
+    // is little else. A leg curl is as good a hamstring day as a hinge.
+    const free = top.filter((e) => !(e.requires || []).includes('resistance_bands')), list = free.length > 1 ? free : top, c = list.filter((e) => e.type === 'compound');
+    src = (c.length && group !== 'hamstrings' ? c : list).slice(0, 3);
+  }
   const liked = src.filter((e) => prefOf(e.id) === 'more');
   if (liked.length && Math.random() < 0.67) return liked[Math.floor(Math.random() * liked.length)];
-  return src[Math.floor(Math.random() * src.length)];
+  // Days of one plan take different ones; two plans need not start alike.
+  return src[(turn + Math.floor(seed * src.length)) % src.length];
 }
 
 // Guaranteed full-coverage full-body session for the given A/B/C variant.
 // Compounds use the phase rep scheme; isolations use a hypertrophy scheme.
-export function buildFullBodyOverload(equip, level, goal, phase, variant) {
+export function buildFullBodyOverload(equip, level, goal, phase, variant, seed = Math.random()) {
   const schemes = [
     { sets: '3', reps: '10–12', rest: '90s' },
     { sets: '4', reps: '8–10',  rest: '90s' },
@@ -296,7 +303,7 @@ export function buildFullBodyOverload(equip, level, goal, phase, variant) {
   let main = 0;
   v.groups.forEach(group => {
     const single = sporty && group === 'quads' && getExercisesForGroup(group, equip, level).filter((e) => SINGLE_LEG.includes(e.id) && !used.has(e.id));
-    const ex = single?.length ? single[Math.floor(Math.random() * single.length)] : pickForGroup(group, equip, level, used);
+    const ex = single?.length ? single[Math.floor(Math.random() * single.length)] : pickForGroup(group, equip, level, used, (variant % 3) + phase, seed);
     if (!ex) return;
     used.add(ex.id);
     const isIso = ex.type === 'isolation';
@@ -323,6 +330,17 @@ function buildCardioSession(type, level) {
 
 // ── SPLIT BUILDERS ──
 
+function build2DaySplit() {
+  return [
+    { day: 'Monday',    type: 'strength', label: 'Full Body A' },
+    { day: 'Tuesday',   type: 'cardio',   label: 'Cardio or Rest' },
+    { day: 'Wednesday', type: 'rest',     label: 'Rest' },
+    { day: 'Thursday',  type: 'strength', label: 'Full Body B' },
+    { day: 'Friday',    type: 'rest',     label: 'Rest' },
+    { day: 'Saturday',  type: 'cardio',   label: 'Cardio or Rest' },
+    { day: 'Sunday',    type: 'rest',     label: 'Rest' },
+  ];
+}
 function build3DaySplit(equip, level, goal, totalWeeks) {
   const days = [];
   const daysOfWeek = [
@@ -381,7 +399,7 @@ function build6DaySplit() {
 // ── PHASE WORKOUT TABLES ──
 
 export function buildPhaseWorkouts(equip, level, goal, splitDays) {
-  const phases = {};
+  const phases = {}, seed = Math.random();
   for (let p = 1; p <= 4; p++) {
     const sessions = {};
 
@@ -393,7 +411,7 @@ export function buildPhaseWorkouts(equip, level, goal, splitDays) {
       let exercises;
       if (label.includes('full body')) {
         // Guaranteed full-muscle coverage across the three weekly sessions.
-        exercises = buildFullBodyOverload(equip, level, goal, p, i);
+        exercises = buildFullBodyOverload(equip, level, goal, p, i, seed);
       } else if (/lower|leg/.test(label)) {
         exercises = buildLower(equip, level, goal, p);
       } else if (label.includes('upper push') || label.includes('push')) {
@@ -423,7 +441,7 @@ export function generateProgram(profile) {
   const goal = goalsOf(profile);
 
   // Pick split structure
-  const splitBuilders = { 3: build3DaySplit, 4: build4DaySplit, 5: build5DaySplit, 6: build6DaySplit };
+  const splitBuilders = { 2: build2DaySplit, 3: build3DaySplit, 4: build4DaySplit, 5: build5DaySplit, 6: build6DaySplit };
   const splitDays = (splitBuilders[daysPerWeek] || build4DaySplit)();
 
   // Build workouts for each phase
