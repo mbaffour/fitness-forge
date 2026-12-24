@@ -42,6 +42,7 @@ function isUnilateral(exId, exData) {
 let _rest = null;   // { endAt, total, pausedLeft (ms, or null), ex, iv, shown }
 let _restGone = null;
 
+const _restDraft = () => { if (sessionState) window.saveSessionDraft(); };
 const _restMs = () => (_rest ? (_rest.pausedLeft ?? _rest.endAt - Date.now()) : 0);
 const _restTxt = (s) => (s >= 60 ? `${Math.floor(s / 60)}:${pad(s % 60)}` : String(s));
 
@@ -51,6 +52,7 @@ function startRestTimer(seconds, ex) {
   stopRestTimer();
   if (!(seconds > 0) || sessionState?.past) return;   // nobody is resting from last Tuesday
   _rest = { endAt: Date.now() + seconds * 1000, total: seconds * 1000, pausedLeft: null, ex, shown: null };
+  _restDraft();
   _rest.iv = setInterval(tickRest, 250);
   const bar = document.createElement('div');
   bar.id = 'rest-timer-bar';
@@ -168,20 +170,20 @@ window.toggleRestPause = () => {
   const b = document.getElementById('rest-pause'), l = document.getElementById('rest-state');
   if (b) b.textContent = paused ? 'Resume' : 'Pause';
   if (l) l.textContent = paused ? 'Paused' : 'Rest';
-  tickRest();
+  tickRest(); _restDraft();
 };
 window.adjustRest = (delta) => {
   if (!_rest) return;
   const ms = Math.max(1000, _restMs() + delta * 1000);
   if (_rest.pausedLeft != null) _rest.pausedLeft = ms; else _rest.endAt = Date.now() + ms;
   _rest.total = Math.max(_rest.total, ms);
-  _rest.shown = null;
+  _rest.shown = null; _restDraft();
   _rest.want = Math.min(600, Math.max(15, (_rest.want ?? _restFor(_rest.ex)) + delta));
   const k = document.getElementById('rest-keep'); if (k) { k.hidden = _rest.want === _restFor(_rest.ex); k.textContent = `Always ${_restSay(_rest.want)}`; } _restSpace();
   tickRest();
 };
 window.restKeep = () => { const ex = _rest?.ex; if (!ex || !_rest.want) return; setExRest(ex.exId, _rest.want); document.getElementById('rest-keep').hidden = true; _restSpace(); cue('select'); const i = sessionState?.exercises.indexOf(ex) ?? -1; if (i >= 0) refreshExerciseBlock(i); toast(`${_restSay(_rest.want)} after ${ex.exName} from now on`); };
-window.skipRest = () => stopRestTimer();
+window.skipRest = () => { stopRestTimer(); _restDraft(); };
 
 // ── SESSION BOOTSTRAP ──
 
@@ -261,6 +263,7 @@ export function startActiveWorkout(workoutId, workoutLabel, exercises, workoutTy
   _planWarmups();
 
   renderOverlay();
+  document.getElementById('active-session-overlay')?.classList.add('is-new');
   startTimer();
   _saveDraft();
   cue('start');
@@ -315,9 +318,12 @@ function _saveDraft() {
   if (!sessionState) return;
   const notes = document.getElementById('session-notes')?.value;
   if (notes != null) sessionState.notes = notes;
-  try { localStorage.setItem(DRAFT_KEY, JSON.stringify({ v: 1, startTime, session: sessionState })); } catch { /* storage full/blocked — the save banner covers it */ }
+  try { localStorage.setItem(DRAFT_KEY, JSON.stringify({ v: 1, startTime, session: sessionState, y: Math.round(document.getElementById('active-session-overlay')?.scrollTop || 0),
+    rest: _rest && { endAt: _rest.endAt, total: _rest.total, pausedLeft: _rest.pausedLeft, at: sessionState.exercises.indexOf(_rest.ex) } })); } catch { /* storage full/blocked — the save banner covers it */ }
 }
 window.saveSessionDraft = _saveDraft;
+addEventListener('pagehide', _saveDraft);
+document.addEventListener('visibilitychange', () => { if (document.hidden) _saveDraft(); });
 function _clearDraft() {
   try { localStorage.removeItem(DRAFT_KEY); } catch { /* nothing to clear */ }
 }
@@ -348,6 +354,13 @@ export function resumeActiveWorkout() {
   if (notesEl) notesEl.value = sessionState.notes;
   updateVolumeDisplay();
   startTimer();
+  const ov = document.getElementById('active-session-overlay'); if (ov && Number.isFinite(d.y)) ov.scrollTop = d.y;
+  // A rest still running carries on from the clock.
+  const r = d.rest, left = r ? (Number.isFinite(r.pausedLeft) ? r.pausedLeft : r.endAt - Date.now()) : 0, of = sessionState.exercises[r?.at];
+  if (of && left > 1000 && left <= 900000) {
+    startRestTimer(left / 1000, of);
+    if (_rest) { _rest.total = Math.max(left, Math.min(900000, Number(r.total) || left)); if (Number.isFinite(r.pausedLeft)) window.toggleRestPause(); }
+  }
   acquireWakeLock();
   toast(sessionState.edit ? 'You were changing this workout' : 'Resumed your unfinished session');
   return true;
@@ -533,19 +546,8 @@ function renderExerciseBlock(ex, exIdx) {
       <span class="ex-row-main"><span class="ex-row-name">${ex.exName}</span>
         <span class="ex-row-sub">${exFacts(ex.exId)}</span>${ex.unilateral || pr ? `<span class="ex-row-sub">${[ex.unilateral ? 'Per side' : '', pr ? `Best ${formatWeight(pr.weight, false)} × ${pr.reps}` : ''].filter(Boolean).join(' · ')}</span>` : ''}</span>
     </button>
-    <button class="sx-more" aria-label="More for ${ex.exName}" aria-expanded="false" aria-controls="sx-menu-${exIdx}" onclick="toggleExMenu(${exIdx})">${icon('ellipsis')}</button>
+    <button class="sx-more" aria-label="More for ${ex.exName}" aria-haspopup="dialog" onclick="toggleExMenu(${exIdx})">${icon('ellipsis')}</button>
   </header>
-  <div class="sx-menu" id="sx-menu-${exIdx}" hidden>
-    <button onclick="openExDetail('${ex.exId}')">${icon('circle-play')} How to do it</button>
-    <button onclick="swapExercise(${exIdx})">${icon('repeat-2')} Swap exercise</button>
-    ${exIdx > 0 ? `<button onclick="toggleSuperset(${exIdx})">${icon('link-2')} ${groupedAbove ? 'Remove from superset' : 'Superset with the one above'}</button>` : ''}
-    ${!ex.timed ? `<button onclick="logRemainingSets(${exIdx})">${icon('list-checks')} Log all remaining sets</button>` : ''}
-    ${own ? `<button onclick="addedLoad(${exIdx}, ${isBodyweight})">${icon('dumbbell')} ${isBodyweight ? 'Add weight (belt, vest, plate)' : 'Only my bodyweight'}</button>` : ''}
-    <button onclick="restPick(${exIdx})">${icon('timer')} Rest: ${_restSay(_restFor(ex))}${state.exRest?.[ex.exId] ? '' : ' (usual)'}</button>
-    <button onclick="noteEdit(${exIdx})">${icon('scroll-text')} ${state.exNotes?.[ex.exId] ? 'Edit your note' : 'Add a note'}</button>
-    <button onclick="neverAgain(${exIdx})">${icon('repeat-2')} Swap and never suggest it</button>
-    <button class="is-danger" onclick="removeExerciseFromSession(${exIdx})">${icon('trash-2')} Remove exercise</button>
-  </div>
   <div id="sx-own-${exIdx}">${_noteHTML(ex, exIdx)}</div>
   ${target ? `<p class="sx-note"><b>Prescribed</b> ${target}</p>` : ''}
   ${advice ? `<p class="sx-note">${advice}</p>` : ''}
@@ -566,8 +568,8 @@ function renderExerciseBlock(ex, exIdx) {
     <div class="set-grid">
       ${dropping ? '<span class="set-num set-d" aria-label="Drop set">D</span>' : `<button class="warmup-toggle" id="wu-${exIdx}" data-n="${doneSets + 1}" aria-pressed="false" title="Mark as a warm-up (left out of volume and records)" aria-label="Set ${doneSets + 1}, mark as warm-up" onclick="toggleWarmup(${exIdx})">${doneSets + 1}</button>`}
       ${dropping ? `<button class="set-link" onclick="dropSet(${exIdx}, false)">Cancel</button>` : `<span class="set-prevcell">${prevCell(doneSets)}</span>`}
-      ${isBodyweight ? '' : `<input type="number" class="set-input" id="wi-${exIdx}" placeholder="${toDisplayWeight(suggestion.weight) || ''}" min="0" step="${weightInputStep()}" value="${nextW}" aria-label="Weight in ${weightUnitLabel()}, set ${doneSets + 1}" inputmode="decimal" onkeydown="if(event.key==='Enter')logSet(${exIdx})">`}
-      <input type="number" class="set-input" id="ri-${exIdx}" placeholder="${ex.timed ? '30' : (suggestion.reps || ex.targetReps.split('–')[0] || 8)}" min="1" step="1" value="${nextR}" aria-label="${ex.timed ? 'Seconds' : 'Reps'}, set ${doneSets + 1}" inputmode="numeric" onkeydown="if(event.key==='Enter')logSet(${exIdx})">
+      ${isBodyweight ? '' : `<input type="text" autocomplete="off" class="set-input" id="wi-${exIdx}" placeholder="${toDisplayWeight(suggestion.weight) || ''}" min="0" step="${weightInputStep()}" value="${nextW}" aria-label="Weight in ${weightUnitLabel()}, set ${doneSets + 1}" inputmode="decimal" onkeydown="if(event.key==='Enter')logSet(${exIdx})">`}
+      <input type="text" autocomplete="off" class="set-input" id="ri-${exIdx}" placeholder="${ex.timed ? '30' : (suggestion.reps || ex.targetReps.split('–')[0] || 8)}" min="1" step="1" value="${nextR}" aria-label="${ex.timed ? 'Seconds' : 'Reps'}, set ${doneSets + 1}" inputmode="numeric" onkeydown="if(event.key==='Enter')logSet(${exIdx})">
       <button class="btn-log-set" aria-label="Log set ${doneSets + 1}" onclick="logSet(${exIdx})">✓</button>
     </div>
     <div class="set-extra">
@@ -595,8 +597,8 @@ function renderSetRow(exIdx, setIdx, set, isBodyweight, num, prev) {
   <div class="set-grid">
     <span class="set-num">${n}</span>
     <button class="set-link" onclick="cancelEditSet(${exIdx})">Cancel</button>
-    ${isBodyweight ? '' : `<input type="number" class="set-input" id="edit-w-${exIdx}-${setIdx}" value="${toDisplayWeight(set.weight) || ''}" min="0" step="${weightInputStep()}" inputmode="decimal" aria-label="Weight">`}
-    <input type="number" class="set-input" id="edit-r-${exIdx}-${setIdx}" value="${set.timed ? (set.seconds ?? '') : (set.reps ?? '')}" min="1" step="1" inputmode="numeric" aria-label="${set.timed ? 'Seconds' : 'Reps'}">
+    ${isBodyweight ? '' : `<input type="text" autocomplete="off" class="set-input" id="edit-w-${exIdx}-${setIdx}" value="${toDisplayWeight(set.weight) || ''}" min="0" step="${weightInputStep()}" inputmode="decimal" aria-label="Weight">`}
+    <input type="text" autocomplete="off" class="set-input" id="edit-r-${exIdx}-${setIdx}" value="${set.timed ? (set.seconds ?? '') : (set.reps ?? '')}" min="1" step="1" inputmode="numeric" aria-label="${set.timed ? 'Seconds' : 'Reps'}">
     <button class="btn-log-set" title="Save" aria-label="Save set" onclick="saveEditSet(${exIdx},${setIdx})">✓</button>
   </div>
   <input class="set-note-in" id="edit-n-${exIdx}-${setIdx}" value="${_plain(set.note)}" maxlength="120" placeholder="Note on this set" aria-label="Note on this set" onkeydown="if(event.key==='Enter')saveEditSet(${exIdx},${setIdx})">
@@ -638,7 +640,6 @@ function _noteHTML(ex, exIdx) {
 window.noteEdit = (exIdx) => {
   const ex = sessionState?.exercises[exIdx], el = document.getElementById(`sx-own-${exIdx}`);
   if (!ex || !el) return;
-  const m = document.getElementById(`sx-menu-${exIdx}`); if (m && !m.hidden) window.toggleExMenu(exIdx);
   el.innerHTML = `<textarea class="ex-note" rows="2" maxlength="300" aria-label="Your note for ${ex.exName}" placeholder="Seat height, grip, what to watch for">${_plain(state.exNotes?.[ex.exId])}</textarea>`;
   const ta = el.firstElementChild;
   ta.focus();
@@ -670,11 +671,24 @@ window.restSet = (exIdx, sec) => {
   const ex = sessionState?.exercises[exIdx]; if (!ex) return;
   setExRest(ex.exId, sec); window.closeSheet('rest-pick'); cue('select'); refreshExerciseBlock(exIdx); toast(sec ? `${_restSay(sec)} after ${ex.exName}` : 'Back to your usual rest');
 };
+// Everything else about one exercise. It used to open inside the list and push
+// the sets a third of a screen down.
 window.toggleExMenu = (exIdx) => {
-  const m = document.getElementById(`sx-menu-${exIdx}`);
-  if (!m) return;
-  m.hidden = !m.hidden;
-  document.querySelector(`#ex-block-${exIdx} .sx-more`)?.setAttribute('aria-expanded', String(!m.hidden));
+  const ex = sessionState?.exercises[exIdx]; if (!ex) return;
+  const isBodyweight = _suggest(ex).isBodyweight, own = !ex.timed && carriesOwnWeight(ex.exId), groupedAbove = exIdx > 0 && ex.groupId && sessionState.exercises[exIdx - 1]?.groupId === ex.groupId;
+  const el = sheet({ id: 'ex-menu', title: ex.exName, body: `<div class="sx-menu" id="sx-menu-${exIdx}">
+    <button onclick="openExDetail('${ex.exId}')">${icon('circle-play')} How to do it</button>
+    <button onclick="swapExercise(${exIdx})">${icon('repeat-2')} Swap exercise</button>
+    ${exIdx > 0 ? `<button onclick="toggleSuperset(${exIdx})">${icon('link-2')} ${groupedAbove ? 'Remove from superset' : 'Superset with the one above'}</button>` : ''}
+    ${!ex.timed ? `<button onclick="logRemainingSets(${exIdx})">${icon('list-checks')} Log all remaining sets</button>` : ''}
+    ${own ? `<button onclick="addedLoad(${exIdx}, ${isBodyweight})">${icon('dumbbell')} ${isBodyweight ? 'Add weight (belt, vest, plate)' : 'Only my bodyweight'}</button>` : ''}
+    <button onclick="restPick(${exIdx})">${icon('timer')} Rest: ${_restSay(_restFor(ex))}${state.exRest?.[ex.exId] ? '' : ' (usual)'}</button>
+    <button onclick="noteEdit(${exIdx})">${icon('scroll-text')} ${state.exNotes?.[ex.exId] ? 'Edit your note' : 'Add a note'}</button>
+    <button onclick="neverAgain(${exIdx})">${icon('repeat-2')} Swap and never suggest it</button>
+    <button class="is-danger" onclick="removeExerciseFromSession(${exIdx})">${icon('trash-2')} Remove exercise</button>
+  </div>` });
+  // Closed first, so what the button opens is on top and keeps the focus.
+  el.querySelector('.sx-menu').addEventListener('click', (e) => { if (e.target.closest('button')) window.closeSheet('ex-menu'); }, true);
 };
 
 // ── GLOBAL HANDLERS ──
@@ -785,8 +799,9 @@ function _nextUpLabel(exIdx) {
 // typo of 1e308 lbs into a logged 5,000 lb set and a PR nothing could beat.
 // An empty field is allowed (0) — bands and unloaded variations have no load.
 function _readWeight(el) {
-  const raw = String(el?.value ?? '').trim();
+  const raw = String(el?.value ?? '').trim().replace(',', '.');   // 62,5 on many keypads
   if (raw === '') return 0;
+  if (!/^\d*\.?\d*$/.test(raw)) return null;
   const n = parseFloat(raw);
   const lbs = n * toStoredWeight(1);          // 1 display unit in stored lbs
   if (!Number.isFinite(lbs) || lbs <= 0 || lbs > MAX_WEIGHT_LB) return null;
@@ -884,8 +899,9 @@ window.logSet = (exIdx) => {
   refreshExerciseBlock(exIdx, { fresh: true });
   const row = document.getElementById(`set-row-${exIdx}-${ex.sets.length - 1}`);
   if (row && !_quickLog) row.classList.add('is-new');
-  // Keyboard users stay in the row; a phone keyboard is left to close.
-  if (hadFocus && !_quickLog && matchMedia('(pointer: fine)').matches) document.querySelector(`#next-set-${exIdx} .btn-log-set`)?.focus({ preventScroll: true });
+  // The next set's tick has the focus, for a keyboard and for a screen reader; a
+  // phone's own keyboard closes, since a button does not call for it.
+  if (hadFocus && !_quickLog) document.querySelector(`#next-set-${exIdx} .btn-log-set`)?.focus({ preventScroll: true });
 
   // Rest handling. Warm-ups don't trigger a rest; quick-log batches rest once at
   // the end. In a superset, alternate to the paired exercise with no rest;
@@ -1321,7 +1337,7 @@ function closeOverlay() {
   startTime    = null;
 
   const overlay = document.getElementById('active-session-overlay');
-  if (overlay) overlay.remove();
+  if (overlay) leave(overlay);
   document.body.classList.remove('session-active');  // exit focus mode
 
   // Restore pages

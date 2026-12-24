@@ -1,7 +1,7 @@
 // FITNESS FORGE — Service Worker
 // Cache-first strategy for full offline support
 
-const CACHE = 'forge-v94';
+const CACHE = 'forge-v95';
 
 // Demo loops and clips, kept as they are opened so a gym with no signal still
 // shows the lifts you use. Not in the precache (about 40 MB in all) and not
@@ -145,11 +145,10 @@ self.addEventListener('activate', evt => {
     return upgraded;
   })();
   evt.waitUntil(ready);
-  // Any page open right now is running the previous version's code — it was
-  // served before this worker existed, and nothing in that old code knows how
-  // to pick up an update. Reload it from here, the one place guaranteed to be
-  // new. Without this an update was only seen on the SECOND open. An
-  // in-progress workout survives: sessions are drafted and resume on load.
+  // Any page open right now is running the previous version's code. It is told,
+  // and reloads when that costs the person nothing (main.js, "A NEW VERSION").
+  // One that does not answer is older than this arrangement, and is reloaded
+  // from here, or an update would only be seen on the second open.
   //
   // Deliberately OUTSIDE waitUntil: the reload's own request is answered by
   // this worker, which handles no fetches until activation has finished — so
@@ -157,7 +156,14 @@ self.addEventListener('activate', evt => {
   ready.then(async (upgraded) => {
     if (!upgraded) return;
     const wins = await self.clients.matchAll({ type: 'window' });
-    wins.forEach(w => w.navigate(w.url).catch(() => {}));
+    wins.forEach(async (w) => {
+      const ch = new MessageChannel();
+      const heard = await new Promise((done) => {
+        ch.port1.onmessage = () => done(true); setTimeout(() => done(false), 1500);
+        w.postMessage({ type: 'forge-updated' }, [ch.port2]);
+      });
+      if (!heard) w.navigate(w.url).catch(() => {});
+    });
   });
 });
 

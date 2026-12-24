@@ -529,7 +529,7 @@ function _closer(el, delay = 240) {
   return () => {
     if (done) return; done = true;
     if (!el.isConnected) { _next(); return; }
-    el.classList.remove('show'); el.classList.add('hide');
+    el.classList.remove('show'); el.classList.add('hide', 'is-shut');
     setTimeout(() => { el.remove(); _next(); }, delay);
   };
 }

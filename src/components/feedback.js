@@ -24,7 +24,8 @@ function unlockAudio() {
   const c = ctx();
   if (!c) return;
   try {
-    if (c.state === 'suspended') c.resume();
+    // After a lock or a call Safari says "interrupted", not "suspended".
+    if (c.state !== 'running') c.resume()?.catch?.(() => {});
     const b = c.createBuffer(1, 1, 22050);
     const src = c.createBufferSource();
     src.buffer = b; src.connect(c.destination); src.start(0);
@@ -36,6 +37,7 @@ if (typeof window !== 'undefined') {
   for (const ev of ['pointerdown', 'touchend', 'keydown']) {
     window.addEventListener(ev, unlockAudio, { capture: true, passive: true });
   }
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && _ctx && _ctx.state !== 'running') _ctx.resume()?.catch?.(() => {}); });
 }
 
 const soundOn  = () => state.settings?.sound   !== false;
@@ -70,7 +72,7 @@ let _dest = null, _at = 0;       // where and when the next voices go: see into(
 function bus() {
   const c = ctx();
   if (!c) return null;
-  if (c.state === 'suspended') { try { c.resume(); } catch {} }
+  if (c.state !== 'running') { try { c.resume()?.catch?.(() => {}); } catch { /* the next touch tries again */ } }
   if (!_bus) {
     const comp = c.createDynamicsCompressor();
     comp.threshold.value = -16; comp.ratio.value = 5; comp.attack.value = 0.003; comp.release.value = 0.2;

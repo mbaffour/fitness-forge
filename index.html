@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8"/>
-  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"/>
   <!--
     Content Security Policy. The app uses inline onclick handlers throughout, so
     script-src must allow 'unsafe-inline' and this cannot stop script injection
@@ -39,6 +39,11 @@
   <meta name="apple-mobile-web-app-capable" content="yes"/>
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
   <meta name="apple-mobile-web-app-title" content="Forge"/>
+  <!-- The chosen theme, before anything is drawn (kept by applyTheme in main.js) -->
+  <script>
+    try { var t = localStorage.getItem('forge_theme'); if (t !== 'forge') document.documentElement.dataset.theme = /^[a-z]{3,12}$/.test(t || '') ? t : 'heat'; } catch (e) { document.documentElement.dataset.theme = 'heat'; }
+    document.addEventListener('touchstart', function () {}, { passive: true });   // iPhones show :active only on a page that listens
+  </script>
   <link rel="preload" href="src/vendor/archivo.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="src/style.css"/>
   <link rel="stylesheet" href="src/programs-polish.css"/>

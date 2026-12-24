@@ -297,7 +297,7 @@ function setupHTML() {
     <p class="muted fs12">Distance is worked out from the belt speed, so change speed and incline here whenever you change them on the machine. If the machine shows a different distance at the end, you can correct the run to match it.</p>` : ''}
   ${c.goal === 'distance' && act.show === 'pace' ? `<div class="label">Pacing</div>
   ${segGroup([{ id: 'none', label: 'None' }, { id: 'pace', label: 'Target pace' }, ...(best ? [{ id: 'best', label: `Race my best (${fmtTime(best.sec)})` }] : [])], c.pacing === 'best' && !best ? 'none' : c.pacing, "rtSet('pacing','%')")}
-  ${c.pacing === 'pace' ? `<label class="rt-field">Target pace (m:ss per ${u()})<input class="p5-in" placeholder="7:30" value="${c.paceSec ? fmtTime(c.paceSec) : ''}" onchange="rtPace(this.value)"></label>` : ''}` : ''}
+  ${c.pacing === 'pace' ? `<label class="rt-field">Target pace (m:ss per ${u()})<input class="p5-in" inputmode="numeric" data-mss placeholder="7:30" value="${c.paceSec ? fmtTime(c.paceSec) : ''}" onchange="rtPace(this.value)"></label>` : ''}` : ''}
   <div class="rt-opts">
     <label class="p5-check"><input type="checkbox" ${c.voice ? 'checked' : ''} onchange="rtSet('voice', this.checked)"> ${c.goal === 'intervals' || c.goal === 'chase' ? 'Say each change' : 'Speak splits'}</label>
     ${c.goal === 'distance' || c.goal === 'time' ? `<label class="p5-check"><input type="checkbox" ${c.autoFinish ? 'checked' : ''} onchange="rtSet('autoFinish', this.checked)"> Stop at the goal</label>` : ''}

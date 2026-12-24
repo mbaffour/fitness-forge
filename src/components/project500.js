@@ -445,7 +445,7 @@ function runBlockHTML(p, pl, run, d) {
   <details class="p5-form" ${run.kind === 'trial' ? 'open' : ''}><summary class="label">Log this run</summary>
     <div class="p5-fields">
       <label>Distance (${u})<input id="p5r-dist" class="p5-in" type="number" step="0.01" min="0" inputmode="decimal" ${run.kind === 'trial' ? `value="${toDisplayDist(2)}"` : ''}></label>
-      <label>Time (m:ss or h:mm:ss)<input id="p5r-time" class="p5-in" placeholder="31:00" inputmode="numeric"></label>
+      <label>Time (m:ss or h:mm:ss)<input id="p5r-time" class="p5-in" placeholder="31:00" inputmode="numeric" data-mss></label>
       <label>Where<select id="p5r-surf" class="p5-in"><option>Outdoor</option><option>Treadmill</option><option>Track</option></select></label>
       <label>Avg HR<input id="p5r-hr" class="p5-in" type="number" min="30" max="230" inputmode="numeric"></label>
       <label>Max HR<input id="p5r-mhr" class="p5-in" type="number" min="30" max="230" inputmode="numeric"></label>
@@ -714,7 +714,7 @@ ${last ? resultHTML(p, last, tests) : ''}
     <div class="p5-test-row ${pick && !pick.includes(ev.id) && _testKind !== 'aft' ? 'is-dim' : ''}">
       <span class="p5-test-n mono">${ev.order}</span>
       <label class="p5-test-l">${esc(ev.name)}<span class="muted fs11">${ev.id === 'mdl' ? weightUnitLabel() : ev.id === 'hrp' ? 'reps in 2 min' : 'm:ss'}</span></label>
-      <input id="p5t-${ev.id}" class="p5-in" ${ev.id === 'mdl' || ev.id === 'hrp' ? 'type="number" inputmode="numeric" min="0"' : 'placeholder="m:ss" inputmode="numeric"'} ${ev.id === 'mdl' ? `step="${weightInputStep()}"` : ''}>
+      <input id="p5t-${ev.id}" class="p5-in" ${ev.id === 'mdl' || ev.id === 'hrp' ? 'type="number" inputmode="numeric" min="0"' : 'placeholder="m:ss" inputmode="numeric" data-mss'} ${ev.id === 'mdl' ? `step="${weightInputStep()}"` : ''}>
       <label class="p5-check fs11"><input type="checkbox" id="p5t-${ev.id}-sub"> substitute</label>
     </div>`).join('')}</div>
   <label class="fs12 p5-wide">Notes <input id="p5t-note" class="p5-in" maxlength="300" placeholder="Conditions, equipment, how it felt"></label>
@@ -848,8 +848,8 @@ function cftHTML(p) {
   <ol class="p5-cft-list fs12">${CFT.events.map((e) => `<li>${esc(e.name)}</li>`).join('')}</ol>
   <div class="muted fs11">Sequence per the Army’s April 2026 announcement — <a href="${CFT.source.url}" target="_blank" rel="noopener noreferrer">check current guidance</a> before you train for it; event details can change.</div>
   ${u.unlocked ? `<details class="p5-form"><summary class="label">Log a practice run</summary>
-    <div class="p5-fields"><label>Date<input type="date" id="p5c-date" class="p5-in" value="${today()}"></label><label>Total time (m:ss)<input id="p5c-total" class="p5-in" placeholder="27:40"></label>
-    ${CFT.events.map((e) => `<label>${esc(e.name.split(' — ')[0])} split<input id="p5c-${e.id}" class="p5-in" placeholder="m:ss"></label>`).join('')}
+    <div class="p5-fields"><label>Date<input type="date" id="p5c-date" class="p5-in" value="${today()}"></label><label>Total time (m:ss)<input id="p5c-total" class="p5-in" placeholder="27:40" inputmode="numeric" data-mss></label>
+    ${CFT.events.map((e) => `<label>${esc(e.name.split(' — ')[0])} split<input id="p5c-${e.id}" class="p5-in" placeholder="m:ss" inputmode="numeric" data-mss></label>`).join('')}
     <label class="p5-wide">Notes<input id="p5c-note" class="p5-in" maxlength="300"></label></div>
     <button class="btn btn-fire btn-sm" onclick="p5SaveCft()">Save</button></details>
     ${(p.cft || []).length ? `<div class="p5-cft-hist">${[...p.cft].sort((a, b) => (a.date < b.date ? 1 : -1)).slice(0, 6).map((c) => `<span class="mono fs12 ${c.totalSec <= (p.prefs.cftGoal || 0) ? 'p5-ok' : c.totalSec <= CFT.limitSec ? '' : 'p5-bad'}">${esc(c.date)} · ${E.fmtTime(c.totalSec)}</span>`).join('')}</div>` : ''}`
@@ -975,19 +975,19 @@ function setupHTML(first) {
   <div class="p5-fields">
     <label>Safe 3-rep trap-bar deadlift (${weightUnitLabel()})${numIn('p5u-dl3', b.dl3 ? toDisplayWeight(b.dl3) : '', `min="0" step="${weightInputStep()}"`)}</label>
     <label>Hand-release push-ups (2 min)${numIn('p5u-hrp', b.hrp, 'min="0" max="300" inputmode="numeric"')}</label>
-    <label>Plank max (m:ss)<input id="p5u-plk" class="p5-in" placeholder="2:00" value="${b.plk ? E.fmtTime(b.plk) : ''}"></label>
-    <label>2-mile run (m:ss)<input id="p5u-tmr" class="p5-in" placeholder="18:30" value="${b.tmr ? E.fmtTime(b.tmr) : ''}"></label>
-    <label>Sprint-drag-carry (m:ss)<input id="p5u-sdc" class="p5-in" placeholder="2:20" value="${b.sdc ? E.fmtTime(b.sdc) : ''}"></label>
+    <label>Plank max (m:ss)<input id="p5u-plk" class="p5-in" placeholder="2:00" inputmode="numeric" data-mss value="${b.plk ? E.fmtTime(b.plk) : ''}"></label>
+    <label>2-mile run (m:ss)<input id="p5u-tmr" class="p5-in" placeholder="18:30" inputmode="numeric" data-mss value="${b.tmr ? E.fmtTime(b.tmr) : ''}"></label>
+    <label>Sprint-drag-carry (m:ss)<input id="p5u-sdc" class="p5-in" placeholder="2:20" inputmode="numeric" data-mss value="${b.sdc ? E.fmtTime(b.sdc) : ''}"></label>
   </div>
   <h3 class="p5-h3">Your targets <span class="muted fs11">(optional — the year’s finish line)</span></h3>
   <p class="muted fs12">Set where each event should end up. Phase milestones are worked out from your own starting point: each phase closes a quarter of the gap. Leave a target blank to use the 100-point value from a loaded scoring table.</p>
   <div class="p5-fields">
     <label>Deadlift, 3 reps (${weightUnitLabel()})${numIn('p5u-t-mdl', tg.mdl ? toDisplayWeight(tg.mdl) : '', `min="0" step="${weightInputStep()}"`)}</label>
     <label>Hand-release push-ups${numIn('p5u-t-hrp', tg.hrp, 'min="1" max="300" inputmode="numeric"')}</label>
-    <label>Sprint-drag-carry (m:ss)<input id="p5u-t-sdc" class="p5-in" placeholder="m:ss" value="${tg.sdc ? E.fmtTime(tg.sdc) : ''}"></label>
-    <label>Plank (m:ss)<input id="p5u-t-plk" class="p5-in" placeholder="m:ss" value="${tg.plk ? E.fmtTime(tg.plk) : ''}"></label>
-    <label>2-mile run (m:ss)<input id="p5u-t-tmr" class="p5-in" placeholder="m:ss" value="${tg.tmr ? E.fmtTime(tg.tmr) : ''}"></label>
-    <label>Combat Field Test goal (m:ss)<input id="p5u-cft" class="p5-in" placeholder="m:ss" value="${p.prefs.cftGoal ? E.fmtTime(p.prefs.cftGoal) : ''}"></label>
+    <label>Sprint-drag-carry (m:ss)<input id="p5u-t-sdc" class="p5-in" placeholder="m:ss" inputmode="numeric" data-mss value="${tg.sdc ? E.fmtTime(tg.sdc) : ''}"></label>
+    <label>Plank (m:ss)<input id="p5u-t-plk" class="p5-in" placeholder="m:ss" inputmode="numeric" data-mss value="${tg.plk ? E.fmtTime(tg.plk) : ''}"></label>
+    <label>2-mile run (m:ss)<input id="p5u-t-tmr" class="p5-in" placeholder="m:ss" inputmode="numeric" data-mss value="${tg.tmr ? E.fmtTime(tg.tmr) : ''}"></label>
+    <label>Combat Field Test goal (m:ss)<input id="p5u-cft" class="p5-in" placeholder="m:ss" inputmode="numeric" data-mss value="${p.prefs.cftGoal ? E.fmtTime(p.prefs.cftGoal) : ''}"></label>
   </div>
   ${table ? `<button class="btn btn-ghost btn-sm" onclick="p5TargetsFromTable()">Fill blanks with the table’s 100-point values</button>` : ''}
   <div class="p5-btns"><button class="btn btn-fire" onclick="p5SaveSetup(${first ? 1 : 0})">${first ? 'Start Project 500' : 'Save changes'}</button>
