@@ -2,7 +2,7 @@ import { renderOnboarding, renderBuilder } from './components/onboarding.js';
 import { startIconizer, startHolds, startSliders, icon, toast } from './components/ui.js';
 import {
   renderDashboard, renderWorkout, renderSchedule,
-  renderCardio, renderSettings,
+  renderCardio,
 } from './components/pages.js';
 import { renderHistory } from './components/history.js';
 import { renderProgress } from './components/progress.js';
@@ -46,6 +46,7 @@ import { guard, emptyVault } from './components/vault.js';
 import { renderShare, scheduleShare } from './components/share-center.js';
 import { renderCoach } from './components/coach.js';
 import { renderMyPlans, openShared } from './components/my-plans.js';
+import { renderSettings } from './components/settings.js';
 import { renderReview } from './components/review.js';
 import { codeIn } from './engine/share-link.js';
 import { renderGames, takeDare } from './components/games.js';
@@ -77,8 +78,7 @@ window.setTheme = (name) => {
   document.documentElement.classList.add('theming'); setTimeout(() => document.documentElement.classList.remove('theming'), 400);
   applyTheme(name);
   // Refresh settings page swatches to show new active state
-  const el = document.getElementById('page-settings');
-  if (el && el.innerHTML.trim()) { el.innerHTML = PAGES.settings.render(); el.querySelector('.theme-swatch.active')?.focus({ preventScroll: true }); }
+  window.themesDrawn?.();
 };
 
 // expose to sub-components
@@ -461,7 +461,10 @@ function _buildStatsStrip() {
   const calories = Math.round(state.nutritionLog.find(d => d?.date === today)?.calories || 0);
   // Latest night by date, and only an entry that actually has a score — a
   // sleep entry without one used to render "Sleep: undefined/100".
-  const lastSleep = state.sleepLog.find(e => Number.isFinite(e?.score));
+  // What someone does not log is not held up to them on every page: food shows
+  // in a week that has some, a night for two days.
+  const since = (n) => localDateStr(new Date(Date.now() - n * 864e5)), eats = state.nutritionLog.some((d) => d?.date >= since(6) && (d.calories > 0 || d.entries?.length));
+  const lastSleep = state.sleepLog.find(e => Number.isFinite(e?.score) && e.date >= since(1));
   const fast = state.activeFast;
   let fastLabel = 'Not fasting';
   if (fast) {
@@ -474,7 +477,7 @@ function _buildStatsStrip() {
   return `
   <span class="strip-item" title="Days in a row with any workout, stretch, walk or log">🔥 <strong>${gamifySummary().daily.current}</strong><span class="strip-long"> day streak</span></span>
   ${gamifyEnabled() ? `<span class="strip-item gm-strip-lv" id="gm-strip-lv" title="Forge Rank: ${gamifySummary().xp.toLocaleString()} XP" onclick="navigate('achievements')"><strong>Lv ${gamifySummary().level}</strong><span class="strip-long"> ${gamifySummary().rank.name}</span></span>` : ''}
-  <span class="strip-item"><strong>${calories}</strong> kcal today</span>
+  ${eats ? `<span class="strip-item"><strong>${calories.toLocaleString()}</strong> kcal today</span>` : ''}
   ${fast ? `<span class="strip-item">${fastLabel}</span>` : ''}
   ${lastSleep ? `<span class="strip-item">Sleep <strong>${Math.round(lastSleep.score)}/100</strong></span>` : ''}`;
 }

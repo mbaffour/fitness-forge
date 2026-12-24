@@ -4069,3 +4069,15 @@ body.session-on:not(.session-active) .rest-timer-bar { display: none; }
   main { padding-bottom: calc(76px + var(--mini-h, 0px) + env(safe-area-inset-bottom, 0px)) !important; }
 }
 @media (prefers-reduced-motion: reduce) { .sx-mini, .active-session-overlay.is-aside-going { animation: none; } }
+
+/* ── Settings (v3.71): rows that open ── */
+.set-page { display: grid; gap: 28px; } .set-group > h2 { margin: 0 0 10px; font-size: 1.05rem; font-weight: 650; font-stretch: 110%; }
+.set-group .card { padding-top: 4px; padding-bottom: 4px; } #keep-card > p:first-child { padding: 12px 0 4px; } .set-group .card > :last-child, #set-export .set-go:last-child, #set-plan .set-go:last-child { border-bottom: 0; } .set-group .keep-note { margin: 10px 0 14px; }
+.set-go { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 54px; padding: 10px 0; background: none; border: 0; border-bottom: 1px solid var(--border); font: 600 15px var(--ff-body); color: var(--text); text-align: left; cursor: pointer; }
+.set-go > span:first-child { flex: 1 0 auto; } .set-go.is-two > span:first-child { flex: 1; min-width: 0; } .set-go em { min-width: 0; font-style: normal; font-weight: 400; color: var(--text-2); text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .set-go .ico { flex: none; font-size: 18px; color: var(--text-3); }
+.set-go small, .set-pick small { display: block; margin-top: 2px; font-size: 13px; font-weight: 400; line-height: 1.4; color: var(--text-2); }
+.set-reset { justify-self: start; min-height: 44px; padding: 0; background: none; border: 0; font: 600 15px var(--ff-body); color: var(--danger); cursor: pointer; }
+.set-pick button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 52px; padding: 10px 0; background: none; border: 0; border-bottom: 1px solid var(--border); font: 600 15px var(--ff-body); color: var(--text); text-align: left; cursor: pointer; } .set-pick button:last-child { border-bottom: 0; } .set-pick span { flex: 1; } .set-pick b { font-size: 17px; }
+.set-form { display: grid; gap: 14px; } .set-f { display: grid; gap: 6px; font-size: 14px; font-weight: 600; } .set-f .form-input { width: 100%; box-sizing: border-box; margin: 0; } .set-two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.set-h { margin: 6px 0 10px; font-size: 14px; font-weight: 600; color: var(--text-2); } .set-h ~ .set-h { margin-top: 24px; margin-bottom: 0; }
+@media (min-width: 1000px) { .set-page { grid-template-columns: 1fr 1fr; align-items: start; gap: 32px 28px; } }

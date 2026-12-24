@@ -28,6 +28,7 @@ const PRECACHE = [
   './src/store.js',
   './src/components/onboarding.js',
   './src/components/pages.js',
+  './src/components/settings.js',
   './src/components/freestyle.js',
   './src/components/calisthenics.js',
   './src/components/modal.js',

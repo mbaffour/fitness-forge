@@ -136,16 +136,16 @@ window.backupLater = () => { try { localStorage.setItem('forge_backup_later', Da
 
 // ── THE SETTINGS CARD ───────────────────────────────────────────────────────
 let _kept;      // undefined until asked
-export function keepCardHTML() {
+export function keepCardHTML(more = '') {
   const last = lastBackup();
   if (_kept === undefined) isKept().then((k) => { _kept = k; const el = document.getElementById('kept-row'); if (el) el.innerHTML = keptHTML(); });
   return `
-<div class="card mb24" id="keep-card" style="margin-bottom:24px">
-  <div class="sec-head" style="margin-bottom:6px">Your data</div>
+<div class="card" id="keep-card">
   <p class="dim fs13">It lives only in this browser. There is no account and no copy anywhere else unless you make one.</p>
   <div class="snd-row" id="kept-row">${keptHTML()}</div>
   <div class="snd-row"><div><div class="snd-name">Backup file</div><div class="snd-note" id="last-export-label">${last ? `Last made ${ago(last)}` : 'None made yet'}${window.isIOS?.() ? '. Choose Save to Files to keep it in iCloud' : ''}</div></div><button class="btn btn-secondary btn-sm" onclick="exportData()">Back up</button></div>
   <div class="snd-row"><div><div class="snd-name">Go back</div><div class="snd-note">From a backup file, or to an earlier day kept on this device</div></div><button class="btn btn-secondary btn-sm" onclick="openRestore()">Restore</button></div>
+  ${more}
   <input type="file" id="import-file" accept=".json,application/json" hidden onchange="importData(event)">
   ${inSafariTab() ? '<p class="keep-note">Safari can clear a site you have not opened for a week. Adding the app to your Home Screen avoids that, but it starts empty there: back up first, then open it from the Home Screen and restore the file.</p>' : ''}
 </div>`;
