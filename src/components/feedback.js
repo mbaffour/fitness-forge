@@ -170,6 +170,9 @@ const SOUNDS = {
   setDone:    () => anvil(0, 0.14, 1.6),
   pr:         () => { anvil(0, 0.28, 1.2); bell(N(12), 0.12, 0.16); bell(N(19), 0.26, 0.16); bell(N(24), 0.40, 0.2, 1.4); },
   finish:     () => { anvil(0, 0.22, 1); [N(12), N(16), N(19), N(24)].forEach((f, i) => voice({ freq: f, start: 0.15 + i * 0.09, dur: 0.5, vol: 0.12, type: 'triangle' })); },
+  // ── v3.67: a card turned over, and three dice coming to rest ──
+  deal:       () => { noise({ dur: 0.09, vol: 0.16, freq: 5200, freqEnd: 1800, q: 0.8 }); voice({ freq: 240, start: 0.07, dur: 0.04, vol: 0.12 }); },
+  roll:       () => [0, 0.09, 0.16, 0.27, 0.33, 0.42].forEach((t, i) => voice({ freq: 1500 - i * 130, start: t, dur: 0.03, vol: 0.12, type: 'triangle' })),
   // ── v3.29 ──
   select:     () => voice({ freq: 1200, dur: 0.03, vol: 0.10 }),
   warmup:     () => voice({ freq: 560, dur: 0.05, vol: 0.14 }),
@@ -255,6 +258,8 @@ const HAPTICS = {
   // Distinct shapes, not just different lengths — you should be able to tell
   // these apart in a pocket without looking. A warm-up feels lighter than a
   // working set; an error is one blunt buzz; a milestone climbs.
+  deal:       [10],
+  roll:       [8, 60, 8, 50, 12, 70, 18],
   select:     [8],
   warmup:     [12],
   error:      [70, 40, 70],

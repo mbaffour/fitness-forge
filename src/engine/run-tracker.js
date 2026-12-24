@@ -13,6 +13,7 @@
 // growing — standing still must not add distance — but cannot remove it. For
 // an official time, a measured course or track laps are the reliable sources.
 
+import { rng } from './games.js';
 export const M_PER_MI = 1609.344;
 
 export const DISTANCES = [
@@ -87,13 +88,30 @@ export function createRun({ source = 'gps', activity = 'run', goal = { kind: 'op
 // goal: { kind: 'intervals', warm, cool (seconds, 0 for none), reps, work, rest }
 // where work and rest are { m } or { sec }.
 const size = (x, d) => (Number(x?.m) >= 50 && Number(x.m) <= 10000 ? { m: Math.round(Number(x.m)) } : Number(x?.sec) >= 5 && Number(x.sec) <= 3600 ? { sec: Math.round(Number(x.sec)) } : d);
+// A chase: hard bits of 20 to 60 seconds at moments nobody is told beforehand,
+// worked out from a seed so that a run picked up after a reload is the same one.
+export const CHASE_MIN = [10, 15, 20, 30];
+export function chaseSteps(mins, seed) {
+  const r = rng(seed), pick = (lo, hi) => Math.round((lo + r() * (hi - lo)) / 5) * 5, out = [], end = mins * 60; let t = 0, n = 0;
+  while (end - t > 140) { const rest = pick(60, 150), work = Math.min(pick(20, 60), end - t - rest); if (work < 20) break; n++; out.push({ k: 'rest', n: n - 1, sec: rest }, { k: 'work', n, sec: work }); t += rest + work; }
+  return end - t >= 5 ? [...out, { k: 'rest', n, sec: end - t }] : out;
+}
+// Got away: clearly quicker than the easy stretch just before it. Only what was
+// measured counts, so a stretch with no distance is no answer.
+export function chaseScore(segs) {
+  let n = 0, away = 0; const each = [];
+  segs.forEach((s, i) => { if (s.k !== 'work') return; const b = segs[i - 1], v = s.m / s.sec, u = b?.m > 0 && b.sec > 0 ? b.m / b.sec : 0; if (!(v > 0) || !(u > 0)) { each.push(null); return; } n++; const ok = v >= u * 1.12; if (ok) away++; each.push(ok); });
+  return { n, away, each };
+}
 export function cleanIntervals(g) {
   const min = (v) => Math.max(0, Math.min(3600, Math.round(Number(v) || 0)));
+  if (g?.chase) { const mins = CHASE_MIN.includes(Number(g.mins)) ? Number(g.mins) : 20, seed = Math.floor(Math.abs(Number(g.seed) || 0)) % 4294967296; return { kind: 'intervals', chase: true, mins, seed, warm: min(g.warm), cool: min(g.cool), reps: chaseSteps(mins, seed).filter((x) => x.k === 'work').length, work: { sec: 40 }, rest: { sec: 90 } }; }
   return { kind: 'intervals', warm: min(g?.warm), cool: min(g?.cool), reps: Math.max(1, Math.min(50, Math.round(Number(g?.reps) || 6))), work: size(g?.work, { m: 400 }), rest: size(g?.rest, { sec: 90 }) };
 }
 export function planSteps(goal) {
   const g = cleanIntervals(goal), out = [];
   if (g.warm) out.push({ k: 'warm', sec: g.warm });
+  if (g.chase) { out.push(...chaseSteps(g.mins, g.seed)); if (g.cool) out.push({ k: 'cool', sec: g.cool }); return out; }
   for (let n = 1; n <= g.reps; n++) { out.push({ k: 'work', n, ...g.work }); if (n < g.reps) out.push({ k: 'rest', n, ...g.rest }); }
   if (g.cool) out.push({ k: 'cool', sec: g.cool });
   return out;

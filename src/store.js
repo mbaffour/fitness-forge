@@ -11,6 +11,8 @@ import { setOwnPlans } from './data/programs.js';
 import { setLoadUnit } from './engine/overload.js';
 import { cleanGear, gearFor, kindOf } from './engine/past.js';
 import { cleanCoach } from './engine/coach.js';
+import { cleanPlay, cleanPlayed } from './engine/games.js';
+import { TRAILS } from './data/trails.js';
 import { cleanFeel } from './engine/checkin.js';
 import { cleanPlates } from './engine/plates.js';
 
@@ -85,6 +87,7 @@ const defaultState = {
   coach:       null,  // what the person is working towards: see engine/coach.js
   gear:        [],    // shoes and bikes: see cleanGear() in engine/past.js
   myPlans:     [],    // [{ id:'my_…', name, weeks, easyEvery, progress, rest, days:[{ label, exercises:[{ id, sets, reps, pair? }] }] }]
+  play:        null,  // games, bingo and the long walk: cleanPlay() in engine/games.js
   easyWeek:    null,  // { from, until } in ms: an easier week the person took
   p500:        null,  // Project 500 — program, tests, log, readiness (engine/project500.js; sanitised on load)
 };
@@ -293,6 +296,8 @@ function _deepClean(v, depth) {
     state.myPlans = state.myPlans.map(_cleanPlan).filter(Boolean).slice(0, PLANS_MAX);
     state.gear = cleanGear(state.gear);
     state.coach = cleanCoach(state.coach);
+    state.play = cleanPlay(state.play, TRAILS, state.profile?.level);
+    for (const s of state.sessions) if (s?.game) { const g = cleanPlayed(s.game); if (g) s.game = g; else delete s.game; }
     const ew = state.easyWeek;
     state.easyWeek = Number.isFinite(ew?.from) && Number.isFinite(ew?.until) && ew.until > ew.from && ew.until - ew.from < 15 * 864e5 ? { from: ew.from, until: ew.until } : null;
     if (state.settings.plates) state.settings.plates = { lbs: cleanPlates(state.settings.plates.lbs, 'lbs'), kg: cleanPlates(state.settings.plates.kg, 'kg') };
@@ -807,7 +812,7 @@ export function logSession(session) {
 
 export function getSessionsForExercise(exId, limit = 10) {
   return state.sessions
-    .filter(s => s.exercises?.some(e => e.exId === exId))
+    .filter(s => !s.game && s.exercises?.some(e => e.exId === exId))   // reps out of a deck of cards are no guide to a set
     .slice(0, limit);
 }
 

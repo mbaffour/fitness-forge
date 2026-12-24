@@ -45,6 +45,7 @@ import { renderCoach } from './components/coach.js';
 import { renderMyPlans, openShared } from './components/my-plans.js';
 import { renderReview } from './components/review.js';
 import { codeIn } from './engine/share-link.js';
+import { renderGames, takeDare } from './components/games.js';
 import { startActiveWorkout, resumeActiveWorkout } from './components/active-workout.js';
 
 // ── THEME ──
@@ -187,6 +188,7 @@ const PAGE_META = {
   freestyle:    { label: 'Freestyle',    icon: '🔀' },
   calisthenics: { label: 'Calisthenics', icon: '🤸' },
   hiit:         { label: 'HIIT',         icon: '🔥' },
+  games:        { label: 'Games',        icon: '🎯' },
   timer:        { label: 'Timer',        icon: '⏲' },
   run:          { label: 'Activity Tracker', icon: '📍' },
   library:      { label: 'Library',      icon: '📚' },
@@ -218,7 +220,7 @@ const HUBS = [
   // follow a plan, build a session now, or reach for a tool.
   { id: 'train',    label: 'Train',    icon: 'dumbbell', groups: [
       { id: 'plans', label: 'Plans', pages: ['workout','coach','myplans','programs','project500','overload','schedule'] },
-      { id: 'build', label: 'Build', pages: ['bodymap','stations','equipment','freestyle','calisthenics','hiit'] },
+      { id: 'build', label: 'Build', pages: ['bodymap','games','stations','equipment','freestyle','calisthenics','hiit'] },
       { id: 'tools', label: 'Tools', pages: ['run','timer','library'] },
     ] },
   { id: 'log',      label: 'Log',      icon: 'clipboard-list', pages: ['history','past','cardio','activity','body','nutrition','sleep','fasting'] },
@@ -252,6 +254,7 @@ const PAGES = {
   freestyle:    { render: renderFreestyle    },
   calisthenics: { render: renderCalisthenics },
   hiit:         { render: renderHIIT         },
+  games:        { render: renderGames        },
   timer:        { render: renderTimer        },
   run:          { render: renderRunTracker   },
   library:      { render: renderLibrary      },
@@ -385,7 +388,7 @@ window.addEventListener('hashchange', () => {
 // answers the questions first.
 let _link = null;
 function takeLink() {
-  const code = location.hash.startsWith('#add=') ? codeIn(location.hash) : null;
+  const code = location.hash.startsWith('#add=') ? codeIn(location.hash) : /^#play=[\w-]{8,60}$/.test(location.hash) ? location.hash : null;
   if (!code) return false;
   _link = code;
   try { history.replaceState(null, '', location.pathname + location.search); } catch { /* it stays in the address */ }
@@ -395,6 +398,7 @@ function showLink() {
   if (!_link || !state.onboarded || !state.program) return;
   const code = _link; _link = null;
   if (document.body.classList.contains('session-active')) { toast('Finish your workout, then open that link again'); return; }
+  if (code[0] === '#') { if (!takeDare(code)) toast('That link is damaged or incomplete. Ask for it again.', { type: 'danger' }); return; }
   openShared(code).then((ok) => { if (!ok) toast('That link is damaged or incomplete. Ask for it again.', { type: 'danger' }); });
 }
 
