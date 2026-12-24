@@ -213,6 +213,9 @@ export function toast(msg, { type = 'fire', ms, action = null, focus = false } =
   clearTimeout(t._hideTimer);
   t._hideTimer = setTimeout(hideToast, ms ?? (action ? 6000 : 3000));
 }
+// There before it has anything to say: a screen reader does not read out a
+// message box that arrives with its message.
+if (typeof document !== 'undefined' && document.body) { const t = document.createElement('div'); t.id = 'forge-toast'; t.className = 'forge-toast'; t.setAttribute('role', 'status'); document.body.appendChild(t); }
 /** Take the message down now: whatever its button was about is over. */
 export function hideToast() {
   const t = document.getElementById('forge-toast');

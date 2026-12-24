@@ -17,6 +17,7 @@ import { state, save, formatWeight, toStoredWeight, toDisplayWeight, weightUnitL
          addCardioEntry, addActivityEntry, addBodyCheckIn, addMetricDef, addMetricEntry, localDateStr,
          distUnitLabel, toStoredDist, toDisplayDist } from '../store.js';
 import * as E from '../engine/project500.js';
+import { deliver } from './photo-share.js';
 import { P500, DAY_TEMPLATES, CFT, RUN_LEVELS } from '../data/project500.js';
 import { AFT, bandForAge, scoreTest, scoreEvent, validateRows, eventDef } from '../data/aft-standards.js';
 import { EXERCISES } from '../data/exercises.js';
@@ -679,12 +680,8 @@ window.p5Resume = () => {
 window.p5ExportICS = () => {
   const p = P(); if (!p) return;
   const from = today() > p.startDate ? today() : p.startDate;
-  const blob = new Blob([E.toICS(p, from)], { type: 'text/calendar' });
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob); a.download = 'project-500.ics';
-  document.body.appendChild(a); a.click(); a.remove();
-  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
-  toast('Calendar file downloaded — open it to add the sessions', { type: 'green' });
+  // A phone opens it straight from the share sheet; a computer saves it.
+  deliver(new Blob([E.toICS(p, from)], { type: 'text/calendar' }), 'project-500.ics');
 };
 
 // ── TESTS ────────────────────────────────────────────────────────────────────

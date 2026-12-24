@@ -244,7 +244,7 @@ function hubSubtabsHTML(pageId) {
   const sections = hub.groups ? `<div class="hub-groups" role="group" aria-label="${hub.label} sections">${hub.groups.map(g => `
     <button class="hub-group ${g === grp ? 'active' : ''}" aria-pressed="${g === grp}" onclick="gotoGroup('${hub.id}','${g.id}')">${g.label}</button>`).join('')}</div>` : '';
   return `${sections}<div class="hub-tabs">${pages.map(id => `
-    <button class="hub-tab ${id === pageId ? 'active' : ''}" onclick="navigate('${id}')">${PAGE_META[id].label}</button>`).join('')}</div>`;
+    <button class="hub-tab ${id === pageId ? 'active' : ''}"${id === pageId ? ' aria-current="page"' : ''} onclick="navigate('${id}')">${PAGE_META[id].label}</button>`).join('')}</div>`;
 }
 window.gotoGroup = (hubId, groupId) => {
   const g = HUBS.find(h => h.id === hubId)?.groups?.find(x => x.id === groupId);
@@ -604,7 +604,8 @@ function navigate(pageId, pushHistory = true) {
 
   document.querySelectorAll('.page').forEach(el => el.classList.remove('active'));
   document.querySelectorAll('.nav-btn').forEach(btn => {
-    btn.classList.toggle('active', btn.dataset.page === pageId);
+    const on = btn.dataset.page === pageId; btn.classList.toggle('active', on);
+    if (on) btn.setAttribute('aria-current', 'page'); else btn.removeAttribute('aria-current');
   });
 
   // Refresh hub sub-tabs + mobile tab-bar active state.
@@ -612,7 +613,8 @@ function navigate(pageId, pushHistory = true) {
   if (sub) { sub.innerHTML = hubSubtabsHTML(pageId); revealActiveSubtab(); }
   const activeHub = hubOf(pageId).id;
   document.querySelectorAll('.tabbar-btn').forEach((btn, i) => {
-    btn.classList.toggle('active', HUBS[i]?.id === activeHub);
+    const on = HUBS[i]?.id === activeHub; btn.classList.toggle('active', on);
+    if (on) btn.setAttribute('aria-current', 'true'); else btn.removeAttribute('aria-current');
   });
 
   const el = document.getElementById(`page-${pageId}`);
@@ -628,6 +630,10 @@ function navigate(pageId, pushHistory = true) {
   // page used to open wherever the previous one had been scrolled to.
   document.getElementById('main-area')?.scrollTo(0, 0);
   window.scrollTo(0, 0);
+  // A screen reader is told where it is; the tab just pressed keeps the place
+  // for a keyboard, unless it went with the page.
+  const h = el?.querySelector('h1');
+  if (h && (document.activeElement === document.body || !document.activeElement?.isConnected)) { h.tabIndex = -1; h.focus({ preventScroll: true }); }
 }
 
 // Navigate to a hub — land on the hub's current page if already inside it,
@@ -898,6 +904,11 @@ function _a11yPass(root) {
     if (!next.id) next.id = 'ff-ctl-' + Math.random().toString(36).slice(2, 9);
     lab.htmlFor = next.id;
   });
+  // A chosen segment or chip says so, not only by its colour.
+  root.querySelectorAll('.seg-btn, .st-chip').forEach((el) => {
+    if (el.hasAttribute('aria-selected') || el.hasAttribute('aria-checked') || (el.hasAttribute('aria-pressed') && !el._press)) return;
+    el._press = true; const on = String(el.classList.contains('active') || el.classList.contains('on')); if (el.getAttribute('aria-pressed') !== on) el.setAttribute('aria-pressed', on);
+  });
   // The right keys for what is typed: digits, a decimal point only where one is
   // used, and no spelling help in a search.
   root.querySelectorAll('input[type="number"]:not([inputmode])').forEach((el) => { el.inputMode = /\.|any/.test(el.step) || /weight|dist/.test(el.id) ? 'decimal' : 'numeric'; });
@@ -988,6 +999,7 @@ const busy = () => document.body.classList.contains('session-active') || layers(
   || [...document.querySelectorAll('input:not([type=checkbox]):not([type=radio]), textarea')].some((x) => x.offsetParent && x.value !== x.defaultValue && x.type !== 'range');
 addEventListener('pointerdown', () => { _touched = true; }, { capture: true, passive: true });
 addEventListener('keydown', () => { _touched = true; }, { capture: true });
+document.addEventListener('click', (e) => { if (e.target.closest?.('.seg-btn, .st-chip')) setTimeout(() => _a11yPass(document.body), 0); });
 navigator.serviceWorker?.addEventListener('message', (e) => {
   if (e.data?.type !== 'forge-updated') return;
   e.ports[0]?.postMessage('ok');      // said, so the worker leaves this window alone

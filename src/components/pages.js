@@ -1,6 +1,7 @@
 import { state, save, setPhase, setWeek, setPlanDays, setProgram, setProfile, logWorkout, clearLog, resetAll, updateProfile, formatWeight, toDisplayWeight, toStoredWeight, weightUnitLabel, displayName, currentStreak, localDateStr, setGoals, pruneIdMap, cleanCustomExercise, cleanMetricDefs, cleanMetricLog, setExPref, renameSavedWorkout, deleteSavedWorkout } from '../store.js';
 import { rankWidgetHTML } from './achievements.js';
 import { p500DashCardHTML } from './project500.js';
+import { deliver } from './photo-share.js';
 import { weeklyGoal, trainingWeek } from '../engine/gamify.js';
 import { buildPhaseWorkouts, buildTargets, goalNotes, generateProgram } from '../engine/generator.js';
 import { GOAL_OPTIONS, LEVEL_OPTIONS, PHASE_NAMES, PHASE_DESCS, EXERCISES, goalsOf, goalNames, exerciseAvailable, toItemSet } from '../data/exercises.js';
@@ -966,12 +967,7 @@ window.exportCSV = (type) => {
   };
   const csv  = rows.map(r => r.map(csvCell).join(',')).join('\n');
   const blob = new Blob([csv], { type: 'text/csv' });
-  const url  = URL.createObjectURL(blob);
-  const a    = document.createElement('a');
-  a.href = url;
-  a.download = `fitness-forge-${type}-${new Date().toISOString().slice(0,10)}.csv`;
-  a.click();
-  URL.revokeObjectURL(url);
+  deliver(blob, `fitness-forge-${type}-${localDateStr()}.csv`);
 };
 
 // Reduce a restored backup to the shape this app writes. Unknown top-level

@@ -203,13 +203,16 @@ function detailHTML(station) {
     })).join('');
 
   const shown = groups.filter((g) => active === 'all' || g.id === active);
+  // Dumbbells are 150 rows, each with a photo and a weight worked out. The first
+  // muscles are drawn; the rest keep their room and are drawn on the way down.
+  let drawn = 0; _later = {};
   const sections = shown.map((g) => {
-    const rows = movs
+    const list = movs
       .filter((m) => m.groups?.[0] === g.id)
       .sort((a, b) => stapleRank(a, g.id) - stapleRank(b, g.id)
                    || (a.type === 'compound' ? 0 : 1) - (b.type === 'compound' ? 0 : 1)
-                   || (a.name || '').localeCompare(b.name || ''))
-      .map((m) => {
+                   || (a.name || '').localeCompare(b.name || ''));
+    const rows = () => list.map((m) => {
         const load = loadFor(m);
         return `
       <div class="st-row">
@@ -227,8 +230,10 @@ function detailHTML(station) {
         </span>
       </div>`;
       }).join('');
-    return `${sectionHead(`${g.label}`)}<div class="st-list">${rows}</div>`;
+    const now = drawn < 24; drawn += list.length; if (!now) _later[g.id] = rows;
+    return `${sectionHead(`${g.label}`)}<div class="st-list"${now ? '' : ` data-later="${g.id}" style="min-height:${list.length * (innerWidth <= 768 ? 88 : 68)}px"`}>${now ? rows() : ''}</div>`;
   }).join('');
+  if (Object.keys(_later).length) setTimeout(watchLater, 0);
 
   const cover = coverFor(station);
   const hero = cover ? `
@@ -256,6 +261,17 @@ ${movs.length ? sections : emptyState('🔧', 'No movements found for this stati
 export function renderStations() {
   const station = _tool ? stations().find((s) => s.id === _tool) : null;
   return station ? detailHTML(station) : pickerHTML();
+}
+
+let _later = {}, _eye = null;
+function watchLater() {
+  _eye?.disconnect();
+  _eye = new IntersectionObserver((es) => es.forEach((e) => {
+    if (!e.isIntersecting) return; _eye.unobserve(e.target);
+    const f = _later[e.target.dataset.later]; if (!f) return;
+    e.target.innerHTML = f(); e.target.style.minHeight = ''; delete e.target.dataset.later;
+  }), { rootMargin: '900px 0px' });
+  document.querySelectorAll('#page-stations [data-later]').forEach((x) => _eye.observe(x));
 }
 
 function rerender(toTop = false) {

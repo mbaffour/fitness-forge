@@ -140,7 +140,7 @@ self.addEventListener('activate', evt => {
     const keys = await caches.keys();
     // An older forge-vN cache means this is an UPGRADE, not a first install.
     const upgraded = keys.some(k => k.startsWith('forge-') && k !== CACHE);
-    await Promise.all(keys.filter(k => k !== CACHE && k !== MEDIA).map(k => caches.delete(k)));
+    await Promise.all(keys.filter(k => k !== CACHE && k !== MEDIA && k !== PHOTOS).map(k => caches.delete(k)));
     await self.clients.claim();
     return upgraded;
   })();
@@ -166,6 +166,21 @@ self.addEventListener('activate', evt => {
     });
   });
 });
+
+// The photographs in lists (free-exercise-db, public domain) and the drawings
+// (workout-guide, CC BY-SA) are kept once seen, so a gym with no signal still has
+// pictures. An <img> asks in a way whose answer cannot be stored; asked again
+// with cors it can. Nothing else from another server is ever kept.
+const PHOTOS = 'photos-v1', PHOTOS_MAX = 500;
+async function photoResponse(req) {
+  const cache = await caches.open(PHOTOS), had = await cache.match(req.url);
+  if (had) return had;
+  let res = null; try { res = await fetch(req.url, { mode: 'cors', credentials: 'omit' }); } catch { return fetch(req); }
+  if (res.status !== 200) return res;
+  const copy = res.clone();
+  (async () => { await cache.put(req.url, copy); const keys = await cache.keys(); await Promise.all(keys.slice(0, Math.max(0, keys.length - PHOTOS_MAX)).map((k) => cache.delete(k))); })().catch(() => { /* storage full: it is shown anyway */ });
+  return res;
+}
 
 // A <video> asks for byte ranges and Safari will not play a file served without
 // them, so the whole file is stored once and each range is cut from it here.
@@ -200,6 +215,10 @@ self.addEventListener('fetch', evt => {
   // Map tiles are left entirely to the browser: the OpenStreetMap tile policy
   // forbids offline copies, so this worker never caches or serves them.
   if (new URL(evt.request.url).hostname === 'tile.openstreetmap.org') return;
+  if (/^https:\/\/raw\.githubusercontent\.com\/(yuhonas\/free-exercise-db|bryllim\/workout-guide)\//.test(evt.request.url)) {
+    evt.respondWith(photoResponse(evt.request));
+    return;
+  }
   if (evt.request.url.startsWith(new URL('./media/', self.registration.scope).href) && /\.mp4($|[?#])/.test(evt.request.url)) {
     evt.respondWith(mediaResponse(evt.request));
     return;

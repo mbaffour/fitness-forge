@@ -4042,4 +4042,8 @@ button, summary, [onclick], [role="button"], .tabbar, .mobile-topbar, .ex-thumb,
 :root { --status-strip: #17171a; }
 @media (display-mode: standalone) and (max-width: 768px) { html:is([data-theme="day"], [data-theme="vivid"], [data-theme="sherbet"], [data-theme="varsity"]) body::after { content: ''; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 100001; background: var(--status-strip); pointer-events: none; } }
 /* Taps */
-.set-link, .sx-tool, .hub-group { min-height: 36px; } .rir-btn { min-width: 36px; }
+.set-link, .sx-tool, .hub-group { min-height: 36px; }
+.hiit-ex-chk, .bs-x { position: relative; } .hiit-ex-chk::before, .bs-x::before { content: ''; position: absolute; inset: -8px; } h1:focus { outline: none; }
+/* An exercise opened between sets sits on the rest bar, not under it. */
+@media (max-width: 768px) { .modal-overlay:not(.sheet-ov):not(.pic-ov) { --foot: max(var(--kb, 0px), var(--rest-h, 0px)); padding-bottom: var(--foot); } .modal-overlay:not(.sheet-ov):not(.pic-ov) > .modal { max-height: calc(92dvh - var(--foot)); } }
+@media (max-width: 430px) { .rir-selector { flex-wrap: wrap; } .rir-cap { flex: 0 0 100%; } }
