@@ -14,7 +14,7 @@ import { programSuggestion, programProfile } from './program-coach.js';
 import { state, savePlan, logSession, saveOk, recordPR, clampReps, clampSeconds, MAX_WEIGHT_LB, MAX_REPS, updateStreak, checkFirstSession, formatWeight, weightUnitLabel, toStoredWeight, toDisplayWeight, weightInputStep, todayMods, setExPref, setExNote, save, easyNow, setFeel, cleanText, localDateStr } from '../store.js';
 import { detectPR, implementOf, computeSessionVolume, estimateOneRepMax } from '../engine/overload.js';
 import { warmupSets, estMinutes } from '../engine/session-fit.js';
-import { EXERCISES, isStretch, subOf, rankedForGroup, regionOf } from '../data/exercises.js';
+import { EXERCISES, isTimedMove, isStretch, subOf, rankedForGroup, regionOf } from '../data/exercises.js';
 import { cue, ring, hush, queueCues, clearQueue, speak, setting, acquireWakeLock, releaseWakeLock, notify, countUp, reducedMotion } from './feedback.js';
 import { toast, hideToast, icon, leave, sheet } from './ui.js';
 
@@ -26,12 +26,8 @@ let editingSet    = null; // {exIdx,setIdx} currently being edited inline
 // Detect exercises that are logged by TIME (holds/carries) rather than reps,
 // and single-limb (unilateral) movements logged per-side. Honors an explicit
 // data flag when present, else falls back to a name/muscle heuristic.
-const _TIMED_RE = /plank|hollow|hang|carry|farmer|wall ?sit|l-?sit|dead ?hang|superman hold|isometric/i;
 const _UNILAT_RE = /single-?arm|single-?leg|one-?arm|one-?leg|bulgarian|split squat|pistol|unilateral|\bstep-?up|lunge|concentration curl/i;
-function isTimed(exId, exData) {
-  if (exData?.timed != null) return !!exData.timed;
-  return _TIMED_RE.test(exData?.name || exId || '');
-}
+const isTimed = (exId, exData) => isTimedMove(exId, exData);
 function isUnilateral(exId, exData) {
   if (exData?.unilateral != null) return !!exData.unilateral;
   return _UNILAT_RE.test(exData?.name || exId || '');
@@ -454,14 +450,17 @@ function renderExerciseBlock(ex, exIdx) {
   // kind that was, and takes as many reps as it takes.
   const dropping = !!ex.dropNext && !!lastSet, before = dropping ? [...ex.sets].reverse().find((x) => x.completed && !x.warmup) : null;
   const nextW = toDisplayWeight(dropping ? _loadable(ex, before.weight * 0.8) : lastSet ? lastSet.weight : ex.prescribed?.weight || _loadable(ex, suggestion.weight, Math.max(0, ...prevSets.map((x) => x.weight || 0)))) || '';
-  const nextR = ex.timed ? '' : dropping ? before.reps : lastSet?.reps || (/^\d+$/.test(ex.prescribed?.reps || '') ? Number(ex.prescribed.reps) : 0) || suggestion.reps || '';
+  // A hold starts from the last one, then the plan's seconds, then half a minute.
+  const holdFor = lastSet?.seconds || prevSets[_doneSets(ex)]?.seconds || prevSets.at(-1)?.seconds || (/\d+\s*s/.test(`${ex.prescribed?.reps || ex.targetReps}`) ? parseInt(ex.prescribed?.reps || ex.targetReps) : 0) || 30;
+  const nextR = ex.timed ? holdFor : dropping ? before.reps : lastSet?.reps || (/^\d+$/.test(ex.prescribed?.reps || '') ? Number(ex.prescribed.reps) : 0) || suggestion.reps || '';
 
   const doneSets = _doneSets(ex);
   const upcoming = Math.max(0, ex.targetSets - doneSets - 1);
   const target = ex.prescribed
     ? `${ex.prescribed.sets ? `${ex.prescribed.sets} × ` : ''}${ex.prescribed.reps || ex.targetReps}${ex.prescribed.weight ? ` at ${formatWeight(ex.prescribed.weight)}` : ''}${ex.prescribed.rir ? `, ${ex.prescribed.rir} reps in reserve` : ''}${ex.prescribed.sub ? ' (substitute)' : ''}${ex.prescribed.note ? `. ${ex.prescribed.note}` : ''}`
     : '';
-  const advice = ex.prescribed?.weight ? '' : suggestion.isColdStart
+  const held = ex.timed ? Math.max(0, ...prevSets.map((x) => x.seconds || 0)) : 0;
+  const advice = ex.timed ? (held ? `Last time ${held} seconds. Try ${held + 5}.` : '') : ex.prescribed?.weight ? '' : suggestion.isColdStart
     ? (suggestion.weight && !isBodyweight ? `Start around ${formatWeight(suggestion.weight)}` : '')
     : `${isBodyweight ? `${suggestion.reps} reps` : `${formatWeight(suggestion.weight)} × ${suggestion.reps}`}. ${suggestion.rationale}`;
 
@@ -530,7 +529,7 @@ function renderExerciseBlock(ex, exIdx) {
       ${isBodyweight ? '' : `<button class="sx-tool" title="Plate calculator" aria-label="Plate calculator" onclick="openPlateCalc(document.getElementById('wi-${exIdx}')?.value)">${icon('calculator')}</button>`}
     </div>
   </div>
-  ${Array.from({ length: doneSets < ex.targetSets ? upcoming + (dropping ? 1 : 0) : 0 }, (_, k) => `<div class="set-grid set-next"><span>${doneSets + (dropping ? 1 : 2) + k}</span><span class="set-prevcell">${prevCell(doneSets + (dropping ? 0 : 1) + k)}</span>${isBodyweight ? '' : `<span>${(dropping ? toDisplayWeight(lastSet.weight) : nextW) || '–'}</span>`}<span>${nextR || (ex.timed ? '–' : ex.targetReps)}</span><i></i></div>`).join('')}` : ''}
+  ${Array.from({ length: doneSets < ex.targetSets ? upcoming + (dropping ? 1 : 0) : 0 }, (_, k) => `<div class="set-grid set-next"><span>${doneSets + (dropping ? 1 : 2) + k}</span><span class="set-prevcell">${prevCell(doneSets + (dropping ? 0 : 1) + k)}</span>${isBodyweight ? '' : `<span>${(dropping ? toDisplayWeight(lastSet.weight) : nextW) || '–'}</span>`}<span>${nextR || ex.targetReps}${ex.timed ? 's' : ''}</span><i></i></div>`).join('')}` : ''}
   <div class="sx-adds"><button class="sx-add" onclick="addSetRow(${exIdx})">${icon('plus')} Add set</button>${lastSet && !dropping && !isBodyweight && !ex.timed ? `<button class="sx-add" onclick="dropSet(${exIdx})">Drop set</button>` : ''}</div>
 </section>
 `;
@@ -716,8 +715,9 @@ function _readCount(el, timed) {
   if (!timed && n > MAX_REPS) return 0;
   return timed ? clampSeconds(el?.value) : clampReps(el?.value);
 }
-function _flagInput(el) {
+function _flagInput(el, why = '') {
   if (!el) return;
+  if (why && !_quickLog) toast(why, { type: 'danger' });
   el.classList.add('input-error');
   cue('error');
   setTimeout(() => el.classList.remove('input-error'), 800);
@@ -753,9 +753,9 @@ window.logSet = (exIdx) => {
   // A typed negative or an out-of-range value re-prompts rather than being
   // clamped into something the user did not lift.
   const weight = isBodyweight ? 0 : _readWeight(weightEl);
-  if (weight === null) { _flagInput(weightEl); return; }
+  if (weight === null) { _flagInput(weightEl, 'That weight does not look right.'); return; }
   const count = _readCount(repsEl, ex.timed);
-  if (!count || count < 1) { _flagInput(repsEl); return; }
+  if (!count || count < 1) { _flagInput(repsEl, ex.timed ? 'Enter how many seconds you held it.' : 'Enter how many reps you did.'); return; }
 
   const drop       = !!ex.dropNext && !ex.timed && !isBodyweight;
   const warmup     = !drop && block?.dataset.pendingWarmup === '1';

@@ -849,7 +849,7 @@ const DRILL_RE = /\bsprints?\b|sprint-|shuffle\b|\bdrill\b|\bhops?\b|\bbound(?:i
 // library only when none of these can be done. Sorting by name put Arnold
 // presses before shoulder presses and drills before squats.
 export const STAPLES = {
-  quads:      ['squat_bb', 'legpress', 'squat_db', 'hack_squat', 'lunge_db', 'bss', 'squat_front', 'kb_goblet', 'leg_ext', 'squat_bw', 'lunge_bw', 'stepup'],
+  quads:      ['squat_bb', 'legpress', 'squat_db', 'hack_squat', 'lunge_db', 'bss', 'squat_front', 'kb_goblet', 'leg_ext', 'squat_bw', 'lunge_bw'],
   hamstrings: ['rdl_bb', 'legcurl', 'rdl_db', 'deadlift', 'trap_dl', 'kb_swing', 'ff_band_good_morning', 'fx_Single_Leg_Glute_Bridge'],
   glutes:     ['hipthrust_bb', 'wg_dumbbell_hip_thrust', 'hipthrust_bw', 'hip_abduction', 'fx_Single_Leg_Glute_Bridge', 'glute_kickback'],
   calves:     ['calfr_bb', 'seated_calf', 'fx_Standing_Dumbbell_Calf_Raise', 'calfr_bw'],
@@ -863,6 +863,12 @@ export const STAPLES = {
   forearms:   ['farmer', 'wrist_curl', 'reverse_curl'],
 };
 const stapleAt = (id, g) => { const i = STAPLES[g]?.indexOf(id) ?? -1; return i < 0 ? 99 : i; };
+
+// Done for time, not reps. Going by "hang" or "plank" anywhere in the name put
+// hanging leg raises, hang cleans and plank jacks on the clock.
+const HOLD_RE = /\bplank\b|\bhold\b|\bholds\b|(?:dead|active|handed) hang\b|\bcarr(?:y|ies)\b|\bfarmer|wall ?sit|\bl-?sit\b|isometric/i;
+const COUNTED_RE = /\b(?:tap|jack|dip|raise|clean|snatch|pull[- ]?up|chin[- ]?up|push[- ]?up|press|row|curl)s?\b/i;
+export const isTimedMove = (id, ex = EXERCISES[id]) => (ex?.timed != null ? !!ex.timed : HOLD_RE.test(ex?.name || '') && !COUNTED_RE.test(ex?.name || ''));
 
 // Lower is better. Movements that train this group as their PRIMARY target
 // rank above ones that only hit it as a secondary, and hand-authored entries

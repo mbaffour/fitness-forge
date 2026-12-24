@@ -441,7 +441,7 @@ export function suggestNextSet(exId, targetRepsStr, sessions, profile, scheme = 
   // as a working set that missed its target, and asked for a lighter weight.
   const relevant = sessions
     .filter(s => s.exercises?.some(e => e.exId === exId))
-    .map(s => ({ ...s, exercises: s.exercises.filter(e => e.exId === exId).map(e => ({ ...e, sets: (e.sets || []).filter(x => x && !x.warmup && !x.drop) })) }))
+    .map(s => ({ ...s, exercises: s.exercises.filter(e => e.exId === exId).map(e => ({ ...e, sets: (e.sets || []).filter(x => x && !x.warmup && !x.drop && !x.timed) })) }))
     .filter(s => s.exercises.some(e => e.sets.some(x => x.completed)))
     .slice(0, 5);
 

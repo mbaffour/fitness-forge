@@ -568,7 +568,15 @@ function _p500Cards(now, was, today) {
 
 const _queue = [];
 let _showing = false;
-function _celebrate(card) { _queue.push(card); if (!_showing) _next(); }
+function _celebrate(card) { _queue.push(card); if (!_showing) _soon(); }
+// What you just did comes first: a level-up waits until the workout's own
+// summary has been read and closed.
+let _wait = null;
+function _soon() {
+  clearTimeout(_wait);
+  if (document.querySelector('.session-summary-toast')) { _wait = setTimeout(_soon, 350); return; }
+  if (!_showing) _next();
+}
 
 // Whatever removes a celebration — its button, the timer, or something else
 // clearing the DOM — the queue must move on exactly once, or every later

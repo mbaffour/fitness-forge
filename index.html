@@ -57,7 +57,7 @@
           // but not mid-workout: an update reloads the page (sw.js activate).
           document.addEventListener('visibilitychange', () => {
             if (document.visibilityState === 'visible' && !document.body.classList.contains('session-active')) {
-              reg.update().catch(() => {});
+              reg?.update().catch(() => {});
             }
           });
         }).catch(() => {});

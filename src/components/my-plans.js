@@ -6,7 +6,7 @@
 // ═══════════════════════════════════════════
 
 import { state, savePlan, deletePlan, addCustomExercise, cleanCustomExercise, cleanText, saveWorkoutAs, getOwnedItems } from '../store.js';
-import { EXERCISES, MUSCLE_GROUPS, rankedForGroup, getExercisesForItems } from '../data/exercises.js';
+import { EXERCISES, isTimedMove, MUSCLE_GROUPS, rankedForGroup, getExercisesForItems } from '../data/exercises.js';
 import { getProgram } from '../data/programs.js';
 import { estMinutes } from '../engine/session-fit.js';
 import { setTargets, TRACKED, weekSets } from '../engine/muscle-progress.js';
@@ -207,7 +207,7 @@ function drawPick() {
 window.planFind = (o) => { if (!_pick) return; if (o.more) _pick.n += 40; else Object.assign(_pick, o, { n: 40 }); drawPick(); };
 window.planToggle = (id) => {
   if (!_pick || !has(id)) return;
-  const p = copy(planOf(_edit)), l = p.days[_pick.i].exercises, k = l.findIndex((e) => e.id === id), ex = EXERCISES[id], timed = ex.timed || /plank|hold|wall sit|l-sit|hang\b|carry/i.test(ex.name);
+  const p = copy(planOf(_edit)), l = p.days[_pick.i].exercises, k = l.findIndex((e) => e.id === id), ex = EXERCISES[id], timed = isTimedMove(id, ex);
   if (_pick.k != null) { if (k < 0) { const e = l[_pick.k]; l[_pick.k] = { ...e, id, reps: timed ? '30s' : /s$/.test(e.reps) ? '8–12' : e.reps }; savePlan(p); cue('select'); } window.closeSheet('plan-pick'); return; }
   if (k >= 0) { l.splice(k, 1); settle(l); } else if (l.length >= 20) return toast('Twenty exercises is as many as a day can hold.'); else l.push({ id, sets: 3, reps: timed ? '30s' : ex.type === 'isolation' ? '10–15' : '8–12' });
   savePlan(p); cue('select'); drawPick();
@@ -246,7 +246,7 @@ let _text = null;
 const LEAVE = 'leave';
 window.textShow = () => {
   const x = _text; if (!x?.days.length) return;
-  for (const d of x.days) for (const it of d.items) it.id = it.found[0]?.score >= SURE ? it.found[0].id : null;
+  for (const d of x.days) for (const it of d.items) { it.id = it.found[0]?.score >= SURE ? it.found[0].id : null; if (/^\d+$/.test(it.reps) && it.id && isTimedMove(it.id)) it.reps += 's'; }
   const many = x.days.length > 1; window.closeSheet('link-paste');
   sheet({ id: 'text-read', title: 'Is this right?', width: 560, body: `<div id="text-body"></div>`,
     foot: many ? '<button class="btn btn-fire btn-lg w100" id="text-keep" onclick="textKeep()">Make it a plan</button>' : '<div class="ph-foot"><button class="btn btn-secondary btn-lg" id="text-go" onclick="textKeep(true)">Start now</button><button class="btn btn-fire btn-lg" id="text-keep" onclick="textKeep()">Save workout</button></div>' });
