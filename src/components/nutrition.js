@@ -117,7 +117,7 @@ ${today.entries.length > 0 ? `
       <div style="flex:1">
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
           <span style="font-weight:500;font-size:14px">${e.name || 'Food item'}</span>
-          ${e.meal ? `<span class="tag t-dim" style="font-size:11px">${e.meal}</span>` : ''}
+          ${e.meal ? `<span class="tag t-dim" style="font-size:12px">${e.meal}</span>` : ''}
         </div>
         <div class="muted fs11 mt4" style="margin-top:3px">${e.time || ''} · ${e.calories || 0} kcal · ${e.protein || 0}g P · ${e.carbs || 0}g C · ${e.fat || 0}g F</div>
       </div>
@@ -173,7 +173,7 @@ function renderMacroBar(label, current, target, color) {
   <div class="pbar-wrap">
     <div class="pbar" style="width:${pct}%;background:${barColor};transition:width 0.4s"></div>
   </div>
-  ${statusText ? `<div style="font-size:11px;font-family:var(--ff-mono);margin-top:3px;color:${barColor}">${statusText}</div>` : ''}
+  ${statusText ? `<div style="font-size:12px;font-family:var(--ff-mono);margin-top:3px;color:${barColor}">${statusText}</div>` : ''}
 </div>
 `;
 }

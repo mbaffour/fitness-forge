@@ -462,7 +462,6 @@ const ESC_CLOSERS = [
   ['ex-modal',            () => closeExModal()],
   ['adjust-modal',        () => window.closeAdjustToday?.()],
   ['plate-calc-modal',    () => window.closePlateCalc?.()],
-  ['exercise-picker',     () => window.closeExercisePicker?.()],
   ['create-ex-modal',     () => window.libCloseCreate?.()],
   ['import-modal',        () => window.closeImportDialog?.()],
 ];

@@ -3,7 +3,7 @@
 // ═══════════════════════════════════════════
 
 import { state, save, startFast, endFast, cancelFast } from '../store.js';
-import { toast } from './ui.js';
+import { toast, sure } from './ui.js';
 
 const PROTOCOLS = [
   { id: '12:12', label: '12:12', fastHours: 12, eatHours: 12, desc: 'Beginner-friendly. Aligns with natural circadian rhythm.' },
@@ -109,7 +109,7 @@ function _renderMetabolicTimeline(elapsedHours) {
       <div class="met-phase${isCurrent ? ' current' : ''}"
         style="width:${width}%;background:${isCurrent ? ph.color : 'var(--bg-3)'};opacity:${isCurrent ? 1 : 0.5}"
         title="${ph.label}: ${ph.desc}">
-        <span style="font-size:11px;color:${isCurrent ? 'var(--bg)' : 'var(--text-3)'};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 2px">${ph.startH}h</span>
+        <span style="font-size:12px;color:${isCurrent ? 'var(--bg)' : 'var(--text-3)'};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 2px">${ph.startH}h</span>
       </div>`;
     }).join('')}
   </div>
@@ -132,7 +132,7 @@ function _render52View() {
       return `
       <button onclick="toggle52Day(${i})" style="padding:10px 4px;border-radius:var(--r-md);border:1px solid ${isOn ? 'var(--fire)' : 'var(--border)'};background:${isOn ? 'var(--fire-dim)' : 'var(--bg-2)'};color:${isOn ? 'var(--fire)' : 'var(--text-2)'};font-family:var(--ff-mono);font-size:12px;cursor:pointer">
         <div style="font-weight:700">${d}</div>
-        <div style="font-size:11px;margin-top:4px">${isOn ? 'Fast' : 'Eat'}</div>
+        <div style="font-size:12px;margin-top:4px">${isOn ? 'Fast' : 'Eat'}</div>
       </button>`;
     }).join('')}
   </div>
@@ -257,9 +257,9 @@ window.setFastProtocol = (id) => {
   window.refreshFastingPage();
 };
 
-window.cancelActiveFast = () => {
+window.cancelActiveFast = async () => {
   if (!state.activeFast) return;
-  if (!confirm('Discard this fast? It will not be added to your history.')) return;
+  if (!await sure('Discard this fast? It will not be added to your history.', 'Discard')) return;
   cancelFast();
   window.refreshFastingPage();
 };

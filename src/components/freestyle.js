@@ -4,6 +4,7 @@
 //   → personalised session with weight suggestions
 // ════════════════════════════════════════
 
+import { toast } from './ui.js';
 import { muscleFigure } from './analytics.js';
 import { MUSCLE_GROUPS, getExercisesForGroup, rankedForGroup, EXERCISES } from '../data/exercises.js';
 import { state, formatWeight, weightUnitLabel, todayMods } from '../store.js';
@@ -81,7 +82,7 @@ ${!hasProfile ? `
 <div class="intensity-btns mb24" style="margin-bottom:24px">
   ${Object.entries(SCHEMES).map(([key, s]) => `
     <button class="int-btn ${selectedIntensity === key ? 'active' : ''}" onclick="setIntensity('${key}')">
-      ${key[0].toUpperCase() + key.slice(1)} <span style="opacity:0.6;font-size:11px">(${s.repRange} reps)</span>
+      ${key[0].toUpperCase() + key.slice(1)} <span style="opacity:0.6;font-size:12px">(${s.repRange} reps)</span>
     </button>
   `).join('')}
 </div>
@@ -185,7 +186,7 @@ window.clearFreestyle = () => {
 
 window.generateFreestyle = () => {
   if (!selectedGroups.length) {
-    alert('Pick at least one muscle group first!');
+    toast('Pick at least one muscle first', { type: 'danger' });
     return;
   }
   const { profile } = state;

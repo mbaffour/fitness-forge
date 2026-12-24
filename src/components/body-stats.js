@@ -11,7 +11,7 @@ import {
   addMetricDef, deleteMetricDef, addMetricEntry, deleteMetricEntry, weightUnitLabel, cleanText,
 } from '../store.js';
 import { initMetricChart } from './charts.js';
-import { pageHeader, sectionHead, segGroup, toast } from './ui.js';
+import { pageHeader, sectionHead, segGroup, toast, sure } from './ui.js';
 import { cue } from './feedback.js';
 
 const LBS_PER_KG = 2.20462;
@@ -694,11 +694,11 @@ window.bsEditCheckIn = (id) => {
   document.getElementById('bs-checkin')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
 };
 window.bsCancelEdit = () => { _editId = null; refreshBodyPage(); };
-window.bsDeleteCheckIn = (id) => {
+window.bsDeleteCheckIn = async (id) => {
   const e = state.bodyLog.find((x) => x?.id === id);
   if (!e) return;
   const d = new Date(parseWhen(e.date)).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-  if (!confirm(`Delete the ${d} check-in?`)) return;
+  if (!await sure(`Delete the ${d} check-in?`)) return;
   if (_editId === id) _editId = null;
   deleteBodyCheckIn(id);
   toast('Check-in deleted');
@@ -774,11 +774,11 @@ window.bsLogMetric = (id) => {
   setTimeout(() => document.getElementById('bs-mval')?.focus(), 0);
 };
 window.bsDeleteMetricEntry = (id) => { deleteMetricEntry(id); refreshBodyPage(); };
-window.bsDeleteMetric = (id) => {
+window.bsDeleteMetric = async (id) => {
   const d = state.metricDefs[id];
   if (!d) return;
   const n = state.metricLog.filter((e) => e.metric === id).length;
-  if (!confirm(`Delete “${d.name}”${n ? ` and its ${n} logged value${n === 1 ? '' : 's'}` : ''}? This can’t be undone.`)) return;
+  if (!await sure(`Delete “${d.name}”${n ? ` and its ${n} logged value${n === 1 ? '' : 's'}` : ''}? This can’t be undone.`)) return;
   deleteMetricDef(id);
   state.settings.metricsPlot = ['weight', ''];
   save();

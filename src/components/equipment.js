@@ -11,7 +11,7 @@ import { buildFullBodyOverload, OVERLOAD_VARIANTS } from '../engine/generator.js
 import { suggestNextSet } from '../engine/overload.js';
 import { muscleFigure } from './analytics.js';
 import { exListHTML, sessionBriefHTML, sessionStatsHTML, fitNoteHTML, fitToday, forLogger, perHand } from './session-view.js';
-import { sectionHead, icon } from './ui.js';
+import { sectionHead, icon, sure } from './ui.js';
 
 // Session-local selection (seeded from the active gym profile / onboarding preset).
 let _owned = new Set(getOwnedItems());
@@ -153,9 +153,9 @@ window.equipRenameProfile = (id) => {
   renameGymProfile(id, name.trim());
   rerender();
 };
-window.equipDeleteProfile = (id) => {
+window.equipDeleteProfile = async (id) => {
   const gp = state.gymProfiles.find(p => p.id === id);
-  if (!gp || !confirm(`Delete the gym profile "${gp.name}"?`)) return;
+  if (!gp || !await sure(`Delete the gym profile "${gp.name}"?`)) return;
   deleteGymProfile(id);
   // Fall back to whatever is now active (another profile, or the onboarding kit).
   _owned = new Set(getOwnedItems()); rebuild(); rerender();

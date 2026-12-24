@@ -102,7 +102,7 @@ function _renderHeatmap(sleepLog) {
   return `
 <div>
   <div style="display:grid;grid-template-columns:repeat(7,1fr);gap:3px;margin-bottom:4px">
-    ${DOW_LABELS.map(d => `<div style="font-size:11px;text-align:center;color:var(--text-3);font-family:var(--ff-mono);">${d}</div>`).join('')}
+    ${DOW_LABELS.map(d => `<div style="font-size:12px;text-align:center;color:var(--text-3);font-family:var(--ff-mono);">${d}</div>`).join('')}
   </div>
   <div class="sleep-heatmap">${cells.join('')}</div>
   <div style="display:flex;gap:12px;margin-top:8px;font-size:12px;font-family:var(--ff-mono)">

@@ -15,7 +15,7 @@
 
 import { state, save, localDateStr } from '../store.js';
 import { cue, ring, hush, queueCues, clearQueue, speak, acquireWakeLock, releaseWakeLock, reducedMotion } from './feedback.js';
-import { pageHeader, segGroup, toast, tickMask } from './ui.js';
+import { pageHeader, segGroup, toast, tickMask, sure } from './ui.js';
 
 const MODES = [
   { id: 'tabata',    label: 'Tabata' },
@@ -442,9 +442,10 @@ window.itPreset = (i) => {
 window.itStart = () => start();
 window.itPause = () => togglePause();
 window.itSkip = () => skip();
-window.itStop = () => {
+window.itStop = async () => {
   if (!R || R.done) return;
-  if (elapsed() > 20 && !confirm('Stop the timer?')) return;
+  if (elapsed() > 20 && !await sure('Stop the timer?', 'Stop')) return;
+  if (!R || R.done) return;   // it ran out while the question was open
   stop(false);
 };
 window.itRound = () => {

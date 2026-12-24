@@ -5,7 +5,7 @@
 import { exThumbHTML, exPreviewHTML, startDemos } from './modal.js';
 import { state, save } from '../store.js';
 import { cue, ring, speak, acquireWakeLock, releaseWakeLock } from './feedback.js';
-import { toast } from './ui.js';
+import { toast, sure } from './ui.js';
 
 // ── EXERCISE DATABASE ──────────────────────
 import { EXERCISES } from '../data/exercises.js';
@@ -220,7 +220,7 @@ ${_tabs('program')}
   <div class="sec-head" style="margin-bottom:12px">Week ${wk.week} — ${wk.theme}</div>
   <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px">
     ${[[wk.days.filter(d=>d.type!=='rest').length,'Workout Days'],[wk.days.filter(d=>d.type==='rest').length,'Rest Days'],[wk.days.filter((_,i)=>h.completedWorkouts[wKey(h.currentWeek,i)]).length,'Done'],[wk.days.reduce((s,d)=>s+(d.duration||0),0),'Total Min']]
-    .map(([v,k])=>`<div class="card" style="text-align:center;padding:10px 8px"><div style="font-size:22px;font-weight:700;color:var(--fire);font-family:var(--ff-mono)">${v}</div><div class="label" style="font-size:11px;margin-top:2px">${k}</div></div>`).join('')}
+    .map(([v,k])=>`<div class="card" style="text-align:center;padding:10px 8px"><div style="font-size:22px;font-weight:700;color:var(--fire);font-family:var(--ff-mono)">${v}</div><div class="label" style="font-size:12px;margin-top:2px">${k}</div></div>`).join('')}
   </div>
 </div>`;
 }
@@ -515,9 +515,9 @@ function _buildWeekBarsHTML() {
   const maxMins = Math.max(...data.map(d=>d.mins), 1);
   return `<div style="display:flex;align-items:flex-end;gap:4px;height:60px">
     ${data.map(d=>`<div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:2px">
-      <div style="font-size:11px;color:var(--text-2);font-family:var(--ff-mono)">${d.mins||''}</div>
+      <div style="font-size:12px;color:var(--text-2);font-family:var(--ff-mono)">${d.mins||''}</div>
       <div style="width:100%;background:${d.mins?'var(--fire)':'var(--border)'};height:${Math.max((d.mins/maxMins)*40,d.mins?3:1)}px;border-radius:2px 2px 0 0;opacity:${d.mins?1:0.3}"></div>
-      <div style="font-size:11px;color:var(--text-3)">${d.day}</div>
+      <div style="font-size:12px;color:var(--text-3)">${d.day}</div>
     </div>`).join('')}
   </div>`;
 }
@@ -550,7 +550,7 @@ function _buildHeatmap() {
     return `<div class="hiit-hm-cell ${w}" title="${ds}${log?': '+log.mins+'min':''}"></div>`;
   });
   return `<div style="display:grid;grid-template-columns:repeat(7,1fr);gap:2px;margin-bottom:4px">
-    ${['S','M','T','W','T','F','S'].map(l=>`<div style="font-size:11px;color:var(--text-3);text-align:center;font-family:var(--ff-mono)">${l}</div>`).join('')}
+    ${['S','M','T','W','T','F','S'].map(l=>`<div style="font-size:12px;color:var(--text-3);text-align:center;font-family:var(--ff-mono)">${l}</div>`).join('')}
   </div>
   <div style="display:grid;grid-template-columns:repeat(7,1fr);gap:3px">${cells.join('')}</div>
   <div style="display:flex;gap:6px;align-items:center;margin-top:8px">
@@ -569,7 +569,7 @@ function _buildLogList() {
     return `<div style="display:flex;gap:12px;padding:10px 0;border-bottom:1px solid var(--border);align-items:flex-start">
       <div style="text-align:center;width:38px;flex-shrink:0">
         <div style="font-size:20px;font-weight:700;color:var(--fire);line-height:1">${d.getDate()}</div>
-        <div style="font-size:11px;color:var(--text-2);">${d.toLocaleString('default',{month:'short'})}</div>
+        <div style="font-size:12px;color:var(--text-2);">${d.toLocaleString('default',{month:'short'})}</div>
       </div>
       <div style="flex:1">
         <div style="font-size:14px;font-weight:500;margin-bottom:3px">${l.type}</div>
@@ -709,11 +709,11 @@ function _buildExCard(ex) {
     <div style="display:flex;justify-content:center;gap:12px;margin-bottom:14px">
       <div style="background:var(--fire-dim);border:1px solid color-mix(in srgb, var(--fire) 30%, transparent);border-radius:var(--r-sm);padding:6px 14px">
         <div style="font-size:20px;font-weight:700;color:var(--fire);font-family:var(--ff-mono)">${_inCustom?_customWorkSecs:ex.workSecs}s</div>
-        <div style="font-size:11px;color:var(--text-2);">Work</div>
+        <div style="font-size:12px;color:var(--text-2);">Work</div>
       </div>
       <div style="background:color-mix(in srgb, var(--steel) 10%, transparent);border:1px solid color-mix(in srgb, var(--steel) 25%, transparent);border-radius:var(--r-sm);padding:6px 14px">
         <div style="font-size:20px;font-weight:700;color:var(--steel);font-family:var(--ff-mono)">${_inCustom?_customRestSecs:ex.restSecs}s</div>
-        <div style="font-size:11px;color:var(--text-2);">Rest</div>
+        <div style="font-size:12px;color:var(--text-2);">Rest</div>
       </div>
     </div>
     <p style="font-size:13px;color:var(--text-2);line-height:1.6;max-width:310px;margin:0 auto 14px">${ex.cues}</p>
@@ -1030,7 +1030,7 @@ window.hiitSubmitLog = () => {
   window.hiitSwitchView('progress');
 };
 
-window.hiitClearLogs = () => {
-  if (!confirm('Clear all HIIT session logs?')) return;
+window.hiitClearLogs = async () => {
+  if (!await sure('Clear all HIIT session logs? This cannot be undone.', 'Clear')) return;
   H().logs=[]; save(); window.hiitSwitchView('progress');
 };

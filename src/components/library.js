@@ -9,7 +9,7 @@ import { EXERCISES, MUSCLE_GROUPS, EQUIPMENT_OPTIONS, EQUIP_ITEMS } from '../dat
 import { exPreviewHTML } from './modal.js';
 import { exFacts } from './session-view.js';
 import { MOVEMENT_PATTERNS, movementPattern } from './movement-patterns.js';
-import { pageHeader, icon, leave } from './ui.js';
+import { pageHeader, icon, leave, sure } from './ui.js';
 import { addCustomExercise, deleteCustomExercise } from '../store.js';
 
 // Filter state (module-level so it survives re-renders within a visit)
@@ -146,8 +146,8 @@ window.libLoadMore = () => { _shown += _CAP; _refreshResults(); };
 // ── CREATE / DELETE CUSTOM EXERCISE ──
 const _createGroups = new Set();
 
-window.libDeleteCustom = (id) => {
-  if (!confirm('Delete this custom exercise?')) return;
+window.libDeleteCustom = async (id) => {
+  if (!await sure('Delete this custom exercise?')) return;
   deleteCustomExercise(id);
   _refreshResults();
 };

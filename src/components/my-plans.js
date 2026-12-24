@@ -6,7 +6,7 @@
 // ═══════════════════════════════════════════
 
 import { state, savePlan, deletePlan, addCustomExercise, cleanCustomExercise, cleanText, saveWorkoutAs, getOwnedItems } from '../store.js';
-import { EXERCISES, isTimedMove, MUSCLE_GROUPS, rankedForGroup, getExercisesForItems } from '../data/exercises.js';
+import { EXERCISES, isTimedMove, isStretch, MUSCLE_GROUPS } from '../data/exercises.js';
 import { getProgram } from '../data/programs.js';
 import { estMinutes } from '../engine/session-fit.js';
 import { setTargets, TRACKED, weekSets } from '../engine/muscle-progress.js';
@@ -14,6 +14,7 @@ import { encodeShare, decodeShare, codeIn } from '../engine/share-link.js';
 import { exFacts, exRowsHTML, fitToday, forLogger, sessionFactsHTML, saveSession } from './session-view.js';
 import { readWorkout, SURE } from '../engine/read-workout.js';
 import { exThumbHTML } from './modal.js';
+import { openPicker, closePicker } from './picker.js';
 import { icon, pageHeader, sheet, toast } from './ui.js';
 import { cue } from './feedback.js';
 
@@ -23,7 +24,7 @@ const planOf = (id) => (state.myPlans || []).find((p) => p.id === id) || null;
 const copy = (x) => JSON.parse(JSON.stringify(x));
 const minutesOf = (p) => { const l = p.days.filter((d) => d.exercises.length).map((d) => estMinutes(d.exercises)); return l.length ? Math.round(l.reduce((a, x) => a + x, 0) / l.length / 5) * 5 : 0; };
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
-let _edit = null, _menu = null, _pick = null;   // plan id; 'day' or 'day-exercise'; picker state
+let _edit = null, _menu = null;   // plan id; 'day' or 'day-exercise'
 
 export function renderMyPlans() {
   const p = _edit && planOf(_edit);
@@ -173,45 +174,17 @@ window.planPair = (i, k) => change((p) => { const l = p.days[i]?.exercises, e = 
 // ── PICKING EXERCISES ───────────────────────────────────────────────────────
 window.planPick = (i, k = null) => {
   const p = planOf(_edit), old = k == null ? null : p?.days[i]?.exercises[k]; if (!p?.days[i]) return;
-  _pick = { i, k, q: '', g: old ? EXERCISES[old.id]?.groups?.[0] || 'all' : 'all', mine: true, n: 40 };
   _menu = null;
-  sheet({ id: 'plan-pick', title: old ? `Instead of ${EXERCISES[old.id]?.name || 'this'}` : `Add to ${attr(p.days[i].label)}`, width: 560, cls: 'pl-pick', onClose: () => { _pick = null; const y = window.scrollY; rerender(); window.scrollTo(0, y); },
-    body: `<input type="search" class="lib-search" placeholder="Search exercises" aria-label="Search exercises" oninput="planFind({ q: this.value })"><div id="pick-bars"></div><div id="pick-list" class="ex-list"></div>`,
-    foot: old ? '' : '<button class="btn btn-fire btn-lg w100" id="pick-done" onclick="closeSheet(\'plan-pick\')">Done</button>' });
-  drawPick();
-};
-function found() {
-  const { q, g, mine } = _pick, items = getOwnedItems(), words = q.toLowerCase().split(/\s+/).filter(Boolean);
-  const pool = g === 'all' ? null : g;
-  let list;
-  if (pool) list = rankedForGroup(mine ? getExercisesForItems(pool, items, 'advanced') : Object.entries(EXERCISES).map(([id, x]) => ({ ...x, id })).filter((x) => x.groups?.includes(pool)), pool).filter((x) => x.groups[0] === pool || words.length);
-  else {
-    const seen = new Set(); list = [];
-    for (const m of MUSCLE_GROUPS) for (const x of rankedForGroup(mine ? getExercisesForItems(m.id, items, 'advanced') : Object.entries(EXERCISES).map(([id, y]) => ({ ...y, id })).filter((y) => y.groups?.[0] === m.id), m.id)) if (!seen.has(x.id) && x.groups[0] === m.id) { seen.add(x.id); list.push(x); }
-    // Without a muscle or a word, the main lifts of each muscle first.
-    if (!words.length) { const by = {}; list = list.map((x) => [by[x.groups[0]] = (by[x.groups[0]] || 0) + 1, x]).sort((a, b) => a[0] - b[0]).map(([, x]) => x); }
-  }
-  return words.length ? list.filter((x) => { const t = `${x.name} ${x.muscle || ''}`.toLowerCase(); return words.every((w) => t.includes(w)); }).sort((a, b) => (b.name.toLowerCase().startsWith(words[0]) ? 1 : 0) - (a.name.toLowerCase().startsWith(words[0]) ? 1 : 0)) : list;
-}
-function drawPick() {
-  if (!_pick) return;
-  const p = planOf(_edit), day = p.days[_pick.i], inDay = new Set(day.exercises.map((e) => e.id)), list = found();
-  const bars = document.getElementById('pick-bars'), x = bars.querySelector('.lib-scroll')?.scrollLeft || 0;
-  bars.innerHTML = `<div class="lib-chips lib-scroll" role="group" aria-label="Muscle">${[['all', 'All'], ...MUSCLE_GROUPS.map((g) => [g.id, g.label])].map(([id, l]) => `<button class="lib-chip ${_pick.g === id ? 'active' : ''}" aria-pressed="${_pick.g === id}" onclick="planFind({ g: '${id}' })">${l}</button>`).join('')}</div>
-    <label class="p5-check pl-mine"><input type="checkbox" ${_pick.mine ? 'checked' : ''} onchange="planFind({ mine: this.checked })"> Only what my gym has</label>`;
-  bars.querySelector('.lib-scroll').scrollLeft = x;
-  document.getElementById('pick-list').innerHTML = (list.slice(0, _pick.n).map((e) => { const on = inDay.has(e.id); return `<div class="pick-row"><button class="pl-ex-open" onclick="openExDetail('${e.id}')">${exThumbHTML(e)}<span class="ex-row-main"><span class="ex-row-name">${e.name}</span><span class="ex-row-sub">${exFacts(e.id)}</span></span></button><button class="pick-add${on ? ' is-on' : ''}" aria-pressed="${on}" aria-label="${on ? 'Take out' : _pick.k == null ? 'Add' : 'Use'} ${e.name}" onclick="planToggle('${e.id}')">${on ? '✓' : icon('plus')}</button></div>`; }).join('')
-    || `<p class="dim" style="padding:16px 0">Nothing matches${_pick.mine ? ' with the equipment in your gym' : ''}.</p>`) + (list.length > _pick.n ? `<button class="btn btn-secondary w100" style="margin-top:12px" onclick="planFind({ more: true })">Show more</button>` : '');
-  const b = document.getElementById('pick-done'); if (b) b.textContent = day.exercises.length ? `Done, ${plural(day.exercises.length, 'exercise')}` : 'Done';
-}
-window.planFind = (o) => { if (!_pick) return; if (o.more) _pick.n += 40; else Object.assign(_pick, o, { n: 40 }); drawPick(); };
-window.planToggle = (id) => {
-  if (!_pick || !has(id)) return;
-  const p = copy(planOf(_edit)), l = p.days[_pick.i].exercises, k = l.findIndex((e) => e.id === id), ex = EXERCISES[id], timed = isTimedMove(id, ex);
-  if (_pick.k != null) { if (k < 0) { const e = l[_pick.k]; l[_pick.k] = { ...e, id, reps: timed ? '30s' : /s$/.test(e.reps) ? '8–12' : e.reps }; savePlan(p); cue('select'); } window.closeSheet('plan-pick'); return; }
-  if (k >= 0) { l.splice(k, 1); settle(l); } else if (l.length >= 20) return toast('Twenty exercises is as many as a day can hold.'); else l.push({ id, sets: 3, reps: timed ? '30s' : ex.type === 'isolation' ? '10–15' : '8–12' });
-  savePlan(p); cue('select'); drawPick();
-  [...document.querySelectorAll('.pick-add')].find((b) => b.getAttribute('onclick') === `planToggle('${id}')`)?.focus({ preventScroll: true });
+  const day = () => planOf(_edit)?.days[i]?.exercises || [], g = old && EXERCISES[old.id]?.groups?.[0], used = new Set(day().map((e) => e.id));
+  openPicker({ title: old ? `Instead of ${EXERCISES[old.id]?.name || 'this'}` : `Add to ${p.days[i].label}`, one: !!old, owned: getOwnedItems(), kind: old ? (isStretch({ id: old.id, ...EXERCISES[old.id] }) ? 'stretch' : g || 'all') : 'all', skip: old ? used : null,
+    on: () => new Set(day().map((e) => e.id)), done: () => (day().length ? `Done, ${plural(day().length, 'exercise')}` : 'Done'),
+    pick: (id) => {
+      const next = copy(planOf(_edit)), l = next.days[i].exercises, at = l.findIndex((e) => e.id === id), ex = EXERCISES[id], timed = isTimedMove(id, ex);
+      if (old) { l[k] = { ...l[k], id, reps: timed ? '30s' : /s$/.test(l[k].reps) ? '8–12' : l[k].reps }; savePlan(next); cue('select'); return closePicker(); }
+      if (at >= 0) { l.splice(at, 1); settle(l); } else if (l.length >= 20) return toast('Twenty exercises is as many as a day can hold.'); else l.push({ id, sets: 3, reps: timed ? '30s' : ex.type === 'isolation' ? '10–15' : '8–12' });
+      savePlan(next);
+    },
+    onClose: () => { const y = window.scrollY; rerender(); window.scrollTo(0, y); } });
 };
 
 // ── SENDING ─────────────────────────────────────────────────────────────────

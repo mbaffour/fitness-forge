@@ -1,3 +1,4 @@
+import { toast } from './ui.js';
 import { GOAL_OPTIONS, LEVEL_OPTIONS, EQUIPMENT_OPTIONS, DAYS_OPTIONS, CARDIO_OPTIONS } from '../data/exercises.js';
 import { generateProgram, buildPhaseWorkouts, goalNotes } from '../engine/generator.js';
 import { state, setProfile, setProgram, weightUnitLabel, toStoredWeight } from '../store.js';
@@ -390,10 +391,10 @@ export function renderBuilder(onSave, onCancel) {
     const level  = document.getElementById('builder-level')?.value  || 'intermediate';
     const equip  = document.getElementById('builder-equip')?.value  || 'full_gym';
     const goals  = [...document.querySelectorAll('#builder-goals .active')].map((b) => b.dataset.goal);
-    if (!goals.length) { alert('Pick at least one goal.'); return; }
+    if (!goals.length) { toast('Pick at least one goal', { type: 'danger' }); return; }
     const _wRaw = parseFloat(document.getElementById('builder-weight')?.value);
     const _wLbs = _wRaw ? toStoredWeight(_wRaw) : 0;
-    if (_wRaw && !(_wLbs >= 60 && _wLbs <= 700)) { alert('Enter a bodyweight between ' + (weightUnitLabel() === 'kg' ? '27 and 317 kg' : '60 and 700 lbs') + ', or leave it blank.'); return; }
+    if (_wRaw && !(_wLbs >= 60 && _wLbs <= 700)) { toast('Enter a bodyweight between ' + (weightUnitLabel() === 'kg' ? '27 and 317 kg' : '60 and 700 lbs') + ', or leave it blank', { type: 'danger' }); return; }
     const weight = _wLbs ? Math.round(_wLbs) : null;  // store canonical lbs
 
     // Convert sessions into a split structure
@@ -427,7 +428,7 @@ export function renderBuilder(onSave, onCancel) {
     }));
 
     const daysPerWeek = splitDays.filter(d => d.type !== 'rest').length;
-    if (!daysPerWeek) { alert('Pick at least one training day.'); return; }
+    if (!daysPerWeek) { toast('Pick at least one training day', { type: 'danger' }); return; }
 
     const profile = { name, goals, level, equipment: equip, daysPerWeek, cardioLevel: 'moderate', weight, weeks: 12 };
     const { generateProgram } = window.__forge_gen;

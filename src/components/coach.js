@@ -112,7 +112,7 @@ function pickHTML(has) {
   ${tabs}${cards}</div>`;
 }
 window.coachKind = (k) => { _kind = KINDS.some((x) => x[0] === k) ? k : 'muscle'; cue('select'); again(false); };
-window.coachPick = (id) => { if (!coachGoal(id)) return; begin(id); cue('select'); window.navigate('coach'); again(); };
+window.coachPick = (id) => { if (!coachGoal(id)) return; begin(id); cue('select'); window.navigate('coach'); again(); document.querySelector('#page-coach .gc-back')?.focus({ preventScroll: true }); };
 window.coachBackTo = () => { if (_pick) { _kind = coachGoal(_pick).kind; if (state.coach?.goal === _pick) _kind = null; _pick = null; } else _kind = null; again(); };
 
 // ── SETTING IT UP ───────────────────────────────────────────────────────────
