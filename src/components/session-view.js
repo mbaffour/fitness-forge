@@ -114,7 +114,7 @@ const TONE = { fresh: 'var(--rec-fresh)', nearly: 'var(--rec-nearly)', tired: 'v
 // A muscle as a picture with its recovery. `tap` makes it a button.
 export function muscleTileHTML(m, r, { tap = '', on = false, note = '' } = {}) {
   const pct = r ? r.pct : 100, st = r?.status || 'fresh';
-  const inner = `${muscleFigure(m.id, TONE[st])}<span class="mt-name">${m.label}</span><span class="mt-pct is-${st}">${pct}%</span>${note ? `<span class="mt-note">${note}</span>` : ''}`;
+  const inner = `${muscleFigure(m.id, TONE[st])}<span class="mt-name">${m.label}</span>${(state.sessions || []).length || (state.cardioLog || []).length ? `<span class="mt-pct is-${st}">${pct}%</span>` : ''}${note ? `<span class="mt-note">${note}</span>` : ''}`;
   const title = `${m.label}: ${pct}% recovered. ${lastText(r)}.`;
   return tap
     ? `<button class="mt ${on ? 'is-on' : ''}" onclick="${tap}('${m.id}')" aria-pressed="${on}" title="${title}" aria-label="${title}">${inner}</button>`

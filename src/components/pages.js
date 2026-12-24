@@ -1,8 +1,8 @@
-import { state, save, setPhase, setWeek, logWorkout, clearLog, resetAll, updateProfile, formatWeight, toDisplayWeight, toStoredWeight, weightUnitLabel, displayName, currentStreak, localDateStr, setGoals, pruneIdMap, cleanCustomExercise, cleanMetricDefs, cleanMetricLog, setExPref, renameSavedWorkout, deleteSavedWorkout } from '../store.js';
+import { state, save, setPhase, setWeek, setPlanDays, setProgram, setProfile, logWorkout, clearLog, resetAll, updateProfile, formatWeight, toDisplayWeight, toStoredWeight, weightUnitLabel, displayName, currentStreak, localDateStr, setGoals, pruneIdMap, cleanCustomExercise, cleanMetricDefs, cleanMetricLog, setExPref, renameSavedWorkout, deleteSavedWorkout } from '../store.js';
 import { rankWidgetHTML } from './achievements.js';
 import { p500DashCardHTML } from './project500.js';
 import { weeklyGoal, trainingWeek } from '../engine/gamify.js';
-import { buildPhaseWorkouts, buildTargets, goalNotes } from '../engine/generator.js';
+import { buildPhaseWorkouts, buildTargets, goalNotes, generateProgram } from '../engine/generator.js';
 import { GOAL_OPTIONS, LEVEL_OPTIONS, PHASE_NAMES, PHASE_DESCS, EXERCISES, goalsOf, goalNames, exerciseAvailable, toItemSet } from '../data/exercises.js';
 import { calcBMR, calcTDEE, calcMacros, ACTIVITY_MULTIPLIERS } from '../engine/bmr.js';
 import { renderCardioLog } from './cardio-log.js';
@@ -10,6 +10,7 @@ import { initStrengthChart, initVolumeChart, initWeeklyFrequencyChart, initMuscl
 import { exPhotoURL, exThumbHTML } from './modal.js';
 import { exRowsHTML, exListHTML, sessionBriefHTML, sessionFactsHTML, sessionStatsHTML, fitNoteHTML, fitToday, forLogger, saveSession, easyOfferHTML, muscleTileHTML, recoveryNow, weekNow } from './session-view.js';
 import { estMinutes } from '../engine/session-fit.js';
+import { WEEK, dayIndex, todayPlan, arrange, moveWorkouts, phaseOfWeek, keyOf } from '../engine/week-plan.js';
 import { freshSplit, byFreshness } from '../engine/recovery.js';
 import { photoLayer, pageHeader, toast, sheet, sure } from './ui.js';
 import { keepCardHTML, keepCopy, backupNudgeHTML, putRoutes } from './vault.js';
@@ -82,18 +83,82 @@ function logRowHTML(l, acts = false) {
   </div>`;
 }
 
+// ── TODAY'S PLACE IN THE PLAN ──
+// The session on today, or one from another day this week that was picked in its
+// place. Today and Workout both read it here.
+let _pick = null;   // { on, day }
+function planNow() {
+  const p = state.program, t = todayPlan({ split: p.splitDays || [], sessions: state.sessions, log: state.workoutLog, since: Math.max(Number(p.createdAt) || 0, Number(p.since) || 0) });
+  const day = DAYS[new Date().getDay()], picked = _pick?.on === localDateStr() && !t.done[_pick.day] ? (p.splitDays || []).find((d) => d.day === _pick.day) : null;
+  return { ...t, picked: !!picked, slot: picked || (t.early ? { day, type: 'rest', label: 'Rest' } : t.today), day: picked?.day || day };
+}
+window.pickSession = (day) => { _pick = day ? { on: localDateStr(), day } : null; cue('select'); window.refreshCurrentPage?.(); window.scrollTo({ top: 0 }); };
+// A session missed earlier in the week is offered, never counted against anyone.
+function otherSessionHTML(t) {
+  const row = (say, day, btn, link) => `<div class="today-alt"><p>${say}</p>${btn ? `<button class="${link ? 'sec-link' : 'btn btn-secondary'}" onclick="pickSession('${day}')">${btn}</button>` : ''}</div>`;
+  if (t.picked) return row(t.tomorrow && t.tomorrow.day !== t.day ? `${t.tomorrow.label} is tomorrow. If you are sore then, take it a day later.` : `From ${t.day}.`, '', `Back to today’s plan`, true);
+  if (t.slot?.type === 'strength') return t.late ? row(`${t.late.label} from ${t.late.day} is still to do.`, t.late.day, 'Do that instead', true) : '';
+  if (t.late) return row(`${t.late.label} from ${t.late.day} is still to do.`, t.late.day, 'Do it today');
+  if (t.next) return row(`${t.early ? `You did today’s session on ${new Date(`${t.early}T12:00:00`).toLocaleDateString('en-US', { weekday: 'long' })}. ` : ''}Next is ${t.next.label} on ${t.next.day}.`, t.next.day, 'Do it today', true);
+  return '';
+}
+const PHASE_SAYS = ['', 'More sets than before, to build muscle.', 'Heavier weights and fewer reps.', 'The heaviest sets of the plan, for few reps.'];
+function planNoteHTML() {
+  const p = state.program, total = p.totalWeeks || 16, w = state.currentWeek, ph = phaseOfWeek(w, total);
+  if (p.ended) return `<section class="card nudge" id="plan-ended"><div><h2>That was all ${total} weeks</h2><p>Start again with new exercises, or pick something to work towards.</p></div><div class="nudge-acts"><button class="btn btn-secondary" onclick="planRenew()">Start a new ${total} weeks</button><button class="sec-link" onclick="navigate('coach')">See the goals</button></div></section>`;
+  return ph > 1 && ph === state.currentPhase && phaseOfWeek(w - 1, total) < ph ? `<p class="phase-note"><b>New phase, ${PHASE_NAMES[ph - 1].toLowerCase()}.</b> ${PHASE_SAYS[ph - 1]}</p>` : '';
+}
+const _planCopy = () => JSON.parse(JSON.stringify({ program: state.program, currentPhase: state.currentPhase, currentWeek: state.currentWeek, d: state.profile.daysPerWeek }));
+const _planUndo = (b) => ({ label: 'Undo', fn: () => { const { d, ...x } = b; Object.assign(state, x); state.profile.daysPerWeek = d; save(); window.refreshCurrentPage?.(); } });
+window.planRenew = () => {
+  const b = _planCopy(), days = (state.program.splitDays || []).filter((d) => d.type === 'strength').map((d) => d.day);
+  setProgram(generateProgram({ ...state.profile, daysPerWeek: days.length, weeks: state.program.totalWeeks })); setPlanDays(days, 0);
+  window.refreshCurrentPage?.(); toast('New plan, week 1', { action: _planUndo(b) });
+};
+
+// ── WHICH DAYS ──
+let _days = null;
+const _daysSay = () => {
+  const now = (state.program.splitDays || []).filter((d) => d.type === 'strength').length, n = _days.length;
+  return n < 2 || n > 6 ? 'Pick two to six days.' : n === now ? `${n} days. Same workouts, on the days you pick.` : `${n} days instead of ${now}. This builds new workouts. Your week and history stay.`;
+};
+export const dayChipsHTML = (on, call) => `<div class="day-pick" role="group" aria-label="Training days">${WEEK.map((d) => `<button class="${on.includes(d) ? 'is-on' : ''}" aria-pressed="${on.includes(d)}" aria-label="${d}" onclick="${call}('${d}')">${d.slice(0, 3)}</button>`).join('')}</div>`;
+const _daysBody = () => `${dayChipsHTML(_days, 'dayFlip')}<p class="keep-note" aria-live="polite">${_daysSay()}</p>`;
+window.daysSheet = () => {
+  _days = (state.program?.splitDays || []).filter((d) => d.type === 'strength').map((d) => d.day);
+  sheet({ id: 'days-sheet', title: 'Your training days', body: _daysBody(), foot: '<button class="btn btn-fire btn-lg w100" onclick="daysSave()">Save</button>' });
+};
+window.dayFlip = (d) => {
+  _days = _days.includes(d) ? _days.filter((x) => x !== d) : [..._days, d];
+  const el = document.querySelector('#days-sheet .modal-body'); el.innerHTML = _daysBody(); el.querySelector(`[aria-label="${d}"]`).focus({ preventScroll: true });
+  document.querySelector('#days-sheet .btn-fire').disabled = _days.length < 2 || _days.length > 6;
+};
+window.daysSave = () => {
+  const b = _planCopy(), old = (state.program.splitDays || []).filter((d) => d.type === 'strength').map((d) => d.day);
+  if (_days.length < 2 || _days.length > 6) return;
+  window.closeSheet('days-sheet'); if (old.length === _days.length && old.every((d) => _days.includes(d))) return;
+  if (_days.length !== old.length) {
+    const { currentPhase, currentWeek, program } = state;
+    state.profile.daysPerWeek = _days.length; setProgram({ ...generateProgram({ ...state.profile, weeks: program.totalWeeks }), weekOf: program.weekOf, createdAt: program.createdAt });
+    Object.assign(state, { currentPhase, currentWeek }); state.program.weekOf = program.weekOf;
+  }
+  setPlanDays(_days, 0); window.refreshCurrentPage?.(); toast('Days changed', { action: _planUndo(b) });
+};
+// Starts what Today shows, from the end of the first-run questions.
+window.startToday = () => document.querySelector('#page-dashboard .today-card [data-start]')?.click();
+
 // ── DASHBOARD ──
 export function renderDashboard() {
-  const { profile, program, workoutLog } = state;
+  const { profile, program, workoutLog } = state, begun = [workoutLog, state.cardioLog, state.activityLog, state.hiitState?.logs, state.nutritionLog, state.bodyLog, state.sleepLog].some((l) => l?.length);
   if (!profile || !program) return '<div style="padding:40px"><p class="dim">No program found. Start onboarding.</p></div>';
   return `
 <div class="dash">
   <div class="dash-main">
-    ${easyOfferHTML()}${_todayCardHTML()}
+    ${easyOfferHTML()}${nextSession() ? '' : planNoteHTML()}${_todayCardHTML()}
     ${coachTodayHTML()}
     ${backupNudgeHTML() || reviewNudgeHTML()}
     ${p500DashCardHTML()}
-    ${rankWidgetHTML()}
+    ${begun ? rankWidgetHTML() : ''}
   </div>
   <div class="dash-side">
     ${_weekCardHTML()}
@@ -112,11 +177,11 @@ export function renderDashboard() {
 // phaseWorkouts the Workout page renders. Start opens the logger directly.
 function _todayCardHTML() {
   const { program, currentPhase, currentWeek, workoutLog } = state;
-  const now = new Date(), dayName = DAYS[now.getDay()];
+  const now = new Date();
   // A plan the person put first leads with its next session, whatever the day.
-  const next = nextSession();
-  const sched = next ? { label: next.session.label, type: 'strength' } : (program.splitDays || []).find((d) => d.day === dayName);
-  const plan = next ? next.session : program.phaseWorkouts?.[phaseKey(currentPhase)]?.[dayName];
+  const next = nextSession(), t = planNow(), dayName = t.day;
+  const sched = next ? { label: next.session.label, type: 'strength' } : t.slot;
+  const plan = next ? next.session : sched?.type === 'strength' ? program.phaseWorkouts?.[phaseKey(currentPhase)]?.[dayName] : null;
   const fit = next ? next.fit : plan?.exercises?.length ? fitToday(plan.exercises, { grow: true }) : null;
   const w = fit ? { ...plan, exercises: fit.list } : plan;
   const has = !!w?.exercises?.length;
@@ -135,7 +200,7 @@ function _todayCardHTML() {
     cta = `<div class="today-two"><button class="btn btn-secondary btn-lg" onclick="navigate('workout')">View session</button>${sets && Number.isFinite(s.id) ? `<button class="btn btn-secondary btn-lg" onclick="sessionPicture(${s.id})">Share a picture</button>` : ''}</div>`;
   } else if (has) {
     list = `${sessionBriefHTML(w.exercises)}<h3 class="brief-h">Exercises</h3><div class="today-list">${exRowsHTML(w.exercises.slice(0, 3))}${w.exercises.length > 3 ? `<button class="today-more" onclick="navigate('${next ? 'programs' : 'workout'}')">${w.exercises.length - 3} more</button>` : ''}</div>`;
-    cta = `${fitNoteHTML(fit)}<button class="btn btn-fire btn-lg w100" onclick='${next ? `programStartSession(${next.index}, ${next.week})` : startCall(w, dayName, currentPhase)}'>Start workout</button>`;
+    cta = `${fitNoteHTML(fit)}<button class="btn btn-fire btn-lg w100" data-start onclick='${next ? `programStartSession(${next.index}, ${next.week})` : startCall(w, dayName, currentPhase)}'>Start workout</button>`;
   } else if (sched?.type === 'cardio') {
     cta = '<button class="btn btn-fire btn-lg w100" onclick="navigate(\'run\')">Start activity</button>';
   } else {
@@ -150,6 +215,7 @@ function _todayCardHTML() {
   <div class="today-body">
     ${has && !done ? sessionStatsHTML(w.exercises) : stats ? `<div class="today-stats">${stats}</div>` : `<p class="dim today-note">${sched?.type === 'cardio' ? 'Easy to moderate effort. Track it live or log it afterwards.' : 'Easy movement, sleep and food. The next session is stronger for it.'}</p>`}
     ${cta}
+    ${next ? '' : done ? (t.next ? `<div class="today-alt"><p>Next is ${t.next.label} on ${t.next.day}.</p></div>` : '') : otherSessionHTML(t)}
     ${list}
   </div>
 </section>`;
@@ -220,11 +286,9 @@ export function renderWorkout() {
   const { profile, program, currentPhase, currentWeek } = state;
   if (!profile || !program) return '<p class="dim">No program found.</p>';
 
-  const today    = new Date();
-  const dayName  = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'][today.getDay()];
-  const todaySchedule = (program.splitDays || []).find(d => d.day === dayName);
+  const t = planNow(), dayName = t.day, todaySchedule = t.slot;
   const phData   = program.phaseWorkouts?.[phaseKey(currentPhase)];
-  const todayWorkout  = phData?.[dayName];
+  const todayWorkout  = todaySchedule?.type === 'strength' ? phData?.[dayName] : null;
   const phaseDesc = PHASE_DESCS[currentPhase - 1] || '';
 
   return `
@@ -234,6 +298,7 @@ export function renderWorkout() {
 </div>
 
 ${todayWorkout ? renderExerciseCard(todayWorkout, todaySchedule, currentPhase, dayName) : renderNonStrengthDay(todaySchedule, program)}
+${otherSessionHTML(t)}
 
 ${_savedHTML()}
 
@@ -251,6 +316,7 @@ ${todaySchedule?.type === 'cardio' && program.cardioPrescriptions?.length ? rend
 <details class="card wo-plan" ${_planOpen ? 'open' : ''} ontoggle="workoutPlanOpen(this.open)">
   <summary>Phase and week<span>${currentPhase}. ${PHASE_NAMES[currentPhase-1]} · W${currentWeek}</span></summary>
   <p class="dim fs13">${phaseDesc}</p>
+  <p class="dim fs13">The week moves on by itself once you have done at least half of its workouts.</p>
   <div class="label">Phase</div>
   <div class="sel-row" role="group" aria-label="Phase">
     ${PHASE_NAMES.map((n, i) => `<button class="wtab ${i+1 === currentPhase ? 'active' : ''}" onclick="changePhase(${i+1})" aria-pressed="${i+1 === currentPhase}">${n}</button>`).join('')}
@@ -415,6 +481,7 @@ export function renderSchedule() {
   <h1 class="display page-title">Schedule</h1>
   <div class="page-sub">Phase ${currentPhase}: ${PHASE_NAMES[currentPhase-1]}</div>
 </div>
+<button class="btn btn-secondary" style="margin-bottom:20px" onclick="daysSheet()">Change days</button>
 
 <div class="label">Phase</div>
 <div class="sel-row" role="group" aria-label="Phase" style="margin-bottom:28px">
@@ -727,7 +794,7 @@ ${(() => {
           ['Name',       displayName()],
           ['Level',      levelLabel(profile.level)],
           ['Equipment',  equipLabel(profile.equipment) || '—'],
-          ['Days/week',  profile.daysPerWeek],
+          ['Training days', `${profile.daysPerWeek} a week <button class="sec-link" onclick="daysSheet()">Change</button>`],
           ['Bodyweight', profile.weight ? formatWeight(profile.weight) : 'Not set'],
           ['BMR',        profile.bmr  ? `${profile.bmr} kcal/day` : 'Not set'],
           ['TDEE',       profile.tdee ? `${profile.tdee} kcal/day` : 'Not set'],
@@ -839,13 +906,6 @@ ${keepCardHTML()}
     <select class="form-input" aria-label="Weekly training goal" style="width:120px" onchange="setWeeklyGoal(this.value)">
       ${[1,2,3,4,5,6,7].map(n => `<option value="${n}" ${weeklyGoal() === n ? 'selected' : ''}>${n} day${n > 1 ? 's' : ''}</option>`).join('')}
     </select>
-  </div>
-  <div style="display:flex;justify-content:space-between;align-items:center;padding:12px 0">
-    <div>
-      <div style="font-size:14px;font-weight:500">App Tour</div>
-      <div class="muted fs11" style="margin-top:2px">Replay the quick first-run walkthrough</div>
-    </div>
-    <button class="seg-btn" onclick="replayTour()">Replay</button>
   </div>
 </div>
 

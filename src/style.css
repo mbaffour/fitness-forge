@@ -2061,11 +2061,6 @@ body.session-active .tabbar, body.session-active .sidebar-backdrop, body.session
 /* ── Ghosted "previous set" value in the workout player ── */
 .set-prev { color: var(--text-3); font-family: var(--ff-mono); font-size: 12px; }
 
-/* ── First-run coach-mark overlay ── */
-.coach-overlay { position: fixed; inset: 0; z-index: 300; background: rgba(0,0,0,0.72); backdrop-filter: blur(2px); display: grid; place-items: center; padding: 24px; animation: fadeIn .2s ease; }
-.coach-card { background: var(--surface); border: 1px solid var(--border-hi); border-radius: var(--r-lg); max-width: 340px; padding: var(--s-6); text-align: center; }
-.coach-card h3 { font-family: var(--ff-display); font-size: 18px; margin-bottom: var(--s-3); }
-.coach-card p { color: var(--text-2); font-size: 14px; line-height: 1.6; margin-bottom: var(--s-5); }
 
 /* ── Exercise Library (v3.3) ── */
 .lib-search {
@@ -3974,3 +3969,15 @@ body:has(#rt-lock) .forge-toast { z-index: 10060; }
 @media (max-height: 700px) { .gp-do b { font-size: 3.6rem; } .gc-corner.is-low { display: none; } }
 #play-set .modal-body > p { margin: 12px 0 0; }
 @media (max-height: 620px) { .gp-main { gap: 10px; } .gp-dice .gdie { width: 48px; } .gp-dice + .gp-card { padding: 10px 14px; gap: 4px; } .gp-dice + .gp-card .gp-pic { height: 22dvh; } }
+
+/* The plan and the calendar */
+.today-alt { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; } .today-alt p { font-size: 14px; line-height: 1.45; color: var(--text-2); } .today-alt .btn { flex: 0 0 auto; } .today-alt .sec-link { flex: 0 0 auto; min-height: 44px; }
+.phase-note { font-size: 14px; line-height: 1.5; color: var(--text-2); padding: 0 4px; } .phase-note b { color: var(--text); font-weight: 600; }
+.day-pick { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; } .day-pick button { min-height: 48px; padding: 0; border: 0; border-radius: var(--r-md); background: var(--bg-3); color: var(--text-2); font: 600 14px var(--ff-body); cursor: pointer; } .day-pick button.is-on { background: var(--text); color: var(--bg); }
+.day-pick button.is-moving { background: var(--bg-3); color: var(--text); box-shadow: inset 0 0 0 2px var(--fire); }
+.rdy-h { margin: 28px 0 10px; font-size: 1.05rem; font-weight: 650; font-stretch: 110%; } .rdy-sub { margin: -6px 0 6px; font-size: 14px; color: var(--text-2); } .rdy .quiz-sub { margin-bottom: 0; }
+.rdy-how { margin: 0; padding: 0; list-style: none; display: grid; gap: 10px; font-size: 15px; line-height: 1.45; color: var(--text-2); }
+.sx-first h2 { font-size: 1.05rem; font-weight: 650; } .sx-first ul { margin: 10px 0 14px; padding: 0; list-style: none; display: grid; gap: 8px; font-size: 14px; line-height: 1.45; color: var(--text-2); } .sx-first b { color: var(--text); font-weight: 600; } .sx-first { margin-bottom: 16px; }
+@media (max-width: 768px) { .onboard-card { overflow: visible; } .onboard-body { padding-bottom: 0; } .onboard-body .quiz-nav { position: sticky; bottom: 0; background: var(--bg); padding: 14px 0 calc(16px + env(safe-area-inset-bottom, 0px)); } }
+.rdy { overflow: visible; } .rdy-nav { position: sticky; bottom: 0; background: var(--bg-2); padding: 14px 0; } @media (max-width: 768px) { .rdy-nav { background: var(--bg); } }
+.rdy-say { margin-top: 10px; font-size: 14px; line-height: 1.45; color: var(--text-2); }

@@ -16,17 +16,17 @@ import { EXERCISE_ANIM } from './exercise-anim.js';
 import { WGER_EXERCISES } from './exercises-wger.js';
 
 export const EQUIPMENT_OPTIONS = [
-  { id: 'full_gym',   label: 'Full Gym',      desc: 'Barbells, machines, cables', icon: '🏋️' },
-  { id: 'dumbbells',  label: 'Dumbbells Only', desc: 'With a bench or the floor',        icon: '💪' },
+  { id: 'full_gym',   label: 'Full gym',      desc: 'Barbells, machines, cables', icon: '🏋️' },
+  { id: 'dumbbells',  label: 'Dumbbells only', desc: 'With a bench or the floor',        icon: '💪' },
   { id: 'bodyweight', label: 'Bodyweight',     desc: 'No equipment needed',        icon: '🤸' },
-  { id: 'home_basic', label: 'Home Gym',       desc: 'Dumbbells, bands, pull-up bar',    icon: '🏠' },
+  { id: 'home_basic', label: 'Home gym',       desc: 'Dumbbells, bands, pull-up bar',    icon: '🏠' },
 ];
 export const GOAL_OPTIONS = [
-  { id: 'build_muscle',    label: 'Build Muscle',          desc: 'Add size & strength',           icon: '💪' },
-  { id: 'lose_fat',        label: 'Lose Fat',               desc: 'Lean out, preserve muscle',     icon: '🔥' },
-  { id: 'get_stronger',    label: 'Get Stronger',           desc: 'Powerlifting / strength focus', icon: '⚡' },
-  { id: 'general_fitness', label: 'General Fitness',        desc: 'Health, endurance, tone',       icon: '❤️' },
-  { id: 'athletic',        label: 'Athletic Performance',   desc: 'Sport-specific conditioning',   icon: '⚽' },
+  { id: 'build_muscle',    label: 'Build muscle',          desc: 'Size and strength',           icon: '💪' },
+  { id: 'lose_fat',        label: 'Lose fat',               desc: 'Get leaner, keep your muscle',     icon: '🔥' },
+  { id: 'get_stronger',    label: 'Get stronger',           desc: 'Lift heavier on the big lifts', icon: '⚡' },
+  { id: 'general_fitness', label: 'General fitness',        desc: 'Health and stamina',       icon: '❤️' },
+  { id: 'athletic',        label: 'Athletic performance',   desc: 'Faster and more powerful for sport',  icon: '⚽' },
 ];
 // A person's goals, as valid ids. `profile.goals` is the list; `profile.goal`
 // (its first entry) is what saves from before v3.52 hold, and is kept in step.
