@@ -3924,3 +3924,4 @@ body:has(#rt-lock) .forge-toast { z-index: 10060; }
 .gc-today { display: flex; align-items: center; gap: 14px; width: 100%; padding-block: 12px; border: 0; color: var(--text); font: inherit; text-align: left; cursor: pointer; } .gc-today > .ico { color: var(--text-3); } .gc-today.is-ask .ex-row-sub { color: var(--fire); }
 .gc .nudge-acts { flex-wrap: wrap; }
 @media (min-width: 769px) { .gc-mus { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
+.picker-far { margin: 14px 0 6px; font-size: 14px; color: var(--text-2); }

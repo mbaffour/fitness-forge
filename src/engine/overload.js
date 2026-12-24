@@ -24,6 +24,8 @@ export const unitName = () => (_kg ? 'kg' : 'lbs');
 function rack(impl, last) {
   const list = RACK[_kg ? 'kg' : 'lbs'][impl] || RACK[_kg ? 'kg' : 'lbs'].other, v = last ? shown(last) : 0;
   if (!v || list.includes(v)) return list;
+  // Lifted in the other unit (180 lbs is 81.65 kg): no gym has steps from there.
+  if (v >= list[0] && Math.abs(v * 4 - Math.round(v * 4)) > 0.01) return list;
   if (_kg && impl === 'dumbbell' && v > 10 && v % 2 === 0) return [...range(1, 10, 1), ...range(12, 100, 2)];
   const step = _kg ? (v % 1.25 ? 1 : 1.25) : 2.5;                      // small plates, or a machine with its own steps
   return range(0, 60, 1).map((i) => Math.round((v + (i - 30) * step) * 100) / 100).filter((x) => x > 0);

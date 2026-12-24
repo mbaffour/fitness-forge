@@ -248,7 +248,7 @@ function askHTML(s) {
 function soFarHTML({ c, g, plan }) {
   const m = markers(g, plan.days, state.sessions, c.startedAt), t = g.test, rows = [];
   if (t && c.tests.length) {
-    const a = c.tests[0].v, b = c.tests.at(-1).v, mark = nextMark(g, b), say = (v) => (t.unit === 'len' ? lenOut(v) : `${v} ${unitOf(t)}`);
+    const a = c.tests[0].v, b = c.tests.at(-1).v, mark = nextMark(g, b), say = (v) => (t.unit === 'len' ? lenOut(v) : t.unit === 'reps' ? plural(v, 'rep') : `${v} ${unitOf(t)}`);
     rows.push([{ pullups: 'Pull-ups in a row', pushups: 'Push-ups in a row', plankhold: 'Plank', toes: 'Fingertips to floor', jumphigh: 'Jump', over60: 'Chair stands in 30 seconds', run5k: 'Jog without stopping' }[g.id], say(a), say(b), c.tests.length > 1 && a !== b, mark != null ? (t.dir === 'down' ? 'Next: the floor' : `Next: ${say(mark)}`) : '']);
   }
   m.filter((x) => !(t && x.id === g.ex)).forEach((x) => rows.push([EXERCISES[x.id].name, amount(x, x.from), amount(x, x.to), x.times > 1 && x.from !== x.to, x.times < 2 ? 'Compared from the second time' : '', x.unit === 'lb']));

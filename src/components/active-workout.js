@@ -11,10 +11,10 @@ import { programSuggestion, programProfile } from './program-coach.js';
 //   Live set-by-set session overlay
 // ═══════════════════════════════════════════
 
-import { state, savePlan, logSession, saveOk, recordPR, clampReps, clampSeconds, MAX_WEIGHT_LB, MAX_REPS, updateStreak, checkFirstSession, formatWeight, weightUnitLabel, toStoredWeight, toDisplayWeight, weightInputStep, todayMods, setExPref, setExNote, save, easyNow, setFeel, cleanText, localDateStr } from '../store.js';
+import { state, savePlan, logSession, saveOk, recordPR, clampReps, clampSeconds, MAX_WEIGHT_LB, MAX_REPS, updateStreak, checkFirstSession, formatWeight, weightUnitLabel, toStoredWeight, toDisplayWeight, weightInputStep, todayMods, ownedToday, setExPref, setExNote, save, easyNow, setFeel, cleanText, localDateStr } from '../store.js';
 import { detectPR, implementOf, computeSessionVolume, estimateOneRepMax } from '../engine/overload.js';
-import { warmupSets, estMinutes } from '../engine/session-fit.js';
-import { EXERCISES, isTimedMove, isStretch, subOf, rankedForGroup, regionOf } from '../data/exercises.js';
+import { warmupSets, estMinutes, altFor } from '../engine/session-fit.js';
+import { EXERCISES, isTimedMove, isStretch, exerciseAvailable, subOf, rankedForGroup, regionOf } from '../data/exercises.js';
 import { cue, ring, hush, queueCues, clearQueue, speak, setting, acquireWakeLock, releaseWakeLock, notify, countUp, reducedMotion } from './feedback.js';
 import { toast, hideToast, icon, leave, sheet } from './ui.js';
 
@@ -653,15 +653,18 @@ window.toggleWarmup = (exIdx) => {
 // It follows the exercise, not the input node: the block can be rebuilt or
 // move up the list while a plank is running.
 let _setTimer = null;
+const _held = new WeakMap();    // seconds on a timer that was stopped, to carry on from
 window.toggleSetTimer = (exIdx) => {
   const ex = sessionState?.exercises[exIdx];
   const input = document.getElementById(`ri-${exIdx}`);
   if (!ex || !input) return;
   const mine = _setTimer?.ex === ex;
   _stopSetTimer();
-  if (mine) { document.getElementById(`tmr-${exIdx}`)?.classList.remove('active'); return; }
+  if (mine) { _held.set(ex, parseInt(input.value) || 0); document.getElementById(`tmr-${exIdx}`)?.classList.remove('active'); return; }
   document.querySelectorAll('[id^="tmr-"].active').forEach((b) => b.classList.remove('active'));
-  const t0 = Date.now() - (parseInt(input.value) || 0) * 1000;
+  // What the field holds is the target until this timer has run: count from zero.
+  const t0 = Date.now() - (_held.has(ex) && _held.get(ex) === parseInt(input.value) ? _held.get(ex) : 0) * 1000;
+  input.value = Math.floor((Date.now() - t0) / 1000);
   document.getElementById(`tmr-${exIdx}`)?.classList.add('active');
   _setTimer = { ex, iv: setInterval(() => {
     const el = document.getElementById(`ri-${sessionState?.exercises.indexOf(ex)}`);
@@ -757,6 +760,7 @@ window.logSet = (exIdx) => {
   const count = _readCount(repsEl, ex.timed);
   if (!count || count < 1) { _flagInput(repsEl, ex.timed ? 'Enter how many seconds you held it.' : 'Enter how many reps you did.'); return; }
 
+  _held.delete(ex);
   const drop       = !!ex.dropNext && !ex.timed && !isBodyweight;
   const warmup     = !drop && block?.dataset.pendingWarmup === '1';
   const pendingRir = block?.dataset.pendingRir != null ? parseInt(block.dataset.pendingRir) : null;
@@ -996,7 +1000,20 @@ window.addExerciseToSession = (exId) => {
     closeExercisePicker();
     if (cur) {
       if (_setTimer?.ex === cur) _stopSetTimer();
-      const was = { ...cur };
+      const was = { ...cur }, did = _doneSets(cur);
+      // Sets already done stay where they were; the new one takes what is left.
+      if (did) {
+        const next = { exId, exName: exData.name || exId, from: cur.from || cur.exId, targetSets: Math.max(1, cur.targetSets - did), targetReps: cur.targetReps,
+          timed: isTimed(exId, exData), unilateral: isUnilateral(exId, exData), groupId: cur.groupId || null, sets: [], warm: [], prescribed: cur.prescribed ? { ...cur.prescribed, weight: null, sub: true } : null };
+        _pending.delete(cur);
+        _rebuild(() => { cur.targetSets = did; s.exercises.splice(i + 1, 0, next); });
+        scrollToExercise(i + 1);
+        toast(`${next.exName} for the rest`, { action: { label: 'Undo', fn: () => {
+          const at = s.exercises.indexOf(next); if (sessionState !== s || at < 0) return;
+          _rebuild(() => { s.exercises.splice(at, 1); cur.targetSets = was.targetSets; });
+        } } });
+        return;
+      }
       _pending.delete(cur);
       _rebuild(() => Object.assign(cur, {
         from: cur.from || cur.exId,          // what the plan had, for keeping the change
@@ -1193,24 +1210,29 @@ function _pickerList() {
   const base = !_swapGroup ? Object.entries(EXERCISES)
     : _swapStretch ? sameGroup().filter(isStretch).map(ex => [ex.id, ex])
     : rankedForGroup(sameGroup(), _swapGroup).map(ex => [ex.id, ex]);
+  // The closest one to what is being swapped leads the list.
+  const cur = _swapIdx != null && !_swapStretch && !_pickerQ ? sessionState.exercises[_swapIdx]?.exId : null, near = cur && altFor(cur, { owned: ownedToday(), level: state.profile?.level, used: inSession })?.id;
   return base
     .filter(([id, ex]) => {
       if (inSession.has(id)) return false;
       if (!_pickerQ) return true;
       return `${ex.name} ${ex.muscle} ${id}`.toLowerCase().includes(_pickerQ);
     })
+    .map((x, i) => [...x, x[0] === near ? -1 : (_here(x) ? 0 : 1e5) + (/conditioning/i.test(x[1].muscle || '') && _swapGroup ? 5e4 : 0) + i]).sort((a, b) => a[2] - b[2])
     .slice(0, 60);
 }
+// What can be done where the person is today comes first.
+const _here = ([id, ex]) => exerciseAvailable(ex, new Set(ownedToday()), id);
 
 function _renderPickerResults() {
   const el = document.getElementById('picker-results');
   if (!el) return;
   const list = _pickerList();
   el.innerHTML = list.length
-    ? list.map(([id, ex]) => `
+    ? list.map(([id, ex, at], i) => `${at >= 1e5 && (!i || list[i - 1][2] < 1e5) ? '<p class="picker-far">Needs equipment you do not have here</p>' : ''}
         <button class="picker-row" onclick="addExerciseToSession('${id}')">
           <span class="picker-name">${ex.name}</span>
-          <span class="picker-muscle">${ex.muscle || ''}</span>
+          <span class="picker-muscle">${at === -1 ? 'Closest match' : ex.muscle || ''}</span>
         </button>`).join('')
     : `<div class="dim fs12" style="padding:16px">No matches.</div>`;
 }
