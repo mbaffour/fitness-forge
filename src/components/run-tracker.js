@@ -760,6 +760,16 @@ window.rtPreset = ({ goal = 'distance', dist = null, timeSec = null, source = nu
   window.navigate?.('run');
 };
 
+// The same, for a run made of intervals (the coach's 5K steps).
+export function presetIntervals(iv) {
+  const c = cfg();
+  c.activity = 'run'; c.goal = 'intervals'; c.iv = T.cleanIntervals(iv);
+  if (!T.activityOf('run').sources.includes(c.source) || c.source === 'track') c.source = 'gps';
+  save();
+  if (PHASE === 'done' && META?.saved) reset();
+  window.navigate?.('run');
+}
+
 // ── A PICTURE TO SHARE ───────────────────────────────────────────────────────
 // A route, or the heatmap of every kept route, with its numbers, on a photo the
 // person picks. The dialog and canvas are photo-share.js. Map tiles are

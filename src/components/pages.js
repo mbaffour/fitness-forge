@@ -15,6 +15,7 @@ import { photoLayer, pageHeader, toast, sheet } from './ui.js';
 import { keepCardHTML, keepCopy, backupNudgeHTML, putRoutes } from './vault.js';
 import { cleanRoute } from '../engine/past.js';
 import { nextSession } from './programs.js';
+import { coachTodayHTML } from './coach.js';
 import { reviewNudgeHTML } from './review.js';
 import { requestNotifyPermission, setting, ALARMS, canRingSilent, applyAudioSettings, ring, hush, cue, speak } from './feedback.js';
 
@@ -88,6 +89,7 @@ export function renderDashboard() {
 <div class="dash">
   <div class="dash-main">
     ${easyOfferHTML()}${_todayCardHTML()}
+    ${coachTodayHTML()}
     ${backupNudgeHTML() || reviewNudgeHTML()}
     ${p500DashCardHTML()}
     ${rankWidgetHTML()}
@@ -676,7 +678,7 @@ function _goalsHTML(profile) {
 <div class="goal-edit" id="goal-edit">
   <div class="label" id="goal-edit-l">Goals (pick any)</div>
   <div class="seg" role="group" aria-labelledby="goal-edit-l">${GOAL_OPTIONS.map((o) => `<button class="seg-btn ${goals.includes(o.id) ? 'active' : ''}" data-goal="${o.id}" aria-pressed="${goals.includes(o.id)}" onclick="toggleGoal('${o.id}')">${o.label}</button>`).join('')}</div>
-  <p class="goal-note">${goalNotes(goals, profile.level).join('; ').replace(/^./, (c) => c.toUpperCase())}.</p>
+  <p class="goal-note">${goalNotes(goals, profile.level, profile).join('; ').replace(/^./, (c) => c.toUpperCase())}.</p>
   ${stale || broken ? `<div class="goal-stale"><p>${why} Updating them picks new exercises. Your schedule, week and history stay.</p><button class="btn btn-secondary" onclick="rebuildForGoals()">Update my workouts</button></div>` : ''}
 </div>`;
 }
@@ -1033,7 +1035,7 @@ window.saveBMR = () => {
   const tmpProfile = { ...state.profile, ...patches };
   const bmr  = calcBMR(tmpProfile);
   const tdee = calcTDEE(bmr, activity);
-  const macros = state.profile ? calcMacros(tdee, goalsOf(state.profile), weight) : null;
+  const macros = state.profile ? calcMacros(tdee, goalsOf(state.profile), weight, { ...state.profile, weight }) : null;
 
   updateProfile({ ...patches, bmr, tdee, ...(macros || {}) });
 
@@ -1143,7 +1145,7 @@ const BACKUP_KEYS = [
   // writes — so restoring a backup silently dropped the whole fasting history,
   // any fast in progress, HIIT progress and the Overload rotation.
   'fastingLog', 'activeFast', 'hiitState', 'overloadState',
-  'exPrefs', 'exNotes', 'savedWorkouts', 'recoveryAdj', 'myPlans', 'easyWeek', 'gear',
+  'exPrefs', 'exNotes', 'savedWorkouts', 'recoveryAdj', 'myPlans', 'easyWeek', 'gear', 'coach',
 ];
 function sanitizeBackup(parsed) {
   const out = {};

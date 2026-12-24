@@ -10,6 +10,7 @@ import { sanitizeP500 } from './engine/project500.js';
 import { setOwnPlans } from './data/programs.js';
 import { setLoadUnit } from './engine/overload.js';
 import { cleanGear, gearFor, kindOf } from './engine/past.js';
+import { cleanCoach } from './engine/coach.js';
 import { cleanFeel } from './engine/checkin.js';
 import { cleanPlates } from './engine/plates.js';
 
@@ -80,6 +81,7 @@ const defaultState = {
   recoveryAdj: {},    // { muscle: { t: ms, to: 'sore'|'fresh' } }, the person's own word
   todayMods:   null,  // { date, minutes, place, items, supersets }, for one day only
   // ── v3.59 additions ──
+  coach:       null,  // what the person is working towards: see engine/coach.js
   gear:        [],    // shoes and bikes: see cleanGear() in engine/past.js
   myPlans:     [],    // [{ id:'my_…', name, weeks, easyEvery, progress, rest, days:[{ label, exercises:[{ id, sets, reps, pair? }] }] }]
   easyWeek:    null,  // { from, until } in ms: an easier week the person took
@@ -288,6 +290,7 @@ function _deepClean(v, depth) {
     // v3.59: plan ids and exercise ids reach inline handlers.
     state.myPlans = state.myPlans.map(_cleanPlan).filter(Boolean).slice(0, PLANS_MAX);
     state.gear = cleanGear(state.gear);
+    state.coach = cleanCoach(state.coach);
     const ew = state.easyWeek;
     state.easyWeek = Number.isFinite(ew?.from) && Number.isFinite(ew?.until) && ew.until > ew.from && ew.until - ew.from < 15 * 864e5 ? { from: ew.from, until: ew.until } : null;
     if (state.settings.plates) state.settings.plates = { lbs: cleanPlates(state.settings.plates.lbs, 'lbs'), kg: cleanPlates(state.settings.plates.kg, 'kg') };
@@ -689,7 +692,7 @@ export function setGoals(goals) {
   if (!state.profile) return;
   state.profile.goals = goalsOf({ goals });
   state.profile.goal = state.profile.goals[0];
-  if (state.profile.tdee) Object.assign(state.profile, calcMacros(state.profile.tdee, state.profile.goals, state.profile.weight));
+  if (state.profile.tdee) Object.assign(state.profile, calcMacros(state.profile.tdee, state.profile.goals, state.profile.weight, state.profile));
   const today = state.nutritionLog.find((d) => d?.date === localDateStr());
   if (today) today.target = _calcNutritionTarget();
   save();
@@ -957,7 +960,7 @@ export function getTodayNutrition() {
 function _calcNutritionTarget() {
   const tdee = state.profile?.tdee;
   if (!tdee) return { calories: 2000, protein: 150, carbs: 200, fat: 67 };
-  return calcMacros(tdee, goalsOf(state.profile), state.profile?.weight);
+  return calcMacros(tdee, goalsOf(state.profile), state.profile?.weight, state.profile);
 }
 
 const _MACRO_MAX = { calories: 10000, protein: 1000, carbs: 1000, fat: 1000 };

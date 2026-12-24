@@ -7,7 +7,7 @@
 //   (tools/test-session-fit.mjs).
 // ═══════════════════════════════════════════
 
-import { EXERCISES, EQUIP_ITEMS, getExercisesForItems, rankedForGroup, exerciseAvailable, subOf, prefOf } from '../data/exercises.js';
+import { EXERCISES, EQUIP_ITEMS, getExercisesForItems, rankedForGroup, exerciseAvailable, subOf, prefOf, isStretch } from '../data/exercises.js';
 import { movementPattern } from './overload.js';
 import { applySets, easySets } from './checkin.js';
 
@@ -20,6 +20,8 @@ const exOf = (id) => (EXERCISES[id] ? { id, ...EXERCISES[id] } : null);
 // Minutes for a list: work, the prescribed rest and five minutes to set up, to
 // the nearest five. A pair shares its rests, which is what makes it quicker.
 const seconds = (list) => {
+  // Stretches need no setting up and hardly any rest, but most are done twice, once a side.
+  if (list.length && list.every((e) => isStretch(exOf(e.id)))) return list.reduce((a, e) => a + setsOf(e) * 80, 0);
   let s = SETUP;
   for (let i = 0; i < list.length; i++) {
     const a = list[i], b = list[i + 1];

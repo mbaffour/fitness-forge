@@ -4,7 +4,7 @@
 // ═══════════════════════════════════════════
 
 import { EXERCISES, CARDIO_STRUCTURES, getExercisesForGroup, rankedForGroup, stapleRank, prefOf, goalsOf, exerciseAvailable, toItemSet } from '../data/exercises.js';
-import { calorieAdjust } from './bmr.js';
+import { calorieAdjust, whyNoDeficit } from './bmr.js';
 
 // ── PROGRESSIVE-OVERLOAD FULL-BODY VARIANTS ──
 // Three sessions whose muscle groups, unioned, cover every major group in
@@ -93,8 +93,8 @@ function mainScheme(id, s, goal, phase) {
 const finish = (list, goal) => list.filter(Boolean).map((e) => (has(goal, 'lose_fat') && e.rest === '60s' ? { ...e, rest: '45s' } : e));
 
 /** What the chosen goals do to the plan, in words, for the quiz and Settings. */
-export function goalNotes(goals, level) {
-  const kcal = calorieAdjust(goals);
+export function goalNotes(goals, level, profile = null) {
+  const by = calorieAdjust(goals), kcal = by < 0 && profile && whyNoDeficit(profile) ? 0 : by;
   return [
     has(goals, 'get_stronger') && 'heavier, lower-rep main lifts',
     has(goals, 'build_muscle') && 'extra arm and isolation work',

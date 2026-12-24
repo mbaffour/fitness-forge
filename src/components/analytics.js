@@ -114,10 +114,12 @@ const _head = (label) => `<path d="${_HEAD}" transform="translate(${_FIG[label].
 // One muscle on a cropped figure, for pickers: the picture IS the label.
 const _BACK_SIDE = new Set(['back', 'triceps', 'hamstrings', 'glutes', 'calves', 'traps', 'lower_back']);
 const _LOW = new Set(['quads', 'hamstrings', 'glutes', 'calves', 'adductors']);
-export function muscleFigure(id, fill = 'var(--fire)') {
-  const back = _BACK_SIDE.has(id), cx = back ? 1083 : 364, low = _LOW.has(id);
-  const vb = low ? `${cx - 190} ${id === 'calves' ? 860 : 590} 380 ${id === 'calves' ? 440 : 440}` : `${cx - 230} 205 460 520`;
-  return `<svg class="mus-fig" viewBox="${vb}" aria-hidden="true"><path d="${back ? BODY_OUTLINE_BACK : BODY_OUTLINE_FRONT}" fill="var(--body-skin)"/>${(back ? BODY_BACK : BODY_FRONT).map((r) => ({ ...r, group: _SLUG_REGION[r.slug] || r.group })).map((r) => r.paths.map((d) => `<path d="${d}" fill="${!r.group ? 'var(--body-skin)' : r.group === id ? fill : 'var(--body-muscle)'}" stroke="var(--body-line)" stroke-width="3"/>`).join('')).join('')}</svg>`;
+// Several at once light together; `whole` draws head to foot.
+export function muscleFigure(ids, fill = 'var(--fire)', whole = false) {
+  const lit = new Set([].concat(ids)), id = [...lit][0];
+  const back = lit.size > 1 ? !['biceps', 'chest', 'quads', 'core'].includes(id) : _BACK_SIDE.has(id), cx = back ? 1083 : 364, low = _LOW.has(id);
+  const vb = whole ? _FIG[back ? 'Back' : 'Front'].vb : low ? `${cx - 190} ${id === 'calves' ? 860 : 590} 380 ${id === 'calves' ? 440 : 440}` : `${cx - 230} 205 460 520`;
+  return `<svg class="mus-fig" viewBox="${vb}" aria-hidden="true"><path d="${back ? BODY_OUTLINE_BACK : BODY_OUTLINE_FRONT}" fill="var(--body-skin)"/>${whole ? _head(back ? 'Back' : 'Front') : ''}${(back ? BODY_BACK : BODY_FRONT).map((r) => ({ ...r, group: _SLUG_REGION[r.slug] || r.group })).map((r) => r.paths.map((d) => `<path d="${d}" fill="${!r.group ? 'var(--body-skin)' : lit.has(r.group) ? fill : 'var(--body-muscle)'}" stroke="var(--body-line)" stroke-width="3"/>`).join('')).join('')}</svg>`;
 }
 
 // The same figure on a canvas, for pictures. `lit` is { muscle: strength 0–1 };

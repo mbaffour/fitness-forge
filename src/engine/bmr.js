@@ -47,13 +47,27 @@ export function calorieAdjust(goals) {
 }
 
 /**
+ * Why this person should not be given fewer calories than they burn:
+ * 'young' (under 18), 'light' (already near or under a healthy weight), or null.
+ */
+export function whyNoDeficit(p) {
+  if (Number(p?.age) > 0 && p.age < 18) return 'young';
+  const m = Number(p?.height) / 100, kg = Number(p?.weight) * 0.453592;
+  return m > 1 && kg > 20 && kg / (m * m) < 20 ? 'light' : null;
+}
+
+/**
  * Calculate macro targets from TDEE and one or several goals
  * Returns { calories, protein, carbs, fat }
  */
-export function calcMacros(tdee, goals, weightLbs) {
+export function calcMacros(tdee, goals, weightLbs, profile = null) {
   if (!tdee) return null;
   const g = [].concat(goals);
-  const calories = Math.round(tdee + calorieAdjust(g));
+  let by = calorieAdjust(g);
+  if (by < 0 && profile && whyNoDeficit(profile)) by = 0;
+  // Never under a floor that food can cover, unless they burn less than that.
+  const floor = profile ? Math.min(tdee, profile.sex === 'female' ? 1200 : 1500) : 0;
+  const calories = Math.round(Math.max(floor, tdee + by));
 
   // Protein: 0.85g per lb bodyweight, 1g when holding on to muscle in a deficit
   const keep = g.includes('lose_fat') && (g.includes('build_muscle') || g.includes('get_stronger'));
