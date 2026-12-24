@@ -8,6 +8,9 @@ import { upsertExercise, removeExercise, EQUIP_ITEMS, goalsOf, setExercisePrefs,
 import { calcMacros } from './engine/bmr.js';
 import { sanitizeP500 } from './engine/project500.js';
 import { setOwnPlans } from './data/programs.js';
+import { setLoadUnit } from './engine/overload.js';
+import { cleanGear, gearFor, kindOf } from './engine/past.js';
+import { cleanCoach } from './engine/coach.js';
 import { cleanFeel } from './engine/checkin.js';
 import { cleanPlates } from './engine/plates.js';
 
@@ -78,6 +81,8 @@ const defaultState = {
   recoveryAdj: {},    // { muscle: { t: ms, to: 'sore'|'fresh' } }, the person's own word
   todayMods:   null,  // { date, minutes, place, items, supersets }, for one day only
   // ── v3.59 additions ──
+  coach:       null,  // what the person is working towards: see engine/coach.js
+  gear:        [],    // shoes and bikes: see cleanGear() in engine/past.js
   myPlans:     [],    // [{ id:'my_…', name, weeks, easyEvery, progress, rest, days:[{ label, exercises:[{ id, sets, reps, pair? }] }] }]
   easyWeek:    null,  // { from, until } in ms: an easier week the person took
   p500:        null,  // Project 500 — program, tests, log, readiness (engine/project500.js; sanitised on load)
@@ -103,7 +108,7 @@ export const state = (() => {
       const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
       for (const k of ['workoutLog', 'sessions', 'cardioLog', 'nutritionLog', 'bodyLog',
                        'achievements', 'fastingLog', 'sleepLog', 'activityLog',
-                       'gymProfiles', 'bodyMapTray', 'bodyMapSel', 'metricLog', 'savedWorkouts', 'myPlans']) {
+                       'gymProfiles', 'bodyMapTray', 'bodyMapSel', 'metricLog', 'savedWorkouts', 'myPlans', 'gear']) {
         parsed[k] = arr(parsed[k]);
       }
       for (const k of ['prs', 'customExercises', 'metricDefs', 'gamify', 'exPrefs', 'exNotes', 'recoveryAdj']) parsed[k] = obj(parsed[k]);
@@ -146,6 +151,7 @@ export const state = (() => {
 let _lastSaveOk = true;
 
 export function save() {
+  setLoadUnit(state.settings?.weightUnit);
   try {
     localStorage.setItem(KEY, JSON.stringify(state));
     window.dispatchEvent?.(new CustomEvent('forge:saved'));
@@ -225,6 +231,7 @@ function _deepClean(v, depth) {
         if (!e || typeof e !== 'object') return;
         if (e.notes != null) e.notes = cleanText(e.notes, 2000);
         if (e.label != null) e.label = cleanText(e.label, 120);
+        if (e.title != null) e.title = cleanText(e.title, 40);
         if (e.workoutLabel != null) e.workoutLabel = cleanText(e.workoutLabel, 120);
         if (e.type != null) e.type = cleanText(e.type, 60);
         (e.exercises || []).forEach((x) => { if (x?.exName != null) x.exName = cleanText(x.exName, 120); });
@@ -282,6 +289,8 @@ function _deepClean(v, depth) {
     state.savedWorkouts = state.savedWorkouts.map(_cleanSaved).filter(Boolean).slice(0, 50);
     // v3.59: plan ids and exercise ids reach inline handlers.
     state.myPlans = state.myPlans.map(_cleanPlan).filter(Boolean).slice(0, PLANS_MAX);
+    state.gear = cleanGear(state.gear);
+    state.coach = cleanCoach(state.coach);
     const ew = state.easyWeek;
     state.easyWeek = Number.isFinite(ew?.from) && Number.isFinite(ew?.until) && ew.until > ew.from && ew.until - ew.from < 15 * 864e5 ? { from: ew.from, until: ew.until } : null;
     if (state.settings.plates) state.settings.plates = { lbs: cleanPlates(state.settings.plates.lbs, 'lbs'), kg: cleanPlates(state.settings.plates.kg, 'kg') };
@@ -303,6 +312,7 @@ function _deepClean(v, depth) {
 for (const [id, ex] of Object.entries(state.customExercises || {})) upsertExercise(id, ex);
 setExercisePrefs(state.exPrefs);
 setOwnPlans(state.myPlans);
+setLoadUnit(state.settings?.weightUnit);
 
 // ── WHAT THE PERSON WANTS SUGGESTED ──
 export function setExPref(id, pref) {
@@ -450,7 +460,9 @@ export function weightUnitLabel() {
 export function formatWeight(lbs, withLabel = true) {
   if (lbs == null || lbs === '' || isNaN(lbs)) return withLabel ? `– ${weightUnitLabel()}` : '–';
   const kg = state.settings?.weightUnit === 'kg';
-  const val = kg ? Math.round(lbs / LBS_PER_KG) : Math.round(lbs);
+  const v = kg ? lbs / LBS_PER_KG : Number(lbs);
+  // Halves matter on the bar (62.5 kg, 137.5 lbs) and not in a week's total.
+  const val = Math.abs(v) < 1000 ? Math.round(v * 2) / 2 : Math.round(v);
   const num = val.toLocaleString();
   return withLabel ? `${num} ${kg ? 'kg' : 'lbs'}` : num;
 }
@@ -591,8 +603,7 @@ export function toDisplayWeight(lbs) {
   if (lbs == null || lbs === '' || isNaN(lbs)) return '';
   const kg = state.settings?.weightUnit === 'kg';
   const val = kg ? lbs / LBS_PER_KG : lbs;
-  const step = kg ? 0.5 : 1;
-  return Math.round(val / step) * step;
+  return Math.round(val * 2) / 2;
 }
 
 // ── DISTANCE ──
@@ -681,7 +692,7 @@ export function setGoals(goals) {
   if (!state.profile) return;
   state.profile.goals = goalsOf({ goals });
   state.profile.goal = state.profile.goals[0];
-  if (state.profile.tdee) Object.assign(state.profile, calcMacros(state.profile.tdee, state.profile.goals, state.profile.weight));
+  if (state.profile.tdee) Object.assign(state.profile, calcMacros(state.profile.tdee, state.profile.goals, state.profile.weight, state.profile));
   const today = state.nutritionLog.find((d) => d?.date === localDateStr());
   if (today) today.target = _calcNutritionTarget();
   save();
@@ -800,15 +811,17 @@ export function getSessionsForExercise(exId, limit = 10) {
 // ── NEW: CARDIO LOG ──
 
 // Years of imported history has to fit; an entry is 150 to 300 bytes.
+export const ROUTES_HERE = 20;
 const CARDIO_MAX = 1500, ACTIVITY_MAX = 1500, SLEEP_MAX = 1500;
 
 /**
  * Add imported history in one save (see engine/health-import.js, which has
  * already bounded the numbers and dropped what the log holds). Returns
- * { ok, undo }: if storage is full nothing is kept, and undo() puts back
- * exactly what was there.
+ * { ok, undo, spare }: if storage is full nothing is kept, and undo() puts back
+ * exactly what was there. `maps` gives entries already here the route they lack.
+ * `spare` is the routes past the 20 newest, for the second store (vault.js).
  */
-export function addImported({ workouts = [], body = [], sleep = [], rhr = [] }) {
+export function addImported({ workouts = [], body = [], sleep = [], rhr = [], maps = [] }) {
   const KEYS = ['cardioLog', 'activityLog', 'bodyLog', 'sleepLog', 'metricDefs', 'metricLog'];
   const before = Object.fromEntries(KEYS.map((k) => [k, state[k]]));
   const restore = () => { Object.assign(state, before); return save(); };
@@ -830,9 +843,14 @@ export function addImported({ workouts = [], body = [], sleep = [], rhr = [] }) 
   }
   const newest = (key) => (a, b) => String(b?.[key] || '').localeCompare(String(a?.[key] || ''));
   state.cardioLog = [...cardio, ...before.cardioLog].sort((a, b) => (Date.parse(b?.date) || 0) - (Date.parse(a?.date) || 0)).slice(0, CARDIO_MAX);
-  // Routes are the heavy part; the tracker keeps them on the 20 most recent.
-  let kept = 0;
-  state.cardioLog = state.cardioLog.map((e) => { if (!e?.route || ++kept <= 20) return e; const { route, ...rest } = e; return rest; });
+  const lost = new Map(maps.map((m) => [m.id, m]));
+  if (lost.size) state.cardioLog = state.cardioLog.map((e) => {
+    const m = lost.get(e?.id);
+    return m && !e.route && !e.routeKept ? { ...e, source: 'gps', surface: 'Outdoor', route: m.route, timeSec: e.timeSec || Math.round((e.durationMinutes || 0) * 60), ...(e.splits?.length ? {} : { splits: m.splits, splitM: m.splitM }) } : e;
+  });
+  // Routes are the heavy part: the 20 newest stay here, the rest go beside.
+  let kept = 0; const spare = [];
+  state.cardioLog = state.cardioLog.map((e) => { if (!e?.route || ++kept <= ROUTES_HERE) return e; const { route, ...rest } = e; spare.push({ id: e.id, date: e.date, route }); return { ...rest, routeKept: true }; });
   state.activityLog = [...activity, ...before.activityLog].sort(newest('date')).slice(0, ACTIVITY_MAX);
   state.bodyLog = [...body.map((b) => ({ id: _uid(), date: new Date(b.ms).toISOString(), weight: b.weight, bodyFatPct: b.fat, measurements: {}, notes: '', from: 'apple' })), ...before.bodyLog];
   _sortBodyLog();
@@ -848,8 +866,8 @@ export function addImported({ workouts = [], body = [], sleep = [], rhr = [] }) 
     state.metricLog = [...rhr.filter((r) => !have.has(r.day)).map((r) => ({ id: _uid(), metric: id, value: r.v, date: new Date(r.ms).toISOString() })), ...before.metricLog]
       .sort((a, b) => Date.parse(b.date) - Date.parse(a.date)).slice(0, METRIC_LOG_MAX);
   }
-  if (!save()) { restore(); return { ok: false, undo: () => {} }; }
-  return { ok: true, undo: restore };
+  if (!save()) { restore(); return { ok: false, undo: () => {}, spare: [] }; }
+  return { ok: true, undo: restore, spare };
 }
 
 export function addCardioEntry(entry) {
@@ -862,15 +880,11 @@ export function addCardioEntry(entry) {
       entry.durationSeconds = Math.round(entry.durationMinutes * 60);
     }
     if (entry.avgHR != null) entry.avgHR = clampAmount(entry.avgHR, 250, 0) || null;
+    const g = entry.gear === undefined && gearFor(state.gear, kindOf(entry)); if (g) entry.gear = g.id;
   }
   state.cardioLog.unshift({ id: _uniqueId(state.cardioLog), ...entry });
   if (state.cardioLog.length > CARDIO_MAX) state.cardioLog.length = CARDIO_MAX;
   updateStreak();
-  save();
-}
-
-export function removeCardioEntry(id) {
-  state.cardioLog = state.cardioLog.filter(e => e.id !== id);
   save();
 }
 
@@ -946,7 +960,7 @@ export function getTodayNutrition() {
 function _calcNutritionTarget() {
   const tdee = state.profile?.tdee;
   if (!tdee) return { calories: 2000, protein: 150, carbs: 200, fat: 67 };
-  return calcMacros(tdee, goalsOf(state.profile), state.profile?.weight);
+  return calcMacros(tdee, goalsOf(state.profile), state.profile?.weight, state.profile);
 }
 
 const _MACRO_MAX = { calories: 10000, protein: 1000, carbs: 1000, fat: 1000 };

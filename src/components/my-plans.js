@@ -6,13 +6,15 @@
 // ═══════════════════════════════════════════
 
 import { state, savePlan, deletePlan, addCustomExercise, cleanCustomExercise, cleanText, saveWorkoutAs, getOwnedItems } from '../store.js';
-import { EXERCISES, MUSCLE_GROUPS, rankedForGroup, getExercisesForItems } from '../data/exercises.js';
+import { EXERCISES, isTimedMove, isStretch, MUSCLE_GROUPS } from '../data/exercises.js';
 import { getProgram } from '../data/programs.js';
 import { estMinutes } from '../engine/session-fit.js';
 import { setTargets, TRACKED, weekSets } from '../engine/muscle-progress.js';
 import { encodeShare, decodeShare, codeIn } from '../engine/share-link.js';
-import { exFacts, exRowsHTML, fitToday, forLogger, sessionFactsHTML } from './session-view.js';
+import { exFacts, exRowsHTML, fitToday, forLogger, sessionFactsHTML, saveSession } from './session-view.js';
+import { readWorkout, SURE } from '../engine/read-workout.js';
 import { exThumbHTML } from './modal.js';
+import { openPicker, closePicker } from './picker.js';
 import { icon, pageHeader, sheet, toast } from './ui.js';
 import { cue } from './feedback.js';
 
@@ -22,7 +24,7 @@ const planOf = (id) => (state.myPlans || []).find((p) => p.id === id) || null;
 const copy = (x) => JSON.parse(JSON.stringify(x));
 const minutesOf = (p) => { const l = p.days.filter((d) => d.exercises.length).map((d) => estMinutes(d.exercises)); return l.length ? Math.round(l.reduce((a, x) => a + x, 0) / l.length / 5) * 5 : 0; };
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
-let _edit = null, _menu = null, _pick = null;   // plan id; 'day' or 'day-exercise'; picker state
+let _edit = null, _menu = null;   // plan id; 'day' or 'day-exercise'
 
 export function renderMyPlans() {
   const p = _edit && planOf(_edit);
@@ -34,7 +36,7 @@ const rerender = () => { const el = document.getElementById('page-myplans'); if 
 function listHTML() {
   const list = state.myPlans || [], run = state.goalProgram?.id;
   return `${pageHeader('My plans', { sub: 'Your own days, your own exercises' })}
-  <div class="pl-top"><button class="btn btn-fire btn-lg" onclick="planNew()">Build a plan</button><button class="btn btn-secondary btn-lg" onclick="linkPaste()">Add from a link</button></div>
+  <div class="pl-top"><button class="btn btn-fire btn-lg" onclick="planNew()">Build a plan</button><button class="btn btn-secondary btn-lg" onclick="linkPaste()">Paste one</button></div>
   ${list.length ? `<div class="pl-list">${list.map((p) => {
     const all = p.days.flatMap((d) => d.exercises), on = run === p.id;
     return `<section class="card pl-card"><div class="saved-top"><div><h2 class="ex-row-name pl-name">${p.name}</h2><div class="ex-row-sub">${plural(p.weeks, 'week')} · ${plural(p.days.length, 'day')} a week${all.length ? ` · about ${minutesOf(p)} min` : ''}</div></div>
@@ -172,45 +174,17 @@ window.planPair = (i, k) => change((p) => { const l = p.days[i]?.exercises, e = 
 // ── PICKING EXERCISES ───────────────────────────────────────────────────────
 window.planPick = (i, k = null) => {
   const p = planOf(_edit), old = k == null ? null : p?.days[i]?.exercises[k]; if (!p?.days[i]) return;
-  _pick = { i, k, q: '', g: old ? EXERCISES[old.id]?.groups?.[0] || 'all' : 'all', mine: true, n: 40 };
   _menu = null;
-  sheet({ id: 'plan-pick', title: old ? `Instead of ${EXERCISES[old.id]?.name || 'this'}` : `Add to ${attr(p.days[i].label)}`, width: 560, cls: 'pl-pick', onClose: () => { _pick = null; const y = window.scrollY; rerender(); window.scrollTo(0, y); },
-    body: `<input type="search" class="lib-search" placeholder="Search exercises" aria-label="Search exercises" oninput="planFind({ q: this.value })"><div id="pick-bars"></div><div id="pick-list" class="ex-list"></div>`,
-    foot: old ? '' : '<button class="btn btn-fire btn-lg w100" id="pick-done" onclick="closeSheet(\'plan-pick\')">Done</button>' });
-  drawPick();
-};
-function found() {
-  const { q, g, mine } = _pick, items = getOwnedItems(), words = q.toLowerCase().split(/\s+/).filter(Boolean);
-  const pool = g === 'all' ? null : g;
-  let list;
-  if (pool) list = rankedForGroup(mine ? getExercisesForItems(pool, items, 'advanced') : Object.entries(EXERCISES).map(([id, x]) => ({ ...x, id })).filter((x) => x.groups?.includes(pool)), pool).filter((x) => x.groups[0] === pool || words.length);
-  else {
-    const seen = new Set(); list = [];
-    for (const m of MUSCLE_GROUPS) for (const x of rankedForGroup(mine ? getExercisesForItems(m.id, items, 'advanced') : Object.entries(EXERCISES).map(([id, y]) => ({ ...y, id })).filter((y) => y.groups?.[0] === m.id), m.id)) if (!seen.has(x.id) && x.groups[0] === m.id) { seen.add(x.id); list.push(x); }
-    // Without a muscle or a word, the main lifts of each muscle first.
-    if (!words.length) { const by = {}; list = list.map((x) => [by[x.groups[0]] = (by[x.groups[0]] || 0) + 1, x]).sort((a, b) => a[0] - b[0]).map(([, x]) => x); }
-  }
-  return words.length ? list.filter((x) => { const t = `${x.name} ${x.muscle || ''}`.toLowerCase(); return words.every((w) => t.includes(w)); }).sort((a, b) => (b.name.toLowerCase().startsWith(words[0]) ? 1 : 0) - (a.name.toLowerCase().startsWith(words[0]) ? 1 : 0)) : list;
-}
-function drawPick() {
-  if (!_pick) return;
-  const p = planOf(_edit), day = p.days[_pick.i], inDay = new Set(day.exercises.map((e) => e.id)), list = found();
-  const bars = document.getElementById('pick-bars'), x = bars.querySelector('.lib-scroll')?.scrollLeft || 0;
-  bars.innerHTML = `<div class="lib-chips lib-scroll" role="group" aria-label="Muscle">${[['all', 'All'], ...MUSCLE_GROUPS.map((g) => [g.id, g.label])].map(([id, l]) => `<button class="lib-chip ${_pick.g === id ? 'active' : ''}" aria-pressed="${_pick.g === id}" onclick="planFind({ g: '${id}' })">${l}</button>`).join('')}</div>
-    <label class="p5-check pl-mine"><input type="checkbox" ${_pick.mine ? 'checked' : ''} onchange="planFind({ mine: this.checked })"> Only what my gym has</label>`;
-  bars.querySelector('.lib-scroll').scrollLeft = x;
-  document.getElementById('pick-list').innerHTML = (list.slice(0, _pick.n).map((e) => { const on = inDay.has(e.id); return `<div class="pick-row"><button class="pl-ex-open" onclick="openExDetail('${e.id}')">${exThumbHTML(e)}<span class="ex-row-main"><span class="ex-row-name">${e.name}</span><span class="ex-row-sub">${exFacts(e.id)}</span></span></button><button class="pick-add${on ? ' is-on' : ''}" aria-pressed="${on}" aria-label="${on ? 'Take out' : _pick.k == null ? 'Add' : 'Use'} ${e.name}" onclick="planToggle('${e.id}')">${on ? '✓' : icon('plus')}</button></div>`; }).join('')
-    || `<p class="dim" style="padding:16px 0">Nothing matches${_pick.mine ? ' with the equipment in your gym' : ''}.</p>`) + (list.length > _pick.n ? `<button class="btn btn-secondary w100" style="margin-top:12px" onclick="planFind({ more: true })">Show more</button>` : '');
-  const b = document.getElementById('pick-done'); if (b) b.textContent = day.exercises.length ? `Done, ${plural(day.exercises.length, 'exercise')}` : 'Done';
-}
-window.planFind = (o) => { if (!_pick) return; if (o.more) _pick.n += 40; else Object.assign(_pick, o, { n: 40 }); drawPick(); };
-window.planToggle = (id) => {
-  if (!_pick || !has(id)) return;
-  const p = copy(planOf(_edit)), l = p.days[_pick.i].exercises, k = l.findIndex((e) => e.id === id), ex = EXERCISES[id], timed = ex.timed || /plank|hold|wall sit|l-sit|hang\b|carry/i.test(ex.name);
-  if (_pick.k != null) { if (k < 0) { const e = l[_pick.k]; l[_pick.k] = { ...e, id, reps: timed ? '30s' : /s$/.test(e.reps) ? '8–12' : e.reps }; savePlan(p); cue('select'); } window.closeSheet('plan-pick'); return; }
-  if (k >= 0) { l.splice(k, 1); settle(l); } else if (l.length >= 20) return toast('Twenty exercises is as many as a day can hold.'); else l.push({ id, sets: 3, reps: timed ? '30s' : ex.type === 'isolation' ? '10–15' : '8–12' });
-  savePlan(p); cue('select'); drawPick();
-  [...document.querySelectorAll('.pick-add')].find((b) => b.getAttribute('onclick') === `planToggle('${id}')`)?.focus({ preventScroll: true });
+  const day = () => planOf(_edit)?.days[i]?.exercises || [], g = old && EXERCISES[old.id]?.groups?.[0], used = new Set(day().map((e) => e.id));
+  openPicker({ title: old ? `Instead of ${EXERCISES[old.id]?.name || 'this'}` : `Add to ${p.days[i].label}`, one: !!old, owned: getOwnedItems(), kind: old ? (isStretch({ id: old.id, ...EXERCISES[old.id] }) ? 'stretch' : g || 'all') : 'all', skip: old ? used : null,
+    on: () => new Set(day().map((e) => e.id)), done: () => (day().length ? `Done, ${plural(day().length, 'exercise')}` : 'Done'),
+    pick: (id) => {
+      const next = copy(planOf(_edit)), l = next.days[i].exercises, at = l.findIndex((e) => e.id === id), ex = EXERCISES[id], timed = isTimedMove(id, ex);
+      if (old) { l[k] = { ...l[k], id, reps: timed ? '30s' : /s$/.test(l[k].reps) ? '8–12' : l[k].reps }; savePlan(next); cue('select'); return closePicker(); }
+      if (at >= 0) { l.splice(at, 1); settle(l); } else if (l.length >= 20) return toast('Twenty exercises is as many as a day can hold.'); else l.push({ id, sets: 3, reps: timed ? '30s' : ex.type === 'isolation' ? '10–15' : '8–12' });
+      savePlan(next);
+    },
+    onClose: () => { const y = window.scrollY; rerender(); window.scrollTo(0, y); } });
 };
 
 // ── SENDING ─────────────────────────────────────────────────────────────────
@@ -226,12 +200,57 @@ window.planSend = (id) => { const p = planOf(id); if (p) send({ kind: 'plan', ..
 window.savedSend = (id) => { const w = (state.savedWorkouts || []).find((x) => x.id === id); if (w) send({ kind: 'workout', name: w.name, exercises: w.exercises }); };
 
 // ── RECEIVING ───────────────────────────────────────────────────────────────
-window.linkPaste = () => sheet({ id: 'link-paste', title: 'Add from a link', body: '<p class="dim fs14">Paste the link someone sent you.</p><textarea class="input" id="link-in" rows="4" aria-label="Link" style="margin-top:10px" oninput="linkRead(this.value)"></textarea><p class="fs14" id="link-say" role="status"></p>' });
+window.linkPaste = () => sheet({ id: 'link-paste', title: 'Paste a workout', body: `<p class="dim fs14">A link someone sent you, or a workout written out: a coach’s message, your notes, a page you found.</p><textarea class="input" id="link-in" rows="8" aria-label="Link or workout" placeholder="Day 1&#10;Bench press 3 x 8&#10;Dumbbell row 3 x 10&#10;Plank 3 x 30 sec" style="margin-top:10px" oninput="linkRead(this.value)"></textarea><p class="fs14" id="link-say" role="status"></p>`, foot: '<button class="btn btn-fire btn-lg w100" id="link-go" onclick="textShow()" disabled>Read it</button>' });
 window.linkRead = async (v) => {
   const code = codeIn(v), say = document.getElementById('link-say');
-  if (!code) { if (say) say.textContent = v.trim().length > 12 ? 'There is no workout or plan in that.' : ''; return; }
+  const go = document.getElementById('link-go');
+  if (!code) {
+    const x = _text = readWorkout(v, EXERCISES), n = x.days.reduce((a, d) => a + d.items.length, 0);
+    if (go) go.disabled = !n;
+    if (say) say.textContent = n ? `${plural(n, 'exercise')}${x.days.length > 1 ? ` over ${plural(x.days.length, 'day')}` : ''} found.` : v.trim().length > 12 ? 'No exercises found in that yet. Put each one on its own line, like Bench press 3 x 8.' : '';
+    return;
+  }
   if (!(await openShared(code)) && say) say.textContent = 'That link is damaged or incomplete. Ask for it again.';
 };
+// ── A WORKOUT AS TEXT ───────────────────────────────────────────────────────
+// What was read is shown beside what was written, so a wrong guess is seen and
+// put right before anything is kept.
+let _text = null;
+const LEAVE = 'leave';
+window.textShow = () => {
+  const x = _text; if (!x?.days.length) return;
+  for (const d of x.days) for (const it of d.items) { it.id = it.found[0]?.score >= SURE ? it.found[0].id : null; if (/^\d+$/.test(it.reps) && it.id && isTimedMove(it.id)) it.reps += 's'; }
+  const many = x.days.length > 1; window.closeSheet('link-paste');
+  sheet({ id: 'text-read', title: 'Is this right?', width: 560, body: `<div id="text-body"></div>`,
+    foot: many ? '<button class="btn btn-fire btn-lg w100" id="text-keep" onclick="textKeep()">Make it a plan</button>' : '<div class="ph-foot"><button class="btn btn-secondary btn-lg" id="text-go" onclick="textKeep(true)">Start now</button><button class="btn btn-fire btn-lg" id="text-keep" onclick="textKeep()">Save workout</button></div>' });
+  textDraw();
+};
+function textDraw() {
+  const x = _text, el = document.getElementById('text-body'); if (!el) return;
+  const all = x.days.flatMap((d) => d.items), ask = all.filter((i) => !i.id).length, kept = all.filter((i) => i.id && i.id !== LEAVE).length;
+  el.innerHTML = `<p class="dim fs14">${ask ? `${ask === 1 ? 'One needs' : `${ask} need`} you to pick. ` : ''}Weights are worked out for you. Any weight you wrote is not copied.</p>
+  ${x.days.map((d, i) => `${x.days.length > 1 ? `<h3 class="brief-h">${attr(cleanText(d.label, 60))}</h3>` : ''}<div class="tx-list">${d.items.map((it, k) => `<div class="tx-row${it.id ? it.id === LEAVE ? ' is-left' : '' : ' is-ask'}"><small>${attr(cleanText(it.text, 90))}</small><div><select class="input" aria-label="Exercise for ${attr(cleanText(it.name, 60))}" onchange="textPick(${i}, ${k}, this.value)">${it.id ? '' : '<option value="" selected>Pick the closest</option>'}${it.found.map((f) => `<option value="${f.id}"${f.id === it.id ? ' selected' : ''}>${attr(EXERCISES[f.id].name)}</option>`).join('')}<option value="${LEAVE}"${it.id === LEAVE ? ' selected' : ''}>Leave it out</option></select><span>${it.sets} × ${attr(it.reps)}</span></div></div>`).join('')}</div>`).join('')}
+  ${x.left.length ? `<details class="tx-left"><summary>${plural(x.left.length, 'line')} not used</summary>${x.left.map((l) => `<p>${attr(cleanText(l, 120))}</p>`).join('')}</details>` : ''}`;
+  for (const id of ['text-keep', 'text-go']) { const b = document.getElementById(id); if (b) b.disabled = !kept || ask > 0; }
+}
+window.textPick = (i, k, id) => { const it = _text?.days[i]?.items[k]; if (!it) return; it.id = id === LEAVE || has(id) ? id : null; textDraw(); };
+window.textKeep = (start = false) => {
+  const x = _text; if (!x) return;
+  const days = x.days.map((d) => ({ label: cleanText(d.label, 40), exercises: settled(d.items.filter((i) => i.id && i.id !== LEAVE).map((i) => ({ id: i.id, sets: i.sets, reps: cleanText(i.reps, 20), ...(i.pair ? { pair: i.pair } : {}) }))) })).filter((d) => d.exercises.length);
+  if (!days.length) return;
+  if (days.length > 1) {
+    const p = savePlan({ name: 'Pasted plan', weeks: 8, easyEvery: 0, progress: 'double', rest: 90, days });
+    if (!p) return toast('There is room for 20 plans. Delete one you no longer use.', { type: 'danger' });
+    window.closeSheet('text-read'); window.planEdit(p.id); toast('Plan made. Give it a name, then start it.'); return;
+  }
+  const name = days[0].label && days[0].label !== 'Workout' ? days[0].label : 'Pasted workout';
+  window.closeSheet('text-read');
+  if (start) window.startActiveWorkout(`shared-${Date.now()}`, name, forLogger(fitToday(days[0].exercises).list), 'strength');
+  else saveSession(name, days[0].exercises);
+};
+// The same lift twice, or half a superset left behind, is not a list to run.
+function settled(l) { const seen = new Set(), out = l.filter((e) => !seen.has(e.id) && seen.add(e.id)); settle(out); return out; }
+
 let _got = null;
 // Show what a link holds. Nothing is kept until the person says so.
 export async function openShared(code) {
@@ -249,7 +268,7 @@ export async function openShared(code) {
     <p class="dim">${x.kind === 'plan' ? `A plan someone shared: ${plural(x.weeks, 'week')}, ${plural(x.days.length, 'day')} a week.` : `A workout someone shared: ${plural(x.exercises.length, 'exercise')}, about ${estMinutes(x.exercises)} min.`} Weights are worked out for you, not copied.</p>
     ${x.kind === 'plan' ? x.days.map((d) => `<h3 class="brief-h">${d.label}</h3><div class="ex-list">${show(d.exercises)}</div>`).join('') : `<div class="ex-list">${show(x.exercises)}</div>`}
     ${lost.size ? `<p class="dim fs13">${plural(lost.size, 'exercise')} left out: this version of the app does not have ${lost.size === 1 ? 'it' : 'them'}.</p>` : ''}
-    ${tab ? '<p class="keep-note">Do you open Fitness Forge from your Home Screen? This is a separate copy in Safari. Copy the link you were sent, and in that one choose Add from a link under Train, My plans.</p>' : ''}`,
+    ${tab ? '<p class="keep-note">Do you open Fitness Forge from your Home Screen? This is a separate copy in Safari. Copy the link you were sent, and in that one choose Paste one under Train, My plans.</p>' : ''}`,
     foot: x.kind === 'plan' ? '<button class="btn btn-fire btn-lg w100" onclick="sharedKeep()">Add to my plans</button>' : '<div class="ph-foot"><button class="btn btn-secondary btn-lg" onclick="sharedStart()">Start now</button><button class="btn btn-fire btn-lg" onclick="sharedKeep()">Save workout</button></div>' });
   return true;
 }

@@ -62,6 +62,18 @@ if (typeof window !== 'undefined') window.closeSheet = (id) => document.getEleme
 
 // A ring of 60 ticks, like a watch bezel: a quarter turn reads as fifteen
 // without counting. The ticks are a mask, so the arc under it stays one stroke.
+// "Are you sure?", in the app's own dialog. `text` starts with the question; what
+// follows it is the small print. → a promise of true or false.
+export function sure(text, yes = 'Delete') {
+  return new Promise((done) => {
+    const [, q, more] = /^(.*?\?)\s*(.*)$/s.exec(text) || [null, text, ''];
+    let said = false;
+    window._sureYes = () => { said = true; window.closeSheet('sure'); };
+    sheet({ id: 'sure', title: esc(q), width: 400, body: more ? `<p>${esc(more)}</p>` : '', onClose: () => done(said),
+      foot: `<div class="sure-acts"><button class="btn btn-secondary btn-lg" onclick="closeSheet('sure')">Cancel</button><button class="btn btn-danger btn-lg" onclick="_sureYes()">${esc(yes)}</button></div>` });
+  });
+}
+
 export const tickMask = (id) => `<mask id="${id}" maskUnits="userSpaceOnUse" x="0" y="0" width="240" height="240"><circle cx="120" cy="120" r="108" fill="none" stroke="#fff" stroke-width="24" pathLength="300" stroke-dasharray="1.8 3.2" stroke-dashoffset="0.9" transform="rotate(-90 120 120)"/></mask>`;
 
 // Page header block (eyebrow label + title + optional subtitle).

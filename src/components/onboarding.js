@@ -1,6 +1,7 @@
+import { toast } from './ui.js';
 import { GOAL_OPTIONS, LEVEL_OPTIONS, EQUIPMENT_OPTIONS, DAYS_OPTIONS, CARDIO_OPTIONS } from '../data/exercises.js';
 import { generateProgram, buildPhaseWorkouts, goalNotes } from '../engine/generator.js';
-import { setProfile, setProgram, weightUnitLabel, toStoredWeight } from '../store.js';
+import { state, setProfile, setProgram, weightUnitLabel, toStoredWeight } from '../store.js';
 
 const STEPS = [
   {
@@ -22,28 +23,28 @@ const STEPS = [
   {
     id: 'level',
     q: 'What is your training experience?',
-    sub: 'Be honest — the right program at the right level gets better results.',
+    sub: 'The right level gets better results than the hardest one.',
     type: 'options',
     options: LEVEL_OPTIONS,
   },
   {
     id: 'equipment',
     q: 'What equipment do you have access to?',
-    sub: 'Every program will be tailored to what you have available.',
+    sub: 'You are only given exercises you can do with it.',
     type: 'options',
     options: EQUIPMENT_OPTIONS,
   },
   {
     id: 'daysPerWeek',
     q: 'How many days per week can you train?',
-    sub: 'Include both strength and cardio days.',
+    sub: 'Two good days beat five you skip. You can change it later.',
     type: 'options',
     options: DAYS_OPTIONS,
   },
   {
     id: 'cardioLevel',
     q: 'How much cardio do you want in your program?',
-    sub: 'This affects VO2 max development and calorie burn.',
+    sub: 'It is added on the days you do not lift.',
     type: 'options',
     options: CARDIO_OPTIONS,
   },
@@ -68,6 +69,12 @@ const attr = (v) => String(v ?? '').replace(/&/g, '&amp;').replace(/"/g, '&quot;
 export function renderOnboarding(onComplete, onCancel) {
   const answers = {};
   let currentStep = 0;
+  // Someone new gets the units of where they are. Britain weighs in kilos and
+  // runs in miles.
+  if (!onCancel) {
+    const place = (() => { try { return new Intl.Locale(navigator.language).maximize().region; } catch { return 'US'; } })();
+    Object.assign(state.settings, { weightUnit: ['US', 'LR', 'MM'].includes(place) ? 'lbs' : 'kg', distanceUnit: ['US', 'LR', 'GB'].includes(place) ? 'miles' : 'km' });
+  }
 
   function render() {
     const step = STEPS[currentStep];
@@ -103,13 +110,14 @@ export function renderOnboarding(onComplete, onCancel) {
               <div><div class="option-label">${opt.label}</div><div class="option-desc">${opt.desc}</div></div>
               <span class="option-tick" aria-hidden="true">✓</span>
             </button>` : `
-            <button class="option-btn ${answers[step.id] == opt.id ? 'selected' : ''}"
+            <button class="option-btn ${answers[step.id] == opt.id ? 'selected' : ''}" aria-pressed="${answers[step.id] == opt.id}"
                     onclick="quizSelect('${step.id}', '${opt.id}', ${typeof opt.id === 'number' ? opt.id : `'${opt.id}'`})">
               ${opt.icon ? `<span class="option-icon">${opt.icon}</span>` : ''}
               <div>
                 <div class="option-label">${opt.label}</div>
                 ${opt.desc ? `<div class="option-desc">${opt.desc}</div>` : ''}
               </div>
+              <span class="option-tick is-one" aria-hidden="true">✓</span>
             </button>
           `).join('')}
         </div>
@@ -128,14 +136,15 @@ export function renderOnboarding(onComplete, onCancel) {
       ${step.type === 'number' ? `
         <div style="display:flex;align-items:center;gap:12px">
           <input class="input" id="num-input" type="number"
-                 placeholder="${step.placeholder}"
+                 placeholder="${state.settings.weightUnit === 'kg' ? '80' : '180'}" inputmode="decimal" aria-label="${step.q}"
                  value="${attr(answers[step.id])}"
                  style="font-size:18px;padding:14px 16px;max-width:180px"
                  onkeydown="if(event.key==='Enter') quizNext()"/>
-          <span class="label">${step.id === 'weight' ? weightUnitLabel() : (step.unit || '')}</span>
+          <div class="snd-chips" role="group" aria-label="Unit">${[['lbs', 'lbs'], ['kg', 'kg']].map(([v, l]) => `<button class="seg-btn${state.settings.weightUnit === v ? ' active' : ''}" aria-pressed="${state.settings.weightUnit === v}" onclick="quizUnit('${v}')">${l}</button>`).join('')}</div>
         </div>
       ` : ''}
 
+      <p class="quiz-say" id="quiz-say" role="alert"></p>
       <div class="quiz-nav">
         <button class="btn btn-ghost" onclick="quizBack()" ${currentStep === 0 ? 'style="visibility:hidden"' : ''}>
           ← Back
@@ -165,6 +174,7 @@ export function renderOnboarding(onComplete, onCancel) {
     render();
   };
 
+  window.quizUnit = (u) => { answers.weight = document.querySelector('#num-input')?.value || ''; state.settings.weightUnit = u; render(); };
   window.quizToggle = (id, val) => {
     const cur = answers[id] || [];
     answers[id] = cur.includes(val) ? cur.filter((x) => x !== val) : [...cur, val];
@@ -214,7 +224,7 @@ export function renderOnboarding(onComplete, onCancel) {
     // Collect text/number inputs
     if (step.type === 'text') {
       const val = document.querySelector('#text-input')?.value?.trim();
-      if (!val && !step.optional) { shake(); return; }
+      if (!val && !step.optional) { shake('Type something first.'); return; }
       answers[step.id] = val || '';
     }
     if (step.type === 'number') {
@@ -225,14 +235,14 @@ export function renderOnboarding(onComplete, onCancel) {
       // starting weight in the app is scaled from this number.
       if (raw !== '' && raw != null) {
         const lbs = toStoredWeight(val);
-        if (!(lbs >= 60 && lbs <= 700)) { shake(); return; }
+        if (!(lbs >= 60 && lbs <= 700)) { shake(`Enter a weight between ${state.settings.weightUnit === 'kg' ? '28 and 317 kg' : '60 and 700 lbs'}, or skip.`); return; }
         answers[step.id] = val;
       } else answers[step.id] = null;
     }
 
     // Validate required options
     if (step.type === 'options' && !(step.multi ? answers[step.id]?.length : answers[step.id])) {
-      shake(); return;
+      shake(step.multi ? 'Pick at least one.' : 'Pick the one that fits best.'); return;
     }
 
     if (currentStep < STEPS.length - 1) {
@@ -257,7 +267,8 @@ export function renderOnboarding(onComplete, onCancel) {
     }
   };
 
-  function shake() {
+  function shake(why = '') {
+    const say = document.getElementById('quiz-say'); if (say) say.textContent = why;
     const card = document.querySelector('.onboard-card');
     if (!card) return;
     card.style.animation = 'none';
@@ -380,10 +391,10 @@ export function renderBuilder(onSave, onCancel) {
     const level  = document.getElementById('builder-level')?.value  || 'intermediate';
     const equip  = document.getElementById('builder-equip')?.value  || 'full_gym';
     const goals  = [...document.querySelectorAll('#builder-goals .active')].map((b) => b.dataset.goal);
-    if (!goals.length) { alert('Pick at least one goal.'); return; }
+    if (!goals.length) { toast('Pick at least one goal', { type: 'danger' }); return; }
     const _wRaw = parseFloat(document.getElementById('builder-weight')?.value);
     const _wLbs = _wRaw ? toStoredWeight(_wRaw) : 0;
-    if (_wRaw && !(_wLbs >= 60 && _wLbs <= 700)) { alert('Enter a bodyweight between ' + (weightUnitLabel() === 'kg' ? '27 and 317 kg' : '60 and 700 lbs') + ', or leave it blank.'); return; }
+    if (_wRaw && !(_wLbs >= 60 && _wLbs <= 700)) { toast('Enter a bodyweight between ' + (weightUnitLabel() === 'kg' ? '27 and 317 kg' : '60 and 700 lbs') + ', or leave it blank', { type: 'danger' }); return; }
     const weight = _wLbs ? Math.round(_wLbs) : null;  // store canonical lbs
 
     // Convert sessions into a split structure
@@ -417,7 +428,7 @@ export function renderBuilder(onSave, onCancel) {
     }));
 
     const daysPerWeek = splitDays.filter(d => d.type !== 'rest').length;
-    if (!daysPerWeek) { alert('Pick at least one training day.'); return; }
+    if (!daysPerWeek) { toast('Pick at least one training day', { type: 'danger' }); return; }
 
     const profile = { name, goals, level, equipment: equip, daysPerWeek, cardioLevel: 'moderate', weight, weeks: 12 };
     const { generateProgram } = window.__forge_gen;

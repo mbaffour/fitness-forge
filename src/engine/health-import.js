@@ -12,7 +12,7 @@
 // Every file is untrusted. Numbers are bounded here, text is cleaned by the
 // store on the way in.
 
-import { haversine, simplify } from './run-tracker.js';
+import { haversine, simplify, chartEvery } from './run-tracker.js';
 
 const MI = 1609.344;
 const LB_PER_KG = 2.2046226;
@@ -376,7 +376,7 @@ export function buildRoute(pts, totalM = null) {
   for (let i = 1; i < ok.length; i++) { d += haversine({ lat: ok[i - 1].la, lon: ok[i - 1].lo }, { lat: ok[i].la, lon: ok[i].lo }); cum.push(d); }
   const k = totalM && d > 0 ? totalM / d : 1, t0 = ok[0].t;
   const raw = ok.map((p, i) => { const q = [p.la, p.lo, Math.max(0, Math.round((p.t - t0) / 100) / 10), Math.round(cum[i] * k * 10) / 10]; if (Number.isFinite(p.alt)) q.push(Math.round(p.alt * 10) / 10); return q; });
-  return { route: simplify(raw, 3, 300), distM: d * k, raw };
+  return { route: simplify(raw, 3, 300, chartEvery(d * k)), distM: d * k, raw };
 }
 /** Seconds taken for each full `splitM` along a route. */
 export function splitsOf(raw, splitM) {
@@ -399,7 +399,7 @@ const near = (a, b, tol) => a > 0 && b > 0 && Math.abs(a - b) <= tol * Math.max(
 
 /** Split workouts into new ones and ones the log already has. */
 export function newWorkouts(list, state) {
-  const taken = (state.cardioLog || []).map((e) => ({ log: 'cardio', type: e?.type, start: startOf(e), sec: Number(e?.timeSec) || Number(e?.durationMinutes) * 60, distM: Number(e?.distM) || Number(e?.distanceMiles) * MI || 0, exact: exact(e) })).filter((e) => Number.isFinite(e.start));
+  const taken = (state.cardioLog || []).map((e) => ({ log: 'cardio', id: e?.id, mapless: !e?.route && !e?.routeKept, type: e?.type, start: startOf(e), sec: Number(e?.timeSec) || Number(e?.durationMinutes) * 60, distM: Number(e?.distM) || Number(e?.distanceMiles) * MI || 0, exact: exact(e) })).filter((e) => Number.isFinite(e.start));
   for (const e of state.activityLog || []) taken.push({ log: 'activity', type: e?.type, day: e?.date, start: Number(e?.start) || NaN, sec: Number(e?.durationMin) * 60, exact: Number(e?.start) > 0 });
   const lifts = [...(state.workoutLog || []), ...(state.sessions || [])].filter((w) => w && w.type !== 'mobility' && w.workoutType !== 'mobility').map(startOf).filter(Number.isFinite);
   const lifted = (w, day) => lifts.some((t) => dayKey(t) === day || Math.abs(t - w.start) < 108e5);   // or within three hours, across midnight
@@ -415,9 +415,11 @@ export function newWorkouts(list, state) {
       if (t.log !== w.log || t.type !== w.type || (t.day || dayKey(t.start)) !== day) return false;
       return t.distM && w.distM ? near(t.distM, w.distM, 0.05) : near(t.sec, w.sec, 0.15);   // typed in by hand
     };
-    const dup = taken.some(same) || (w.type === 'Weightlifting' && lifted(w, day)) || (w.type === 'HIIT' && hiit.has(day));
+    const hit = taken.find(same);
+    if (hit?.mapless) w.hit = hit.id;                                  // ours, without its map: this file may have it
+    const dup = !!hit || (w.type === 'Weightlifting' && lifted(w, day)) || (w.type === 'HIIT' && hiit.has(day));
     (dup ? dupes : fresh).push(w);
-    if (!dup) taken.push({ ...w, day, exact: true });
+    if (!dup) taken.push({ ...w, id: null, mapless: false, day, exact: true });
   }
   return { fresh, dupes };
 }

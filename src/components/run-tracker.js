@@ -20,7 +20,10 @@ import { state, save, addCardioEntry, distUnitLabel, localDateStr } from '../sto
 import * as T from '../engine/run-tracker.js';
 import { fmtTime, parseTime } from '../engine/project500.js';
 import { pageHeader, segGroup, sectionHead, toast, tickMask } from './ui.js';
+import { routeOf, loadRoutes, shelveRoutes } from './vault.js';
+import { routeAt } from '../engine/past.js';
 import { openPicture, deliver, shade, heading, numbers } from './photo-share.js';
+import { initRouteChart } from './charts.js';
 import { cue, acquireWakeLock, releaseWakeLock, reducedMotion } from './feedback.js';
 
 const esc = (v) => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -36,7 +39,19 @@ const fromMps = (mps) => Math.round((mps * 3600 / unitM()) * 10) / 10;
 
 // ── SETTINGS (persisted in settings.run) ─────────────────────────────────────
 const SOURCES = [{ id: 'gps', label: '📍 GPS' }, { id: 'track', label: '🏟 Track laps' }, { id: 'treadmill', label: '🏃 Treadmill' }];
-const GOALS = [{ id: 'distance', label: 'Distance' }, { id: 'time', label: 'Time' }, { id: 'open', label: 'Open run' }];
+const GOALS = [{ id: 'distance', label: 'Distance' }, { id: 'time', label: 'Time' }, { id: 'open', label: 'Open' }, { id: 'intervals', label: 'Intervals' }];
+// Ready-made sets. The first is where someone new to it starts.
+const min = (n) => ({ sec: n * 60 }), IV = (reps, work, rest, warm = 300, cool = 300) => ({ reps, work, rest, warm, cool });
+const IV_SETS = {
+  run: [['Run and walk', IV(8, min(1), min(2))], ['6 × 400 m', IV(6, { m: 400 }, { sec: 90 }, 600)], ['8 × 200 m', IV(8, { m: 200 }, { sec: 60 }, 600)], ['5 × 1 km', IV(5, { m: 1000 }, min(2), 600)], ['10 × 1 min', IV(10, min(1), min(1), 600)], ['3 × 1 mile', IV(3, { m: 1609 }, min(3), 600)]],
+  walk: [['6 × 2 min brisk', IV(6, min(2), min(1))], ['10 × 1 min brisk', IV(10, min(1), min(1))]],
+  ride: [['5 × 3 min', IV(5, min(3), min(2), 600)], ['8 × 30 sec', IV(8, { sec: 30 }, { sec: 90 }, 600)], ['4 × 8 min', IV(4, min(8), min(3), 600)]],
+};
+const ivSets = (act) => IV_SETS[act] || IV_SETS.walk;
+const timeTxt = (sec) => (sec % 60 ? (sec < 120 ? `${sec} sec` : fmtTime(sec)) : `${sec / 60} min`);
+const sizeTxt = (x) => (x.m ? (x.m === 1609 ? '1 mile' : x.m >= 1000 && x.m % 500 === 0 ? `${x.m / 1000} km` : `${x.m} m`) : timeTxt(x.sec));
+const ivText = (g) => `${g.warm ? `${timeTxt(g.warm)} warm-up, ` : ''}${g.reps} × ${sizeTxt(g.work)} with ${sizeTxt(g.rest)} easy between${g.cool ? `, ${timeTxt(g.cool)} cool-down` : ''}`;
+const sameIv = (a, b) => JSON.stringify(T.cleanIntervals(a)) === JSON.stringify(T.cleanIntervals(b));
 function cfg() {
   const c = state.settings.run && typeof state.settings.run === 'object' ? state.settings.run : {};
   if (!T.ACTIVITIES.some((a) => a.id === c.activity)) c.activity = 'run';
@@ -54,18 +69,22 @@ function cfg() {
   if (!(c.paceSec > 60 && c.paceSec < 3600)) c.paceSec = null;  // per display unit
   c.voice = c.voice !== false;
   c.autoFinish = c.autoFinish !== false;
+  c.autoPause = c.autoPause === true;
+  c.iv = T.cleanIntervals(c.iv || IV_SETS.run[0][1]);
   state.settings.run = c;
   return c;
 }
 function goalOf(c) {
   if (c.goal === 'time') return { kind: 'time', sec: c.timeSec };
   if (c.goal === 'open') return { kind: 'open' };
+  if (c.goal === 'intervals') return T.cleanIntervals(c.iv);
   if (c.dist === 'custom') return { kind: 'distance', m: c.customM, id: null };
   const d = T.distancesFor(c.activity).find((x) => x.id === c.dist);
   return { kind: 'distance', m: d.m, id: d.id };
 }
-const goalLabel = (g, act = 'run') => (g.kind === 'time' ? `${Math.round(g.sec / 60)} min` : g.kind === 'open' ? `Open ${T.activityOf(act).label.toLowerCase()}` : g.id && T.ALL_DISTANCES.some((d) => d.id === g.id) ? T.ALL_DISTANCES.find((d) => d.id === g.id).label : `${fmtDist(g.m)} ${u()}`);
+const goalLabel = (g, act = 'run') => (g.kind === 'intervals' ? `${g.reps} × ${sizeTxt(g.work)}` : g.kind === 'time' ? `${Math.round(g.sec / 60)} min` : g.kind === 'open' ? `Open ${T.activityOf(act).label.toLowerCase()}` : g.id && T.ALL_DISTANCES.some((d) => d.id === g.id) ? T.ALL_DISTANCES.find((d) => d.id === g.id).label : `${fmtDist(g.m)} ${u()}`);
 // Pace for feet, speed for wheels.
+export const rateText = (act, secPerM) => rateOf(act, secPerM);
 const rateOf = (act, secPerM) => (T.activityOf(act).show === 'speed' ? (secPerM > 0 && Number.isFinite(secPerM) ? `${fromMps(1 / secPerM).toFixed(1)} ${speedUnit()}` : '—') : fmtPace(secPerM));
 const actOfEntry = (e) => T.activityOf(e?.activity || (e?.type === 'bike' ? 'ride' : e?.type)).id;
 function bestsNow() { return T.bests(state.cardioLog); }
@@ -76,13 +95,17 @@ let META = null;          // { cfg snapshot, best, target secPerM, startedISO, s
 let PHASE = 'setup';      // setup | locating | countdown | running | done
 let GPS = { watch: null, acc: null, err: null, fixes: 0 };
 let _iv = null, _cdEnd = 0, _lastDraft = 0;
-let VIEW = null;          // id of a saved run being viewed (setup phase only)
+let VIEW = null;          // the saved activity open on Past activities
 const DRAFT = 'fitness_forge_active_run';
 
 function saveDraft(force = false) {
   if (!RUN || (!force && Date.now() - _lastDraft < 5000)) return;
   _lastDraft = Date.now();
   try { localStorage.setItem(DRAFT, JSON.stringify({ v: 1, run: RUN, meta: META, phase: PHASE })); } catch { /* storage full — the save banner covers it */ }
+}
+// What an interval session came to, from a draft or a saved entry: numbers only.
+function cleanReps(l) {
+  return (Array.isArray(l) ? l : []).slice(0, 120).filter((x) => x && ['warm', 'work', 'rest', 'cool'].includes(x.k)).map((x) => ({ k: x.k, n: Math.round(Number(x.n)) || 0, sec: Math.max(0, Number(x.sec) || 0), m: Math.max(0, Number(x.m) || 0), ...(x.cut ? { cut: true } : {}) }));
 }
 function clearDraft() { try { localStorage.removeItem(DRAFT); } catch { /* nothing */ } }
 (function restore() {
@@ -93,7 +116,8 @@ function clearDraft() { try { localStorage.removeItem(DRAFT); } catch { /* nothi
   if (!Array.isArray(r.route) || !Array.isArray(r.splits) || !Array.isArray(r.hist) || !Array.isArray(r.laps)) { clearDraft(); return; }
   // The goal drives labels: only accept one the engine could have made.
   const g = r.goal || {};
-  r.goal = g.kind === 'time' && g.sec > 0 ? { kind: 'time', sec: +g.sec } : g.kind === 'distance' && g.m > 0 ? { kind: 'distance', m: +g.m, id: T.DISTANCES.some((x) => x.id === g.id) ? g.id : null } : { kind: 'open' };
+  r.goal = g.kind === 'intervals' ? T.cleanIntervals(g) : g.kind === 'time' && g.sec > 0 ? { kind: 'time', sec: +g.sec } : g.kind === 'distance' && g.m > 0 ? { kind: 'distance', m: +g.m, id: T.ALL_DISTANCES.some((x) => x.id === g.id) ? g.id : null } : { kind: 'open' };
+  if (g.kind === 'intervals') { r.steps = T.planSteps(r.goal); if (!Array.isArray(r.segs) || !Number.isInteger(r.step) || r.step < 0 || !Number.isFinite(r.stepAt?.e) || !Number.isFinite(r.stepAt?.d)) { clearDraft(); return; } r.segs = cleanReps(r.segs); } else r.steps = null;
   const m = d.meta && typeof d.meta === 'object' ? d.meta : {};
   RUN = r;
   if (!T.ACTIVITIES.some((a) => a.id === r.activity)) r.activity = 'run';
@@ -125,7 +149,7 @@ function say(text) {
   if (!META?.voice || !('speechSynthesis' in window)) return;
   try { speechSynthesis.cancel(); const s = new SpeechSynthesisUtterance(text); s.rate = 1.05; speechSynthesis.speak(s); } catch { /* no voice */ }
 }
-const spoken = (sec) => { const s = Math.round(sec), m = Math.floor(s / 60), r = s % 60; return `${m ? `${m} minute${m === 1 ? '' : 's'} ` : ''}${r} second${r === 1 ? '' : 's'}`; };
+const spoken = (sec) => { const s = Math.round(sec), m = Math.floor(s / 60), r = s % 60; return [m && `${m} minute${m === 1 ? '' : 's'}`, (r || !m) && `${r} second${r === 1 ? '' : 's'}`].filter(Boolean).join(' '); };
 
 // ── LIFECYCLE ────────────────────────────────────────────────────────────────
 function begin() {
@@ -151,9 +175,10 @@ function startRun() {
   const now = Date.now();
   RUN = T.createRun({ source: META.source, activity: META.activity, goal: META.goal, splitM: META.source === 'track' ? META.lapM : T.splitFor(META.goal, imperial(), META.activity), lapM: META.lapM,
                       speedMps: META.source === 'treadmill' ? c.speed : 0, incline: META.source === 'treadmill' ? c.incline : 0, autoFinish: c.autoFinish, now });
+  RUN.auto = c.autoPause;
   META.startedISO = new Date(now).toISOString();
   PHASE = 'running';
-  cue('go'); say('Go');
+  cue('go'); say(RUN.steps ? stepSay(RUN.steps[0]) : 'Go');
   saveDraft(true); render();
 }
 function startLoop() {
@@ -167,12 +192,22 @@ function tick() {
     const now = Date.now();
     if (RUN.source === 'treadmill') handle(T.treadmillTick(RUN, now));
     handle(T.checkTime(RUN, now));
+    handle(T.checkStop(RUN, now));
+    const left = T.stepLeft(RUN, now), n = left?.sec != null ? Math.ceil(left.sec) : 9;      // three, two, one before a change
+    if (n !== tick._s) { tick._s = n; if (n > 0 && n <= 3 && RUN.pausedAt == null && PHASE === 'running') cue('tick'); }
     saveDraft();
   }
   paint();
 }
+const stepSay = (st) => { const n = st.m ? (st.m === 1609 ? '1 mile' : st.m >= 1000 ? `${st.m / 1000} kilometres` : `${st.m} metres`) : spoken(st.sec); return st.k === 'warm' ? `Warm up. ${n}.` : st.k === 'cool' ? `Cool down. ${n}.` : st.k === 'rest' ? `Easy. ${n}.` : `${RUN.goal.reps > 1 ? `Rep ${st.n} of ${RUN.goal.reps}. ` : ''}${n}. Go.`; };
 function handle(events) {
+  // Back from a locked screen, several steps can have passed: say where it is now.
+  const at = (events || []).filter((ev) => ev.type === 'step').at(-1);
+  if (at?.next && !RUN.finish) { cue(at.next.k === 'work' ? 'go' : 'rest'); flash(); say(`${at.done.k === 'work' && at.done.m && RUN.goal.work.m ? `${spoken(at.done.sec)}. ` : ''}${stepSay(at.next)}`); saveDraft(true); }
   for (const ev of events || []) {
+    if (ev.type === 'stopped') { cue('rest'); say('Paused'); saveDraft(true); }
+    if (ev.type === 'moving') { cue('go'); say('Moving again'); saveDraft(true); }
+    if (ev.type === 'split' && RUN.steps) continue;
     if (ev.type === 'split') {
       const st = T.splitTimes(RUN); const last = st[st.length - 1];
       cue('milestone');
@@ -185,7 +220,7 @@ function handle(events) {
 function finish(auto, at = Date.now()) {
   if (!RUN) return;
   if (!auto) T.finishNow(RUN, at);
-  PHASE = 'done';
+  PHASE = 'done'; window.rtUnlock();
   clearInterval(_iv); stopGPS(); releaseWakeLock(); titleMirror(null); mini(null);
   const r = T.result(RUN);
   const pr = isPR(r);
@@ -194,10 +229,11 @@ function finish(auto, at = Date.now()) {
   saveDraft(true); render();
 }
 function isPR(r) {
-  if (!RUN || META.goal.kind !== 'distance' || !META.goal.id || !r.goalDone) return false;
+  if (!RUN || META.goal.kind !== 'distance' || !META.goal.id || !r.goalDone || r.stopSec > 0) return false;
   return META.best == null || r.sec < META.best;
 }
 function reset() {
+  window.rtUnlock?.();
   clearInterval(_iv); stopGPS(); releaseWakeLock(); titleMirror(null); mini(null);
   RUN = null; META = null; PHASE = 'setup'; VIEW = null; clearDraft();
 }
@@ -208,12 +244,16 @@ export function renderRunTracker() {
 <div id="rt-root">${rootHTML()}</div>`;
 }
 function rootHTML() {
-  if (PHASE === 'setup') { const e = VIEW != null ? viewEntry() : null; if (VIEW != null && !e) VIEW = null; return e ? viewHTML(e) : setupHTML(); }
+  if (PHASE === 'setup') return setupHTML();
   return PHASE === 'done' ? doneHTML() : runHTML();
 }
 function render() { const el = document.getElementById('rt-root'); if (el) el.innerHTML = rootHTML(); paint(); mountMaps(); }
 export function scheduleRunPage() { setTimeout(() => { mini(null); paint(); mountMaps(); }, 0); }
-const viewEntry = () => (state.cardioLog || []).find((e) => e && e.id === VIEW && e.timeSec > 0) || null;
+// The saved activity open on Past activities, which its picture and export are of.
+export const showEntry = (e) => { VIEW = e; };
+const viewEntry = () => (document.getElementById('page-past')?.classList.contains('active') ? VIEW : null);
+// A change to the setup or the map setting shows on whichever page it was made.
+const redraw = () => { if (!window.pastRedraw?.()) render(); };
 
 function setupHTML() {
   const c = cfg();
@@ -223,8 +263,7 @@ function setupHTML() {
   const best = goal.kind === 'distance' && goal.id ? B[T.bestKey(goal.id, c.source, c.activity)] : null;
   const plan = c.source === 'track' && goal.kind === 'distance' ? T.trackPlan(goal.m, c.lapM) : null;
   const tracked = (state.cardioLog || []).filter((e) => e && ['gps', 'track', 'treadmill'].includes(e.source) && e.timeSec > 0);
-  const recent = tracked.slice(0, 6);
-  const routes = tracked.filter((e) => Array.isArray(e.route) && e.route.length > 1);
+  const recent = tracked.slice(0, 3);
   return `
 <div class="card rt-setup">
   <div class="label">Activity</div>
@@ -238,8 +277,9 @@ function setupHTML() {
     ${c.dist === 'custom' ? `<label class="rt-field">Distance (${u()})<input id="rt-custom" class="p5-in" type="number" inputmode="decimal" step="0.01" min="0.05" value="${fmtDist(c.customM)}" onchange="rtCustom(this.value)"></label>` : ''}` : ''}
   ${c.goal === 'time' ? `<div class="rt-chips">${T.TIMES.map((s) => `<button class="rt-chip ${c.timeSec === s ? 'is-on' : ''}" onclick="rtSet('timeSec',${s})"><b>${s / 60} min</b></button>`).join('')}</div>
     <label class="rt-field">Or minutes<input class="p5-in" type="number" inputmode="numeric" min="1" max="360" value="${Math.round(c.timeSec / 60)}" onchange="rtSet('timeSec', Math.round(this.value*60))"></label>` : ''}
+  ${c.goal === 'intervals' ? ivHTML(c) : ''}
   ${c.source === 'track' ? `<label class="rt-field">Lap length (m)<input class="p5-in" type="number" inputmode="numeric" min="100" max="2000" value="${c.lapM}" onchange="rtSet('lapM', +this.value)"></label>
-    ${plan ? `<p class="muted fs12">${plan.extra ? `${esc(goalLabel(goal))} = ${plan.laps} lap${plan.laps === 1 ? '' : 's'} + <b>${plan.extra} m</b> past the start line. Tap <b>Lap</b> each time you pass the line and <b>Finish</b> at the mark.` : `${esc(goalLabel(goal))} = exactly ${plan.laps} lap${plan.laps === 1 ? '' : 's'} — the last Lap tap finishes it.`}</p>` : '<p class="muted fs12">Tap <b>Lap</b> each time you pass the line.</p>'}` : ''}
+    ${plan ? `<p class="muted fs12">${plan.extra ? `${esc(goalLabel(goal))} = ${plan.laps} lap${plan.laps === 1 ? '' : 's'} + <b>${plan.extra} m</b> past the start line. Tap <b>Lap</b> each time you pass the line and <b>Finish</b> at the mark.` : `${esc(goalLabel(goal))} = exactly ${plan.laps} lap${plan.laps === 1 ? '' : 's'} — the last Lap tap finishes it.`}</p>` : c.goal === 'intervals' ? '<p class="muted fs12">Tap <b>Next</b> at the end of each rep. Rests in minutes end by themselves.</p>' : '<p class="muted fs12">Tap <b>Lap</b> each time you pass the line.</p>'}` : ''}
   ${c.source === 'treadmill' ? `<div class="rt-speed"><span class="label">Belt speed</span><button class="btn btn-ghost btn-sm" onclick="rtSpeedSet(-0.1)" aria-label="Slower">−</button><b class="mono">${fromMps(c.speed)} ${speedUnit()}</b><button class="btn btn-ghost btn-sm" onclick="rtSpeedSet(0.1)" aria-label="Faster">＋</button></div>
     <div class="rt-speed"><span class="label">Incline</span><button class="btn btn-ghost btn-sm" onclick="rtInclineSet(-0.5)" aria-label="Less incline">−</button><b class="mono">${c.incline.toFixed(1)}%</b><button class="btn btn-ghost btn-sm" onclick="rtInclineSet(0.5)" aria-label="More incline">＋</button></div>
     <p class="muted fs12">Distance is worked out from the belt speed, so change speed and incline here whenever you change them on the machine. If the machine shows a different distance at the end, you can correct the run to match it.</p>` : ''}
@@ -247,17 +287,48 @@ function setupHTML() {
   ${segGroup([{ id: 'none', label: 'None' }, { id: 'pace', label: 'Target pace' }, ...(best ? [{ id: 'best', label: `Race my best (${fmtTime(best.sec)})` }] : [])], c.pacing === 'best' && !best ? 'none' : c.pacing, "rtSet('pacing','%')")}
   ${c.pacing === 'pace' ? `<label class="rt-field">Target pace (m:ss per ${u()})<input class="p5-in" placeholder="7:30" value="${c.paceSec ? fmtTime(c.paceSec) : ''}" onchange="rtPace(this.value)"></label>` : ''}` : ''}
   <div class="rt-opts">
-    <label class="p5-check"><input type="checkbox" ${c.voice ? 'checked' : ''} onchange="rtSet('voice', this.checked)"> Speak splits</label>
-    ${c.goal !== 'open' ? `<label class="p5-check"><input type="checkbox" ${c.autoFinish ? 'checked' : ''} onchange="rtSet('autoFinish', this.checked)"> Stop at the goal</label>` : ''}
+    <label class="p5-check"><input type="checkbox" ${c.voice ? 'checked' : ''} onchange="rtSet('voice', this.checked)"> ${c.goal === 'intervals' ? 'Say each change' : 'Speak splits'}</label>
+    ${c.goal === 'distance' || c.goal === 'time' ? `<label class="p5-check"><input type="checkbox" ${c.autoFinish ? 'checked' : ''} onchange="rtSet('autoFinish', this.checked)"> Stop at the goal</label>` : ''}
+    ${c.source === 'gps' && c.goal !== 'intervals' ? `<label class="p5-check"><input type="checkbox" ${c.autoPause ? 'checked' : ''} onchange="rtSet('autoPause', this.checked)"> Pause when I stop</label>` : ''}
     ${c.source === 'gps' ? `<label class="p5-check"><input type="checkbox" ${c.mapTiles ? 'checked' : ''} onchange="rtSet('mapTiles', this.checked)"> Show routes on an OpenStreetMap map</label>` : ''}
   </div>
   <button class="btn btn-fire btn-lg rt-start" onclick="rtStart()">▶ Start ${esc(goal.kind === 'open' ? goalLabel(goal, c.activity) : `${goalLabel(goal)} ${act.label.toLowerCase()}`)}</button>
-  ${c.source === 'gps' ? `<p class="muted fs11">GPS distance is an estimate — usually within 1–3%. Keep the app open with the screen on: phones pause GPS for web apps when the screen locks.${act.sources.includes('track') ? ' For an exact time, use a measured track and lap taps.' : ''}</p>` : ''}
+  ${c.source === 'gps' ? `<p class="muted fs11">GPS distance is an estimate — usually within 1–3%. Keep the app open with the screen on: phones pause GPS for web apps when the screen locks. <b>Pocket screen</b>, once you have started, turns it black and ignores taps.${c.autoPause && c.goal === 'distance' ? ' A run that was paused at a stop is not kept as a best.' : ''}${act.sources.includes('track') ? ' For an exact time, use a measured track and lap taps.' : ''}</p>` : ''}
 </div>
 ${Object.keys(B).length ? `${sectionHead('Your bests')}<div class="card rt-bests">${Object.entries(B).map(([k, b]) => { const [id, src, a] = k.split(':'); const A = T.activityOf(a || 'run'); return `<div><span class="label">${A.icon} ${esc(T.ALL_DISTANCES.find((d) => d.id === id)?.label || id)} · ${srcLabel(src)}</span><b class="mono">${fmtTime(b.sec)}</b></div>`; }).join('')}</div>` : ''}
-${routes.length ? `${sectionHead(routes.length > 1 ? 'Your heatmap' : 'Your route')}<div class="card rt-heat">${mapBlock(routes.map((e) => e.route), `${routes.length} route${routes.length === 1 ? '' : 's'}`, { heat: routes.length > 1 })}
-  <div class="rt-heat-foot"><span class="muted fs12">${routes.length} route${routes.length === 1 ? '' : 's'} · the 20 most recent GPS activities keep theirs</span><button class="btn btn-secondary btn-sm" onclick="rtPhoto('heat')">Share a picture</button></div></div>` : ''}
-${recent.length ? `${sectionHead('Recent tracked runs')}<div class="card rt-recent">${recent.map((e) => `<button class="rt-recent-row" onclick="rtView(${Number(e.id) || 0})" aria-label="Open this activity: map, splits and export"><span>${T.activityOf(actOfEntry(e)).icon} ${esc(new Date(e.date).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' }))}</span><span class="mono">${fmtDist(entryDistM(e))} ${u()}</span><span class="mono">${fmtTime(e.timeSec)}</span><span class="muted fs11">${srcLabel(e.source)}</span></button>`).join('')}</div>` : ''}`;
+${recent.length ? `${sectionHead('Recent')}<div class="card rt-recent">${recent.map((e) => `<button class="rt-recent-row" onclick="pastOpen('c', ${Number(e.id) || 0})"><span>${T.activityOf(actOfEntry(e)).icon} ${esc(new Date(e.date).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' }))}</span><span class="mono">${fmtDist(entryDistM(e))} ${u()}</span><span class="mono">${fmtTime(e.timeSec)}</span><span class="muted fs11">${srcLabel(e.source)}</span></button>`).join('')}</div>` : ''}
+<button class="btn btn-secondary w100" onclick="navigate('past')">All past activities and their map</button>`;
+}
+
+function ivHTML(c) {
+  const g = c.iv, opt = (list, now) => `${list.some((x) => JSON.stringify(x) === JSON.stringify(now)) ? '' : `<option selected value='${JSON.stringify(now)}'>${sizeTxt(now)}</option>`}${list.map((x) => `<option value='${JSON.stringify(x)}'${JSON.stringify(x) === JSON.stringify(now) ? ' selected' : ''}>${sizeTxt(x)}</option>`).join('')}`;
+  const S = (l) => l.map((sec) => ({ sec })), M = (l) => l.map((m) => ({ m })), easy = (k, l) => `<label class="rt-field">${l}<select class="input" onchange="rtIv('${k}', this.value)">${[...new Set([0, 180, 300, 600, 900, g[k]])].sort((a, b) => a - b).map((v) => `<option value="${v}"${v === g[k] ? ' selected' : ''}>${v ? timeTxt(v) : 'None'}</option>`).join('')}</select></label>`;
+  return `<div class="rt-chips">${ivSets(c.activity).map(([l, v], i) => `<button class="rt-chip ${sameIv(v, g) ? 'is-on' : ''}" onclick="rtIv('set', ${i})"><b>${l}</b></button>`).join('')}</div>
+  <div class="rt-iv"><div class="rt-field">Times<div class="pl-step"><button aria-label="Fewer" onclick="rtIv('reps', ${g.reps - 1})" ${g.reps <= 1 ? 'disabled' : ''}>−</button><b>${g.reps}</b><button aria-label="More" onclick="rtIv('reps', ${g.reps + 1})" ${g.reps >= 50 ? 'disabled' : ''}>+</button></div></div>
+  <label class="rt-field">Hard<select class="input" onchange="rtIv('work', this.value)">${opt([...M([100, 200, 400, 600, 800, 1000, 1609, 2000]), ...S([20, 30, 45, 60, 90, 120, 180, 240, 300, 480, 600])], g.work)}</select></label>
+  <label class="rt-field">Easy between<select class="input" onchange="rtIv('rest', this.value)">${opt([...S([15, 30, 45, 60, 90, 120, 180, 240, 300]), ...M([100, 200, 400])], g.rest)}</select></label>
+  ${easy('warm', 'Warm-up')}${easy('cool', 'Cool-down')}</div>
+  <p class="dim fs13">${ivText(g)}. ${c.voice ? 'A voice says when to go and when to ease off.' : 'A sound marks each change.'}</p>`;
+}
+window.rtIv = (k, v) => {
+  const c = cfg(), g = { ...c.iv };
+  if (k === 'set') Object.assign(g, ivSets(c.activity)[v]?.[1] || {});
+  else if (k === 'work' || k === 'rest') { try { g[k] = JSON.parse(v); } catch { return; } } else if (['reps', 'warm', 'cool'].includes(k)) g[k] = Number(v); else return;
+  c.iv = T.cleanIntervals(g); save(); cue('select'); redraw();
+};
+
+// The tracker in short, for Past activities: pick, press, go. It uses the last
+// setup, and says what that is.
+export function startCardHTML() {
+  if (PHASE !== 'setup' && !(PHASE === 'done' && META?.saved)) {
+    const a = T.activityOf(META?.activity || 'run').label, over = PHASE === 'done';
+    return `<section class="card pa-start"><div class="card-head"><h2>${over ? `${a} finished, not saved yet` : `${a} in progress`}</h2></div><button class="btn btn-fire btn-lg w100" onclick="navigate('run')">${over ? 'Save it' : 'Back to it'}</button></section>`;
+  }
+  const c = cfg(), goal = goalOf(c), act = T.activityOf(c.activity), how = { gps: 'GPS', track: `Laps of ${c.lapM} m`, treadmill: `Treadmill at ${fromMps(c.speed)} ${speedUnit()}` }[c.source];
+  return `<section class="card pa-start"><div class="card-head"><h2>Start one now</h2><button class="sec-link" onclick="navigate('run')">Change goal</button></div>
+  <div class="snd-chips" role="group" aria-label="Activity">${T.ACTIVITIES.map((a) => `<button class="seg-btn${a.id === c.activity ? ' active' : ''}" aria-pressed="${a.id === c.activity}" onclick="rtSet('activity','${a.id}')">${a.label}</button>`).join('')}</div>
+  <button class="btn btn-fire btn-lg w100" onclick="rtQuick()">Start ${esc(goal.kind === 'open' ? goalLabel(goal, c.activity).toLowerCase() : `${goalLabel(goal)} ${act.label.toLowerCase()}`)}</button>
+  <p class="dim fs13">${how}${c.source === 'gps' ? '. Keep the screen on while you are out' : ''}</p></section>`;
 }
 const entryDistM = (e) => (Number(e.distM) > 0 ? Number(e.distM) : (Number(e.distanceMiles) || 0) * MI);
 const srcLabel = (s) => (s === 'gps' ? 'GPS' : s === 'track' ? 'track' : 'treadmill');
@@ -274,21 +345,22 @@ function runHTML() {
     <svg viewBox="0 0 240 240" class="rt-ring" aria-hidden="true">${tickMask('rt-ticks')}<g mask="url(#rt-ticks)"><circle cx="120" cy="120" r="108" class="it-track"/><circle cx="120" cy="120" r="108" class="rt-arc" transform="rotate(-90 120 120)" style="stroke-dasharray:${(2 * Math.PI * 108).toFixed(1)};stroke-dashoffset:${(2 * Math.PI * 108).toFixed(1)}"/></g></svg>
     <div class="rt-dial-in">
       <div class="rt-state label" id="rt-state"></div>
-      <div class="rt-dist mono" id="rt-dist">0.00</div><div class="label">${u()}</div>
+      <div class="rt-dist mono" id="rt-dist">0.00</div><div class="label" id="rt-unit">${u()}</div>
       <div class="rt-time mono" id="rt-time">0:00</div>
     </div>
   </div>
   <div class="rt-stats">
     <div><span class="label">${T.activityOf(META?.activity).show === 'speed' ? 'Speed now' : 'Pace now'}</span><b class="mono" id="rt-pace">—</b></div>
     <div><span class="label">Average</span><b class="mono" id="rt-avg">—</b></div>
-    <div><span class="label" id="rt-vs-l">${META?.target ? 'Vs target' : g.kind === 'distance' ? 'To go' : g.kind === 'time' ? 'Time left' : 'Splits'}</span><b class="mono" id="rt-vs">—</b></div>
+    <div><span class="label" id="rt-vs-l">${META?.goal?.kind === 'intervals' ? 'Next' : META?.target ? 'Vs target' : g.kind === 'distance' ? 'To go' : g.kind === 'time' ? 'Time left' : 'Splits'}</span><b class="mono" id="rt-vs">—</b></div>
   </div>
   <div class="rt-controls">
-    ${track ? '<button class="btn btn-fire btn-lg rt-lap" onclick="rtLap()">⟳ Lap</button>' : ''}
+    ${META?.goal?.kind === 'intervals' && PHASE === 'running' ? `<button class="btn ${track ? 'btn-fire' : 'btn-secondary'} btn-lg rt-lap" id="rt-next" onclick="rtNext()">Next</button>` : track ? '<button class="btn btn-fire btn-lg rt-lap" onclick="rtLap()">⟳ Lap</button>' : ''}
     ${tread ? `<div class="rt-speed"><button class="btn btn-ghost btn-sm" onclick="rtSpeed(-0.1)" aria-label="Slower">−</button><b class="mono" id="rt-belt">${fromMps(RUN?.speed?.mps || cfg().speed)} ${speedUnit()}</b><button class="btn btn-ghost btn-sm" onclick="rtSpeed(0.1)" aria-label="Faster">＋</button></div>
     <div class="rt-speed"><button class="btn btn-ghost btn-sm" onclick="rtIncline(-0.5)" aria-label="Less incline">−</button><b class="mono" id="rt-incl">${(RUN?.incline ?? cfg().incline).toFixed(1)}%</b><button class="btn btn-ghost btn-sm" onclick="rtIncline(0.5)" aria-label="More incline">＋</button></div>` : ''}
     <button class="btn btn-ghost" id="rt-pause" onclick="rtPause()">⏸ Pause</button>
-    ${PHASE === 'running' ? `<button class="btn btn-secondary" data-hold="rtFinish" data-hold-ask="Finish now?" data-hold-yes="Finish">■ Hold to finish</button>
+    ${PHASE === 'running' ? `<button class="btn btn-ghost" id="rt-lock-btn" onclick="rtLock()">Pocket screen</button>
+    <button class="btn btn-secondary" data-hold="rtFinish" data-hold-ask="Finish now?" data-hold-yes="Finish">■ Hold to finish</button>
     <button class="btn btn-danger btn-sm" data-hold="rtDiscard" data-hold-ask="Discard without saving?" data-hold-yes="Discard">Hold to discard</button>` : '<button class="btn btn-secondary" onclick="rtCancel()">✕ Cancel</button>'}
   </div>
   <div class="rt-splits" id="rt-splits"></div>
@@ -305,19 +377,28 @@ function paint() {
     const g = RUN.goal;
     titleMirror(`${fmtDist(RUN.dist)} ${u()} · ${fmtTime(e)}`);
     mini({ txt: `${T.activityOf(RUN.activity).icon} ${fmtDist(RUN.dist)} ${u()} · ${fmtTime(e)}` });
+    if (document.getElementById('rt-lock')) {
+      const l = T.stepLeft(RUN, now), put = (id, v) => { const el = document.getElementById(id); if (el.textContent !== v) el.textContent = v; };
+      put('rt-lock-d', `${fmtDist(RUN.dist)} ${u()}`); put('rt-lock-t', fmtTime(e)); put('rt-lock-s', paused ? 'Paused' : l ? `${l.st.k === 'work' ? `Rep ${l.st.n} of ${RUN.goal.reps}` : { warm: 'Warm-up', rest: 'Easy', cool: 'Cool-down' }[l.st.k]}, ${l.sec != null ? fmtTime(Math.ceil(l.sec)) : `${Math.round(l.m)} m`}` : rateOf(RUN.activity, T.currentPace(RUN, now)));
+    }
     const root = document.getElementById('rt-run');
     if (!root) return;
     const set = (id, v) => { const el = document.getElementById(id); if (el && el.textContent !== v) el.textContent = v; };
-    set('rt-dist', fmtDist(RUN.dist));
-    set('rt-time', fmtTime(e));
-    set('rt-state', paused ? 'Paused' : RUN.source === 'gps' && RUN.fixes.used === 0 ? 'Move to start…' : 'Running');
+    const left = T.stepLeft(RUN, now);
+    if (left) {
+      const st = left.st;
+      set('rt-dist', left.sec != null ? fmtTime(Math.ceil(left.sec)) : RUN.source === 'track' ? sizeTxt(st) : `${Math.round(left.m)}`); set('rt-unit', left.sec != null ? 'left' : RUN.source === 'track' ? 'tap Next at the line' : 'metres left');
+      set('rt-time', `${fmtDist(RUN.dist)} ${u()} · ${fmtTime(e)}`);
+    } else { set('rt-dist', fmtDist(RUN.dist)); set('rt-unit', u()); set('rt-time', fmtTime(e)); }
+    set('rt-state', paused ? (RUN.hold ? 'Stopped, waiting for you' : 'Paused') : left ? { warm: 'Warm-up', cool: 'Cool-down', rest: 'Easy', work: `Rep ${left.st.n} of ${RUN.goal.reps}` }[left.st.k] : RUN.source === 'gps' && RUN.fixes.used === 0 ? 'Move to start…' : 'Running');
     set('rt-pace', rateOf(RUN.activity, T.currentPace(RUN, now)));
     set('rt-avg', RUN.dist > 20 ? rateOf(RUN.activity, e / RUN.dist) : '—');
-    if (META.target) { const v = T.vsTarget(RUN, now, META.target); set('rt-vs', v == null ? '—' : `${v >= 0 ? '+' : '−'}${fmtTime(Math.abs(v))} ${v >= 0 ? 'ahead' : 'behind'}`); root.dataset.vs = v == null ? '' : v >= 0 ? 'ahead' : 'behind'; }
+    if (left) { const n = RUN.steps[RUN.step + 1]; set('rt-vs', !n ? 'Finish' : n.k === 'work' ? sizeTxt(n) : `${n.k === 'cool' ? 'Cool-down' : 'Easy'} ${sizeTxt(n)}`); root.dataset.step = left.st.k; }
+    else if (META.target) { const v = T.vsTarget(RUN, now, META.target); set('rt-vs', v == null ? '—' : `${v >= 0 ? '+' : '−'}${fmtTime(Math.abs(v))} ${v >= 0 ? 'ahead' : 'behind'}`); root.dataset.vs = v == null ? '' : v >= 0 ? 'ahead' : 'behind'; }
     else if (g.kind === 'distance') set('rt-vs', `${fmtDist(Math.max(0, g.m - RUN.dist))} ${u()}`);
     else if (g.kind === 'time') set('rt-vs', fmtTime(Math.max(0, g.sec - e)));
     else set('rt-vs', String(RUN.splits.length));
-    const frac = g.kind === 'distance' ? RUN.dist / g.m : g.kind === 'time' ? e / g.sec : (RUN.dist % unitM()) / unitM();
+    const frac = left ? 1 - (left.sec ?? left.m) / (left.st.sec || left.st.m) : g.kind === 'distance' ? RUN.dist / g.m : g.kind === 'time' ? e / g.sec : (RUN.dist % unitM()) / unitM();
     const arc = root.querySelector('.rt-arc'); const C = 2 * Math.PI * 108;
     if (arc) arc.style.strokeDashoffset = String(C * (1 - Math.max(0, Math.min(1, frac))));
     root.classList.toggle('is-paused', paused);
@@ -350,6 +431,30 @@ function splitsHTML(run) {
   return `<div class="label">Splits · ${run.source === 'track' ? `per ${run.lapM} m lap` : `every ${fmtDist(run.splitM, run.splitM % unitM() ? 2 : 0)} ${u()}`}</div>${st.map((s, i) => `<div class="rt-split ${i === bi ? 'is-best' : ''}"><span class="mono">${i + 1}</span><span class="mono">${fmtTime(s)}</span><span class="mono muted">${fmtTime(run.splits[i].e)}</span><i style="width:${Math.min(100, (best / s) * 100).toFixed(0)}%"></i></div>`).join('')}`;
 }
 
+// Each rep with its time and pace, the quickest marked when they differ.
+function repsHTML(segs, act) {
+  const w = segs.filter((x) => x.k === 'work'); if (!w.length) return '';
+  const rate = (x) => (x.m > 0 ? x.sec / x.m : Infinity), full = w.filter((x) => !x.cut), best = full.length > 1 && full.some((x) => Math.abs(rate(x) - rate(full[0])) > 0.004) ? full.reduce((a, b) => (rate(b) < rate(a) ? b : a)) : null;
+  const m = w.reduce((a, x) => a + x.m, 0);
+  return `<div class="label">${w.length} rep${w.length === 1 ? '' : 's'}${m ? ` · ${fmtDist(m)} ${u()} hard` : ''}</div>${w.map((x, i) => `<div class="rt-split ${x === best ? 'is-best' : ''}"><i style="width:${x.m && Number.isFinite(rate(x)) ? Math.max(8, Math.min(100, 100 * Math.min(...w.map(rate)) / rate(x))).toFixed(0) : 100}%"></i><span class="mono">${i + 1}${x.cut ? ' (cut short)' : ''}</span><span class="mono">${fmtTime(x.sec)}${x.m ? ` · ${x.m >= 1000 ? `${fmtDist(x.m)} ${u()}` : `${x.m} m`}` : ''}</span><span class="mono">${x.m ? rateOf(act, rate(x)) : ''}</span></div>`).join('')}`;
+}
+// Pace and height along the way, drawn once the page is up (mountMaps).
+let _prof = null;
+function chartsHTML(route, act) {
+  const p = route && T.profile(route); _prof = p && { p, act };
+  if (!p) return '';
+  const speed = T.activityOf(act).show === 'speed', high = p[0].alt != null && Math.max(...p.map((x) => x.alt)) - Math.min(...p.map((x) => x.alt)) >= 5;
+  return `<div class="rt-charts"><h3 class="brief-h">${speed ? 'Speed' : 'Pace'}</h3><div class="chart-wrap" style="height:150px"><canvas id="rt-c-pace" role="img" aria-label="${speed ? 'Speed' : 'Pace'} along the way"></canvas></div>${high ? '<h3 class="brief-h">Height</h3><div class="chart-wrap" style="height:110px"><canvas id="rt-c-alt" role="img" aria-label="Height along the way"></canvas></div>' : ''}</div>`;
+}
+function mountCharts() {
+  if (!_prof || !document.querySelector('.page.active #rt-c-pace')) return;
+  const { p, act } = _prof, speed = T.activityOf(act).show === 'speed', U = unitM(), labels = p.map((x) => `${(x.d / U).toFixed(x.d ? 1 : 0)} ${u()}`), total = p.at(-1).d;
+  const mid = [...p].sort((a, b) => a.pace - b.pace)[p.length >> 1].pace, avg = p.reduce((a, x) => a + x.pace, 0) / p.length;
+  const pace = p.map((x) => (speed ? 3600 / (x.pace * U) : Math.min(x.pace, mid * 2) * U / 60));
+  initRouteChart('rt-c-pace', labels, pace, { reverse: !speed, color: 'fire', fmt: speed ? (v) => `${v.toFixed(1)}<span> ${speedUnit()}</span>` : (v) => `${fmtTime(v * 60)}<span>/${u()}</span>`, tick: speed ? (v) => Math.round(v) : (v) => fmtTime(v * 60), rest: speed ? (3600 / (avg * U)) : avg * U / 60, note: `average over ${(total / U).toFixed(1)} ${u()}` });
+  if (document.getElementById('rt-c-alt')) { const k = imperial() ? 3.28084 : 1, l = p.map((x) => x.alt * k), un = imperial() ? 'ft' : 'm'; initRouteChart('rt-c-alt', labels, l, { color: 'steel', fmt: (v) => `${Math.round(v)}<span> ${un}</span>`, tick: (v) => Math.round(v), rest: Math.max(...l), note: 'highest point' }); }
+}
+
 function doneHTML() {
   const r = T.result(RUN);
   const pr = isPR(r);
@@ -365,17 +470,19 @@ function doneHTML() {
     <div><span class="label">Distance</span><b class="mono">${fmtDist(r.distM)} ${u()}</b></div>
     <div><span class="label">Avg pace</span><b class="mono">${fmtPace(r.paceSecPerM)}</b></div>
     <div><span class="label">Avg speed</span><b class="mono">${r.sec > 0 ? fromMps(r.distM / r.sec).toFixed(1) : '—'} ${speedUnit()}</b></div>
-    ${r.climbM >= 1 ? `<div><span class="label">Climb</span><b class="mono">${climbTxt(r.climbM)}</b></div>` : ''}
+    ${r.climbM >= 1 || T.routeClimb(RUN.route) ? `<div><span class="label">Climb</span><b class="mono">${climbTxt(r.climbM >= 1 ? r.climbM : T.routeClimb(RUN.route))}</b></div>` : ''}
+    ${r.stopSec ? `<div><span class="label">Stopped</span><b class="mono">${fmtTime(r.stopSec)}</b></div>` : ''}
   </div>
   ${RUN.source === 'gps' ? mapBlock([RUN.route], goalLabel(META.goal, act)) : ''}
   ${RUN.source === 'treadmill' && !META.saved ? calHTML() : ''}
-  <div class="rt-splits">${splitsHTML(RUN)}</div>
+  ${chartsHTML(RUN.source === 'gps' ? RUN.route : null, act)}
+  <div class="rt-splits">${RUN.steps ? repsHTML(RUN.segs, act) : splitsHTML(RUN)}</div>
   ${RUN.source === 'gps' && (RUN.fixes.jump || RUN.gaps) ? `<p class="muted fs11">GPS: ${RUN.fixes.jump ? `${RUN.fixes.jump} jumpy fix${RUN.fixes.jump === 1 ? '' : 'es'} ignored` : ''}${RUN.fixes.jump && RUN.gaps ? ' · ' : ''}${RUN.gaps ? `${RUN.gaps} gap${RUN.gaps === 1 ? '' : 's'} in signal, bridged in a straight line` : ''}.</p>` : ''}
-  ${META.saved ? '<div class="rt-saved">✓ Saved to your Cardio log</div>' : `
+  ${META.saved ? '<div class="rt-saved">✓ Saved</div>' : `
   <label class="rt-field rt-wide">Notes<input id="rt-notes" class="p5-in" maxlength="300" placeholder="Route, weather, how it felt"></label>
   ${p500 ? `<label class="p5-check"><input type="checkbox" id="rt-p500" checked> Record as my Project 500 2-mile result${RUN.source === 'gps' ? ' (GPS-measured — an estimate, not an official course)' : ''}</label>` : ''}
-  <div class="p5-btns"><button class="btn btn-fire" onclick="rtSave()">Save run</button><button class="btn btn-danger btn-sm" data-hold="rtDiscard" data-hold-ask="Discard without saving?" data-hold-yes="Discard">Hold to discard</button></div>`}
-  ${META.saved ? '<div class="p5-btns"><button class="btn btn-fire" onclick="rtAgain()">Run again</button><button class="btn btn-ghost" onclick="navigate(\'cardio\')">Cardio log →</button></div>' : ''}
+  <div class="p5-btns"><button class="btn btn-fire" onclick="rtSave()">Save ${T.activityOf(RUN.activity || 'run').label.toLowerCase()}</button><button class="btn btn-danger btn-sm" data-hold="rtDiscard" data-hold-ask="Discard without saving?" data-hold-yes="Discard">Hold to discard</button></div>`}
+  ${META.saved ? '<div class="p5-btns"><button class="btn btn-fire" onclick="rtAgain()">Run again</button><button class="btn btn-ghost" onclick="navigate(\'past\')">Past activities</button></div>' : ''}
   ${exportHTML(RUN.source === 'gps' && RUN.route.length > 1)}
 </div>`;
 }
@@ -392,33 +499,33 @@ function calHTML() {
 </div>`;
 }
 
-// A saved run, opened from Recent tracked runs or the Cardio log.
-function viewHTML(e) {
-  const distM = entryDistM(e), sec = Number(e.timeSec);
-  const goal = e.goal && typeof e.goal === 'object' ? e.goal : { kind: 'open' };
-  const splitM = Number(e.splitM) || 0;
+// A saved activity from Past activities (one row of engine/past.js): what was
+// recorded for it, whether it was tracked here, imported or typed in.
+export function viewHTML(x) {
+  const e = x.entry, { distM, sec } = x, act = x.kind;
+  const splitM = Number(e.splitM) || 0, route = routeOf(e) || [];
   let acc = 0;
-  const fake = { source: e.source, splitM, lapM: splitM, splits: (Array.isArray(e.splits) ? e.splits : []).map(Number).filter((x) => x > 0).map((x, i) => ({ n: i + 1, e: (acc += x) })) };
-  const route = Array.isArray(e.route) ? e.route : [];
-  const act = actOfEntry(e);
+  const splits = (Array.isArray(e.splits) ? e.splits : []).map(Number).filter((v) => v > 0).map((v, i) => ({ n: i + 1, e: (acc += v) }));
+  const g = e.goal, goal = g?.kind === 'intervals' ? T.cleanIntervals(g) : (g?.kind === 'distance' && Number(g.m) > 0) || (g?.kind === 'time' && Number(g.sec) > 0) ? g : { kind: 'open' }, reps = cleanReps(e.reps);
+  const stat = (l, v) => (v ? `<div><span class="label">${l}</span><b class="mono">${esc(v)}</b></div>` : '');
+  const n = (v) => (Number(v) > 0 ? Math.round(Number(v)) : 0), feet = act !== 'other', climb = Number(e.climbM) || Number(e.elevGainFt) / 3.28084 || 0;
   return `
-<button class="p5-link rt-back" onclick="rtBack()">‹ Activity Tracker</button>
 <div class="card rt-done">
-  <div class="label">${T.activityOf(act).icon} ${esc(goalLabel(goal, act))} · ${srcLabel(e.source)} · ${esc(new Date(e.date).toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }))}${e.calibrated ? ' · matched to the machine' : ''}</div>
-  <div class="rt-done-time mono">${fmtTime(sec)}</div>
+  <div class="label">${esc(e.title ? x.name : goal.kind === 'open' ? x.name : `${goalLabel(goal, act)} ${x.name.toLowerCase()}`)}${x.tracked ? ` · ${srcLabel(e.source)}` : ''} · ${esc(new Date(x.t).toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric', ...(x.timed ? { hour: 'numeric', minute: '2-digit' } : {}) }))}${e.calibrated ? ' · matched to the machine' : ''}</div>
+  <div class="rt-done-time mono">${sec ? (x.tracked ? fmtTime(sec) : `${Math.round(sec / 60)} min`) : '—'}</div>
   <div class="rt-stats">
-    <div><span class="label">Distance</span><b class="mono">${fmtDist(distM)} ${u()}</b></div>
-    <div><span class="label">Avg pace</span><b class="mono">${fmtPace(distM > 0 ? sec / distM : null)}</b></div>
-    <div><span class="label">Avg speed</span><b class="mono">${sec > 0 ? fromMps(distM / sec).toFixed(1) : '—'} ${speedUnit()}</b></div>
-    ${Number(e.climbM) >= 1 ? `<div><span class="label">Climb</span><b class="mono">${climbTxt(Number(e.climbM))}</b></div>` : ''}
+    ${stat('Distance', distM && `${fmtDist(distM)} ${u()}`)}${feet && distM && sec ? stat('Avg pace', fmtPace(sec / distM)) + stat('Avg speed', `${fromMps(distM / sec).toFixed(1)} ${speedUnit()}`) : ''}
+    ${stat('Climb', climb >= 1 && climbTxt(climb))}${stat('Stopped', Number(e.stopSec) > 0 && fmtTime(Number(e.stopSec)))}${stat('Avg heart rate', n(e.avgHR || e.hr) && `${n(e.avgHR || e.hr)} bpm`)}${stat('Energy', n(e.calories) && `${n(e.calories)} kcal`)}${stat(act === 'ride' ? 'Bike' : 'Shoes', gearName(e.gear))}${stat('Effort', ['Low', 'Moderate', 'High', 'Max'].includes(e.intensity) && e.intensity)}
   </div>
-  ${route.length > 1 ? mapBlock([route], goalLabel(goal, act)) : e.source === 'gps' ? '<p class="muted fs11">No route kept for this one — routes are stored on the 20 most recent GPS activities.</p>' : ''}
-  <div class="rt-splits">${splitsHTML(fake)}</div>
-  ${e.notes ? `<p class="fs12">${esc(e.notes)}</p>` : ''}
-  ${exportHTML(route.length > 1)}
+  ${route.length > 1 ? mapBlock([route], x.name) : `<p class="muted fs12">${e.source === 'gps' ? (e.routeKept ? 'Its map is not on this device.' : 'Its map was not kept. If it is on Strava or in a GPX file, importing that adds the map back.') : `No map: ${e.source === 'treadmill' ? 'this was on a treadmill' : e.source === 'track' ? 'this was counted in laps' : 'only activities recorded with GPS have one'}.`}</p>`}
+  ${chartsHTML(route, act)}
+  ${reps.length ? `<div class="rt-splits">${repsHTML(reps, act)}</div>` : splits.length ? `<div class="rt-splits">${splitsHTML({ source: e.source, splitM, lapM: splitM, splits })}</div>` : ''}
+  ${e.notes ? `<p class="fs13">${esc(e.notes)}</p>` : ''}
+  ${x.tracked ? exportHTML(route.length > 1) : ''}
 </div>`;
 }
 
+const gearName = (id) => (id && (state.gear || []).find((g) => g.id === id)?.name) || '';
 function exportHTML(hasRoute) {
   return `<div class="rt-export">
   <div class="label">Export &amp; share</div>
@@ -445,14 +552,14 @@ function sketchHTML(routes, heat = false) {
 }
 // `routes` is a list of routes: one for a single activity, many for the
 // heatmap, where overlapping lines add up and glow hotter.
-function mapBlock(routes, label, { heat = false } = {}) {
+export function mapBlock(routes, label, { heat = false, ids = null } = {}) {
   const rs = (Array.isArray(routes) ? routes : []).map((r) => (Array.isArray(r) ? r : []).filter((p) => Array.isArray(p) && Number.isFinite(+p[0]) && Number.isFinite(+p[1]))).filter((r) => r.length > 1);
   if (!rs.length) return '';
   const pts = rs.flat();
   const c = cfg();
   if (c.mapTiles === true) {
     const key = `m${++_mapSeq}`;
-    MAPS.set(key, { routes: rs, points: pts, heat });
+    MAPS.set(key, { routes: rs, points: pts, heat, ids: ids?.length === rs.length ? ids : null });
     while (MAPS.size > 8) MAPS.delete(MAPS.keys().next().value);
     return `<div class="rt-map" data-map="${key}" role="img" aria-label="Map of the route — ${esc(label)}">
   <div class="rt-map-layer"></div>
@@ -461,10 +568,11 @@ function mapBlock(routes, label, { heat = false } = {}) {
 </div>`;
   }
   if (c.mapTiles === false) return `${sketchHTML(rs, heat)}<button class="p5-link fs11 rt-map-on" onclick="rtMapOK(true)">Show on a map</button>`;
-  return `${sketchHTML(rs, heat)}<div class="rt-map-ask"><b>Show your route on a map?</b><span class="muted fs12">Map images come from OpenStreetMap. Like any web map, their servers then see your IP address and which area the run was in. Nothing else about you or the run is sent.</span><div class="p5-btns"><button class="btn btn-fire btn-sm" onclick="rtMapOK(true)">Show maps</button><button class="btn btn-ghost btn-sm" onclick="rtMapOK(false)">Sketch only</button></div></div>`;
+  return `${sketchHTML(rs, heat)}<div class="rt-map-ask"><b>Show your route${heat ? 's' : ''} on a map?</b><span class="muted fs12">Map images come from OpenStreetMap. Like any web map, their servers then see your IP address and which area the run was in. Nothing else about you or the run is sent.</span><div class="p5-btns"><button class="btn ${heat ? 'btn-secondary' : 'btn-fire'} btn-sm" onclick="rtMapOK(true)">Show maps</button><button class="btn btn-ghost btn-sm" onclick="rtMapOK(false)">Sketch only</button></div></div>`;
 }
-function mountMaps() {
-  document.querySelectorAll('#rt-root .rt-map[data-map]').forEach((el) => { if (!el._view && drawMap(el, null)) bindPan(el); });
+export function mountMaps() {
+  document.querySelectorAll('.page.active .rt-map[data-map]').forEach((el) => { if (!el._view && drawMap(el, null)) bindPan(el); });
+  mountCharts();
 }
 function drawMap(el, view) {
   const m = el._m || MAPS.get(el.dataset.map);
@@ -509,7 +617,11 @@ function bindPan(el) {
     const { dx, dy } = st; st = null;
     el.classList.remove('is-drag');
     if (Math.abs(dx) + Math.abs(dy) > 2) drawMap(el, { ...el._view, cx: el._view.cx - dx, cy: el._view.cy - dy });
-    else el.querySelector('.rt-map-layer').style.transform = '';
+    else {
+      el.querySelector('.rt-map-layer').style.transform = '';
+      const b = el.getBoundingClientRect(), i = el._m.ids && ev.type === 'pointerup' ? routeAt(el._m.routes, el._view, el.clientWidth, el.clientHeight, ev.clientX - b.left, ev.clientY - b.top) : -1;
+      if (i >= 0) window.pastOpen?.('c', el._m.ids[i]);
+    }
   };
   el.addEventListener('pointerup', end);
   el.addEventListener('pointercancel', end);
@@ -530,16 +642,16 @@ function flash() { const root = document.getElementById('rt-run'); if (!root || 
 // ── HANDLERS ─────────────────────────────────────────────────────────────────
 window.rtSet = (k, v) => {
   const c = cfg();
-  if (k === 'activity' && T.ACTIVITIES.some((a) => a.id === v)) c.activity = v;
+  if (k === 'activity' && T.ACTIVITIES.some((a) => a.id === v)) { if (ivSets(c.activity).some(([, x]) => sameIv(x, c.iv))) c.iv = T.cleanIntervals(ivSets(v)[0][1]); c.activity = v; }
   else if (k === 'source' && SOURCES.some((s) => s.id === v)) c.source = v;
   else if (k === 'goal' && GOALS.some((g) => g.id === v)) c.goal = v;
   else if (k === 'dist' && (T.distancesFor(c.activity).some((d) => d.id === v) || v === 'custom')) c.dist = v;
   else if (k === 'timeSec' && Number(v) >= 60 && Number(v) <= 6 * 3600) c.timeSec = Math.round(Number(v));
   else if (k === 'lapM' && Number(v) >= 100 && Number(v) <= 2000) c.lapM = Math.round(Number(v));
   else if (k === 'pacing' && ['none', 'pace', 'best'].includes(v)) c.pacing = v;
-  else if (k === 'voice' || k === 'autoFinish' || k === 'mapTiles') c[k] = !!v;
+  else if (k === 'voice' || k === 'autoFinish' || k === 'autoPause' || k === 'mapTiles') c[k] = !!v;
   else return;
-  cfg(); save(); cue('select'); render();
+  cfg(); save(); cue('select'); redraw();
 };
 window.rtCustom = (v) => { const n = Number(v); if (!(n > 0)) return; const m = n * unitM(); if (m < 50 || m > 100000) return toast('Pick a distance between 50 m and 100 km.', { type: 'danger' }); cfg().customM = Math.round(m); save(); render(); };
 window.rtPace = (v) => { const s = parseTime(v); if (s == null || s < 120 || s > 1800) return toast('Pace as m:ss, e.g. 7:30', { type: 'danger' }); cfg().paceSec = s; save(); render(); };
@@ -556,36 +668,39 @@ window.rtCalibrate = () => {
   if (!T.calibrate(RUN, v * unitM())) return toast('That is more than twice off what the belt measured — check the reading.', { type: 'danger' });
   cue('select'); saveDraft(true); render();
 };
-window.rtMapOK = (yes) => { cfg().mapTiles = !!yes; save(); render(); };
+window.rtMapOK = (yes) => { cfg().mapTiles = !!yes; save(); redraw(); };
 window.rtMapZoom = (btn, dz) => {
   const el = btn?.closest('.rt-map');
   if (!el || !el._view) return;
   drawMap(el, dz ? T.zoomView(el._view, dz) : null);
 };
-window.rtView = (id) => {
-  if (PHASE === 'running' || PHASE === 'locating' || PHASE === 'countdown') return toast('Finish this run first.', { type: 'danger' });
-  if (PHASE === 'done' && !META?.saved) return toast('Save or discard this run first.', { type: 'danger' });
-  if (PHASE === 'done') reset();
-  VIEW = Number(id);
-  if (document.getElementById('page-run')?.classList.contains('active')) { render(); window.scrollTo?.(0, 0); }
-  else window.navigate?.('run');
-};
-window.rtBack = () => { VIEW = null; render(); };
 window.rtExport = async (fmt) => {
   let rec;
-  if (PHASE === 'setup' && VIEW != null) { const e = viewEntry(); rec = e && T.recordFromEntry(e, runName(e.goal, e.source, actOfEntry(e))); }
+  const e = viewEntry();
+  if (e) rec = T.recordFromEntry({ ...e, route: routeOf(e) || undefined }, runName(e.goal, e.source, actOfEntry(e)));
   else if (PHASE === 'done' && RUN) {
     const r = T.result(RUN);
     rec = { name: runName(META.goal, RUN.source, RUN.activity), startMs: Date.parse(META.startedISO), sec: r.sec, distM: r.distM, source: RUN.source, activity: RUN.activity || 'run',
-            route: RUN.source === 'gps' ? T.simplify(RUN.route, 3, 300) : [], splits: r.splits, splitM: RUN.splitM,
+            route: RUN.source === 'gps' ? T.simplify(RUN.route, 3, 300, T.chartEvery(RUN.dist)) : [], splits: r.splits, splitM: RUN.splitM,
             notes: (document.getElementById('rt-notes')?.value || '').replace(/[<>"]/g, '').slice(0, 300) };
   }
   const text = rec && (fmt === 'gpx' ? T.toGPX(rec) : T.toTCX(rec));
   if (!text) return toast(fmt === 'gpx' ? 'GPX needs a GPS route — use TCX for this one.' : 'Nothing to export yet.', { type: 'danger' });
   deliver(new Blob([text], { type: fmt === 'gpx' ? 'application/gpx+xml' : 'application/vnd.garmin.tcx+xml' }), T.exportName(rec.startMs, fmt, rec.activity));
 };
+window.rtQuick = () => { if (PHASE === 'done' && META?.saved) reset(); window.navigate?.('run'); if (PHASE === 'setup') begin(); };
 window.rtStart = () => { if (PHASE !== 'setup') return; begin(); };
 window.rtGo = () => { if (PHASE === 'locating') beginCountdown(); };
+window.rtNext = () => { if (PHASE !== 'running' || !RUN?.steps) return; handle(T.nextStep(RUN, Date.now())); if (PHASE === 'running') { saveDraft(true); paint(); } };
+// A black screen that takes no taps, for a pocket or an armband. The screen has
+// to stay on for a website to keep GPS, and black costs an OLED one little.
+window.rtLock = () => {
+  if (PHASE !== 'running' || document.getElementById('rt-lock')) return;
+  const el = document.createElement('div'); el.id = 'rt-lock'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Screen locked');
+  el.innerHTML = '<div class="rt-lock-in"><b id="rt-lock-d"></b><span id="rt-lock-t"></span><small id="rt-lock-s"></small></div><button class="btn" data-hold="rtUnlock" data-hold-ask="Unlock?" data-hold-yes="Unlock">Hold to unlock</button>';
+  document.body.append(el); el.querySelector('button').focus({ preventScroll: true }); cue('select'); paint();
+};
+window.rtUnlock = () => { document.getElementById('rt-lock')?.remove(); document.getElementById('rt-lock-btn')?.focus({ preventScroll: true }); };
 window.rtLap = () => { if (PHASE !== 'running' || !RUN) return; cue('setDone'); handle(T.lap(RUN, Date.now())); saveDraft(true); paint(); };
 window.rtSpeed = (d) => {
   if (PHASE !== 'running' || !RUN || RUN.source !== 'treadmill') return;
@@ -611,7 +726,7 @@ window.rtSave = () => {
   const r = T.result(RUN);
   if (!(r.sec > 0)) return toast('Nothing to save yet.', { type: 'danger' });
   const notes = (document.getElementById('rt-notes')?.value || '').replace(/[<>"]/g, '').slice(0, 300);
-  const route = RUN.source === 'gps' ? T.simplify(RUN.route, 3, 300) : undefined;
+  const route = RUN.source === 'gps' ? T.simplify(RUN.route, 3, 300, T.chartEvery(RUN.dist)) : undefined;
   const tread = RUN.source === 'treadmill';
   const act = T.activityOf(RUN.activity || 'run');
   addCardioEntry({ date: META.startedISO || new Date().toISOString(), type: act.type, activity: act.id, distanceMiles: Math.round((r.distM / MI) * 1000) / 1000,
@@ -619,18 +734,15 @@ window.rtSave = () => {
     ...(tread && r.climbM >= 1 ? { climbM: r.climbM, elevGainFt: Math.round(r.climbM * 3.28084) } : {}),
     ...(tread && RUN.cal ? { calibrated: Math.round(RUN.cal.k * 10000) / 10000 } : {}),
     surface: RUN.source === 'gps' ? 'Outdoor' : RUN.source === 'track' ? 'Track' : 'Treadmill',
-    goal: META.goal.kind === 'distance' ? { kind: 'distance', id: META.goal.id || null, m: Math.round(META.goal.m) } : META.goal.kind === 'time' ? { kind: 'time', sec: META.goal.sec } : { kind: 'open' },
-    goalDone: r.goalDone, ...(route && route.length > 1 ? { route } : {}), notes });
-  // Routes are the heavy part of a run; keep them on the 20 most recent.
-  let kept = 0;
-  for (const e of state.cardioLog) if (e?.route) { if (++kept > 20) delete e.route; }
+    goal: META.goal.kind === 'distance' ? { kind: 'distance', id: META.goal.id || null, m: Math.round(META.goal.m) } : META.goal.kind === 'time' ? { kind: 'time', sec: META.goal.sec } : META.goal.kind === 'intervals' ? META.goal : { kind: 'open' },
+    goalDone: r.goalDone, ...(r.reps?.length ? { reps: r.reps } : {}), ...(r.stopSec ? { stopSec: r.stopSec } : {}), ...(!tread && T.routeClimb(route) ? { climbM: T.routeClimb(route), elevGainFt: Math.round(T.routeClimb(route) * 3.28084) } : {}), ...(route && route.length > 1 ? { route } : {}), notes });
   const p = state.p500;
   if (p && document.getElementById('rt-p500')?.checked) {
     const date = localDateStr(new Date(META.startedISO || Date.now()));
     p.tests.push({ id: Date.now(), date, kind: 'check', events: { tmr: { raw: Math.round(r.sec) } }, note: RUN.source === 'gps' ? 'GPS-measured' : RUN.source === 'track' ? 'Track' : 'Treadmill' });
   }
   META.saved = true;
-  save(); clearDraft(); cue('setDone');
+  save(); clearDraft(); cue('setDone'); shelveRoutes();
   toast(`${act.label} saved · ${fmtDist(r.distM)} ${u()} in ${fmtTime(r.sec)}`, { type: 'green' });
   render();
 };
@@ -648,6 +760,16 @@ window.rtPreset = ({ goal = 'distance', dist = null, timeSec = null, source = nu
   window.navigate?.('run');
 };
 
+// The same, for a run made of intervals (the coach's 5K steps).
+export function presetIntervals(iv) {
+  const c = cfg();
+  c.activity = 'run'; c.goal = 'intervals'; c.iv = T.cleanIntervals(iv);
+  if (!T.activityOf('run').sources.includes(c.source) || c.source === 'track') c.source = 'gps';
+  save();
+  if (PHASE === 'done' && META?.saved) reset();
+  window.navigate?.('run');
+}
+
 // ── A PICTURE TO SHARE ───────────────────────────────────────────────────────
 // A route, or the heatmap of every kept route, with its numbers, on a photo the
 // person picks. The dialog and canvas are photo-share.js. Map tiles are
@@ -656,20 +778,21 @@ window.rtPreset = ({ goal = 'distance', dist = null, timeSec = null, source = nu
 function photoData(mode, kind = 'all') {
   const unitWord = imperial() ? 'mi' : 'km';
   if (mode === 'heat') {
-    const every = (state.cardioLog || []).filter((e) => e && Array.isArray(e.route) && e.route.length > 1 && e.timeSec > 0);
+    const every = (state.cardioLog || []).filter((e) => e?.timeSec > 0 && routeOf(e));
     const kindsAll = [...new Set(every.map(actOfEntry))];
     const list = kind === 'all' ? every : every.filter((e) => actOfEntry(e) === kind);
     if (!list.length) return null;
     const totalM = list.reduce((a, e) => a + entryDistM(e), 0), sec = list.reduce((a, e) => a + Number(e.timeSec), 0);
     const kinds = [...new Set(list.map(actOfEntry))];
     const oldest = list.reduce((a, e) => (Date.parse(e.date) < a ? Date.parse(e.date) : a), Date.now());
-    return { mode, kind, kindsAll, routes: list.map((e) => e.route), title: kinds.length === 1 ? `My ${T.activityOf(kinds[0]).label.toLowerCase()} heatmap` : 'My heatmap',
+    return { mode, kind, kindsAll, routes: list.map(routeOf), title: kinds.length === 1 ? `My ${T.activityOf(kinds[0]).label.toLowerCase()} heatmap` : 'My heatmap',
              sub: `${list.length} route${list.length === 1 ? '' : 's'} · since ${new Date(oldest).toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' })}`,
              stats: [[kind === 'all' ? 'Activities' : `${T.activityOf(kind).label}s`, String(list.length)], ['Distance', `${fmtDist(totalM, totalM / unitM() >= 100 ? 0 : 1)} ${unitWord}`], ['Time', fmtTime(sec)]] };
   }
   let act, goal, sec, distM, route, when, src;
-  if (PHASE === 'done' && RUN) { const r = T.result(RUN); act = RUN.activity || 'run'; goal = META.goal; sec = r.sec; distM = r.distM; route = RUN.source === 'gps' ? RUN.route : []; when = META.startedISO; src = RUN.source; }
-  else { const e = viewEntry(); if (!e) return null; act = actOfEntry(e); goal = e.goal || { kind: 'open' }; sec = Number(e.timeSec); distM = entryDistM(e); route = Array.isArray(e.route) ? e.route : []; when = e.date; src = e.source; }
+  const e = viewEntry();
+  if (!e && PHASE === 'done' && RUN) { const r = T.result(RUN); act = RUN.activity || 'run'; goal = META.goal; sec = r.sec; distM = r.distM; route = RUN.source === 'gps' ? RUN.route : []; when = META.startedISO; src = RUN.source; }
+  else { if (!e) return null; act = actOfEntry(e); goal = e.goal || { kind: 'open' }; sec = Number(e.timeSec); distM = entryDistM(e); route = routeOf(e) || []; when = e.date; src = e.source; }
   const A = T.activityOf(act);
   return { mode, routes: route.length > 1 ? [route] : [], title: `${goal.kind === 'distance' ? `${goalLabel(goal)} ` : ''}${A.label}${src === 'treadmill' ? ' · treadmill' : src === 'track' ? ' · track' : ''}`,
            when: new Date(when).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' }), sub: '',
@@ -695,7 +818,8 @@ function drawRoutes(p, d) {
     dot(r[0], p.ink); dot(r[r.length - 1], line);
   } else if (d.routes.length && o.hideEnds) p.text('Route too short to show with its ends hidden', W / 2, (y0 + y) / 2, { px: 30, color: p.ink2, align: 'center' });
 }
-window.rtPhoto = (mode) => {
+window.rtPhoto = async (mode) => {
+  if (mode === 'heat') await loadRoutes();
   let d = photoData(mode === 'heat' ? 'heat' : 'one');
   if (!d) return toast('Nothing to put in a picture yet.', { type: 'danger' });
   const kinds = d.mode === 'heat' && d.kindsAll.length > 1 ? d.kindsAll : null, has = d.routes.length > 0;

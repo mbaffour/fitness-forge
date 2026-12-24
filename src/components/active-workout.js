@@ -11,10 +11,11 @@ import { programSuggestion, programProfile } from './program-coach.js';
 //   Live set-by-set session overlay
 // ═══════════════════════════════════════════
 
-import { state, logSession, saveOk, recordPR, clampReps, clampSeconds, MAX_WEIGHT_LB, MAX_REPS, updateStreak, checkFirstSession, formatWeight, weightUnitLabel, toStoredWeight, toDisplayWeight, weightInputStep, todayMods, setExPref, setExNote, save, easyNow, setFeel, cleanText, localDateStr } from '../store.js';
+import { state, savePlan, logSession, saveOk, recordPR, clampReps, clampSeconds, MAX_WEIGHT_LB, MAX_REPS, updateStreak, checkFirstSession, formatWeight, weightUnitLabel, toStoredWeight, toDisplayWeight, weightInputStep, todayMods, ownedToday, setExPref, setExNote, save, easyNow, setFeel, cleanText, localDateStr } from '../store.js';
 import { detectPR, implementOf, computeSessionVolume, estimateOneRepMax } from '../engine/overload.js';
-import { warmupSets, estMinutes } from '../engine/session-fit.js';
-import { EXERCISES, isStretch, subOf, rankedForGroup, regionOf } from '../data/exercises.js';
+import { openPicker, closePicker } from './picker.js';
+import { warmupSets, estMinutes, altFor } from '../engine/session-fit.js';
+import { EXERCISES, isTimedMove, isStretch, subOf, regionOf } from '../data/exercises.js';
 import { cue, ring, hush, queueCues, clearQueue, speak, setting, acquireWakeLock, releaseWakeLock, notify, countUp, reducedMotion } from './feedback.js';
 import { toast, hideToast, icon, leave, sheet } from './ui.js';
 
@@ -26,12 +27,8 @@ let editingSet    = null; // {exIdx,setIdx} currently being edited inline
 // Detect exercises that are logged by TIME (holds/carries) rather than reps,
 // and single-limb (unilateral) movements logged per-side. Honors an explicit
 // data flag when present, else falls back to a name/muscle heuristic.
-const _TIMED_RE = /plank|hollow|hang|carry|farmer|wall ?sit|l-?sit|dead ?hang|superman hold|isometric/i;
 const _UNILAT_RE = /single-?arm|single-?leg|one-?arm|one-?leg|bulgarian|split squat|pistol|unilateral|\bstep-?up|lunge|concentration curl/i;
-function isTimed(exId, exData) {
-  if (exData?.timed != null) return !!exData.timed;
-  return _TIMED_RE.test(exData?.name || exId || '');
-}
+const isTimed = (exId, exData) => isTimedMove(exId, exData);
 function isUnilateral(exId, exData) {
   if (exData?.unilateral != null) return !!exData.unilateral;
   return _UNILAT_RE.test(exData?.name || exId || '');
@@ -193,7 +190,7 @@ window.skipRest = () => stopRestTimer();
  */
 export function startActiveWorkout(workoutId, workoutLabel, exercises, workoutType, programContext = null) {
   if (!exercises?.length) {
-    alert('No exercises to log for this session.');
+    toast('There are no exercises in this session', { type: 'danger' });
     return;
   }
 
@@ -454,14 +451,17 @@ function renderExerciseBlock(ex, exIdx) {
   // kind that was, and takes as many reps as it takes.
   const dropping = !!ex.dropNext && !!lastSet, before = dropping ? [...ex.sets].reverse().find((x) => x.completed && !x.warmup) : null;
   const nextW = toDisplayWeight(dropping ? _loadable(ex, before.weight * 0.8) : lastSet ? lastSet.weight : ex.prescribed?.weight || _loadable(ex, suggestion.weight, Math.max(0, ...prevSets.map((x) => x.weight || 0)))) || '';
-  const nextR = ex.timed ? '' : dropping ? before.reps : lastSet?.reps || (/^\d+$/.test(ex.prescribed?.reps || '') ? Number(ex.prescribed.reps) : 0) || suggestion.reps || '';
+  // A hold starts from the last one, then the plan's seconds, then half a minute.
+  const holdFor = lastSet?.seconds || prevSets[_doneSets(ex)]?.seconds || prevSets.at(-1)?.seconds || (/\d+\s*s/.test(`${ex.prescribed?.reps || ex.targetReps}`) ? parseInt(ex.prescribed?.reps || ex.targetReps) : 0) || 30;
+  const nextR = ex.timed ? holdFor : dropping ? before.reps : lastSet?.reps || (/^\d+$/.test(ex.prescribed?.reps || '') ? Number(ex.prescribed.reps) : 0) || suggestion.reps || '';
 
   const doneSets = _doneSets(ex);
   const upcoming = Math.max(0, ex.targetSets - doneSets - 1);
   const target = ex.prescribed
     ? `${ex.prescribed.sets ? `${ex.prescribed.sets} × ` : ''}${ex.prescribed.reps || ex.targetReps}${ex.prescribed.weight ? ` at ${formatWeight(ex.prescribed.weight)}` : ''}${ex.prescribed.rir ? `, ${ex.prescribed.rir} reps in reserve` : ''}${ex.prescribed.sub ? ' (substitute)' : ''}${ex.prescribed.note ? `. ${ex.prescribed.note}` : ''}`
     : '';
-  const advice = ex.prescribed?.weight ? '' : suggestion.isColdStart
+  const held = ex.timed ? Math.max(0, ...prevSets.map((x) => x.seconds || 0)) : 0;
+  const advice = ex.timed ? (held ? `Last time ${held} seconds. Try ${held + 5}.` : '') : ex.prescribed?.weight ? '' : suggestion.isColdStart
     ? (suggestion.weight && !isBodyweight ? `Start around ${formatWeight(suggestion.weight)}` : '')
     : `${isBodyweight ? `${suggestion.reps} reps` : `${formatWeight(suggestion.weight)} × ${suggestion.reps}`}. ${suggestion.rationale}`;
 
@@ -530,8 +530,8 @@ function renderExerciseBlock(ex, exIdx) {
       ${isBodyweight ? '' : `<button class="sx-tool" title="Plate calculator" aria-label="Plate calculator" onclick="openPlateCalc(document.getElementById('wi-${exIdx}')?.value)">${icon('calculator')}</button>`}
     </div>
   </div>
-  ${Array.from({ length: doneSets < ex.targetSets ? upcoming + (dropping ? 1 : 0) : 0 }, (_, k) => `<div class="set-grid set-next"><span>${doneSets + (dropping ? 1 : 2) + k}</span><span class="set-prevcell">${prevCell(doneSets + (dropping ? 0 : 1) + k)}</span>${isBodyweight ? '' : `<span>${(dropping ? toDisplayWeight(lastSet.weight) : nextW) || '–'}</span>`}<span>${nextR || (ex.timed ? '–' : ex.targetReps)}</span><i></i></div>`).join('')}` : ''}
-  <div class="sx-adds"><button class="sx-add" onclick="addSetRow(${exIdx})">${icon('plus')} Add set</button>${lastSet && !dropping && !isBodyweight && !ex.timed ? `<button class="sx-add" onclick="dropSet(${exIdx})">Drop set</button>` : ''}</div>
+  ${Array.from({ length: doneSets < ex.targetSets ? upcoming + (dropping ? 1 : 0) : 0 }, (_, k) => `<div class="set-grid set-next"><span>${doneSets + (dropping ? 1 : 2) + k}</span><span class="set-prevcell">${prevCell(doneSets + (dropping ? 0 : 1) + k)}</span>${isBodyweight ? '' : `<span>${(dropping ? toDisplayWeight(lastSet.weight) : nextW) || '–'}</span>`}<span>${nextR || ex.targetReps}${ex.timed ? 's' : ''}</span><i></i></div>`).join('')}` : ''}
+  <div class="sx-adds"><button class="sx-add" onclick="removeSet(${exIdx})"><span aria-hidden="true">−</span> Remove set</button><button class="sx-add" onclick="addSetRow(${exIdx})">${icon('plus')} Add set</button>${lastSet && !dropping && !isBodyweight && !ex.timed ? `<button class="sx-add" onclick="dropSet(${exIdx})">Drop set</button>` : ''}</div>
 </section>
 `;
 }
@@ -551,7 +551,7 @@ function renderSetRow(exIdx, setIdx, set, isBodyweight, num, prev) {
     <button class="btn-log-set" title="Save" aria-label="Save set" onclick="saveEditSet(${exIdx},${setIdx})">✓</button>
   </div>
   <input class="set-note-in" id="edit-n-${exIdx}-${setIdx}" value="${_plain(set.note)}" maxlength="120" placeholder="Note on this set" aria-label="Note on this set" onkeydown="if(event.key==='Enter')saveEditSet(${exIdx},${setIdx})">
-  <button class="set-link is-danger" onclick="deleteSet(${exIdx},${setIdx})">Delete set</button>
+  <button class="set-bin" onclick="deleteSet(${exIdx},${setIdx})">${icon('trash-2')} Delete this set</button>
 </div>`;
   }
   // Tap a row to edit or delete it; swiping left deletes it directly.
@@ -612,6 +612,18 @@ window.toggleExMenu = (exIdx) => {
 
 // ── GLOBAL HANDLERS ──
 
+// One set fewer: a set still to do goes first, then the last one done. Taking
+// away the only one takes the exercise. All of it can be taken back.
+window.removeSet = (exIdx) => {
+  const ex = sessionState?.exercises[exIdx]; if (!ex) return;
+  const done = _doneSets(ex), last = ex.sets.map((s, i) => [s, i]).filter(([s]) => s.completed && !s.warmup).at(-1);
+  if (ex.targetSets <= 1 && !ex.sets.length) return window.removeExerciseFromSession(exIdx);
+  if (ex.targetSets <= done && last) return window.deleteSet(exIdx, last[1]);
+  if (ex.targetSets <= 1) return last ? window.deleteSet(exIdx, last[1]) : window.removeExerciseFromSession(exIdx);
+  ex.targetSets -= 1; cue('select');
+  refreshExerciseBlock(exIdx); _saveDraft();
+  toast(`${ex.exName}: ${ex.targetSets} set${ex.targetSets === 1 ? '' : 's'}`, { action: { label: 'Undo', fn: () => { const i = sessionState?.exercises.indexOf(ex) ?? -1; if (i < 0) return; ex.targetSets += 1; refreshExerciseBlock(i); _saveDraft(); } } });
+};
 window.addSetRow = (exIdx) => {
   if (!sessionState) return;
   sessionState.exercises[exIdx].targetSets += 1;   // was a no-op Math.min self-max
@@ -654,15 +666,18 @@ window.toggleWarmup = (exIdx) => {
 // It follows the exercise, not the input node: the block can be rebuilt or
 // move up the list while a plank is running.
 let _setTimer = null;
+const _held = new WeakMap();    // seconds on a timer that was stopped, to carry on from
 window.toggleSetTimer = (exIdx) => {
   const ex = sessionState?.exercises[exIdx];
   const input = document.getElementById(`ri-${exIdx}`);
   if (!ex || !input) return;
   const mine = _setTimer?.ex === ex;
   _stopSetTimer();
-  if (mine) { document.getElementById(`tmr-${exIdx}`)?.classList.remove('active'); return; }
+  if (mine) { _held.set(ex, parseInt(input.value) || 0); document.getElementById(`tmr-${exIdx}`)?.classList.remove('active'); return; }
   document.querySelectorAll('[id^="tmr-"].active').forEach((b) => b.classList.remove('active'));
-  const t0 = Date.now() - (parseInt(input.value) || 0) * 1000;
+  // What the field holds is the target until this timer has run: count from zero.
+  const t0 = Date.now() - (_held.has(ex) && _held.get(ex) === parseInt(input.value) ? _held.get(ex) : 0) * 1000;
+  input.value = Math.floor((Date.now() - t0) / 1000);
   document.getElementById(`tmr-${exIdx}`)?.classList.add('active');
   _setTimer = { ex, iv: setInterval(() => {
     const el = document.getElementById(`ri-${sessionState?.exercises.indexOf(ex)}`);
@@ -716,8 +731,9 @@ function _readCount(el, timed) {
   if (!timed && n > MAX_REPS) return 0;
   return timed ? clampSeconds(el?.value) : clampReps(el?.value);
 }
-function _flagInput(el) {
+function _flagInput(el, why = '') {
   if (!el) return;
+  if (why && !_quickLog) toast(why, { type: 'danger' });
   el.classList.add('input-error');
   cue('error');
   setTimeout(() => el.classList.remove('input-error'), 800);
@@ -753,10 +769,11 @@ window.logSet = (exIdx) => {
   // A typed negative or an out-of-range value re-prompts rather than being
   // clamped into something the user did not lift.
   const weight = isBodyweight ? 0 : _readWeight(weightEl);
-  if (weight === null) { _flagInput(weightEl); return; }
+  if (weight === null) { _flagInput(weightEl, 'That weight does not look right.'); return; }
   const count = _readCount(repsEl, ex.timed);
-  if (!count || count < 1) { _flagInput(repsEl); return; }
+  if (!count || count < 1) { _flagInput(repsEl, ex.timed ? 'Enter how many seconds you held it.' : 'Enter how many reps you did.'); return; }
 
+  _held.delete(ex);
   const drop       = !!ex.dropNext && !ex.timed && !isBodyweight;
   const warmup     = !drop && block?.dataset.pendingWarmup === '1';
   const pendingRir = block?.dataset.pendingRir != null ? parseInt(block.dataset.pendingRir) : null;
@@ -873,7 +890,10 @@ window.deleteSet = (exIdx, setIdx) => {
   const set = ex?.sets[setIdx];
   if (!set) return;
   const h = document.getElementById(`set-row-${exIdx}-${setIdx}`)?.parentElement.offsetHeight || 0;
+  // It is gone, not waiting to be done again. The last one leaves an empty row.
+  const was = ex.targetSets;
   ex.sets.splice(setIdx, 1);
+  if (!set.warmup && !set.drop) ex.targetSets = Math.max(1, _doneSets(ex), was - 1);
   _renumber(ex);
   if (editingSet && editingSet.exIdx === exIdx) editingSet = null;
   refreshExerciseBlock(exIdx);
@@ -882,6 +902,7 @@ window.deleteSet = (exIdx, setIdx) => {
     const i = sessionState?.exercises.indexOf(ex) ?? -1;
     if (i < 0) return;
     ex.sets.splice(Math.min(setIdx, ex.sets.length), 0, set);
+    if (!set.warmup && !set.drop) ex.targetSets = Math.max(ex.targetSets, Math.min(was, ex.targetSets + 1));
     _renumber(ex);
     editingSet = null;
     refreshExerciseBlock(i);
@@ -986,19 +1007,30 @@ window.removeExerciseFromSession = (exIdx) => {
 };
 
 window.addExerciseToSession = (exId) => {
-  if (!exId) { openExercisePicker(); return; }
-  const exData = EXERCISES[exId];
-  if (!exData) return;
-  // Swap mode: replace the targeted exercise instead of appending.
-  if (_swapIdx != null) {
-    const i = _swapIdx; _swapIdx = null;
-    const s = sessionState, cur = s.exercises[i];
-    closeExercisePicker();
-    if (cur) {
+  if (!exId) return openExercisePicker();
+  if (EXERCISES[exId] && sessionState) { _addEx(exId); scrollToExercise(sessionState.exercises.length - 1); }
+};
+function _swapTo(i, exId) {
+    const exData = EXERCISES[exId], s = sessionState, cur = s?.exercises[i];
+    if (cur && exData) {
       if (_setTimer?.ex === cur) _stopSetTimer();
-      const was = { ...cur };
+      const was = { ...cur }, did = _doneSets(cur);
+      // Sets already done stay where they were; the new one takes what is left.
+      if (did) {
+        const next = { exId, exName: exData.name || exId, from: cur.from || cur.exId, targetSets: Math.max(1, cur.targetSets - did), targetReps: cur.targetReps,
+          timed: isTimed(exId, exData), unilateral: isUnilateral(exId, exData), groupId: cur.groupId || null, sets: [], warm: [], prescribed: cur.prescribed ? { ...cur.prescribed, weight: null, sub: true } : null };
+        _pending.delete(cur);
+        _rebuild(() => { cur.targetSets = did; s.exercises.splice(i + 1, 0, next); });
+        scrollToExercise(i + 1);
+        toast(`${next.exName} for the rest`, { action: { label: 'Undo', fn: () => {
+          const at = s.exercises.indexOf(next); if (sessionState !== s || at < 0) return;
+          _rebuild(() => { s.exercises.splice(at, 1); cur.targetSets = was.targetSets; });
+        } } });
+        return;
+      }
       _pending.delete(cur);
       _rebuild(() => Object.assign(cur, {
+        from: cur.from || cur.exId,          // what the plan had, for keeping the change
         exId,
         exName: exData.name || exId,
         timed: isTimed(exId, exData),
@@ -1014,18 +1046,17 @@ window.addExerciseToSession = (exId) => {
         _rebuild(() => Object.assign(cur, was), cur);
       } } });
     }
-    return;
-  }
+}
+function _addEx(exId) {
+  const exData = EXERCISES[exId], timed = isTimed(exId, exData);
   sessionState.exercises.push({
-    exId, exName: exData.name || exId,
-    targetSets: 3, targetReps: '8–10',
-    timed: isTimed(exId, exData), unilateral: isUnilateral(exId, exData),
+    exId, exName: exData.name || exId, added: true,
+    targetSets: 3, targetReps: timed ? '30s' : '8–10',
+    timed, unilateral: isUnilateral(exId, exData),
     groupId: null, sets: [],
   });
-  closeExercisePicker();
   _rebuild();
-  scrollToExercise(sessionState.exercises.length - 1);
-};
+}
 
 window.discardActiveWorkout = () => {
   if (!sessionState) return;
@@ -1157,93 +1188,27 @@ function scrollToExercise(exIdx) {
 }
 
 // ── EXERCISE PICKER (add mid-session) ──
-let _pickerQ = '';
-let _swapIdx = null;   // when set, the picker replaces this exercise instead of adding
-let _swapGroup = '';   // muscle group a swap is restricted to
-let _swapStretch = false;   // swapping a stretch offers stretches, not lifts
-window.pickerSearch = (v) => { _pickerQ = (v || '').trim().toLowerCase(); _renderPickerResults(); };
-
-// Swap an exercise mid-session for a similar one (same primary muscle group,
-// available under the active gym profile). Opens the picker pre-filtered.
+// Something else for the same muscle, the closest match first. Everything else
+// is one tap away in the same dialog.
 window.swapExercise = (exIdx) => {
-  if (!sessionState) return;
-  const ex = sessionState.exercises[exIdx];
-  _swapIdx = exIdx;
-  openExercisePicker();
-  // Restrict to the same primary muscle, ranked like every generator ranks.
-  // Pre-filling the search box with the group id matched names instead, so
-  // swapping Chin-Ups ("back") offered Barbell Back Squat first.
-  const g = (EXERCISES[ex.exId]?.groups || [])[0] || '';
-  if (g) {
-    _swapGroup = g;
-    _swapStretch = isStretch({ id: ex.exId, ...EXERCISES[ex.exId] });
-    const inp = document.querySelector('#exercise-picker .lib-search');
-    if (inp) inp.placeholder = `Search ${g} exercises…`;
-    _renderPickerResults();
-  }
-  const title = document.querySelector('#exercise-picker .display');
-  if (title) title.textContent = 'Swap exercise';
+  const ex = sessionState?.exercises[exIdx]; if (!ex) return;
+  const g = EXERCISES[ex.exId]?.groups?.[0] || 'all', stretch = isStretch({ id: ex.exId, ...EXERCISES[ex.exId] }), skip = new Set(sessionState.exercises.map((e) => e.exId));
+  openPicker({ title: `Swap ${ex.exName}`, one: true, owned: ownedToday(), skip, kind: stretch ? 'stretch' : g, first: stretch ? null : altFor(ex.exId, { owned: ownedToday(), level: state.profile?.level, used: skip })?.id,
+    pick: (id) => { closePicker(); _swapTo(sessionState?.exercises.indexOf(ex) ?? -1, id); } });
 };
-
-function _pickerList() {
-  const inSession = new Set(sessionState.exercises.map(e => e.exId));
-  const sameGroup = () => Object.entries(EXERCISES).map(([id, ex]) => ({ ...ex, id }))
-    .filter(ex => ex.groups?.[0] === _swapGroup);
-  const base = !_swapGroup ? Object.entries(EXERCISES)
-    : _swapStretch ? sameGroup().filter(isStretch).map(ex => [ex.id, ex])
-    : rankedForGroup(sameGroup(), _swapGroup).map(ex => [ex.id, ex]);
-  return base
-    .filter(([id, ex]) => {
-      if (inSession.has(id)) return false;
-      if (!_pickerQ) return true;
-      return `${ex.name} ${ex.muscle} ${id}`.toLowerCase().includes(_pickerQ);
-    })
-    .slice(0, 60);
-}
-
-function _renderPickerResults() {
-  const el = document.getElementById('picker-results');
-  if (!el) return;
-  const list = _pickerList();
-  el.innerHTML = list.length
-    ? list.map(([id, ex]) => `
-        <button class="picker-row" onclick="addExerciseToSession('${id}')">
-          <span class="picker-name">${ex.name}</span>
-          <span class="picker-muscle">${ex.muscle || ''}</span>
-        </button>`).join('')
-    : `<div class="dim fs12" style="padding:16px">No matches.</div>`;
-}
-
+// Adding: as many as they like, a second tap takes one out again.
 function openExercisePicker() {
-  document.getElementById('exercise-picker')?.remove();
-  _pickerQ = '';
-  _swapGroup = ''; _swapStretch = false;
-  const overlay = document.createElement('div');
-  overlay.className = 'modal-overlay';
-  overlay.id = 'exercise-picker';
-  overlay.innerHTML = `
-<div class="modal" style="max-width:460px" onclick="event.stopPropagation()">
-  <div class="modal-head">
-    <div><div class="label" style="margin-bottom:4px">Mid-session</div><div class="display" style="font-size:1.3rem">Add exercise</div></div>
-    <button class="modal-close" onclick="closeExercisePicker()" aria-label="Close">✕</button>
-  </div>
-  <div class="modal-body">
-    <input type="search" class="lib-search" placeholder="Search exercises…" oninput="pickerSearch(this.value)" autofocus>
-    <div id="picker-results" class="picker-results"></div>
-  </div>
-</div>`;
-  overlay.addEventListener('click', () => closeExercisePicker());
-  document.body.appendChild(overlay);
-  document.body.style.overflow = 'hidden';
-  _renderPickerResults();
+  if (!sessionState) return;
+  const s = sessionState, before = s.exercises.length, ids = () => new Set(s.exercises.map((e) => e.exId));
+  openPicker({ title: 'Add exercises', owned: ownedToday(), on: ids, done: () => (s.exercises.length > before ? `Done, ${s.exercises.length - before} added` : 'Done'),
+    pick: (id) => {
+      const i = s.exercises.findIndex((e) => e.exId === id);
+      if (i < 0) return _addEx(id);
+      if (s.exercises[i].sets.length) return toast(`${s.exercises[i].exName} already has sets logged. Remove it from its menu.`);
+      _rebuild(() => { s.exercises.splice(i, 1); });
+    },
+    onClose: () => { if (sessionState === s && s.exercises.length > before) scrollToExercise(before); } });
 }
-function closeExercisePicker() {
-  leave(document.getElementById('exercise-picker'));
-  document.body.style.overflow = '';
-  _swapIdx = null;   // cancel any pending swap
-  _swapGroup = ''; _swapStretch = false;
-}
-window.closeExercisePicker = closeExercisePicker;
 
 function updateVolumeDisplay() {
   if (!sessionState) return;
@@ -1281,7 +1246,7 @@ function closeOverlay() {
   stopRestTimer();
   releaseWakeLock();
   _stopSetTimer();
-  closeExercisePicker();
+  closePicker();
   _clearDraft();
   editingSet   = null;
   sessionState = null;
@@ -1419,6 +1384,42 @@ function _feelDraw(id) {
 window.feel = (id, patch) => { setFeel(id, patch); _feelDraw(id); };
 window.feelSore = (id, g) => { const now = state.sessions.find((x) => x.id === id)?.feel?.sore || []; setFeel(id, { sore: now.includes(g) ? now.filter((x) => x !== g) : [...now, g] }); _feelDraw(id); };
 
+// ── KEEPING A CHANGE ────────────────────────────────────────────────────────
+// Something swapped or added while training can go into the plan it came from:
+// one of the person's own, a saved workout, or the app's program. The app's
+// ready-made programs are not theirs to edit, so those are left alone.
+let _keep = null;
+function planBehind(session) {
+  const id = String(session.workoutId || ''); let m;
+  if ((m = /^program-(my_\w+)-w\d+d(\d+)$/.exec(id))) { const p = state.myPlans.find((x) => x.id === m[1]), days = p?.days.filter((d) => d.exercises.length), d = days?.[m[2]]; return d ? { name: p.name, lists: [d.exercises], own: true } : null; }
+  if ((m = /^saved-(\d+)$/.exec(id))) { const w = state.savedWorkouts.find((x) => x.id === Number(m[1])); return w ? { name: w.name, lists: [w.exercises] } : null; }
+  if ((m = /^([A-Z][a-z]+day)-phase(\d)$/.exec(id))) { const all = Object.values(state.program?.phaseWorkouts || {}).map((w) => w?.[m[1]]?.exercises).filter(Array.isArray); return all.length ? { name: 'your program', lists: all, named: true } : null; }
+  return null;
+}
+function changesIn(session, plan) {
+  const did = session.exercises.filter((e) => EXERCISES[e.exId] && _doneSets(e)), has = (id) => plan.lists.some((l) => l.some((e) => e.id === id));
+  return { swaps: did.filter((e) => e.from && e.from !== e.exId && has(e.from) && !has(e.exId)).map((e) => [e.from, e.exId]), adds: did.filter((e) => e.added && !e.from && !has(e.exId)).map((e) => ({ id: e.exId, sets: Math.min(10, _doneSets(e)), reps: e.timed ? '30s' : e.targetReps })) };
+}
+function keepChangeHTML(session) {
+  const plan = planBehind(session), c = plan && changesIn(session, plan); _keep = null;
+  if (!c || (!c.swaps.length && !c.adds.length)) return '';
+  _keep = { session, c };
+  const n = (id) => EXERCISES[id].name, bits = [...c.swaps.map(([a, b]) => `${n(b)} in place of ${EXERCISES[a]?.name || 'another'}`), ...c.adds.map((a) => `${n(a.id)} added`)];
+  return `<div class="keep-change" id="keep-change"><p>${bits.join(', ')}. Do it this way next time?</p><button class="btn btn-secondary" onclick="keepChange()">Keep in ${plan.name}</button></div>`;
+}
+window.keepChange = () => {
+  const plan = _keep && planBehind(_keep.session); if (!plan) return;
+  const { swaps, adds } = _keep.c, before = plan.lists.map((l) => l.map((e) => ({ ...e })));
+  for (const l of plan.lists) {
+    for (const [a, b] of swaps) { const e = l.find((x) => x.id === a); if (e && !l.some((x) => x.id === b)) { const ex = EXERCISES[b]; if (plan.named) for (const k of Object.keys(e)) if (!['sets', 'reps', 'rest'].includes(k)) delete e[k]; e.id = b; if (plan.named) Object.assign(e, { name: ex.name, muscle: ex.muscle }); if (isTimed(b, ex) !== /s$/.test(String(e.reps))) e.reps = isTimed(b, ex) ? '30s' : '8–12'; } }
+    for (const a of adds) if (l.length < 20 && !l.some((x) => x.id === a.id)) l.push({ ...a, ...(plan.named ? { name: EXERCISES[a.id].name, muscle: EXERCISES[a.id].muscle } : {}) });
+  }
+  const put = () => { if (plan.own) { const p = state.myPlans.find((x) => x.days.some((d) => d.exercises === plan.lists[0])); if (p) savePlan(p); } save(); }; put();
+  const el = document.getElementById('keep-change'); if (!el) return;
+  el.innerHTML = `<p>✓ Kept in ${plan.name}.</p><button class="set-link">Undo</button>`; const s = _keep; _keep = null;
+  el.querySelector('button').onclick = () => { const p = planBehind(s.session); p?.lists.forEach((l, i) => l.splice(0, l.length, ...before[i])); if (p?.own) { const o = state.myPlans.find((x) => x.days.some((d) => d.exercises === p.lists[0])); if (o) savePlan(o); } save(); el.remove(); };
+};
+
 function showSessionSummary(session, persisted = true, xpBefore = null) {
   const vol   = session.totalVolume || 0;
   const sets  = session.exercises.reduce((s, ex) => s + _doneSets(ex), 0);
@@ -1464,6 +1465,7 @@ ${persisted && xpBefore != null ? (() => {
     <div class="muted fs11">${G.daily.current}-day streak · ${Math.min(G.weekly.thisWeek, G.weekly.goal)} of ${G.weekly.goal} days this week</div>
   </div>`;
 })() : ''}
+${persisted ? keepChangeHTML(session) : ''}
 ${persisted && sets && state.settings?.autoSets !== false && session.workoutType !== 'mobility' && !/^p500-/.test(session.workoutId || '') && !session.programDeload && !session.easy && trainedIn(session).length ? `<div class="feel" id="feel">${_feelHTML(session.id)}</div>` : ''}
 <div class="sum-acts">
   <button class="btn btn-fire btn-lg w100" onclick="this.closest('.session-summary-toast').remove();refreshCurrentPage()">Done</button>

@@ -1,0 +1,111 @@
+// ═══════════════════════════════════════════
+//   FITNESS FORGE — Past activities, as one list
+//   Runs, walks, hikes, rides and sports sit in two logs with different fields.
+//   This reads both into one shape, checks a stored route, and sorts routes
+//   into the places they were done. Pure; tools/test-past.mjs.
+// ═══════════════════════════════════════════
+import { haversine, viewPath } from './run-tracker.js';
+
+const MI = 1609.344;
+const KIND = { run: 'run', walk: 'walk', hike: 'hike', bike: 'ride', ride: 'ride', Running: 'run', Walking: 'walk', Hiking: 'hike', Cycling: 'ride' };
+export const KINDS = [['run', 'Run'], ['walk', 'Walk'], ['hike', 'Hike'], ['ride', 'Ride'], ['other', 'Other']];
+const NAME = { run: 'Run', walk: 'Walk', hike: 'Hike', bike: 'Ride', swim: 'Swim', row: 'Row', elliptical: 'Elliptical', jumprope: 'Jump rope', other: 'Cardio',
+  Running: 'Run', Walking: 'Walk', Hiking: 'Hike', Cycling: 'Ride', Swimming: 'Swim', Rowing: 'Row' };
+const own = (o, k) => (typeof k === 'string' && Object.hasOwn(o, k) ? o[k] : null);
+const pos = (v) => { const n = Number(v); return Number.isFinite(n) && n > 0 ? n : 0; };
+
+const said = (v) => (typeof v === 'string' ? v.trim().slice(0, 40) : '');
+export const kindOf = (e) => own(KIND, e?.activity) || own(KIND, e?.type) || 'other';
+
+// Everything done, newest first. `log` and `id` find the entry again.
+export function pastList({ cardioLog = [], activityLog = [] } = {}) {
+  const out = [];
+  for (const e of Array.isArray(cardioLog) ? cardioLog : []) {
+    const t = Date.parse(e?.date);
+    if (!Number.isFinite(t)) continue;
+    out.push({ log: 'c', id: Number(e.id) || 0, t, kind: own(KIND, e.activity) || own(KIND, e.type) || 'other', name: said(e.title) || own(NAME, e.activity === 'ride' ? 'bike' : e.activity) || own(NAME, e.type) || String(e.type || 'Cardio'),
+      sec: pos(e.timeSec) || pos(e.durationSeconds) || pos(e.durationMinutes) * 60, distM: pos(e.distM) || pos(e.distanceMiles) * MI, tracked: ['gps', 'track', 'treadmill'].includes(e.source) && pos(e.timeSec) > 0, timed: true, entry: e });
+  }
+  for (const e of Array.isArray(activityLog) ? activityLog : []) {
+    const day = /^\d{4}-\d{2}-\d{2}$/.test(e?.date), t = pos(e?.start) || (day ? new Date(`${e.date}T12:00:00`).getTime() : NaN);
+    if (!Number.isFinite(t)) continue;
+    const first = said(String(e.notes || '').split(' · ')[0]);
+    out.push({ log: 'a', id: Number(e.id) || 0, t, kind: own(KIND, e.type) || 'other', name: said(e.title) || (e.type === 'Custom' ? first || 'Activity' : own(NAME, e.type) || String(e.type || 'Activity')),
+      sec: pos(e.durationMin) * 60, distM: pos(e.distance) * MI, tracked: false, timed: pos(e.start) > 0, entry: e });
+  }
+  return out.sort((a, b) => b.t - a.t);
+}
+
+// Months, each with what was done in it.
+export function byMonth(list) {
+  const out = [];
+  for (const x of list) {
+    const d = new Date(x.t), key = `${d.getFullYear()}-${d.getMonth()}`;
+    if (out.at(-1)?.key !== key) out.push({ key, t: x.t, items: [], distM: 0 });
+    out.at(-1).items.push(x); out.at(-1).distM += x.distM;
+  }
+  return out;
+}
+
+// A stored route, or null. It can come out of a backup someone was sent, so it
+// is rebuilt number by number.
+export function cleanRoute(r, max = 2000) {
+  if (!Array.isArray(r)) return null;
+  const out = [];
+  for (const p of r.slice(0, max)) {
+    if (!Array.isArray(p) || typeof p[0] !== 'number' || typeof p[1] !== 'number' || !(Math.abs(p[0]) <= 90) || !(Math.abs(p[1]) <= 180)) continue;
+    out.push(p.slice(0, 5).map((v) => (typeof v === 'number' && Number.isFinite(v) ? v : 0)));
+  }
+  return out.length > 1 ? out : null;
+}
+
+// The places routes were done: starts within `km` of a place's first one belong
+// to it. Most routes first.
+export function areasOf(items, km = 40) {
+  const out = [];
+  for (const x of items) {
+    const at = { lat: x.route[0][0], lon: x.route[0][1] }, a = out.find((o) => haversine(o.at, at) <= km * 1000);
+    if (a) a.items.push(x); else out.push({ at, items: [x] });
+  }
+  return out.sort((a, b) => b.items.length - a.items.length);
+}
+
+// Which route a tap on the map landed on, or -1. The first of two as close wins.
+export function routeAt(routes, view, w, h, x, y, within = 16) {
+  let best = -1, bd = within;
+  routes.forEach((r, i) => {
+    const p = viewPath(r, view, w, h); if (!p) return;
+    const pts = p.d.slice(1).split(' L').map((s) => s.trim().split(' ').map(Number));
+    for (let k = 1; k < pts.length; k++) {
+      const [ax, ay] = pts[k - 1], dx = pts[k][0] - ax, dy = pts[k][1] - ay, L = dx * dx + dy * dy;
+      const t = L ? Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / L)) : 0, d = Math.hypot(x - ax - t * dx, y - ay - t * dy);
+      if (d < bd) { bd = d; best = i; }
+    }
+  });
+  return best;
+}
+
+// ── SHOES AND BIKES ─────────────────────────────────────────────────────────
+// [{ id, name, kind: 'shoes'|'bike', startM, limitM (0 for none), use: [kinds], done }]
+// How far each has gone is worked out from the log, never counted up.
+export function cleanGear(list) {
+  const seen = new Set(), used = new Set(), num = (v, hi) => Math.min(hi, Math.max(0, Number(v) || 0));
+  return (Array.isArray(list) ? list : []).slice(0, 40).map((g) => {
+    const name = String(g?.name ?? '').replace(/[<>"`\u0000-\u001f]/g, '').replace(/\s+/g, ' ').trim().slice(0, 40);
+    if (!name || !/^g_[a-z0-9]{1,20}$/.test(g.id) || seen.has(g.id)) return null;
+    seen.add(g.id);
+    const done = g.done === true, use = done ? [] : (Array.isArray(g.use) ? g.use : []).filter((k) => ['run', 'walk', 'hike', 'ride'].includes(k) && !used.has(k));
+    use.forEach((k) => used.add(k));                                        // one pair for each thing
+    return { id: g.id, name, kind: g.kind === 'bike' ? 'bike' : 'shoes', startM: num(g.startM, 1e9), limitM: num(g.limitM, 1e9), use: [...new Set(use)], ...(done ? { done } : {}) };
+  }).filter(Boolean);
+}
+export function gearDist(list, cardioLog) {
+  const out = Object.fromEntries((list || []).map((g) => [g.id, g.startM]));
+  for (const e of cardioLog || []) if (e?.gear && Object.hasOwn(out, e.gear)) out[e.gear] += pos(e.distM) || pos(e.distanceMiles) * MI;
+  return out;
+}
+export const gearFor = (list, kind) => (list || []).find((g) => !g.done && g.use.includes(kind)) || null;
+
+// A corrected distance or time carries through the route, so its chart and
+// splits still agree with it.
+export const scaleRoute = (route, kd, ke) => route.map((p) => [p[0], p[1], Math.round((p[2] || 0) * ke * 10) / 10, Math.round((p[3] || 0) * kd * 10) / 10, ...p.slice(4)]);

@@ -17,9 +17,9 @@ import { WGER_EXERCISES } from './exercises-wger.js';
 
 export const EQUIPMENT_OPTIONS = [
   { id: 'full_gym',   label: 'Full Gym',      desc: 'Barbells, machines, cables', icon: '🏋️' },
-  { id: 'dumbbells',  label: 'Dumbbells Only', desc: 'DB + bench or floor',        icon: '💪' },
+  { id: 'dumbbells',  label: 'Dumbbells Only', desc: 'With a bench or the floor',        icon: '💪' },
   { id: 'bodyweight', label: 'Bodyweight',     desc: 'No equipment needed',        icon: '🤸' },
-  { id: 'home_basic', label: 'Home Gym',       desc: 'DBs, bands, pull-up bar',    icon: '🏠' },
+  { id: 'home_basic', label: 'Home Gym',       desc: 'Dumbbells, bands, pull-up bar',    icon: '🏠' },
 ];
 export const GOAL_OPTIONS = [
   { id: 'build_muscle',    label: 'Build Muscle',          desc: 'Add size & strength',           icon: '💪' },
@@ -42,19 +42,20 @@ export const goalNames = (profile) => {
 export const LEVEL_OPTIONS = [
   { id: 'beginner',     label: 'Beginner',     desc: 'Less than 6 months training',       icon: '🌱' },
   { id: 'intermediate', label: 'Intermediate', desc: '6 months – 2 years',                icon: '📈' },
-  { id: 'advanced',     label: 'Advanced',     desc: '2+ years, confident with compounds', icon: '🏆' },
+  { id: 'advanced',     label: 'Advanced',     desc: 'Over 2 years, at home with the big lifts', icon: '🏆' },
 ];
 export const DAYS_OPTIONS = [
-  { id: 3, label: '3 Days', desc: 'Full body / push-pull-legs' },
-  { id: 4, label: '4 Days', desc: 'Upper/lower split' },
-  { id: 5, label: '5 Days', desc: 'PPL + dedicated sessions' },
-  { id: 6, label: '6 Days', desc: 'High frequency, advanced' },
+  { id: 2, label: '2 days', desc: 'Whole body both days' },
+  { id: 3, label: '3 days', desc: 'Whole body each day' },
+  { id: 4, label: '4 days', desc: 'Upper body two days, lower body two days' },
+  { id: 5, label: '5 days', desc: 'A push, a pull and a leg day, then upper and lower' },
+  { id: 6, label: '6 days', desc: 'Push, pull and legs, twice. For experienced lifters' },
 ];
 export const CARDIO_OPTIONS = [
   { id: 'none',     label: 'None',     desc: 'Strength only' },
-  { id: 'light',    label: 'Light',    desc: '1–2x/week easy cardio' },
-  { id: 'moderate', label: 'Moderate', desc: '3x/week mixed zones' },
-  { id: 'heavy',    label: 'Heavy',    desc: '4–5x/week, big cardio focus' },
+  { id: 'light',    label: 'Light',    desc: 'Once or twice a week, easy' },
+  { id: 'moderate', label: 'Moderate', desc: 'Three times a week, easy and hard' },
+  { id: 'heavy',    label: 'Heavy',    desc: 'Four or five times a week' },
 ];
 export const MUSCLE_GROUPS = [
   { id: 'chest',      label: 'Chest',      icon: '🫁', color: '#ff6b1a' },
@@ -842,13 +843,39 @@ export function isStrengthExercise(ex) {
 
 // Sprints and shuffles are conditioning. They stay in the library and in
 // Stations, but are never the pick for a set of eight.
-const DRILL_RE = /\bsprints?\b|sprint-|shuffle\b/i;
+const DRILL_RE = /\bsprints?\b|sprint-|shuffle\b|\bdrill\b|\bhops?\b|\bbound(?:ing)?\b|\bleap\b|\bskip(?:ping)?\b|\bjumps?\b|butt kick|push-off|start technique|claw series|carioca|\bmanual\b/i;
+// The lifts a coach would reach for first, in that order, whatever the kit.
+// Everything that picks for a person starts here, and goes to the rest of the
+// library only when none of these can be done. Sorting by name put Arnold
+// presses before shoulder presses and drills before squats.
+export const STAPLES = {
+  quads:      ['squat_bb', 'legpress', 'squat_db', 'hack_squat', 'lunge_db', 'bss', 'squat_front', 'kb_goblet', 'leg_ext', 'squat_bw', 'lunge_bw'],
+  hamstrings: ['rdl_bb', 'legcurl', 'rdl_db', 'deadlift', 'trap_dl', 'kb_swing', 'ff_band_good_morning', 'fx_Single_Leg_Glute_Bridge'],
+  glutes:     ['hipthrust_bb', 'wg_dumbbell_hip_thrust', 'hipthrust_bw', 'hip_abduction', 'fx_Single_Leg_Glute_Bridge', 'glute_kickback'],
+  calves:     ['calfr_bb', 'seated_calf', 'fx_Standing_Dumbbell_Calf_Raise', 'calfr_bw'],
+  core:       ['plank', 'cable_crunch', 'legraise', 'deadbug', 'ab_wheel', 'pallof', 'side_plank', 'russian', 'crunch'],
+  chest:      ['bench_bb', 'bench_db', 'machine_press', 'incline_db', 'incline_bb', 'cable_fly', 'pushup', 'dips', 'band_press'],
+  back:       ['lat_pull', 'row_bb', 'row_db', 'pullup', 'row_cable', 'row_chest', 'chinup', 'row_tbar', 'inverted_row', 'kb_row', 'band_row', 'band_pulldown'],
+  shoulders:  ['ohp_db', 'ohp_bb', 'lat_raise', 'arnold_press', 'rear_delt_fly', 'face_pull', 'pike_pu', 'band_lat_raise', 'band_pull_apart'],
+  triceps:    ['tri_push', 'tri_oh', 'skull', 'cgbench', 'dips', 'diamond_pu'],
+  biceps:     ['curl_db', 'curl_bb', 'curl_hammer', 'cable_curl', 'preacher_curl', 'curl_incline'],
+  traps:      ['shrug_db', 'shrug_bb'],
+  forearms:   ['farmer', 'wrist_curl', 'reverse_curl'],
+};
+const stapleAt = (id, g) => { const i = STAPLES[g]?.indexOf(id) ?? -1; return i < 0 ? 99 : i; };
+
+// Done for time, not reps. Going by "hang" or "plank" anywhere in the name put
+// hanging leg raises, hang cleans and plank jacks on the clock.
+const HOLD_RE = /\bplank\b|\bhold\b|\bholds\b|(?:dead|active|handed) hang\b|\bcarr(?:y|ies)\b|\bfarmer|wall ?sit|\bl-?sit\b|isometric/i;
+const COUNTED_RE = /\b(?:tap|jack|dip|raise|clean|snatch|pull[- ]?up|chin[- ]?up|push[- ]?up|press|row|curl)s?\b/i;
+export const isTimedMove = (id, ex = EXERCISES[id]) => (ex?.timed != null ? !!ex.timed : HOLD_RE.test(ex?.name || '') && !COUNTED_RE.test(ex?.name || ''));
 
 // Lower is better. Movements that train this group as their PRIMARY target
 // rank above ones that only hit it as a secondary, and hand-authored entries
 // (short curated ids, with form cues) above the bulk-imported workout-guide
 // (wg_) and free-exercise-db (fx_) libraries.
 export function stapleRank(ex, groupId) {
+  if (stapleAt(ex.id, groupId) < 99) return prefOf(ex.id) === 'less' ? 3 : -1;
   const primary = (ex.groups?.[0] === groupId || subOf(ex) === groupId) ? 0 : 4;
   // `curated` is an explicit promotion, used by the dumbbell coaching overlay:
   // those entries keep their generated wg_ ids (renaming would orphan every
@@ -881,6 +908,7 @@ export function rankedForGroup(list, groupId) {
     .sort((a, b) =>
       stapleRank(a, groupId) - stapleRank(b, groupId) ||
       (prefOf(a.id) === 'more' ? 0 : 1) - (prefOf(b.id) === 'more' ? 0 : 1) ||
+      stapleAt(a.id, groupId) - stapleAt(b.id, groupId) ||
       implementRank(a) - implementRank(b) ||
       (a.type === 'compound' ? 0 : 1) - (b.type === 'compound' ? 0 : 1) ||
       (a.name || '').localeCompare(b.name || ''));

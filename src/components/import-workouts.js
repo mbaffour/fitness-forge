@@ -11,6 +11,7 @@ import { EXERCISES } from '../data/exercises.js';
 import * as H from '../engine/health-import.js';
 import { toast, leave } from './ui.js';
 import { cue } from './feedback.js';
+import { putRoutes, dropRoute } from './vault.js';
 
 const LBS_PER_KG = 2.20462;
 
@@ -236,6 +237,7 @@ let _pendingParsed = null, _found = null, _run = 0, _undo = null, _busy = false,
 
 window.closeImportDialog = () => {
   _run++; _found = _pendingParsed = _undo = null;      // a scan in progress stops at its next chunk
+  document.getElementById('imp-body')?.removeAttribute('id');   // still fading out if it is opened again at once
   leave(document.getElementById('import-modal')); document.body.style.overflow = '';
   if (_prevFocus?.isConnected) _prevFocus.focus({ preventScroll: true });
 };
@@ -394,7 +396,9 @@ function _foundView() {
   const rhr = H.newDays(F.rhr, days(state.metricLog.filter((e) => e.metric === rid)));
   const cardio = fresh.filter((w) => w.log === 'cardio'), walks = cardio.filter((w) => w.type === 'walk'), moves = cardio.filter((w) => w.type !== 'walk'), other = fresh.filter((w) => w.log !== 'cardio');
   Object.assign(F, { groups: { moves, walks, other, body, sleep, rhr }, dupes: dupes.length });
-  if (F.one) return _oneView(fresh[0]);
+  const mapped = (w) => w.activity && (F.one ? F.one.route.length > 1 : /\.(gpx|tcx)(\.gz)?$/i.test(w.file || ''));
+  const lost = F.groups.maps = F.text ? dupes.filter((w) => w.hit && mapped(w)) : [];
+  if (F.one) return fresh[0] || !lost.length ? _oneView(fresh[0]) : _body(`<div class="imp-from">Already in your log</div><p>You have this activity, but without its map. This file has it.</p><button class="btn btn-fire btn-lg w100" id="imp-go" onclick="importAdd()">Add the map</button><button class="btn btn-ghost w100" onclick="importCancel()">Choose another file</button>`);
   const row = (id, label, list, all, when) => (all ? `<label class="imp-row ${list.length ? '' : 'is-off'}"><input type="checkbox" data-g="${id}" ${list.length ? 'checked' : 'disabled'} onchange="importCount()"><span><b>${label}</b><small>${list.length ? when : 'All already here'}</small></span><em>${list.length.toLocaleString()}</em></label>` : '');
   const kinds = (l) => { const c = {}; for (const w of l) { const k = w.label || w.type; c[k] = (c[k] || 0) + 1; } const N = { run: 'run', bike: 'ride', swim: 'swim', hike: 'hike', row: 'row' }, M = { jumprope: 'jump rope', other: 'stairs and mixed', Weightlifting: 'lifting', Custom: 'other' }; return Object.entries(c).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, n]) => (N[k] ? plural(n, N[k]) : `${n.toLocaleString()} ${M[k] || k.toLowerCase()}`)).join(', '); };
   const any = (f) => F.workouts.some(f);
@@ -402,6 +406,7 @@ function _foundView() {
     row('moves', 'Runs, rides and cardio', moves, any((w) => w.log === 'cardio' && w.type !== 'walk'), kinds(moves)),
     row('walks', 'Walks', walks, any((w) => w.type === 'walk'), range(walks, 'start')),
     row('other', 'Other workouts', other, any((w) => w.log !== 'cardio'), kinds(other)),
+    row('maps', 'Maps for activities already here', lost, lost.length, range(lost, 'start')),
     row('body', 'Weight and body fat', body, F.body.length, range(body, 'ms')),
     row('sleep', 'Nights of sleep', sleep, F.sleep.length, sleep.length ? _span([Date.parse(`${sleep[0].day}T12:00`), Date.parse(`${sleep[sleep.length - 1].day}T12:00`)]) : ''),
     row('rhr', 'Resting heart rate', rhr, F.rhr.length, range(rhr, 'ms')),
@@ -439,22 +444,35 @@ window.importAdd = async () => {
   const F = _found, g = _chosen(), run = ++_run, b = document.getElementById('imp-go');
   if (b) { b.disabled = true; b.textContent = 'Adding…'; }
   const workouts = [...g.moves, ...g.walks, ...g.other];
-  // Routes for the 20 newest that have one: that is how many the app keeps.
-  if (F.text) for (const w of workouts.filter((x) => x.activity && (F.one || /\.(gpx|tcx)(\.gz)?$/i.test(x.file || ''))).sort((x, y) => y.start - x.start).slice(0, 20)) {
+  // Every route in the file. A long history is hundreds of small files, so it
+  // says how far it is, and closing the dialog stops it with nothing added.
+  const read = async (w) => {
     try {
       const t = H.parseTrack(await F.text(w.file)), all = H.buildRoute(t.pts, w.distM);
-      if (t.route.length > 1) { w.route = all.route; w.splitM = distUnitLabel() === 'km' ? 1000 : 1609.344; w.splits = H.splitsOf(all.raw, w.splitM); }
+      if (t.route.length > 1) return { route: all.route, splitM: distUnitLabel() === 'km' ? 1000 : 1609.344, splits: H.splitsOf(all.raw, distUnitLabel() === 'km' ? 1000 : 1609.344) };
     } catch { /* the workout is still worth adding without its map */ }
+    return null;
+  };
+  const maps = [], todo = F.text ? [...workouts.filter((x) => x.activity && (F.one || /\.(gpx|tcx)(\.gz)?$/i.test(x.file || ''))), ...g.maps] : [];
+  for (const [i, w] of todo.entries()) {
+    if (b?.isConnected && todo.length > 5) b.textContent = `Reading map ${i + 1} of ${todo.length}`;
+    const t = await read(w);
+    if (run !== _run) return;
+    if (i % 10 === 9) await new Promise((ok) => setTimeout(ok));
+    if (t && w.hit) maps.push({ id: w.hit, ...t }); else if (t) Object.assign(w, t);
   }
   if (run !== _run) return;
-  const r = addImported({ workouts, body: g.body, sleep: g.sleep, rhr: g.rhr });
+  const r = addImported({ workouts, body: g.body, sleep: g.sleep, rhr: g.rhr, maps });
   if (!r.ok) return _pickView('There is not enough storage left on this device for all of that. Nothing was added. Try again with fewer boxes ticked.');
-  _undo = r.undo; cue('achievement');
-  const said = [[g.moves.length + g.walks.length + g.other.length, 'workout'], [g.body.length, 'weigh-in'], [g.sleep.length, 'night'], [g.rhr.length, 'heart rate reading']].filter(([n]) => n).map(([n, w]) => plural(n, w)).join(', ');
+  const shelved = await putRoutes(r.spare);
+  if (!shelved) { const ids = new Set(r.spare.map((x) => x.id)); for (const e of state.cardioLog) if (ids.has(e.id)) delete e.routeKept; save(); }
+  _undo = () => { r.undo(); if (r.spare.length) dropRoute(...r.spare.map((x) => x.id).filter((id) => !state.cardioLog.some((e) => e?.id === id && e.routeKept))); }; cue('achievement');
+  const said = [[g.moves.length + g.walks.length + g.other.length, 'workout'], [g.body.length, 'weigh-in'], [g.sleep.length, 'night'], [g.rhr.length, 'heart rate reading'], [maps.length, 'map']].filter(([n]) => n).map(([n, w]) => plural(n, w)).join(', ');
   _body(`
   <div class="sum-ok">✓ Added</div><div class="imp-name">${said}</div>
+  ${shelved ? '' : '<p class="imp-note">This browser has no room for older maps, so only the 20 newest were kept.</p>'}
   <p class="imp-note">Import a newer export any time. Only what is new will be added.</p>
-  <button class="btn btn-fire btn-lg w100" onclick="closeImportDialog();navigate('${workouts.length ? (g.moves.length || g.walks.length ? 'cardio' : 'activity') : g.body.length || g.rhr.length ? 'body' : 'sleep'}')">See it</button>
+  <button class="btn btn-fire btn-lg w100" onclick="closeImportDialog();navigate('${workouts.length ? 'past' : maps.length ? 'past' : g.body.length || g.rhr.length ? 'body' : 'sleep'}')">See it</button>
   <button class="btn btn-ghost w100" onclick="importUndo()">Undo</button>`);
   window.refreshCurrentPage?.();
 };

@@ -22,7 +22,7 @@ import { AFT, bandForAge, scoreTest, scoreEvent, validateRows, eventDef } from '
 import { EXERCISES } from '../data/exercises.js';
 import { suggestNextSet } from '../engine/overload.js';
 import { programProfile } from './program-coach.js';
-import { pageHeader, sectionHead, segGroup, toast } from './ui.js';
+import { pageHeader, sectionHead, segGroup, toast, sure } from './ui.js';
 import { exThumbHTML } from './modal.js';
 import { exFacts, sessionBriefHTML } from './session-view.js';
 import { insigniaSVG, medalSVG } from './achievements.js';
@@ -589,9 +589,9 @@ window.p5LogActivity = (d) => {
   rerender();
 };
 
-window.p5Unlog = (i) => {
+window.p5Unlog = async (i) => {
   const p = P(); if (!p || !p.log[i]) return;
-  if (!confirm('Unmark this from Project 500? The workout itself stays in your history.')) return;
+  if (!await sure('Unmark this from Project 500? The workout itself stays in your history.', 'Unmark')) return;
   p.log.splice(i, 1); save(); rerender();
 };
 window.p5Move = (from, to) => {
@@ -655,10 +655,10 @@ function calendarHTML() {
 <p class="muted fs11">The calendar file sets a 15-minute reminder before each session at your chosen time. Re-export after moving sessions — your calendar app keeps its own copy.</p>`;
 }
 
-window.p5SetStart = () => {
+window.p5SetStart = async () => {
   const p = P(); const v = document.getElementById('p5-start')?.value;
   if (!E.isYMD(v)) return bad('p5-start', 'Pick a valid date.');
-  if (p.log.length && !confirm('Change the start date? Logged sessions keep their dates; the week numbers around them will shift.')) return;
+  if (p.log.length && !await sure('Change the start date? Logged sessions keep their dates; the week numbers around them will shift.', 'Change it')) return;
   p.startDate = v; save(); toast(`Program starts ${fmtDate(v)}`, { type: 'green' }); rerender();
 };
 window.p5SetTime = (v) => { const p = P(); if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(v || '')) return; p.prefs.time = v; save(); };
@@ -801,9 +801,9 @@ window.p5SaveTest = () => {
   const el = document.querySelector('[data-p5count]');
   if (el) countUp(el, Number(el.dataset.p5count), { ms: 1200 });
 };
-window.p5DelTest = (id) => {
+window.p5DelTest = async (id) => {
   const p = P(); if (!p) return;
-  if (!confirm('Delete this result?')) return;
+  if (!await sure('Delete this result?')) return;
   p.tests = p.tests.filter((t) => t.id !== id); save(); rerender();
 };
 
@@ -835,7 +835,7 @@ window.p5ImportTable = () => {
   p.tables[key] = { ...(p.tables[key] || {}), ...clean };
   save(); toast(`Table saved for ${key}: ${Object.keys(clean).length} event${Object.keys(clean).length === 1 ? '' : 's'}`, { type: 'green' }); rerender();
 };
-window.p5DropTable = () => { const p = P(); const { key } = activeTable(p); if (!key) return; if (!confirm(`Remove the imported table for ${key}?`)) return; delete p.tables[key]; save(); rerender(); };
+window.p5DropTable = async () => { const p = P(); const { key } = activeTable(p); if (!key) return; if (!await sure(`Remove the imported table for ${key}?`, 'Remove')) return; delete p.tables[key]; save(); rerender(); };
 
 // ── COMBAT FIELD TEST (optional) ─────────────────────────────────────────────
 function cftHTML(p) {
@@ -1069,8 +1069,8 @@ window.p5SetDlWork = () => {
   p.lifts.trap_dl.work = lb; p.lifts.trap_dl.manual = true;
   save(); toast(`Working weight ${formatWeight(lb)}`, { type: 'green' }); rerender();
 };
-window.p5Reset = () => {
-  if (!confirm('Remove Project 500? Its schedule, tests and check-ins are deleted. Your logged workouts, runs and activities stay.')) return;
+window.p5Reset = async () => {
+  if (!await sure('Remove Project 500? Its schedule, tests and check-ins are deleted. Your logged workouts, runs and activities stay.', 'Remove')) return;
   state.p500 = null; _tab = 'overview'; save(); rerender();
 };
 

@@ -6,6 +6,7 @@
 //   Freestyle, Overload, Equipment, Stations and the exercise page.
 // ═══════════════════════════════════════════
 
+import { coachGoal } from '../data/coach-goals.js';
 import { state, save, todayMods, setTodayMods, easyNow, setEasyWeek, getOwnedItems, setExPref, setExNote, saveWorkoutAs, formatWeight, weightUnitLabel, toDisplayWeight } from '../store.js';
 import { EXERCISES, EQUIP_ITEMS, LOCATION_PRESETS, prefOf, equipTags, needsGym, regionOf, subOf, targetsOf } from '../data/exercises.js';
 import { recovery, readyText, lastText } from '../engine/recovery.js';
@@ -186,7 +187,12 @@ export function fitToday(list, { place = true, plan = false, grow = false, light
     minutes: plan ? null : m.minutes, supersets: m.supersets, level: state.profile?.level || 'intermediate' });
 }
 // Sets to add or take from check-ins, starting again after an easier week.
-export const feelChanges = () => { const e = state.easyWeek; return setChanges(state.sessions, { since: e && e.until <= Date.now() ? e.until : 0 }); };
+// What the coach is building up is left to its own weekly review.
+export const feelChanges = () => {
+  const e = state.easyWeek, ch = setChanges(state.sessions, { since: e && e.until <= Date.now() ? e.until : 0 }), c = state.coach;
+  if (c && state.goalProgram?.id === c.planId) for (const g of coachGoal(c.goal)?.focus || []) delete ch[g];
+  return ch;
+};
 // How many more sets each muscle can take, after these, before the top of its
 // weekly range.
 const roomNow = (list) => Object.fromEntries(weekNow().map((x) => [x.id, x.hi - x.done - (list || []).reduce((a, e) => a + (EXERCISES[e.id]?.groups?.[0] === x.id ? setsOf(e) : 0), 0)]));

@@ -78,7 +78,90 @@ export function createRun({ source = 'gps', activity = 'run', goal = { kind: 'op
     cal: null,                  // treadmill calibration { k, m, raw }
     fixes: { used: 0, poor: 0, jitter: 0, jump: 0 }, maxAcc: 25, lastGood: null, gaps: 0,
     finish: null,               // { e, d, auto }
+    steps: goal.kind === 'intervals' ? planSteps(goal) : null, step: 0, stepAt: { e: 0, d: 0 }, segs: [],   // intervals: what is done, and where this step began
+    auto: false, hold: null, stopMs: 0,   // auto-pause: on or not, where it stopped, time stood still
   };
+}
+
+// ── INTERVALS ────────────────────────────────────────────────────────────────
+// goal: { kind: 'intervals', warm, cool (seconds, 0 for none), reps, work, rest }
+// where work and rest are { m } or { sec }.
+const size = (x, d) => (Number(x?.m) >= 50 && Number(x.m) <= 10000 ? { m: Math.round(Number(x.m)) } : Number(x?.sec) >= 5 && Number(x.sec) <= 3600 ? { sec: Math.round(Number(x.sec)) } : d);
+export function cleanIntervals(g) {
+  const min = (v) => Math.max(0, Math.min(3600, Math.round(Number(v) || 0)));
+  return { kind: 'intervals', warm: min(g?.warm), cool: min(g?.cool), reps: Math.max(1, Math.min(50, Math.round(Number(g?.reps) || 6))), work: size(g?.work, { m: 400 }), rest: size(g?.rest, { sec: 90 }) };
+}
+export function planSteps(goal) {
+  const g = cleanIntervals(goal), out = [];
+  if (g.warm) out.push({ k: 'warm', sec: g.warm });
+  for (let n = 1; n <= g.reps; n++) { out.push({ k: 'work', n, ...g.work }); if (n < g.reps) out.push({ k: 'rest', n, ...g.rest }); }
+  if (g.cool) out.push({ k: 'cool', sec: g.cool });
+  return out;
+}
+function endStep(run, e, d) {
+  const st = run.steps[run.step], seg = { k: st.k, ...(st.n ? { n: st.n } : {}), sec: Math.round((e - run.stepAt.e) * 10) / 10, m: Math.round(Math.max(0, d - run.stepAt.d)) };
+  run.segs.push(seg); run.step++; run.stepAt = { e, d };
+  const next = run.steps[run.step] || null, ev = [{ type: 'step', done: seg, next }];
+  if (!next && !run.finish) { run.finish = { e, d: Math.max(d, run.dist), auto: true }; ev.push({ type: 'finish', e, d: run.finish.d }); }
+  return ev;
+}
+// Steps that ended between two moments, each at the instant it did.
+function stepsBetween(run, e1, d1, e2, d2) {
+  const ev = [];
+  while (run.steps && !run.finish && run.step < run.steps.length) {
+    const st = run.steps[run.step];
+    if (st.sec) {
+      const at = run.stepAt.e + st.sec;
+      if (at > e2 + 1e-9) break;
+      ev.push(...endStep(run, at, Math.max(run.stepAt.d, e2 > e1 ? d1 + (d2 - d1) * Math.max(0, Math.min(1, (at - e1) / (e2 - e1))) : d2)));
+    } else {
+      const at = run.stepAt.d + st.m;
+      if (run.source === 'track' || at > d2 + 1e-6 || d2 <= d1) break;       // laps say when, on a track
+      ev.push(...endStep(run, Math.max(run.stepAt.e, e1 + ((at - d1) / (d2 - d1)) * (e2 - e1)), at));
+    }
+  }
+  return ev;
+}
+// "Next": on a track it is how a distance step ends, credited with its length;
+// anywhere else it cuts the step short.
+export function nextStep(run, now) {
+  if (!run.steps || run.finish || run.pausedAt != null || run.step >= run.steps.length) return [];
+  const st = run.steps[run.step], e = elapsed(run, now);
+  if (run.source === 'treadmill') run.dist = Math.max(run.dist, beltAt(run, e).d);
+  if (run.source === 'track' && st.m) { run.dist += st.m; run.hist.push({ e, d: run.dist }); }
+  return endStep(run, e, run.dist);
+}
+// What is left of this step: { st, sec } or { st, m }.
+export function stepLeft(run, now) {
+  const st = run.steps?.[run.step]; if (!st) return null;
+  return st.sec ? { st, sec: Math.max(0, run.stepAt.e + st.sec - elapsed(run, now)) } : { st, m: Math.max(0, run.stepAt.d + st.m - run.dist) };
+}
+
+// ── AUTO-PAUSE ───────────────────────────────────────────────────────────────
+// Standing still is no counted distance for a while with fixes still arriving
+// (no fixes is a tunnel, not a stop). The clock goes back to when it began, and
+// on setting off again the first metres are counted from where it stopped.
+const STILL = { run: 8, ride: 8, walk: 20, hike: 25 };
+const lately = (run) => { const h = run.hist; return h.length > 1 && h.at(-1).e > h[0].e ? Math.max(0.6, (h.at(-1).d - h[0].d) / (h.at(-1).e - h[0].e)) : 1.4; };
+export function checkStop(run, now) {
+  if (!run.auto || run.source !== 'gps' || run.steps || run.finish || run.pausedAt != null || !run.last || run.fixes.used < 3) return [];
+  const e = elapsed(run, now), still = e - Math.max(run.last.e, run.goE || 0);   // counted afresh once moving again
+  if (run.lastGood == null || e - run.lastGood > 6 || still < (STILL[run.activity] || 8)) return [];
+  const from = Math.max(run.last.e, run.goE || 0) + Math.min(still, 5 / lately(run));
+  run.pausedAt = now - (e - from) * 1000;
+  run.hold = { x: run.last.x, y: run.last.y, far: 0 };
+  return [{ type: 'stopped' }];
+}
+function moveOn(run, zx, zy, acc, t) {
+  const d = Math.hypot(zx - run.hold.x, zy - run.hold.y);
+  if (d <= Math.max(15, 1.5 * acc + 8)) { run.hold.far = 0; return []; }
+  if (++run.hold.far < 2) return [];                     // one stray fix is not setting off
+  const back = Math.min((t - run.pausedAt) / 1000, d / lately(run)) * 1000, stood = Math.max(0, t - back - run.pausedAt);
+  run.pausedMs += stood; run.stopMs = (run.stopMs || 0) + stood; run.pausedAt = null;
+  const e = toElapsed(run, t);
+  run.last = { ...run.last, x: run.hold.x, y: run.hold.y, e: Math.max(run.last.e, e - back / 1000) };
+  run.kf = { e, x: kfInit(zx, acc), y: kfInit(zy, acc) }; run.lastGood = run.goE = e; run.hold = null;
+  return [{ type: 'moving' }];
 }
 
 export const elapsed = (run, now) => Math.max(0, ((run.pausedAt ?? now) - run.t0 - run.pausedMs) / 1000);
@@ -88,6 +171,7 @@ export function pause(run, now) { if (run.pausedAt == null && !run.finish) run.p
 export function resume(run, now) {
   if (run.pausedAt == null) return;
   run.pausedMs += now - run.pausedAt;
+  run.hold = null;
   run.pausedAt = null;
   if (run.source === 'gps') run.kf = null;             // re-seed: no distance for what happened while paused
 }
@@ -96,7 +180,7 @@ export function resume(run, now) {
 // passed, and the goal distance — each timed by interpolation, so a finish is
 // the moment the distance was reached, not whenever the next fix happened.
 function crossings(run, e1, d1, e2, d2) {
-  const ev = [];
+  const ev = stepsBetween(run, e1, d1, e2, d2);
   if (d2 <= d1) return ev;
   const at = (target) => e1 + ((target - d1) / (d2 - d1)) * (e2 - e1);
   let next = (run.splits.length + 1) * run.splitM;
@@ -160,6 +244,7 @@ export function addFix(run, fix, now = fix.t) {
   if (acc > run.maxAcc) { run.fixes.poor++; return []; }
   const [zx, zy] = toLocal(run, fix.lat, fix.lon);
   const r = Math.max(9, acc * acc);
+  if (run.pausedAt != null && run.hold) return moveOn(run, zx, zy, acc, fix.t);
   // While paused (or before the first fix) the filter re-seeds: nothing that
   // happens then may become distance.
   if (run.pausedAt != null || !run.kf || e - run.kf.e > 30) {
@@ -330,6 +415,12 @@ export function calibrate(run, actualM) {
 
 // Time goals end on the clock.
 export function checkTime(run, now) {
+  if (run.steps && !run.finish && run.pausedAt == null) {
+    // Distance is counted a few metres at a time, so a step that ends on the
+    // clock takes in what has been covered since the last of it.
+    const e = elapsed(run, now), idle = run.source === 'gps' && run.last ? Math.min(9, Math.max(0, e - run.last.e) * lately(run)) : 0;
+    return stepsBetween(run, e, run.dist + idle, e, run.dist + idle);
+  }
   if (run.finish || run.goal.kind !== 'time' || !run.autoFinish) return [];
   const e = elapsed(run, now);
   if (e < run.goal.sec) return [];
@@ -345,6 +436,7 @@ export function finishNow(run, now) {
   // `now` can be a moment ago (the start of a held press), but never before
   // the last split or lap.
   const e = Math.max(elapsed(run, now), run.splits[run.splits.length - 1]?.e || 0, run.laps?.[run.laps.length - 1] || 0);
+  if (run.steps && run.step < run.steps.length && e - run.stepAt.e >= 5 && run.steps[run.step].k !== 'rest') run.segs.push({ k: run.steps[run.step].k, n: run.steps[run.step].n, sec: Math.round((e - run.stepAt.e) * 10) / 10, m: Math.round(Math.max(0, run.dist - run.stepAt.d)), cut: true });
   const atMark = run.source === 'track' && run.goal.kind === 'distance' && run.dist < run.goal.m && run.goal.m - run.dist < run.lapM;
   run.finish = { e, d: atMark ? run.goal.m : run.dist, auto: false };
   return run.finish;
@@ -376,18 +468,27 @@ export function splitTimes(run) {
 export function result(run) {
   const f = run.finish || { e: 0, d: run.dist };
   return { distM: Math.round(f.d * 10) / 10, sec: Math.round(f.e * 10) / 10, paceSecPerM: f.d > 0 ? f.e / f.d : null,
-           splits: splitTimes(run), climbM: climbM(run), goalDone: run.goal.kind === 'distance' ? f.d >= run.goal.m - 0.5 : run.goal.kind === 'time' ? f.e >= run.goal.sec - 0.5 : null };
+           splits: splitTimes(run), climbM: climbM(run), stopSec: Math.round((run.stopMs || 0) / 1000), ...(run.steps ? { reps: run.segs } : {}), goalDone: run.goal.kind === 'distance' ? f.d >= run.goal.m - 0.5 : run.goal.kind === 'time' ? f.e >= run.goal.sec - 0.5 : run.steps ? run.step >= run.steps.length : null };
 }
 
 // ── ROUTE ────────────────────────────────────────────────────────────────────
 // Douglas–Peucker on a local flat projection, so a run of hundreds of points
 // stores as a few hundred bytes while keeping its shape.
+// A loop, not Math.min(...list): years of routes are more points than a call
+// can take as arguments.
+function boundsOf(xy) {
+  const b = [Infinity, -Infinity, Infinity, -Infinity];
+  for (const [x, y] of xy) { if (x < b[0]) b[0] = x; if (x > b[1]) b[1] = x; if (y < b[2]) b[2] = y; if (y > b[3]) b[3] = y; }
+  return b;
+}
 function project(points) {
   if (!points.length) return [];
   const lat0 = rad(points[0][0]);
   return points.map(([la, lo]) => [rad(lo) * Math.cos(lat0) * R_EARTH, rad(la) * R_EARTH]);
 }
-export function simplify(points, tol = 5, max = 250) {
+// `every` keeps a point at least that many metres apart along the way as well:
+// a straight road needs two for its shape but many for its pace.
+export function simplify(points, tol = 5, max = 250, every = 0) {
   if (!Array.isArray(points) || points.length <= 2) return points || [];
   const xy = project(points);
   const keep = new Uint8Array(points.length); keep[0] = keep[points.length - 1] = 1;
@@ -396,6 +497,7 @@ export function simplify(points, tol = 5, max = 250) {
     const t = L ? Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / L)) : 0;
     return Math.hypot(p[0] - (a[0] + t * dx), p[1] - (a[1] + t * dy));
   };
+  if (every > 0) { let at = points[0][3] || 0; points.forEach((p, i) => { if (p[3] - at >= every) { keep[i] = 1; at = p[3]; } }); }
   const stack = [[0, points.length - 1]];
   while (stack.length) {
     const [i, j] = stack.pop();
@@ -404,17 +506,43 @@ export function simplify(points, tol = 5, max = 250) {
     if (best > 0) { keep[best] = 1; stack.push([i, best], [best, j]); }
   }
   let out = points.filter((_, i) => keep[i]);
-  if (out.length > max) return simplify(points, tol * 2, max);
+  if (out.length > max && tol < 5000) return simplify(points, tol * 2, max, every);
   // Position to 1e-5° (~1 m); time, distance and altitude ride along as-is.
   return out.map((p) => [Math.round(p[0] * 1e5) / 1e5, Math.round(p[1] * 1e5) / 1e5, ...p.slice(2)]);
+}
+// Metres apart that leaves about seventy points for the charts.
+export const chartEvery = (distM) => Math.max(20, distM / 70);
+
+// Pace and height along a route, smoothed: pace over the stretch around each
+// point rather than between two fixes, height as the median of its neighbours.
+// Returns [{ d, pace (s per m), alt }], or null when the route has no times.
+export function profile(route, n = 60) {
+  const p = (route || []).filter((x) => x.length >= 4 && Number.isFinite(x[2]) && Number.isFinite(x[3]));
+  const total = p.length ? p.at(-1)[3] - p[0][3] : 0;
+  if (p.length < 8 || total < 200 || !(p.at(-1)[2] > p[0][2])) return null;
+  const timeAt = (d) => { let i = 1; while (i < p.length - 1 && p[i][3] < d) i++; const [a, b] = [p[i - 1], p[i]], k = b[3] > a[3] ? (d - a[3]) / (b[3] - a[3]) : 0; return a[2] + (b[2] - a[2]) * Math.max(0, Math.min(1, k)); };
+  const has = p.filter((x) => x.length > 4 && Number.isFinite(x[4])).length >= p.length * 0.8, w = Math.max(60, total / 24), out = [];
+  for (let i = 0; i <= n; i++) {
+    const d = p[0][3] + (total * i) / n, a = Math.max(p[0][3], d - w), b = Math.min(p.at(-1)[3], d + w);
+    const near = has ? p.map((x) => [Math.abs(x[3] - d), x[4]]).filter((x) => Number.isFinite(x[1])).sort((x, y) => x[0] - y[0]).slice(0, 5).map((x) => x[1]).sort((x, y) => x - y) : [];
+    out.push({ d: d - p[0][3], pace: (timeAt(b) - timeAt(a)) / (b - a), alt: near.length ? near[near.length >> 1] : null });
+  }
+  return out;
+}
+// Climb from a route's heights. Small ups and downs are the phone, not the
+// hill, so a rise counts once it passes five metres.
+export function routeClimb(route) {
+  const pr = profile(route, 80); if (!pr || pr[0].alt == null) return 0;
+  let low = pr[0].alt, up = 0;
+  for (const { alt } of pr) { if (alt < low) low = alt; else if (alt - low >= 5) { up += alt - low; low = alt; } }
+  return Math.round(up);
 }
 // SVG path for a route, fitted into w×h with padding; north up.
 export function routePath(points, w = 300, h = 180, pad = 10) {
   const pts = (Array.isArray(points) ? points : []).filter((p) => Array.isArray(p) && Number.isFinite(+p[0]) && Number.isFinite(+p[1])).map((p) => [+p[0], +p[1]]);
   if (pts.length < 2) return null;
   const xy = project(pts);
-  const xs = xy.map((p) => p[0]), ys = xy.map((p) => p[1]);
-  const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
+  const [minX, maxX, minY, maxY] = boundsOf(xy);
   const s = Math.min((w - 2 * pad) / Math.max(1, maxX - minX), (h - 2 * pad) / Math.max(1, maxY - minY));
   const ox = (w - (maxX - minX) * s) / 2, oy = (h - (maxY - minY) * s) / 2;
   const P = xy.map(([x, y]) => [ox + (x - minX) * s, h - (oy + (y - minY) * s)]);
@@ -431,7 +559,7 @@ export const bestKey = (goalId, source, activity = 'run') => `${goalId}:${source
 export function bests(entries) {
   const out = {};
   for (const e of entries || []) {
-    if (!e || !e.goalDone || e.goal?.kind !== 'distance' || !ALL_DISTANCES.some((d) => d.id === e.goal.id)) continue;
+    if (!e || !e.goalDone || e.stopSec > 0 || e.goal?.kind !== 'distance' || !ALL_DISTANCES.some((d) => d.id === e.goal.id)) continue;
     const sec = Number(e.timeSec);
     if (!(sec > 0)) continue;
     const key = bestKey(e.goal.id, e.source, e.activity || 'run');
@@ -469,8 +597,7 @@ export function fitView(points, w, h, pad = 24, maxZ = 17) {
   const pts = validPts(points);
   if (!pts.length || !(w > 0) || !(h > 0)) return null;
   const xy = pts.map((p) => worldXY(+p[0], +p[1], 0));
-  const xs = xy.map((p) => p[0]), ys = xy.map((p) => p[1]);
-  const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
+  const [minX, maxX, minY, maxY] = boundsOf(xy);
   let z = maxZ;
   while (z > MAP_MIN_Z && ((maxX - minX) * 2 ** z > w - 2 * pad || (maxY - minY) * 2 ** z > h - 2 * pad)) z--;
   return { z, cx: ((minX + maxX) / 2) * 2 ** z, cy: ((minY + maxY) / 2) * 2 ** z };
@@ -675,8 +802,7 @@ export function fitRoutes(routes, x, y, w, h) {
   const lat0 = rad(rs[0][0][0]);
   const xy = rs.map((r) => r.map(([la, lo]) => [rad(+lo) * Math.cos(lat0) * R_EARTH, rad(+la) * R_EARTH]));
   const all = xy.flat();
-  const xs = all.map((p) => p[0]), ys = all.map((p) => p[1]);
-  const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
+  const [minX, maxX, minY, maxY] = boundsOf(all);
   const s = Math.min(w / Math.max(1, maxX - minX), h / Math.max(1, maxY - minY));
   const ox = x + (w - (maxX - minX) * s) / 2, oy = y + (h - (maxY - minY) * s) / 2;
   return xy.map((r) => r.map(([px, py]) => [ox + (px - minX) * s, oy + (maxY - py) * s]));

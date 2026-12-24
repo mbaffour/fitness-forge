@@ -15,6 +15,7 @@ import { renderFasting, scheduleFastingTimer } from './components/fasting.js';
 import { renderSleep, scheduleSleepCharts } from './components/sleep.js';
 import { renderActivity, scheduleActivityCharts } from './components/activity.js';
 import { scheduleCardioCharts } from './components/cardio-log.js';
+import { renderPast, schedulePast } from './components/past.js';
 import { renderAnalytics, scheduleAnalyticsCharts } from './components/analytics.js';
 import { renderHIIT, scheduleHIITCharts } from './components/hiit.js';
 import { renderTimer, scheduleTimerPage } from './components/interval-timer.js';
@@ -39,6 +40,7 @@ import {
 import { generateProgram } from './engine/generator.js';
 import { EXERCISES } from './data/exercises.js';
 import { guard, emptyVault } from './components/vault.js';
+import { renderCoach } from './components/coach.js';
 import { renderMyPlans, openShared } from './components/my-plans.js';
 import { renderReview } from './components/review.js';
 import { codeIn } from './engine/share-link.js';
@@ -194,9 +196,11 @@ const PAGE_META = {
   activity:     { label: 'Activity',     icon: '⚑' },
   body:         { label: 'Body & Metrics', icon: '◉' },
   history:      { label: 'Workouts',     icon: '≡' },
+  past:         { label: 'Past activities', icon: '📍' },
   cardio:       { label: 'Cardio',       icon: '≡' },
   achievements: { label: 'Rank & Awards', icon: '★' },
   review:       { label: 'In review',    icon: '◷' },
+  coach:        { label: 'Coach',        icon: '🎯' },
   myplans:      { label: 'My plans',     icon: '✎' },
   analytics:    { label: 'Analytics',    icon: '◎' },
   progress:     { label: 'Progress',     icon: '↑' },
@@ -211,11 +215,11 @@ const HUBS = [
   // and nothing said what they had in common. Three sections by intent —
   // follow a plan, build a session now, or reach for a tool.
   { id: 'train',    label: 'Train',    icon: 'dumbbell', groups: [
-      { id: 'plans', label: 'Plans', pages: ['workout','myplans','programs','project500','overload','schedule'] },
+      { id: 'plans', label: 'Plans', pages: ['workout','coach','myplans','programs','project500','overload','schedule'] },
       { id: 'build', label: 'Build', pages: ['bodymap','stations','equipment','freestyle','calisthenics','hiit'] },
       { id: 'tools', label: 'Tools', pages: ['run','timer','library'] },
     ] },
-  { id: 'log',      label: 'Log',      icon: 'clipboard-list', pages: ['history','cardio','activity','body','nutrition','sleep','fasting'] },
+  { id: 'log',      label: 'Log',      icon: 'clipboard-list', pages: ['history','past','cardio','activity','body','nutrition','sleep','fasting'] },
   { id: 'progress', label: 'Progress', icon: 'trending-up', pages: ['progress','analytics','review','achievements'] },
   { id: 'profile',  label: 'Profile',  icon: 'settings', pages: ['settings'] },
 ];
@@ -256,11 +260,13 @@ const PAGES = {
   activity:     { render: renderActivity     },
   body:         { render: renderBodyStats    },
   history:      { render: renderHistory      },
+  past:         { render: renderPast         },
   cardio:       { render: renderCardio       },
   achievements: { render: renderAchievements },
   analytics:    { render: renderAnalytics    },
   progress:     { render: renderProgress     },
   settings:     { render: renderSettings     },
+  coach:        { render: renderCoach        },
   myplans:      { render: renderMyPlans      },
   review:       { render: renderReview       },
 };
@@ -314,6 +320,7 @@ const CHART_PAGES = {
   sleep:      scheduleSleepCharts,
   fasting:    scheduleFastingTimer,
   activity:   scheduleActivityCharts,
+  past:       schedulePast,
   cardio:     scheduleCardioCharts,
   analytics:  scheduleAnalyticsCharts,
   hiit:       scheduleHIITCharts,
@@ -408,7 +415,7 @@ const PAGE_LABELS = {
   nutrition:    'Nutrition',    fasting:      'Fasting',
   sleep:        'Sleep',        activity:     'Activity',
   body:         'Body & Metrics', cardio:       'Cardio',
-  history:      'Workouts',
+  history:      'Workouts',     past:         'Past activities',
   achievements: 'Rank & Awards', analytics:    'Analytics',
   progress:     'Progress',     settings:     'Settings',
   myplans:      'My plans',     review:       'In review',
@@ -671,6 +678,7 @@ function refreshCurrentPage() {
 window.refreshCurrentPage = refreshCurrentPage;
 
 window.goBack = () => {
+  if (currentPage === 'past' && window.pastBack()) return;
   if (!navHistory.length) return;
   navigate(navHistory.pop(), false);
 };
