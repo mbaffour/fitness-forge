@@ -5,7 +5,7 @@
 import { carriesOwnWeight } from '../engine/overload.js';
 import { state, save, formatWeight, weightUnitLabel } from '../store.js';
 import { summary, enabled as gamifyEnabled, TIERS, XP, STREAK_MILESTONES, tonnageEquivalent, RANKS, flameTier, FLAME_TIERS, titleFor, TITLE_ID_RE } from '../engine/gamify.js';
-import { sectionHead, toast, icon } from './ui.js';
+import { sectionHead, toast, icon, dayWord } from './ui.js';
 import { cue } from './feedback.js';
 import { medalSrc } from '../data/medals.js';
 import { EXERCISES } from '../data/exercises.js';
@@ -98,21 +98,11 @@ ${_dailyCardHTML(G)}
 ${recordsHTML()}
 
 <!-- FIRST-TIME MILESTONES -->
-<div class="sec-head" style="margin-bottom:16px">Firsts</div>
-<div class="achievement-grid">
-  ${ALL_ACHIEVEMENTS.map(a => {
-    const unlocked = unlockedIds.has(a.id);
-    const achieved = achievements.find(ua => ua.id === a.id);
-    return `
-    <div class="achievement-badge ${unlocked ? 'unlocked' : 'locked'}">
-      <div class="badge-icon">${unlocked ? a.icon : '🔒'}</div>
-      <div class="badge-label">${a.label}</div>
-      <div class="badge-desc">${a.desc}</div>
-      ${achieved ? `<div class="badge-date">${new Date(achieved.unlockedAt).toLocaleDateString('en-US',{month:'short',day:'numeric'})}</div>` : ''}
-    </div>
-    `;
-  }).join('')}
-</div>
+${(() => {
+    const got = ALL_ACHIEVEMENTS.filter((a) => unlockedIds.has(a.id)), left = ALL_ACHIEVEMENTS.length - got.length, when = (a) => { const t = achievements.find((x) => x.id === a.id)?.unlockedAt; return t ? dayWord(t) : 'Done'; };
+    const line = (a, on) => `<div class="first-row${on ? '' : ' is-left'}"><i>${a.icon}</i><span><b>${a.label}</b><small>${a.desc}</small></span><em>${on ? when(a) : ''}</em></div>`;
+    return `<section class="card firsts"><div class="card-head"><h2>Firsts</h2><span class="dim fs14">${got.length} of ${ALL_ACHIEVEMENTS.length}</span></div>${got.map((a) => line(a, true)).join('')}${left ? `<details><summary>${left} still to come ${icon('chevron-right')}</summary>${ALL_ACHIEVEMENTS.filter((a) => !unlockedIds.has(a.id)).map((a) => line(a, false)).join('')}</details>` : ''}</section>`;
+  })()}
 `;
 }
 

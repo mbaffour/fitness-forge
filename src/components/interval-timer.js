@@ -361,11 +361,7 @@ function setupHTML() {
   <p class="muted fs13 it-about">${ABOUT[mode]}</p>
   <div class="it-presets">${PRESETS[mode].map(([name], i) => `<button class="seg-btn" onclick="itPreset(${i})">${name}</button>`).join('')}</div>
   <div class="it-fields">${fieldHTML(mode, c)}</div>
-  <div class="it-summary">
-    ${mode === 'stopwatch' ? '<span class="muted fs12">Counts up from zero</span>'
-      : `<span class="mono">${fmt(total)}</span><span class="muted fs12">total, including a ${PREP}s get-ready</span>`}
-  </div>
-  <button class="btn btn-fire it-start" onclick="itStart()">▶ Start ${MODES.find((m) => m.id === mode).label}</button>
+  <button class="btn btn-fire btn-lg w100 it-start" onclick="itStart()">Start${mode === 'stopwatch' ? '' : `, ${fmt(total)}`}</button>
 </div>`;
 }
 
@@ -426,7 +422,7 @@ function doneHTML() {
 
 export function renderTimer() {
   return `
-${pageHeader('Timer', { eyebrow: 'Train', sub: 'Tabata, EMOM, AMRAP, intervals, a stopwatch and a countdown — with sound and haptics' })}
+${pageHeader('Timer')}
 <div id="it-root">${!R ? setupHTML() : R.done ? doneHTML() : runHTML()}</div>`;
 }
 

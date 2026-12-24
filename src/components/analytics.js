@@ -171,20 +171,16 @@ export function muscleLoadData(mode = 'balance') {
 
 function _muscleMapHTML() {
   const data = _muscleMap(_mmMode);
-  const cells = data.map(g => `
-    <div class="mm-cell" title="${g.label}" style="--chip:${g.color};--fill:${g.pct.toFixed(3)}">
-      <span class="mm-ic">${g.icon}</span>
-      <span class="mm-name">${g.label}</span>
-      <span class="mm-bar"><i style="width:${Math.round(g.pct * 100)}%"></i></span>
-    </div>`).join('');
+  const none = data.filter((g) => !(g.pct >= 0.005)).map((g) => g.label.toLowerCase());
+  const cells = data.filter((g) => g.pct >= 0.005).sort((a, b) => b.pct - a.pct).map((g) => `<div class="mm-row"><span>${g.label}</span><span class="mm-bar"><i style="width:${Math.round(g.pct * 100)}%"></i></span><b>${Math.round(g.pct * 100)}%</b></div>`).join('');
   const modes = [['balance', 'Balance'], ['fatigue', 'Fatigue'], ['strength', 'Strength']];
   return `
   <div class="seg" style="margin-bottom:12px">
     ${modes.map(([id, lbl]) => `<button class="seg-btn ${_mmMode === id ? 'active' : ''}" onclick="setMuscleMapMode('${id}')">${lbl}</button>`).join('')}
   </div>
   ${renderBodyFigures(data)}
-  <div class="mm-grid" style="margin-top:16px">${cells}</div>
-  <div class="dim fs11" style="margin-top:10px">${_mmMode === 'balance' ? 'Total training volume per muscle group.' : _mmMode === 'fatigue' ? 'Volume in the last 4 days — high = recently hammered.' : 'Best estimated 1RM reached per group.'}</div>`;
+  <div class="mm-rows">${cells}</div>${none.length ? `<p class="dim fs14" style="margin-top:12px">${cells ? 'Nothing yet for' : 'Nothing logged yet for'} ${none.join(', ')}.</p>` : ''}
+  <div class="dim fs11" style="margin-top:10px">${_mmMode === 'balance' ? 'Everything lifted so far, against the muscle with the most.' : _mmMode === 'fatigue' ? 'Lifted in the last 4 days, against the muscle with the most.' : 'Your best estimated single in each muscle, against the highest.'}</div>`;
 }
 
 // ── PUSH / PULL BALANCE ─────────────────────────────────────────────────────
@@ -227,7 +223,7 @@ function _ppVerdict(half, push, pull) {
   if (total < _PP_MIN_SETS) return { tone: 'dim', text: `Not enough ${half}-body sets yet to judge — ${total} in ${_PP_DAYS} days.`, fix: null };
   const r = pull ? push / pull : Infinity;
   if (half === 'upper') {
-    if (r > 1.5) return { tone: 'warn', text: 'Pressing is outrunning pulling. Over time that rounds the shoulders forward — add rows and pull-ups.', fix: ['back'] };
+    if (r > 1.5) return { tone: 'warn', text: 'You press a good deal more than you pull. Rows and pull-ups even it out.', fix: ['back'] };
     if (r < 0.67) return { tone: 'ok', text: 'Pull-heavy. That is the safe side to err on for shoulder health.', fix: null };
     return { tone: 'ok', text: 'Balanced.', fix: null };
   }
@@ -405,7 +401,7 @@ function _computeCorrelations() {
       const goodRPE = goodSleepSessions.reduce((a,s) => a + (s.rpe || 7), 0) / goodSleepSessions.length;
       const poorRPE = poorSleepSessions.reduce((a,s) => a + (s.rpe || 7), 0) / poorSleepSessions.length;
       if (goodRPE > poorRPE + 0.3) {
-        insights.push({ icon: '💤', title: 'Sleep boosts performance', desc: `On nights with 8h+ sleep your workout RPE averages ${goodRPE.toFixed(1)} vs ${poorRPE.toFixed(1)} on poor sleep nights.` });
+        insights.push({ icon: '💤', title: 'Sleep and effort', desc: `On nights with 8h+ sleep your workout RPE averages ${goodRPE.toFixed(1)} vs ${poorRPE.toFixed(1)} on poor sleep nights.` });
       }
     }
   }
@@ -436,7 +432,7 @@ function _computeCorrelations() {
         return r >= 0.85 && r <= 1.15;
       }).length / daysAfterFast.length * 100;
       if (avgAdherence >= 60) {
-        insights.push({ icon: '⏱', title: 'Fasting improves nutrition', desc: `${Math.round(avgAdherence)}% of days following a completed fast hit your calorie target.` });
+        insights.push({ icon: '⏱', title: 'After a fast', desc: `You were within your calorie target on ${Math.round(avgAdherence)}% of the days after a completed one.` });
       }
     }
   }

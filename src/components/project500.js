@@ -23,7 +23,7 @@ import { AFT, bandForAge, scoreTest, scoreEvent, validateRows, eventDef } from '
 import { EXERCISES } from '../data/exercises.js';
 import { suggestNextSet } from '../engine/overload.js';
 import { programProfile } from './program-coach.js';
-import { pageHeader, sectionHead, segGroup, toast, sure } from './ui.js';
+import { pageHeader, sectionHead, segGroup, toast, sure, sheet, icon } from './ui.js';
 import { exThumbHTML } from './modal.js';
 import { exFacts, sessionBriefHTML } from './session-view.js';
 import { insigniaSVG, medalSVG } from './achievements.js';
@@ -541,7 +541,7 @@ window.p5Timer = (work, rest, rounds) => {
   toast(`Timer set: ${rounds} × ${E.fmtTime(work)} work / ${E.fmtTime(rest)} rest`, { type: 'green' });
 };
 
-function bad(id, msg) { const el = document.getElementById(id); el?.classList.add('input-error'); setTimeout(() => el?.classList.remove('input-error'), 500); toast(msg, { type: 'danger' }); cue('error'); }
+function bad(id, msg) { const el = document.getElementById(id), shut = el?.closest('details:not([open])'); if (shut) shut.open = true; el?.scrollIntoView?.({ block: 'center' }); el?.classList.add('input-error'); setTimeout(() => el?.classList.remove('input-error'), 500); toast(msg, { type: 'danger' }); cue('error'); }
 const whenOn = (d) => { const now = new Date(); return d === today() ? now.toISOString() : new Date(`${d}T${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}:00`).toISOString(); };
 
 window.p5LogRun = (d) => {
@@ -942,66 +942,65 @@ function setupHTML(first) {
   const tg = p.targets || {};
   const { table } = activeTable(p);
   const eq = p.prefs.equip || {};
-  const chk = (k, l) => `<label class="p5-check"><input type="checkbox" id="p5e-${k}" ${eq[k] !== false ? 'checked' : ''}> ${l}</label>`;
+  const chk = (k, l) => `<button type="button" class="seg-btn${eq[k] !== false ? ' active' : ''}" aria-pressed="${eq[k] !== false}" id="p5e-${k}" onclick="p5Kit(this)">${l}</button>`;
   const numIn = (id, v, attrs = '') => `<input id="${id}" class="p5-in" type="number" inputmode="decimal" ${attrs} value="${v ?? ''}">`;
+  const time = (id, v, ph = 'm:ss') => `<input id="${id}" class="p5-in" placeholder="${ph}" inputmode="numeric" data-mss value="${v ? E.fmtTime(v) : ''}">`;
+  const cm = b.height ?? (prof.height >= 100 && prof.height <= 250 ? Math.round(prof.height) : '');
+  const has = (n) => (n ? `${n} filled in` : 'Optional');
+  const part = (id, title, n, note, inner) => `<details class="p5-part" id="${id}"><summary><span>${title}</span><em>${has(n)}</em>${icon('chevron-right')}</summary>${note ? `<p class="dim fs14">${note}</p>` : ''}${inner}</details>`;
   return `
 <div class="card p5-setup">
-  ${first ? '<div class="label">Set up your program</div><p class="muted fs12">Every field is optional except the start date. Skip anything you have not measured — nothing is ever filled in for you, and you can add results later on Tests.</p>' : ''}
-  <h3 class="p5-h3">Program</h3>
+  ${first ? '<h2>Set it up</h2>' : ''}
   <div class="p5-fields">
-    <label>Start date<input type="date" id="p5u-start" class="p5-in" value="${p.startDate}"></label>
-    <label>Preferred session time<input type="time" id="p5u-time" class="p5-in" value="${esc(p.prefs.time)}"></label>
-    <label>Saturday default<select id="p5u-sat" class="p5-in"><option value="military" ${p.prefs.sat !== 'soccer' ? 'selected' : ''}>Military conditioning</option><option value="soccer" ${p.prefs.sat === 'soccer' ? 'selected' : ''}>Soccer</option></select></label>
-    <label>Scoring standard<select id="p5u-std" class="p5-in">${Object.entries(AFT.standards).map(([k, s]) => `<option value="${k}" ${p.standard.std === k ? 'selected' : ''}>${s.label}</option>`).join('')}</select></label>
-    <label>Sex (for general tables)<select id="p5u-sex" class="p5-in"><option value="">—</option><option value="male" ${sex === 'male' ? 'selected' : ''}>Male</option><option value="female" ${sex === 'female' ? 'selected' : ''}>Female</option></select></label>
-    <label>Age band<select id="p5u-band" class="p5-in"><option value="">—</option>${AFT.ageBands.map((x) => `<option ${band === x ? 'selected' : ''}>${x}</option>`).join('')}</select></label>
+    <label>Starts on<input type="date" id="p5u-start" class="p5-in" value="${p.startDate}"></label>
+    <label>Usual time<input type="time" id="p5u-time" class="p5-in" value="${esc(p.prefs.time)}"></label>
+    <label>Saturdays<select id="p5u-sat" class="p5-in"><option value="military" ${p.prefs.sat !== 'soccer' ? 'selected' : ''}>Military conditioning</option><option value="soccer" ${p.prefs.sat === 'soccer' ? 'selected' : ''}>Soccer</option></select></label>
   </div>
-  <div class="p5-equip"><span class="label">Equipment you can use</span>${chk('trapbar', 'Trap / hex bar')}${chk('sled', 'Sled')}${chk('pool', 'Pool')}${chk('dumbbells', 'Dumbbells')}</div>
-  <h3 class="p5-h3">Body + recovery <span class="muted fs11">(optional)</span></h3>
-  <div class="p5-fields">
-    <label>Body weight (${weightUnitLabel()})${numIn('p5u-weight', b.weight ? toDisplayWeight(b.weight) : lastW ? toDisplayWeight(lastW.weight) : '', 'min="50" step="0.1"')}</label>
-    <label>Height (cm)${numIn('p5u-height', b.height ?? (prof.height >= 100 && prof.height <= 250 ? Math.round(prof.height) : ''), 'min="100" max="250"')}</label>
-    <label>Waist (in)${numIn('p5u-waist', b.waist, 'min="15" max="100" step="0.1"')}</label>
-    <label>Resting heart rate${numIn('p5u-rhr', b.rhr, 'min="25" max="150"')}</label>
-    <label>Max heart rate (if known)${numIn('p5u-mhr', b.maxHr, 'min="100" max="230"')}</label>
-    <label>Current running<select id="p5u-run" class="p5-in"><option value="">—</option>${RUN_LEVELS.map((r) => `<option value="${r.id}" ${b.runLevel === r.id ? 'selected' : ''}>${esc(r.label)}</option>`).join('')}</select></label>
-    <label class="p5-wide">Injuries or limitations<input id="p5u-inj" class="p5-in" maxlength="500" value="${esc(b.injuries || '')}"></label>
-  </div>
-  <h3 class="p5-h3">Performance baseline <span class="muted fs11">(optional — spread over several days)</span></h3>
-  <p class="muted fs12">Don’t max out on a lift you are not practised at. For the deadlift, give a weight you can lift <b>safely for 3 good reps</b> — not a true max. Leave blanks for anything you have not done; the program starts conservatively and the first event checks fill them in.</p>
-  <div class="p5-fields">
-    <label>Safe 3-rep trap-bar deadlift (${weightUnitLabel()})${numIn('p5u-dl3', b.dl3 ? toDisplayWeight(b.dl3) : '', `min="0" step="${weightInputStep()}"`)}</label>
-    <label>Hand-release push-ups (2 min)${numIn('p5u-hrp', b.hrp, 'min="0" max="300" inputmode="numeric"')}</label>
-    <label>Plank max (m:ss)<input id="p5u-plk" class="p5-in" placeholder="2:00" inputmode="numeric" data-mss value="${b.plk ? E.fmtTime(b.plk) : ''}"></label>
-    <label>2-mile run (m:ss)<input id="p5u-tmr" class="p5-in" placeholder="18:30" inputmode="numeric" data-mss value="${b.tmr ? E.fmtTime(b.tmr) : ''}"></label>
-    <label>Sprint-drag-carry (m:ss)<input id="p5u-sdc" class="p5-in" placeholder="2:20" inputmode="numeric" data-mss value="${b.sdc ? E.fmtTime(b.sdc) : ''}"></label>
-  </div>
-  <h3 class="p5-h3">Your targets <span class="muted fs11">(optional — the year’s finish line)</span></h3>
-  <p class="muted fs12">Set where each event should end up. Phase milestones are worked out from your own starting point: each phase closes a quarter of the gap. Leave a target blank to use the 100-point value from a loaded scoring table.</p>
-  <div class="p5-fields">
+  <div class="p5-equip"><span>What you can use</span><div class="snd-chips" role="group" aria-label="What you can use">${chk('trapbar', 'Trap bar')}${chk('sled', 'Sled')}${chk('pool', 'Pool')}${chk('dumbbells', 'Dumbbells')}</div></div>
+  ${part('p5p-now', 'Where you are now', [b.dl3, b.hrp, b.plk, b.tmr, b.sdc].filter(Boolean).length, 'Leave out what you have not measured. The program starts gently and the first tests fill it in. For the deadlift, give a weight you can lift <b>safely for 3 good reps</b>, not a true max.', `<div class="p5-fields">
+    <label>Trap-bar deadlift, 3 safe reps (${weightUnitLabel()})${numIn('p5u-dl3', b.dl3 ? toDisplayWeight(b.dl3) : '', `min="0" step="${weightInputStep()}"`)}</label>
+    <label>Hand-release push-ups in 2 minutes${numIn('p5u-hrp', b.hrp, 'min="0" max="300" inputmode="numeric"')}</label>
+    <label>Longest plank (m:ss)${time('p5u-plk', b.plk, '2:00')}</label>
+    <label>2-mile run (m:ss)${time('p5u-tmr', b.tmr, '18:30')}</label>
+    <label>Sprint-drag-carry (m:ss)${time('p5u-sdc', b.sdc, '2:20')}</label>
+    <label>Running at the moment<select id="p5u-run" class="p5-in"><option value="">Not set</option>${RUN_LEVELS.map((r) => `<option value="${r.id}" ${b.runLevel === r.id ? 'selected' : ''}>${esc(r.label)}</option>`).join('')}</select></label>
+    <label class="p5-wide">Injuries or limits<input id="p5u-inj" class="p5-in" maxlength="500" value="${esc(b.injuries || '')}"></label>
+  </div>`)}
+  ${part('p5p-goal', 'Where you want to be', Object.values(tg).filter(Boolean).length, 'The finish line for the year. Each phase closes a quarter of the gap from where you started. A blank one uses the 100-point value of a scoring table, if you have added one.', `<div class="p5-fields">
     <label>Deadlift, 3 reps (${weightUnitLabel()})${numIn('p5u-t-mdl', tg.mdl ? toDisplayWeight(tg.mdl) : '', `min="0" step="${weightInputStep()}"`)}</label>
     <label>Hand-release push-ups${numIn('p5u-t-hrp', tg.hrp, 'min="1" max="300" inputmode="numeric"')}</label>
-    <label>Sprint-drag-carry (m:ss)<input id="p5u-t-sdc" class="p5-in" placeholder="m:ss" inputmode="numeric" data-mss value="${tg.sdc ? E.fmtTime(tg.sdc) : ''}"></label>
-    <label>Plank (m:ss)<input id="p5u-t-plk" class="p5-in" placeholder="m:ss" inputmode="numeric" data-mss value="${tg.plk ? E.fmtTime(tg.plk) : ''}"></label>
-    <label>2-mile run (m:ss)<input id="p5u-t-tmr" class="p5-in" placeholder="m:ss" inputmode="numeric" data-mss value="${tg.tmr ? E.fmtTime(tg.tmr) : ''}"></label>
-    <label>Combat Field Test goal (m:ss)<input id="p5u-cft" class="p5-in" placeholder="m:ss" inputmode="numeric" data-mss value="${p.prefs.cftGoal ? E.fmtTime(p.prefs.cftGoal) : ''}"></label>
-  </div>
-  ${table ? `<button class="btn btn-ghost btn-sm" onclick="p5TargetsFromTable()">Fill blanks with the table’s 100-point values</button>` : ''}
-  <div class="p5-btns"><button class="btn btn-fire" onclick="p5SaveSetup(${first ? 1 : 0})">${first ? 'Start Project 500' : 'Save changes'}</button>
-  ${!first ? `<button class="btn btn-ghost btn-sm" onclick="p5SetDlWork()">Set deadlift working weight…</button><button class="btn btn-danger btn-sm" onclick="p5Reset()">Remove Project 500</button>` : ''}</div>
-  ${!first ? '<p class="muted fs11">Removing Project 500 deletes its schedule, tests and check-ins. Workouts, runs and activities you logged stay in your history.</p>' : ''}
+    <label>Sprint-drag-carry (m:ss)${time('p5u-t-sdc', tg.sdc)}</label>
+    <label>Plank (m:ss)${time('p5u-t-plk', tg.plk)}</label>
+    <label>2-mile run (m:ss)${time('p5u-t-tmr', tg.tmr)}</label>
+    <label>Combat Field Test (m:ss)${time('p5u-cft', p.prefs.cftGoal)}</label>
+  </div>${table ? `<button class="btn btn-secondary" onclick="p5TargetsFromTable()">Fill the blanks with the table’s 100-point values</button>` : ''}`)}
+  ${part('p5p-body', 'Body and scoring', [b.weight, b.waist, b.rhr, b.maxHr, p.standard.sex, p.standard.band].filter(Boolean).length, 'Sex and age pick the row of the general scoring table. The combat standard uses neither.', `<div class="p5-fields">
+    <label>Scoring standard<select id="p5u-std" class="p5-in">${Object.entries(AFT.standards).map(([k, s]) => `<option value="${k}" ${p.standard.std === k ? 'selected' : ''}>${s.label}</option>`).join('')}</select></label>
+    <label>Sex<select id="p5u-sex" class="p5-in"><option value="">Not set</option><option value="male" ${sex === 'male' ? 'selected' : ''}>Male</option><option value="female" ${sex === 'female' ? 'selected' : ''}>Female</option></select></label>
+    <label>Age group<select id="p5u-band" class="p5-in"><option value="">Not set</option>${AFT.ageBands.map((x) => `<option ${band === x ? 'selected' : ''}>${x}</option>`).join('')}</select></label>
+    <label>Bodyweight (${weightUnitLabel()})${numIn('p5u-weight', b.weight ? toDisplayWeight(b.weight) : lastW ? toDisplayWeight(lastW.weight) : '', 'min="1" step="0.1"')}</label>
+    <label>Height (${kg() ? 'cm' : 'in'})${numIn('p5u-height', cm && !kg() ? Math.round(cm / 2.54) : cm)}</label>
+    <label>Waist (in)${numIn('p5u-waist', b.waist, 'min="15" max="100" step="0.1"')}</label>
+    <label>Resting heart rate${numIn('p5u-rhr', b.rhr, 'min="25" max="150"')}</label>
+    <label>Highest heart rate, if you know it${numIn('p5u-mhr', b.maxHr, 'min="100" max="230"')}</label>
+  </div>`)}
+  <div class="p5-btns"><button class="btn btn-fire btn-lg w100" onclick="p5SaveSetup(${first ? 1 : 0})">${first ? 'Start Project 500' : 'Save changes'}</button></div>
+  ${!first ? `<div class="p5-more"><button class="sec-link" onclick="p5SetDlWork()">Set the deadlift weight</button><button class="sec-link is-danger" onclick="p5Reset()">Remove Project 500</button></div>` : ''}
 </div>`;
 }
+const kg = () => weightUnitLabel() === 'kg';
+window.p5Kit = (b) => { const on = b.getAttribute('aria-pressed') !== 'true'; b.setAttribute('aria-pressed', on); b.classList.toggle('active', on); cue('select'); };
 
 window.p5SaveSetup = (first) => {
   const p = state.p500 || E.newProgram();
   const v = (id) => document.getElementById(id)?.value?.trim() ?? '';
   const start = v('p5u-start');
   if (!E.isYMD(start)) return bad('p5u-start', 'Pick a start date.');
+  const b0 = p.baseline;
   const num = (id, lo, hi) => { const s = v(id); if (s === '') return null; const n = Number(s); return n >= lo && n <= hi ? n : NaN; };
   const time = (id, lo, hi) => { const s = v(id); if (s === '') return null; const n = E.parseTime(s); return n != null && n >= lo && n <= hi ? n : NaN; };
   const f = {
-    weight: num('p5u-weight', 1, 2000), height: num('p5u-height', 100, 250), waist: num('p5u-waist', 15, 100), rhr: num('p5u-rhr', 25, 150),
+    weight: num('p5u-weight', 1, 2000), height: kg() ? num('p5u-height', 100, 250) : (() => { const n = num('p5u-height', 39, 99); return n ? (b0?.height && Math.round(b0.height / 2.54) === n ? b0.height : Math.round(n * 2.54)) : n; })(), waist: num('p5u-waist', 15, 100), rhr: num('p5u-rhr', 25, 150),
     maxHr: num('p5u-mhr', 100, 230), dl3: num('p5u-dl3', 1, 3000), hrp: num('p5u-hrp', 0, 300),
     plk: time('p5u-plk', 1, 3600), tmr: time('p5u-tmr', 300, 7200), sdc: time('p5u-sdc', 20, 1800),
     tmdl: num('p5u-t-mdl', 1, 3000), thrp: num('p5u-t-hrp', 1, 300), tsdc: time('p5u-t-sdc', 20, 1800), tplk: time('p5u-t-plk', 1, 3600),
@@ -1014,7 +1013,7 @@ window.p5SaveSetup = (first) => {
   p.startDate = start;
   p.prefs.time = /^([01]\d|2[0-3]):[0-5]\d$/.test(v('p5u-time')) ? v('p5u-time') : p.prefs.time;
   p.prefs.sat = v('p5u-sat') === 'soccer' ? 'soccer' : 'military';
-  p.prefs.equip = Object.fromEntries(['trapbar', 'sled', 'pool', 'dumbbells'].map((k) => [k, !!document.getElementById(`p5e-${k}`)?.checked]));
+  p.prefs.equip = Object.fromEntries(['trapbar', 'sled', 'pool', 'dumbbells'].map((k) => [k, document.getElementById(`p5e-${k}`)?.getAttribute('aria-pressed') === 'true']));
   if (AFT.standards[v('p5u-std')]) p.standard.std = v('p5u-std');
   p.standard.sex = ['male', 'female'].includes(v('p5u-sex')) ? v('p5u-sex') : null;
   p.standard.band = AFT.ageBands.includes(v('p5u-band')) ? v('p5u-band') : null;
@@ -1053,18 +1052,18 @@ window.p5SaveSetup = (first) => {
   rerender();
 };
 window.p5SetDlWork = () => {
-  const p = P(); if (!p) return;
-  const cur = p.lifts?.trap_dl?.work;
-  const v = prompt(`Deadlift working weight for heavy days (${weightUnitLabel()}). The program progresses from here.`, cur ? toDisplayWeight(cur) : '');
-  if (v == null) return;
-  const n = Number(v);
-  if (!(n > 0) || n > 1500) return toast('Enter a weight.', { type: 'danger' });
-  const lb = Math.round(toStoredWeight(n) / 5) * 5;
+  const cur = P()?.lifts?.trap_dl?.work;
+  sheet({ id: 'p5-dl', title: 'Deadlift on heavy days', body: `<p class="dim fs14" style="margin-bottom:12px">The program goes up or down from here.</p><label class="set-f" for="p5-dl-w"><span>Weight (${weightUnitLabel()})</span><input id="p5-dl-w" class="form-input" type="number" inputmode="decimal" step="any" value="${cur ? toDisplayWeight(cur) : ''}"></label>`, foot: '<button class="btn btn-fire btn-lg w100" onclick="p5DlSave()">Save</button>' });
+};
+window.p5DlSave = () => {
+  const p = P(), n = Number(document.getElementById('p5-dl-w')?.value); if (!p) return;
+  if (!(n > 0) || n > 1500) return bad('p5-dl-w', 'Enter a weight.');
+  const cur = p.lifts?.trap_dl?.work, lb = Math.round(toStoredWeight(n) / 5) * 5;
   p.lifts.trap_dl = p.lifts.trap_dl || { hist: [] };
   p.lifts.trap_dl.hist = p.lifts.trap_dl.hist || [];
   p.lifts.trap_dl.hist.push({ date: today(), from: cur || null, to: lb, change: cur ? lb - cur : 0, reason: 'Set by hand.' });
   p.lifts.trap_dl.work = lb; p.lifts.trap_dl.manual = true;
-  save(); toast(`Working weight ${formatWeight(lb)}`, { type: 'green' }); rerender();
+  save(); window.closeSheet('p5-dl'); toast(`Working weight ${formatWeight(lb)}`, { type: 'green' }); rerender();
 };
 window.p5Reset = async () => {
   if (!await sure('Remove Project 500? Its schedule, tests and check-ins are deleted. Your logged workouts, runs and activities stay.', 'Remove')) return;

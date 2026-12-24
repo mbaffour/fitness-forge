@@ -19,7 +19,7 @@
 import { state, save, addCardioEntry, distUnitLabel, localDateStr } from '../store.js';
 import * as T from '../engine/run-tracker.js';
 import { fmtTime, parseTime } from '../engine/project500.js';
-import { pageHeader, segGroup, sectionHead, toast, tickMask } from './ui.js';
+import { pageHeader, segGroup, sectionHead, toast, tickMask, icon } from './ui.js';
 import { routeOf, loadRoutes, shelveRoutes } from './vault.js';
 import { routeAt } from '../engine/past.js';
 import { openPicture, deliver, shade, heading, numbers } from './photo-share.js';
@@ -258,13 +258,17 @@ function rootHTML() {
   return PHASE === 'done' ? doneHTML() : runHTML();
 }
 function render() { const el = document.getElementById('rt-root'); if (el) el.innerHTML = rootHTML(); paint(); mountMaps(); }
-export function scheduleRunPage() { setTimeout(() => { mini(null); paint(); mountMaps(); }, 0); }
+export function scheduleRunPage() { setTimeout(() => { mini(null); paint(); mountMaps(); chosen(); }, 0); }
+// The distance picked is in view in its row, which starts again on every redraw.
+function chosen() { const c = document.querySelector('.rt-chips.is-row .is-on'), r = c?.parentElement; if (r) r.scrollLeft = c.offsetLeft - r.offsetLeft - (r.clientWidth - c.offsetWidth) / 2; }
 // The saved activity open on Past activities, which its picture and export are of.
 export const showEntry = (e) => { VIEW = e; };
 const viewEntry = () => (document.getElementById('page-past')?.classList.contains('active') ? VIEW : null);
 // A change to the setup or the map setting shows on whichever page it was made.
-const redraw = () => { if (!window.pastRedraw?.()) render(); };
+const redraw = () => { if (!window.pastRedraw?.()) { render(); chosen(); } };
 
+let _opts = false;   // whether Options is open, kept over a redraw
+window.rtOpts = (v) => { _opts = !!v; };
 function setupHTML() {
   const c = cfg();
   const goal = goalOf(c);
@@ -282,7 +286,7 @@ function setupHTML() {
   ${segGroup(SOURCES.filter((x) => act.sources.includes(x.id)), c.source, "rtSet('source','%')")}
   <div class="label">Goal</div>
   ${segGroup(GOALS.filter((g) => g.id !== 'chase' || c.source !== 'track').map((g) => (g.id === 'open' ? { ...g, label: `Open ${act.label.toLowerCase()}` } : g)), c.goal, "rtSet('goal','%')")}
-  ${c.goal === 'distance' ? `<div class="rt-chips">${T.distancesFor(c.activity).map((d) => { const b = B[T.bestKey(d.id, c.source, c.activity)]; return `<button class="rt-chip ${c.dist === d.id ? 'is-on' : ''}" onclick="rtSet('dist','${d.id}')"><b>${esc(d.label)}</b>${b ? `<span class="mono fs10">best ${fmtTime(b.sec)}</span>` : ''}</button>`; }).join('')}
+  ${c.goal === 'distance' ? `<div class="rt-chips is-row">${T.distancesFor(c.activity).map((d) => { const b = B[T.bestKey(d.id, c.source, c.activity)]; return `<button class="rt-chip ${c.dist === d.id ? 'is-on' : ''}" onclick="rtSet('dist','${d.id}')"><b>${esc(d.label)}</b>${b ? `<span class="mono fs10">best ${fmtTime(b.sec)}</span>` : ''}</button>`; }).join('')}
     <button class="rt-chip ${c.dist === 'custom' ? 'is-on' : ''}" onclick="rtSet('dist','custom')"><b>Custom</b></button></div>
     ${c.dist === 'custom' ? `<label class="rt-field">Distance (${u()})<input id="rt-custom" class="p5-in" type="number" inputmode="decimal" step="0.01" min="0.05" value="${fmtDist(c.customM)}" onchange="rtCustom(this.value)"></label>` : ''}` : ''}
   ${c.goal === 'time' ? `<div class="rt-chips">${T.TIMES.map((s) => `<button class="rt-chip ${c.timeSec === s ? 'is-on' : ''}" onclick="rtSet('timeSec',${s})"><b>${s / 60} min</b></button>`).join('')}</div>
@@ -298,13 +302,11 @@ function setupHTML() {
   ${c.goal === 'distance' && act.show === 'pace' ? `<div class="label">Pacing</div>
   ${segGroup([{ id: 'none', label: 'None' }, { id: 'pace', label: 'Target pace' }, ...(best ? [{ id: 'best', label: `Race my best (${fmtTime(best.sec)})` }] : [])], c.pacing === 'best' && !best ? 'none' : c.pacing, "rtSet('pacing','%')")}
   ${c.pacing === 'pace' ? `<label class="rt-field">Target pace (m:ss per ${u()})<input class="p5-in" inputmode="numeric" data-mss placeholder="7:30" value="${c.paceSec ? fmtTime(c.paceSec) : ''}" onchange="rtPace(this.value)"></label>` : ''}` : ''}
-  <div class="rt-opts">
-    <label class="p5-check"><input type="checkbox" ${c.voice ? 'checked' : ''} onchange="rtSet('voice', this.checked)"> ${c.goal === 'intervals' || c.goal === 'chase' ? 'Say each change' : 'Speak splits'}</label>
-    ${c.goal === 'distance' || c.goal === 'time' ? `<label class="p5-check"><input type="checkbox" ${c.autoFinish ? 'checked' : ''} onchange="rtSet('autoFinish', this.checked)"> Stop at the goal</label>` : ''}
-    ${c.source === 'gps' && c.goal !== 'intervals' && c.goal !== 'chase' ? `<label class="p5-check"><input type="checkbox" ${c.autoPause ? 'checked' : ''} onchange="rtSet('autoPause', this.checked)"> Pause when I stop</label>` : ''}
-    ${c.source === 'gps' ? `<label class="p5-check"><input type="checkbox" ${c.mapTiles ? 'checked' : ''} onchange="rtSet('mapTiles', this.checked)"> Show routes on an OpenStreetMap map</label>` : ''}
-  </div>
-  <button class="btn btn-fire btn-lg rt-start" onclick="rtStart()">▶ Start ${esc(goal.kind === 'open' ? goalLabel(goal, c.activity) : `${goalLabel(goal)} ${act.label.toLowerCase()}`)}</button>
+  ${(() => {
+    const o = [['voice', c.goal === 'intervals' || c.goal === 'chase' ? 'Say each change' : 'Speak splits', true], ['autoFinish', 'Stop at the goal', c.goal === 'distance' || c.goal === 'time'], ['autoPause', 'Pause when I stop', c.source === 'gps' && c.goal !== 'intervals' && c.goal !== 'chase'], ['mapTiles', 'Show routes on a map', c.source === 'gps', 'From OpenStreetMap, which then sees the area you were in']].filter((x) => x[2]), on = o.filter(([k]) => c[k]).map(([, l]) => l.toLowerCase());
+    return `<details class="rt-more"${_opts ? ' open' : ''} ontoggle="rtOpts(this.open)"><summary><span>Options</span><em>${on.length ? on.join(', ') : 'All off'}</em>${icon('chevron-right')}</summary>${o.map(([k, l, , note]) => `<div class="snd-row"><div><div class="snd-name">${l}</div>${note ? `<div class="snd-note">${note}</div>` : ''}</div><button class="switch" role="switch" aria-checked="${!!c[k]}" aria-label="${l}" onclick="rtSet('${k}', ${!c[k]})"><i></i></button></div>`).join('')}</details>`;
+  })()}
+  <button class="btn btn-fire btn-lg rt-start" onclick="rtStart()">Start ${esc(goal.kind === 'open' ? goalLabel(goal, c.activity) : `${goalLabel(goal)} ${act.label.toLowerCase()}`)}</button>
   ${c.source === 'gps' ? `<p class="muted fs11">GPS distance is an estimate — usually within 1–3%. Keep the app open with the screen on: phones pause GPS for web apps when the screen locks. <b>Pocket screen</b>, once you have started, turns it black and ignores taps.${c.autoPause && c.goal === 'distance' ? ' A run that was paused at a stop is not kept as a best.' : ''}${act.sources.includes('track') ? ' For an exact time, use a measured track and lap taps.' : ''}</p>` : ''}
 </div>
 ${Object.keys(B).length ? `${sectionHead('Your bests')}<div class="card rt-bests">${Object.entries(B).map(([k, b]) => { const [id, src, a] = k.split(':'); const A = T.activityOf(a || 'run'); return `<div><span class="label">${A.icon} ${esc(T.ALL_DISTANCES.find((d) => d.id === id)?.label || id)} · ${srcLabel(src)}</span><b class="mono">${fmtTime(b.sec)}</b></div>`; }).join('')}</div>` : ''}
