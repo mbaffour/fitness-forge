@@ -91,6 +91,7 @@ function readoutHTML(chart, i, live) {
   const sets = chart.data.datasets.map((d, k) => ({ d, k })).filter(({ d, k }) => chart.isDatasetVisible(k) && d._kind !== 'goal' && !d._ref);
   const title = o.title ? o.title(i, live) : chart.data.labels[i];
   if (sets.length === 1) {
+    if (o.fmt) return live ? `<b class="read-n">${o.fmt(sets[0].d.data[i])}</b><span class="read-t">${title}</span>` : `<b class="read-n">${o.fmt(o.still)}</b><span class="read-t">${o.note}</span>`;
     const vals = sets[0].d.data, v = vals[i];
     let prev = i - 1; while (prev >= 0 && vals[prev] == null) prev--;
     // A week still running is not measured against a finished one.
@@ -840,6 +841,22 @@ export function toggleChartSeries(canvasId, datasetIndex) {
 }
 
 // ── VOLUME BREAKDOWN BAR CHART ──
+// Something measured along a route: pace, speed or height by distance.
+export function initRouteChart(canvasId, labels, data, { color = 'fire', reverse = false, fmt, tick, rest, note }) {
+  ensureDefaults();
+  if (!window.Chart) return;
+  destroyIfExists(canvasId);
+  const canvas = document.getElementById(canvasId); if (!canvas) return;
+  const lo = Math.min(...data), hi = Math.max(...data), pad = Math.max((hi - lo) * 0.15, hi * 0.01);
+  chartInstances.set(canvasId, new Chart(canvas, {
+    type: 'line',
+    data: { labels, datasets: [{ data, borderColor: COLORS[color], backgroundColor: `${COLORS[color]}22`, borderWidth: 2, pointRadius: 0, pointHoverRadius: 4, tension: 0.35, fill: 'start' }] },
+    options: { responsive: true, maintainAspectRatio: false, interaction: { mode: 'index', intersect: false },
+      plugins: read({ fmt, still: rest, note }),
+      scales: { x: { grid: { display: false }, ticks: { maxTicksLimit: 5, maxRotation: 0 } }, y: { reverse, min: lo - pad, max: hi + pad, grid: { color: COLORS.border }, ticks: { maxTicksLimit: 4, callback: tick } } } },
+  }));
+}
+
 export function initVolumeChart(canvasId, sessions) {
   ensureDefaults();
   if (!window.Chart) return;

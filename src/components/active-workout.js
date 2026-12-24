@@ -11,7 +11,7 @@ import { programSuggestion, programProfile } from './program-coach.js';
 //   Live set-by-set session overlay
 // ═══════════════════════════════════════════
 
-import { state, logSession, saveOk, recordPR, clampReps, clampSeconds, MAX_WEIGHT_LB, MAX_REPS, updateStreak, checkFirstSession, formatWeight, weightUnitLabel, toStoredWeight, toDisplayWeight, weightInputStep, todayMods, setExPref, setExNote, save, easyNow, setFeel, cleanText, localDateStr } from '../store.js';
+import { state, savePlan, logSession, saveOk, recordPR, clampReps, clampSeconds, MAX_WEIGHT_LB, MAX_REPS, updateStreak, checkFirstSession, formatWeight, weightUnitLabel, toStoredWeight, toDisplayWeight, weightInputStep, todayMods, setExPref, setExNote, save, easyNow, setFeel, cleanText, localDateStr } from '../store.js';
 import { detectPR, implementOf, computeSessionVolume, estimateOneRepMax } from '../engine/overload.js';
 import { warmupSets, estMinutes } from '../engine/session-fit.js';
 import { EXERCISES, isStretch, subOf, rankedForGroup, regionOf } from '../data/exercises.js';
@@ -999,6 +999,7 @@ window.addExerciseToSession = (exId) => {
       const was = { ...cur };
       _pending.delete(cur);
       _rebuild(() => Object.assign(cur, {
+        from: cur.from || cur.exId,          // what the plan had, for keeping the change
         exId,
         exName: exData.name || exId,
         timed: isTimed(exId, exData),
@@ -1017,7 +1018,7 @@ window.addExerciseToSession = (exId) => {
     return;
   }
   sessionState.exercises.push({
-    exId, exName: exData.name || exId,
+    exId, exName: exData.name || exId, added: true,
     targetSets: 3, targetReps: '8–10',
     timed: isTimed(exId, exData), unilateral: isUnilateral(exId, exData),
     groupId: null, sets: [],
@@ -1419,6 +1420,42 @@ function _feelDraw(id) {
 window.feel = (id, patch) => { setFeel(id, patch); _feelDraw(id); };
 window.feelSore = (id, g) => { const now = state.sessions.find((x) => x.id === id)?.feel?.sore || []; setFeel(id, { sore: now.includes(g) ? now.filter((x) => x !== g) : [...now, g] }); _feelDraw(id); };
 
+// ── KEEPING A CHANGE ────────────────────────────────────────────────────────
+// Something swapped or added while training can go into the plan it came from:
+// one of the person's own, a saved workout, or the app's program. The app's
+// ready-made programs are not theirs to edit, so those are left alone.
+let _keep = null;
+function planBehind(session) {
+  const id = String(session.workoutId || ''); let m;
+  if ((m = /^program-(my_\w+)-w\d+d(\d+)$/.exec(id))) { const p = state.myPlans.find((x) => x.id === m[1]), days = p?.days.filter((d) => d.exercises.length), d = days?.[m[2]]; return d ? { name: p.name, lists: [d.exercises], own: true } : null; }
+  if ((m = /^saved-(\d+)$/.exec(id))) { const w = state.savedWorkouts.find((x) => x.id === Number(m[1])); return w ? { name: w.name, lists: [w.exercises] } : null; }
+  if ((m = /^([A-Z][a-z]+day)-phase(\d)$/.exec(id))) { const all = Object.values(state.program?.phaseWorkouts || {}).map((w) => w?.[m[1]]?.exercises).filter(Array.isArray); return all.length ? { name: 'your program', lists: all, named: true } : null; }
+  return null;
+}
+function changesIn(session, plan) {
+  const did = session.exercises.filter((e) => EXERCISES[e.exId] && _doneSets(e)), has = (id) => plan.lists.some((l) => l.some((e) => e.id === id));
+  return { swaps: did.filter((e) => e.from && e.from !== e.exId && has(e.from) && !has(e.exId)).map((e) => [e.from, e.exId]), adds: did.filter((e) => e.added && !e.from && !has(e.exId)).map((e) => ({ id: e.exId, sets: Math.min(10, _doneSets(e)), reps: e.timed ? '30s' : e.targetReps })) };
+}
+function keepChangeHTML(session) {
+  const plan = planBehind(session), c = plan && changesIn(session, plan); _keep = null;
+  if (!c || (!c.swaps.length && !c.adds.length)) return '';
+  _keep = { session, c };
+  const n = (id) => EXERCISES[id].name, bits = [...c.swaps.map(([a, b]) => `${n(b)} in place of ${EXERCISES[a]?.name || 'another'}`), ...c.adds.map((a) => `${n(a.id)} added`)];
+  return `<div class="keep-change" id="keep-change"><p>${bits.join(', ')}. Do it this way next time?</p><button class="btn btn-secondary" onclick="keepChange()">Keep in ${plan.name}</button></div>`;
+}
+window.keepChange = () => {
+  const plan = _keep && planBehind(_keep.session); if (!plan) return;
+  const { swaps, adds } = _keep.c, before = plan.lists.map((l) => l.map((e) => ({ ...e })));
+  for (const l of plan.lists) {
+    for (const [a, b] of swaps) { const e = l.find((x) => x.id === a); if (e && !l.some((x) => x.id === b)) { const ex = EXERCISES[b]; if (plan.named) for (const k of Object.keys(e)) if (!['sets', 'reps', 'rest'].includes(k)) delete e[k]; e.id = b; if (plan.named) Object.assign(e, { name: ex.name, muscle: ex.muscle }); if (isTimed(b, ex) !== /s$/.test(String(e.reps))) e.reps = isTimed(b, ex) ? '30s' : '8–12'; } }
+    for (const a of adds) if (l.length < 20 && !l.some((x) => x.id === a.id)) l.push({ ...a, ...(plan.named ? { name: EXERCISES[a.id].name, muscle: EXERCISES[a.id].muscle } : {}) });
+  }
+  const put = () => { if (plan.own) { const p = state.myPlans.find((x) => x.days.some((d) => d.exercises === plan.lists[0])); if (p) savePlan(p); } save(); }; put();
+  const el = document.getElementById('keep-change'); if (!el) return;
+  el.innerHTML = `<p>✓ Kept in ${plan.name}.</p><button class="set-link">Undo</button>`; const s = _keep; _keep = null;
+  el.querySelector('button').onclick = () => { const p = planBehind(s.session); p?.lists.forEach((l, i) => l.splice(0, l.length, ...before[i])); if (p?.own) { const o = state.myPlans.find((x) => x.days.some((d) => d.exercises === p.lists[0])); if (o) savePlan(o); } save(); el.remove(); };
+};
+
 function showSessionSummary(session, persisted = true, xpBefore = null) {
   const vol   = session.totalVolume || 0;
   const sets  = session.exercises.reduce((s, ex) => s + _doneSets(ex), 0);
@@ -1464,6 +1501,7 @@ ${persisted && xpBefore != null ? (() => {
     <div class="muted fs11">${G.daily.current}-day streak · ${Math.min(G.weekly.thisWeek, G.weekly.goal)} of ${G.weekly.goal} days this week</div>
   </div>`;
 })() : ''}
+${persisted ? keepChangeHTML(session) : ''}
 ${persisted && sets && state.settings?.autoSets !== false && session.workoutType !== 'mobility' && !/^p500-/.test(session.workoutId || '') && !session.programDeload && !session.easy && trainedIn(session).length ? `<div class="feel" id="feel">${_feelHTML(session.id)}</div>` : ''}
 <div class="sum-acts">
   <button class="btn btn-fire btn-lg w100" onclick="this.closest('.session-summary-toast').remove();refreshCurrentPage()">Done</button>

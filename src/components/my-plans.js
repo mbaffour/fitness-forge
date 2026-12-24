@@ -11,7 +11,8 @@ import { getProgram } from '../data/programs.js';
 import { estMinutes } from '../engine/session-fit.js';
 import { setTargets, TRACKED, weekSets } from '../engine/muscle-progress.js';
 import { encodeShare, decodeShare, codeIn } from '../engine/share-link.js';
-import { exFacts, exRowsHTML, fitToday, forLogger, sessionFactsHTML } from './session-view.js';
+import { exFacts, exRowsHTML, fitToday, forLogger, sessionFactsHTML, saveSession } from './session-view.js';
+import { readWorkout, SURE } from '../engine/read-workout.js';
 import { exThumbHTML } from './modal.js';
 import { icon, pageHeader, sheet, toast } from './ui.js';
 import { cue } from './feedback.js';
@@ -34,7 +35,7 @@ const rerender = () => { const el = document.getElementById('page-myplans'); if 
 function listHTML() {
   const list = state.myPlans || [], run = state.goalProgram?.id;
   return `${pageHeader('My plans', { sub: 'Your own days, your own exercises' })}
-  <div class="pl-top"><button class="btn btn-fire btn-lg" onclick="planNew()">Build a plan</button><button class="btn btn-secondary btn-lg" onclick="linkPaste()">Add from a link</button></div>
+  <div class="pl-top"><button class="btn btn-fire btn-lg" onclick="planNew()">Build a plan</button><button class="btn btn-secondary btn-lg" onclick="linkPaste()">Paste one</button></div>
   ${list.length ? `<div class="pl-list">${list.map((p) => {
     const all = p.days.flatMap((d) => d.exercises), on = run === p.id;
     return `<section class="card pl-card"><div class="saved-top"><div><h2 class="ex-row-name pl-name">${p.name}</h2><div class="ex-row-sub">${plural(p.weeks, 'week')} · ${plural(p.days.length, 'day')} a week${all.length ? ` · about ${minutesOf(p)} min` : ''}</div></div>
@@ -226,12 +227,57 @@ window.planSend = (id) => { const p = planOf(id); if (p) send({ kind: 'plan', ..
 window.savedSend = (id) => { const w = (state.savedWorkouts || []).find((x) => x.id === id); if (w) send({ kind: 'workout', name: w.name, exercises: w.exercises }); };
 
 // ── RECEIVING ───────────────────────────────────────────────────────────────
-window.linkPaste = () => sheet({ id: 'link-paste', title: 'Add from a link', body: '<p class="dim fs14">Paste the link someone sent you.</p><textarea class="input" id="link-in" rows="4" aria-label="Link" style="margin-top:10px" oninput="linkRead(this.value)"></textarea><p class="fs14" id="link-say" role="status"></p>' });
+window.linkPaste = () => sheet({ id: 'link-paste', title: 'Paste a workout', body: `<p class="dim fs14">A link someone sent you, or a workout written out: a coach’s message, your notes, a page you found.</p><textarea class="input" id="link-in" rows="8" aria-label="Link or workout" placeholder="Day 1&#10;Bench press 3 x 8&#10;Dumbbell row 3 x 10&#10;Plank 3 x 30 sec" style="margin-top:10px" oninput="linkRead(this.value)"></textarea><p class="fs14" id="link-say" role="status"></p>`, foot: '<button class="btn btn-fire btn-lg w100" id="link-go" onclick="textShow()" disabled>Read it</button>' });
 window.linkRead = async (v) => {
   const code = codeIn(v), say = document.getElementById('link-say');
-  if (!code) { if (say) say.textContent = v.trim().length > 12 ? 'There is no workout or plan in that.' : ''; return; }
+  const go = document.getElementById('link-go');
+  if (!code) {
+    const x = _text = readWorkout(v, EXERCISES), n = x.days.reduce((a, d) => a + d.items.length, 0);
+    if (go) go.disabled = !n;
+    if (say) say.textContent = n ? `${plural(n, 'exercise')}${x.days.length > 1 ? ` over ${plural(x.days.length, 'day')}` : ''} found.` : v.trim().length > 12 ? 'No exercises found in that yet. Put each one on its own line, like Bench press 3 x 8.' : '';
+    return;
+  }
   if (!(await openShared(code)) && say) say.textContent = 'That link is damaged or incomplete. Ask for it again.';
 };
+// ── A WORKOUT AS TEXT ───────────────────────────────────────────────────────
+// What was read is shown beside what was written, so a wrong guess is seen and
+// put right before anything is kept.
+let _text = null;
+const LEAVE = 'leave';
+window.textShow = () => {
+  const x = _text; if (!x?.days.length) return;
+  for (const d of x.days) for (const it of d.items) it.id = it.found[0]?.score >= SURE ? it.found[0].id : null;
+  const many = x.days.length > 1; window.closeSheet('link-paste');
+  sheet({ id: 'text-read', title: 'Is this right?', width: 560, body: `<div id="text-body"></div>`,
+    foot: many ? '<button class="btn btn-fire btn-lg w100" id="text-keep" onclick="textKeep()">Make it a plan</button>' : '<div class="ph-foot"><button class="btn btn-secondary btn-lg" id="text-go" onclick="textKeep(true)">Start now</button><button class="btn btn-fire btn-lg" id="text-keep" onclick="textKeep()">Save workout</button></div>' });
+  textDraw();
+};
+function textDraw() {
+  const x = _text, el = document.getElementById('text-body'); if (!el) return;
+  const all = x.days.flatMap((d) => d.items), ask = all.filter((i) => !i.id).length, kept = all.filter((i) => i.id && i.id !== LEAVE).length;
+  el.innerHTML = `<p class="dim fs14">${ask ? `${ask === 1 ? 'One needs' : `${ask} need`} you to pick. ` : ''}Weights are worked out for you. Any weight you wrote is not copied.</p>
+  ${x.days.map((d, i) => `${x.days.length > 1 ? `<h3 class="brief-h">${attr(cleanText(d.label, 60))}</h3>` : ''}<div class="tx-list">${d.items.map((it, k) => `<div class="tx-row${it.id ? it.id === LEAVE ? ' is-left' : '' : ' is-ask'}"><small>${attr(cleanText(it.text, 90))}</small><div><select class="input" aria-label="Exercise for ${attr(cleanText(it.name, 60))}" onchange="textPick(${i}, ${k}, this.value)">${it.id ? '' : '<option value="" selected>Pick the closest</option>'}${it.found.map((f) => `<option value="${f.id}"${f.id === it.id ? ' selected' : ''}>${attr(EXERCISES[f.id].name)}</option>`).join('')}<option value="${LEAVE}"${it.id === LEAVE ? ' selected' : ''}>Leave it out</option></select><span>${it.sets} × ${attr(it.reps)}</span></div></div>`).join('')}</div>`).join('')}
+  ${x.left.length ? `<details class="tx-left"><summary>${plural(x.left.length, 'line')} not used</summary>${x.left.map((l) => `<p>${attr(cleanText(l, 120))}</p>`).join('')}</details>` : ''}`;
+  for (const id of ['text-keep', 'text-go']) { const b = document.getElementById(id); if (b) b.disabled = !kept || ask > 0; }
+}
+window.textPick = (i, k, id) => { const it = _text?.days[i]?.items[k]; if (!it) return; it.id = id === LEAVE || has(id) ? id : null; textDraw(); };
+window.textKeep = (start = false) => {
+  const x = _text; if (!x) return;
+  const days = x.days.map((d) => ({ label: cleanText(d.label, 40), exercises: settled(d.items.filter((i) => i.id && i.id !== LEAVE).map((i) => ({ id: i.id, sets: i.sets, reps: cleanText(i.reps, 20), ...(i.pair ? { pair: i.pair } : {}) }))) })).filter((d) => d.exercises.length);
+  if (!days.length) return;
+  if (days.length > 1) {
+    const p = savePlan({ name: 'Pasted plan', weeks: 8, easyEvery: 0, progress: 'double', rest: 90, days });
+    if (!p) return toast('There is room for 20 plans. Delete one you no longer use.', { type: 'danger' });
+    window.closeSheet('text-read'); window.planEdit(p.id); toast('Plan made. Give it a name, then start it.'); return;
+  }
+  const name = days[0].label && days[0].label !== 'Workout' ? days[0].label : 'Pasted workout';
+  window.closeSheet('text-read');
+  if (start) window.startActiveWorkout(`shared-${Date.now()}`, name, forLogger(fitToday(days[0].exercises).list), 'strength');
+  else saveSession(name, days[0].exercises);
+};
+// The same lift twice, or half a superset left behind, is not a list to run.
+function settled(l) { const seen = new Set(), out = l.filter((e) => !seen.has(e.id) && seen.add(e.id)); settle(out); return out; }
+
 let _got = null;
 // Show what a link holds. Nothing is kept until the person says so.
 export async function openShared(code) {
@@ -249,7 +295,7 @@ export async function openShared(code) {
     <p class="dim">${x.kind === 'plan' ? `A plan someone shared: ${plural(x.weeks, 'week')}, ${plural(x.days.length, 'day')} a week.` : `A workout someone shared: ${plural(x.exercises.length, 'exercise')}, about ${estMinutes(x.exercises)} min.`} Weights are worked out for you, not copied.</p>
     ${x.kind === 'plan' ? x.days.map((d) => `<h3 class="brief-h">${d.label}</h3><div class="ex-list">${show(d.exercises)}</div>`).join('') : `<div class="ex-list">${show(x.exercises)}</div>`}
     ${lost.size ? `<p class="dim fs13">${plural(lost.size, 'exercise')} left out: this version of the app does not have ${lost.size === 1 ? 'it' : 'them'}.</p>` : ''}
-    ${tab ? '<p class="keep-note">Do you open Fitness Forge from your Home Screen? This is a separate copy in Safari. Copy the link you were sent, and in that one choose Add from a link under Train, My plans.</p>' : ''}`,
+    ${tab ? '<p class="keep-note">Do you open Fitness Forge from your Home Screen? This is a separate copy in Safari. Copy the link you were sent, and in that one choose Paste one under Train, My plans.</p>' : ''}`,
     foot: x.kind === 'plan' ? '<button class="btn btn-fire btn-lg w100" onclick="sharedKeep()">Add to my plans</button>' : '<div class="ph-foot"><button class="btn btn-secondary btn-lg" onclick="sharedStart()">Start now</button><button class="btn btn-fire btn-lg" onclick="sharedKeep()">Save workout</button></div>' });
   return true;
 }

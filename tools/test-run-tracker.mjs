@@ -339,5 +339,57 @@ eq('splits: 100 m for a 400', R.splitFor({ kind: 'distance', m: 400 }, true), 10
   eq('cover crop: nothing to crop with no photo', R.coverCrop(0, 0, 1080, 1350), null);
 }
 
+// ── Intervals ──
+{
+  // speeds: a list of [seconds, m/s], one fix a second, ticks four times a second
+  const go = (goal, speeds, { source = 'gps', activity = 'run', auto = false, noise = 3, gap = null } = {}) => {
+    const run = R.createRun({ source, activity, goal, now: T0, speedMps: source === 'treadmill' ? speeds[0][1] : 0 }); run.auto = auto;
+    let t = 0, north = 0; const evs = [];
+    for (const [sec, v] of speeds) {
+      if (source === 'treadmill') R.setSpeed(run, v, T0 + t * 1000);
+      for (let k = 0; k < sec; k++) {
+        t++; north += v;
+        if (source === 'gps' && !(gap && t >= gap[0] && t < gap[1])) evs.push(...R.addFix(run, { lat: 40 + (north + (rnd() - 0.5) * 2 * noise) / M_PER_DEG_LAT, lon: -75 + (rnd() - 0.5) * 2 * noise / 85000, acc: 6, t: T0 + t * 1000 }));
+        for (let q = 0; q < 4; q++) { const now = T0 + t * 1000 + q * 250; if (source === 'treadmill') evs.push(...R.treadmillTick(run, now)); evs.push(...R.checkTime(run, now), ...R.checkStop(run, now)); }
+      }
+    }
+    return { run, evs, t, north };
+  };
+  const g400 = { kind: 'intervals', warm: 60, reps: 3, work: { m: 400 }, rest: { sec: 60 }, cool: 30 };
+  eq('plan: warm, work and rest between, cool', R.planSteps(g400).map((s) => s.k).join(), 'warm,work,rest,work,rest,work,cool');
+  eq('plan: junk is bounded', R.cleanIntervals({ reps: 1e9, work: { m: '<b>' }, rest: null, warm: -5, cool: NaN }), { kind: 'intervals', warm: 0, cool: 0, reps: 50, work: { m: 400 }, rest: { sec: 90 } });
+  const T = go(g400, [[60, 2], [100, 4], [60, 1], [100, 4], [60, 1], [100, 4], [40, 2]], { source: 'treadmill' });
+  const work = T.run.segs.filter((s) => s.k === 'work');
+  eq('treadmill: three reps of 400 m', work.map((s) => s.m), [400, 400, 400]); work.forEach((s, i) => near(`treadmill rep ${i + 1} takes 100 s`, s.sec, 100, 1.5));
+  eq('treadmill: ends itself after the cool-down', [T.run.finish?.auto, R.result(T.run).goalDone, T.evs.filter((e) => e.type === 'finish').length, R.result(T.run).reps.length], [true, true, 1, 7]);
+  const G = go(g400, [[60, 2.5], [100, 4], [60, 1.2], [100, 4], [60, 1.2], [100, 4], [40, 2]]);
+  G.run.segs.filter((s) => s.k === 'work').forEach((s, i) => { near(`GPS rep ${i + 1} is 400 m`, s.m, 400, 1); near(`GPS rep ${i + 1} takes about 100 s`, s.sec, 100, 9); });
+  const S = go({ kind: 'intervals', reps: 4, work: { sec: 60 }, rest: { sec: 30 } }, [[60, 4], [30, 1.5], [60, 4], [30, 1.5], [60, 4], [30, 1.5], [70, 4]]);
+  S.run.segs.filter((s) => s.k === 'work').forEach((s, i) => { near(`timed rep ${i + 1} is 60 s`, s.sec, 60, 0.05); near(`timed rep ${i + 1} covers about 240 m`, s.m, 240, 22); });
+  // on a track each rep ends with a tap
+  const k = R.createRun({ source: 'track', goal: { ...g400, warm: 0, cool: 0 }, lapM: 400, now: T0 }); const ev = [...R.nextStep(k, T0 + 90000)];
+  eq('track: a tap ends the rep at its length', [ev[0].done, k.dist], [{ k: 'work', n: 1, sec: 90, m: 400 }, 400]); R.checkTime(k, T0 + 150000); eq('track: the rest ends on the clock', k.steps[k.step], { k: 'work', n: 2, m: 400 });
+  R.pause(k, T0 + 160000); eq('track: nothing moves on while paused', R.nextStep(k, T0 + 170000).length + R.checkTime(k, T0 + 999000).length, 0); R.resume(k, T0 + 170000);
+  R.finishNow(k, T0 + 200000); eq('finished early: the rep in progress is kept, the plan is not done', [R.result(k).reps.at(-1).cut, R.result(k).goalDone], [true, false]);
+  near('time left in a step', R.stepLeft(go(g400, [[20, 2]]).run, T0 + 20000).sec, 40, 0.1);
+
+  // ── Auto-pause ──
+  const stop = go({ kind: 'open' }, [[200, 3.3], [60, 0], [200, 3.3]], { auto: true });
+  eq('stopped and set off, once each', stop.evs.filter((e) => e.type !== 'split').map((e) => e.type), ['stopped', 'moving']);
+  near('a minute at a light is not on the clock', R.elapsed(stop.run, T0 + 460000), 400, 6); near('and costs no distance', stop.run.dist, 1320, 26); near('the time stood is kept', R.result((R.finishNow(stop.run, T0 + 460000), stop.run)).stopSec, 60, 6);
+  eq('off unless asked for', go({ kind: 'open' }, [[200, 3.3], [60, 0], [60, 3.3]]).evs.filter((e) => e.type === 'stopped').length, 0);
+  for (const [activity, v] of [['walk', 1.1], ['hike', 0.8], ['run', 2], ['ride', 6]]) eq(`a slow ${activity} is never stopped`, go({ kind: 'open' }, [[400, v]], { auto: true, activity }).evs.filter((e) => e.type === 'stopped').length, 0);
+  eq('a tunnel is not a stop', go({ kind: 'open' }, [[200, 3.3], [25, 3.3], [100, 3.3]], { auto: true, gap: [200, 225] }).evs.filter((e) => e.type === 'stopped').length, 0);
+  const lights = go({ kind: 'open' }, Array.from({ length: 6 }, () => [[90, 3], [30, 0]]).flat(), { auto: true }); near('six lights in a row: time', R.elapsed(lights.run, T0 + 720000), 540, 24); near('six lights in a row: distance', lights.run.dist, 1620, 60);
+  eq('intervals are not paused while you rest', go({ kind: 'intervals', reps: 2, work: { sec: 60 }, rest: { sec: 60 } }, [[60, 4], [60, 0], [70, 4]], { auto: true }).evs.filter((e) => e.type === 'stopped').length, 0);
+  eq('a mile with stops is not a best', Object.keys(R.bests([{ goalDone: true, stopSec: 40, goal: { kind: 'distance', id: '1mi' }, timeSec: 400, source: 'gps' }])).length, 0);
+
+  // ── Charts ──
+  const line = Array.from({ length: 1000 }, (_, i) => [40 + i * 3 / M_PER_DEG_LAT, -75, i < 500 ? i : 500 + (i - 500) * 1.5, i * 3, 100 + (i < 500 ? i / 10 : 50 - (i - 500) / 10) + Math.sin(i * 7) * 1.5]);
+  eq('a straight line needs two points for its shape', R.simplify(line, 3, 300).length, 2); const keep = R.simplify(line, 3, 300, R.chartEvery(3000)); eq('and enough for its pace', keep.length > 60 && keep.length < 90, true);
+  const pr = R.profile(keep); near('pace of the first half', pr[12].pace, 1 / 3, 0.02); near('and the slower second', pr[48].pace, 0.5, 0.02); near('height at the top', pr[30].alt, 149, 5); near('climb', R.routeClimb(keep), 50, 7);
+  eq('no times, no chart', [R.profile([[1, 2], [3, 4]]), R.profile(null), R.routeClimb([])], [null, null, 0]); eq('flat ground with a jittery phone is no hill', R.routeClimb(line.map((p, i) => [...p.slice(0, 4), 20 + Math.sin(i * 3) * 2])), 0);
+}
+
 console.log(failed ? `\n${failed} of ${n} FAILED` : `all ${n} passed`);
 process.exit(failed ? 1 : 0);

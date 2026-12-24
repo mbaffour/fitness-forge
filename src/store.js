@@ -8,6 +8,7 @@ import { upsertExercise, removeExercise, EQUIP_ITEMS, goalsOf, setExercisePrefs,
 import { calcMacros } from './engine/bmr.js';
 import { sanitizeP500 } from './engine/project500.js';
 import { setOwnPlans } from './data/programs.js';
+import { cleanGear, gearFor, kindOf } from './engine/past.js';
 import { cleanFeel } from './engine/checkin.js';
 import { cleanPlates } from './engine/plates.js';
 
@@ -78,6 +79,7 @@ const defaultState = {
   recoveryAdj: {},    // { muscle: { t: ms, to: 'sore'|'fresh' } }, the person's own word
   todayMods:   null,  // { date, minutes, place, items, supersets }, for one day only
   // ── v3.59 additions ──
+  gear:        [],    // shoes and bikes: see cleanGear() in engine/past.js
   myPlans:     [],    // [{ id:'my_…', name, weeks, easyEvery, progress, rest, days:[{ label, exercises:[{ id, sets, reps, pair? }] }] }]
   easyWeek:    null,  // { from, until } in ms: an easier week the person took
   p500:        null,  // Project 500 — program, tests, log, readiness (engine/project500.js; sanitised on load)
@@ -103,7 +105,7 @@ export const state = (() => {
       const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
       for (const k of ['workoutLog', 'sessions', 'cardioLog', 'nutritionLog', 'bodyLog',
                        'achievements', 'fastingLog', 'sleepLog', 'activityLog',
-                       'gymProfiles', 'bodyMapTray', 'bodyMapSel', 'metricLog', 'savedWorkouts', 'myPlans']) {
+                       'gymProfiles', 'bodyMapTray', 'bodyMapSel', 'metricLog', 'savedWorkouts', 'myPlans', 'gear']) {
         parsed[k] = arr(parsed[k]);
       }
       for (const k of ['prs', 'customExercises', 'metricDefs', 'gamify', 'exPrefs', 'exNotes', 'recoveryAdj']) parsed[k] = obj(parsed[k]);
@@ -225,6 +227,7 @@ function _deepClean(v, depth) {
         if (!e || typeof e !== 'object') return;
         if (e.notes != null) e.notes = cleanText(e.notes, 2000);
         if (e.label != null) e.label = cleanText(e.label, 120);
+        if (e.title != null) e.title = cleanText(e.title, 40);
         if (e.workoutLabel != null) e.workoutLabel = cleanText(e.workoutLabel, 120);
         if (e.type != null) e.type = cleanText(e.type, 60);
         (e.exercises || []).forEach((x) => { if (x?.exName != null) x.exName = cleanText(x.exName, 120); });
@@ -282,6 +285,7 @@ function _deepClean(v, depth) {
     state.savedWorkouts = state.savedWorkouts.map(_cleanSaved).filter(Boolean).slice(0, 50);
     // v3.59: plan ids and exercise ids reach inline handlers.
     state.myPlans = state.myPlans.map(_cleanPlan).filter(Boolean).slice(0, PLANS_MAX);
+    state.gear = cleanGear(state.gear);
     const ew = state.easyWeek;
     state.easyWeek = Number.isFinite(ew?.from) && Number.isFinite(ew?.until) && ew.until > ew.from && ew.until - ew.from < 15 * 864e5 ? { from: ew.from, until: ew.until } : null;
     if (state.settings.plates) state.settings.plates = { lbs: cleanPlates(state.settings.plates.lbs, 'lbs'), kg: cleanPlates(state.settings.plates.kg, 'kg') };
@@ -869,6 +873,7 @@ export function addCardioEntry(entry) {
       entry.durationSeconds = Math.round(entry.durationMinutes * 60);
     }
     if (entry.avgHR != null) entry.avgHR = clampAmount(entry.avgHR, 250, 0) || null;
+    const g = entry.gear === undefined && gearFor(state.gear, kindOf(entry)); if (g) entry.gear = g.id;
   }
   state.cardioLog.unshift({ id: _uniqueId(state.cardioLog), ...entry });
   if (state.cardioLog.length > CARDIO_MAX) state.cardioLog.length = CARDIO_MAX;

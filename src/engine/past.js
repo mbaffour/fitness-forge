@@ -14,20 +14,23 @@ const NAME = { run: 'Run', walk: 'Walk', hike: 'Hike', bike: 'Ride', swim: 'Swim
 const own = (o, k) => (typeof k === 'string' && Object.hasOwn(o, k) ? o[k] : null);
 const pos = (v) => { const n = Number(v); return Number.isFinite(n) && n > 0 ? n : 0; };
 
+const said = (v) => (typeof v === 'string' ? v.trim().slice(0, 40) : '');
+export const kindOf = (e) => own(KIND, e?.activity) || own(KIND, e?.type) || 'other';
+
 // Everything done, newest first. `log` and `id` find the entry again.
 export function pastList({ cardioLog = [], activityLog = [] } = {}) {
   const out = [];
   for (const e of Array.isArray(cardioLog) ? cardioLog : []) {
     const t = Date.parse(e?.date);
     if (!Number.isFinite(t)) continue;
-    out.push({ log: 'c', id: Number(e.id) || 0, t, kind: own(KIND, e.activity) || own(KIND, e.type) || 'other', name: own(NAME, e.activity === 'ride' ? 'bike' : e.activity) || own(NAME, e.type) || String(e.type || 'Cardio'),
+    out.push({ log: 'c', id: Number(e.id) || 0, t, kind: own(KIND, e.activity) || own(KIND, e.type) || 'other', name: said(e.title) || own(NAME, e.activity === 'ride' ? 'bike' : e.activity) || own(NAME, e.type) || String(e.type || 'Cardio'),
       sec: pos(e.timeSec) || pos(e.durationSeconds) || pos(e.durationMinutes) * 60, distM: pos(e.distM) || pos(e.distanceMiles) * MI, tracked: ['gps', 'track', 'treadmill'].includes(e.source) && pos(e.timeSec) > 0, timed: true, entry: e });
   }
   for (const e of Array.isArray(activityLog) ? activityLog : []) {
     const day = /^\d{4}-\d{2}-\d{2}$/.test(e?.date), t = pos(e?.start) || (day ? new Date(`${e.date}T12:00:00`).getTime() : NaN);
     if (!Number.isFinite(t)) continue;
-    const said = String(e.notes || '').split(' · ')[0].slice(0, 40);
-    out.push({ log: 'a', id: Number(e.id) || 0, t, kind: own(KIND, e.type) || 'other', name: e.type === 'Custom' ? said || 'Activity' : own(NAME, e.type) || String(e.type || 'Activity'),
+    const first = said(String(e.notes || '').split(' · ')[0]);
+    out.push({ log: 'a', id: Number(e.id) || 0, t, kind: own(KIND, e.type) || 'other', name: said(e.title) || (e.type === 'Custom' ? first || 'Activity' : own(NAME, e.type) || String(e.type || 'Activity')),
       sec: pos(e.durationMin) * 60, distM: pos(e.distance) * MI, tracked: false, timed: pos(e.start) > 0, entry: e });
   }
   return out.sort((a, b) => b.t - a.t);
@@ -81,3 +84,28 @@ export function routeAt(routes, view, w, h, x, y, within = 16) {
   });
   return best;
 }
+
+// ── SHOES AND BIKES ─────────────────────────────────────────────────────────
+// [{ id, name, kind: 'shoes'|'bike', startM, limitM (0 for none), use: [kinds], done }]
+// How far each has gone is worked out from the log, never counted up.
+export function cleanGear(list) {
+  const seen = new Set(), used = new Set(), num = (v, hi) => Math.min(hi, Math.max(0, Number(v) || 0));
+  return (Array.isArray(list) ? list : []).slice(0, 40).map((g) => {
+    const name = String(g?.name ?? '').replace(/[<>"`\u0000-\u001f]/g, '').replace(/\s+/g, ' ').trim().slice(0, 40);
+    if (!name || !/^g_[a-z0-9]{1,20}$/.test(g.id) || seen.has(g.id)) return null;
+    seen.add(g.id);
+    const done = g.done === true, use = done ? [] : (Array.isArray(g.use) ? g.use : []).filter((k) => ['run', 'walk', 'hike', 'ride'].includes(k) && !used.has(k));
+    use.forEach((k) => used.add(k));                                        // one pair for each thing
+    return { id: g.id, name, kind: g.kind === 'bike' ? 'bike' : 'shoes', startM: num(g.startM, 1e9), limitM: num(g.limitM, 1e9), use: [...new Set(use)], ...(done ? { done } : {}) };
+  }).filter(Boolean);
+}
+export function gearDist(list, cardioLog) {
+  const out = Object.fromEntries((list || []).map((g) => [g.id, g.startM]));
+  for (const e of cardioLog || []) if (e?.gear && Object.hasOwn(out, e.gear)) out[e.gear] += pos(e.distM) || pos(e.distanceMiles) * MI;
+  return out;
+}
+export const gearFor = (list, kind) => (list || []).find((g) => !g.done && g.use.includes(kind)) || null;
+
+// A corrected distance or time carries through the route, so its chart and
+// splits still agree with it.
+export const scaleRoute = (route, kd, ke) => route.map((p) => [p[0], p[1], Math.round((p[2] || 0) * ke * 10) / 10, Math.round((p[3] || 0) * kd * 10) / 10, ...p.slice(4)]);
