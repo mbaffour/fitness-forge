@@ -481,7 +481,7 @@ function doneHTML() {
   ${META.saved ? '<div class="rt-saved">✓ Saved</div>' : `
   <label class="rt-field rt-wide">Notes<input id="rt-notes" class="p5-in" maxlength="300" placeholder="Route, weather, how it felt"></label>
   ${p500 ? `<label class="p5-check"><input type="checkbox" id="rt-p500" checked> Record as my Project 500 2-mile result${RUN.source === 'gps' ? ' (GPS-measured — an estimate, not an official course)' : ''}</label>` : ''}
-  <div class="p5-btns"><button class="btn btn-fire" onclick="rtSave()">Save run</button><button class="btn btn-danger btn-sm" data-hold="rtDiscard" data-hold-ask="Discard without saving?" data-hold-yes="Discard">Hold to discard</button></div>`}
+  <div class="p5-btns"><button class="btn btn-fire" onclick="rtSave()">Save ${T.activityOf(RUN.activity || 'run').label.toLowerCase()}</button><button class="btn btn-danger btn-sm" data-hold="rtDiscard" data-hold-ask="Discard without saving?" data-hold-yes="Discard">Hold to discard</button></div>`}
   ${META.saved ? '<div class="p5-btns"><button class="btn btn-fire" onclick="rtAgain()">Run again</button><button class="btn btn-ghost" onclick="navigate(\'past\')">Past activities</button></div>' : ''}
   ${exportHTML(RUN.source === 'gps' && RUN.route.length > 1)}
 </div>`;

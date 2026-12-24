@@ -106,13 +106,13 @@ muscle tiles. A new `imgKey` must be checked by eye: same lift, same equipment.
 
 **Logger table:** Set · Previous · weight · reps · check, one `.set-grid` for
 every row. The set number toggles warm-up, a done row opens to edit, and
-everything else about an exercise is in its ⋯ menu.
+everything else about an exercise is in its ⋯ menu. *Remove set* takes one still to do first, then the last done; a deleted set lowers the target, so no empty row comes back.
 
 **Charts (Chart.js):** All colors from CSS vars read at init time. Every chart has a **read-out** above it (`plugins: read({...})` in `charts.js`) in place of a tooltip and a legend: the latest value at rest, the value under the finger while it moves, the other bars stepping back. The newest bar is full colour, earlier ones quieter. A week still running is never compared with a finished one. A line may fade into a fill of its own colour. Grid lines in `--border`. Container height: `220–280px` in `.chart-wrap`. One series is one colour; no vertical grid; weeks start on Monday.
 
 **A picture to share** goes through `openPicture(spec)` in `photo-share.js`; never another dialog or canvas. Over a photo type is `--photo-ink` on a darkened band, without one it takes the theme. A story keeps its type clear of the top 210 and bottom 250 px.
 
-**Dialogs** open with `sheet({ id, title, body, foot })` in `ui.js` (focus, Escape, backdrop and a main button that stays in view are done there) and close with `closeSheet(id)`; anything older closes through `leave(el)`, never `el.remove()`. No `alert` or `confirm`. **Timer rings** are 60 ticks (`tickMask()`).
+**Dialogs** open with `sheet({ id, title, body, foot })` in `ui.js` (focus, Escape, backdrop and a main button that stays in view are done there) and close with `closeSheet(id)`; anything older closes through `leave(el)`, never `el.remove()`. No `alert` or `confirm`: ask with `await sure('Question? Small print.', 'Delete')`. **Timer rings** are 60 ticks (`tickMask()`).
 
 **Tags:** 6px radius, quiet fill, for facts. Not decoration.
 
@@ -173,6 +173,7 @@ fitness-forge/
 │   │   ├── photos.js             # Progress photos on Body & Metrics, kept in `forge_vault`; in no backup and no request
 │   │   ├── my-plans.js           # Train → My plans: build a week, picker, and sending or receiving a workout or plan as a link (#add=…)
 │   │   ├── coach.js              # Train → Coach: pick a muscle, a look or an ability, set it up, what to do this week, what changes and why; the line on Today. The plan it writes is an ordinary one in `myPlans`
+│   │   ├── picker.js             # Choosing an exercise, for a workout being logged and for a plan: every one there is, by word, muscle, stretch or cardio, or one of your own (`openPicker()`)
 │   │   ├── review.js             # Progress → In review: a month or a year, and its picture
 │   │   ├── feedback.js           # Shared audio + haptics: cue(), the alarm (ring/hush, six sounds), cues queued on the audio clock when hidden, speak(), setting() for every sound option
 │   │   ├── pages.js              # renderDashboard (hero + streak), renderWorkout, renderProgress, renderSettings, etc.
@@ -204,6 +205,7 @@ fitness-forge/
 │   │   ├── share-link.js         # A workout or plan in a link: packing, and rebuilding a stranger's one field by field (pure; tools/test-share-link.mjs)
 │   │   ├── coach.js              # The coach's rules: writes the plan for days, minutes, kit and level, the weekly decision, stages of an ability, 5K steps, `cleanCoach()` (pure; tools/test-coach.mjs builds every goal × kit × days × time)
 │   │   ├── read-workout.js       # A workout pasted as text → exercises, sets and reps, with how sure it is of each name (pure; tools/test-read-workout.mjs)
+│   │   ├── find.js               # The order the picker shows and what a search finds; nothing is ever left out (pure; tools/test-find.mjs)
 │   │   ├── project500.js         # Project 500 maths: schedule/pause/moves, prescriptions, deloads, deadlift progression, paces, readiness, weekly review, targets/milestones, missions, tiers, service grade, sanitiser (pure; tested by tools/test-project500.mjs)
 │   │   ├── run-tracker.js        # Tracker maths: Kalman-smoothed GPS (per-activity), jump/jitter rejection, exact goal-crossing time, laps, belt-log replay + calibration + climb, route simplify, bests, Web Mercator tiles, GPX/TCX, overlay geometry (pure; tools/test-run-tracker.mjs)
 │   │   ├── health-import.js      # Apple Health / Strava / GPX / TCX reader: streaming zip + XML scan, kinds, nights of sleep, duplicates (pure; tools/test-import.mjs)
@@ -229,6 +231,11 @@ fitness-forge/
 6. **Always destroy charts before re-init** — use the `chartInstances` Map in `charts.js`.
 7. **Service worker cache version** — bump `forge-vN` in `sw.js` after any CSS/JS changes.
 8. **Archive before big changes** — tag the current state with `git tag vX.Y-stable` before starting new features.
+
+## Checks
+
+- **Unit:** `node tools/test-<name>.mjs`, one per pure engine file.
+- **Browser** (needs Playwright): `python3 tools/devserver.py 8099 &` then `node tools/browser/all.mjs`, or one with `W=1100 node tools/browser/logger.mjs`. The sample history is made by the app's own code on the first run. A page that says `undefined`, a control with no name, text under 12px, a browser dialog or a sideways scroll fails.
 
 ## State Shape (`store.js`)
 
@@ -356,3 +363,4 @@ fitness-forge/
 | `v3.62` | **What people ask other apps for.** From reading what users of other trackers complain about. **(1) Tracker:** interval sessions (warm-up, work, rest, cool-down, by time or distance, with the change spoken and *Next* to skip), optional **auto-pause**, a **pocket screen** (black, takes no taps, hold to unlock), and pace and height charts on a finished route. **(2) Past activities:** edit any of them, and shoes or bikes with the distance on them. **(3) Paste a workout** as text on My plans; it says which names it is unsure of. **(4) Keep it:** after a swap or an addition, one button puts it in the plan. Verified: 55 checks for reading text, 167 for the tracker, a browser suite of 56 at 390 and 1100px. |
 | `v3.63` | **Found by using it like different people would.** A harness that only taps what can be seen went through a first day, a gym session, a run and a trip. **Plans:** a beginner's first program was drawn at random from the whole library; it now starts from a short list of staples per muscle, and two days a week is a choice. **Weights:** someone using kilos was given 5.5 kg dumbbells and told to add pounds; every suggestion is now a weight that exists in their unit (60,602 checks). Hanging leg raises and hang cleans were logged in seconds; a set the logger refused did not say why; a level-up card covered the workout summary; the Adjust button was blank on small phones; Continue did nothing, silently, when nothing was picked. |
 | `v3.64` | **Coach: pick what you want, and be taken there.** Asked for: something, a muscle or an aesthetic a person picks, and a program tailored to it. **33 goals:** twelve muscles, nine looks (V-taper, hourglass, visible abs…), twelve abilities (first pull-up, 5K, toe touch, strong after 60…). A few questions, already filled in, and it writes a plan for the days, minutes and kit there are, with **a reason beside each exercise** that matters and links to the studies behind it, each opened and checked. It leads Today, runs and edits like any plan. **After each week** it does one of three things and says why: two sets more for what was picked, two fewer, or nothing; never more after a week that was not finished. Two short weeks offer fewer days. After ten days away: ease in, carry on or start over. An ability is built on a test and moves to the next stage when the log shows it; the 5K is three runs a step, and a step waits until it feels all right (in one study about a quarter finished a fixed nine weeks). Lifts, tests and tape measurements are shown as start and now. **Honest on purpose:** no dates for a look, no spot reduction, and it says when the kit or the days are too little. **Food:** the calorie deficit is no longer given to anyone under 18 or already light for their height, anywhere in the app, and has a floor. **Built from** research into the literature by several agents; the numbers of sets are a judgement and the app says so. Verified: 14,610 plans in 1.5 million checks, a browser suite of 205 at 390 and 1100px, every earlier suite. Not tested on a physical iPhone. |
+| `v3.65` | **Any exercise, any set.** Reported by the owner: a set was hard to remove, and not every exercise showed when adding one. The list stopped at 60 of 1,112 with no way on; a set still to do could not be removed at all, and deleting a done one put an empty row in its place. **One picker** (`picker.js`) for a workout and for a plan: photos, a search that knows "db curl", "ohp" and most typos, muscles, stretches and cardio, everything reached by scrolling, what needs other kit last, several added at once, and your own exercise made on the spot. **Remove set** is a button beside *Add set*, *Delete this set* is a real one when a row is opened, all with Undo. **Also:** swapping a lift keeps the sets already done and offers what is within reach; the hold timer starts at zero; kilo weights that came from pounds land on real plates; 18 browser pop-ups are the app's own dialog; history shows 40 at a time; the last text under 12px and the smallest buttons are bigger. The browser checks live in `tools/browser/` now. |

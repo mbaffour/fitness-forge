@@ -85,7 +85,7 @@ function _renderRing(elapsedHours, totalHours) {
         style="transition:stroke-dashoffset 1s linear"/>
       <text x="100" y="90" text-anchor="middle" font-family="Archivo, sans-serif" font-size="30" font-weight="700" fill="var(--text)">${remHMS.slice(0,5)}</text>
       <text x="100" y="112" text-anchor="middle" font-family="Archivo, sans-serif" font-size="13" fill="var(--text-3)">:${remHMS.slice(6)} remaining</text>
-      <text x="100" y="134" text-anchor="middle" font-family="Archivo, sans-serif" font-size="11" fill="var(--text-2)">${Math.round(pct * 100)}% complete</text>
+      <text x="100" y="134" text-anchor="middle" font-family="Archivo, sans-serif" font-size="12" fill="var(--text-2)">${Math.round(pct * 100)}% complete</text>
     </svg>
     <div style="display:flex;gap:24px;text-align:center;font-family:var(--ff-mono);font-size:13px">
       <div><div style="color:var(--text-3);margin-bottom:4px">Elapsed</div><div style="color:var(--text)">${_fmtHM(elapsedHours)}</div></div>

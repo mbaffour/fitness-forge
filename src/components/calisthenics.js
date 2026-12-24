@@ -220,7 +220,7 @@ ${CALI_CATEGORIES.map(cat => {
         <div style="text-align:right;flex-shrink:0;display:flex;flex-direction:column;align-items:flex-end;justify-content:center;gap:4px;max-width:180px">
           <div style="font-family:var(--ff-mono);font-size:0.875rem;color:var(--fire);font-weight:600">${caliTarget(ex.id).text}</div>
           ${caliTarget(ex.id).why
-            ? `<div style="font-family:var(--ff-mono);font-size:0.72rem;color:var(--text-2);line-height:1.35">${caliTarget(ex.id).why}</div>`
+            ? `<div style="font-family:var(--ff-mono);font-size: 0.75rem;color:var(--text-2);line-height:1.35">${caliTarget(ex.id).why}</div>`
             : `<div style="font-family:var(--ff-mono);font-size:0.75rem;color:var(--text-3)">Tap for form ↗</div>`}
         </div>
       </div>

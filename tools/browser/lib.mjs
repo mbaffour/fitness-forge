@@ -4,7 +4,7 @@
 import { createRequire } from 'module'; import fs from 'fs'; import os from 'os'; const { chromium } = createRequire('/')('playwright');
 export const W = +(process.env.W || 390), ph = W < 800, NOW = Date.parse('2026-12-24T15:00:00Z'); let n = 0, bad = 0;
 export const ok = (c, m) => { n++; if (!c) { bad++; console.log('FAIL', m); } };
-setTimeout(() => { console.log('TIMEOUT'); process.exit(1); }, 110000).unref();
+if (!process.argv[1].endsWith('all.mjs')) setTimeout(() => { console.log('TIMEOUT'); process.exit(1); }, 110000).unref();
 export const b = await chromium.launch();
 // ten weeks of training, made by the app's own code once and kept
 const F = `${os.tmpdir()}/forge-seed.json`;
