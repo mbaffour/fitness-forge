@@ -143,7 +143,7 @@ function draw(fresh = true) {
   const middle = deck
     ? `<div class="gcard gp-card${fresh ? ' is-in' : ''}"><span class="gc-corner"><b>${G.RANKS[t.rank]}</b>${suitSVG(t.suit)}</span><div class="gp-pic">${loopHTML(t.id)}</div><div class="gp-do" aria-live="polite"><b>${t.reps}</b><span>${nameOf(t.id)}</span></div><span class="gc-corner is-low" aria-hidden="true"><b>${G.RANKS[t.rank]}</b>${suitSVG(t.suit)}</span></div>`
     : `<div class="gp-dice${fresh ? ' is-in' : ''}">${dieSVG(t.move + 1, 'is-move')}${dieSVG(t.a)}${dieSVG(t.b)}</div><div class="gcard gp-card is-roll"><div class="gp-pic">${loopHTML(t.id)}</div><div class="gp-do" aria-live="polite"><b>${t.reps}</b><span>${nameOf(t.id)}</span>${t.double ? '<small>A double, so it counts twice</small>' : ''}</div></div>`;
-  el.innerHTML = `${top}<main class="gp-main">${middle}<p class="dim">${note}</p></main><footer class="gp-foot"><button class="btn btn-secondary btn-lg" onclick="openExDetail('${t.id}')">How to</button><button class="btn btn-fire btn-lg" id="gp-next" onclick="playNext()">${last || up ? 'Done' : deck ? 'Done, next card' : 'Done, roll again'}</button></footer>`;
+  el.innerHTML = `${top}<div class="gp-main">${middle}<p class="dim">${note}</p></div><footer class="gp-foot"><button class="btn btn-secondary btn-lg" onclick="openExDetail('${t.id}')">How to</button><button class="btn btn-fire btn-lg" id="gp-next" onclick="playNext()">${last || up ? 'Done' : deck ? 'Done, next card' : 'Done, roll again'}</button></footer>`;
   el.querySelector('#gp-next').focus({ preventScroll: true });
   if (fresh) { cue(deck ? 'deal' : 'roll'); if (setting('voice')) speak(`${t.reps} ${nameOf(t.id)}`); }
 }
@@ -175,10 +175,10 @@ function doneHTML(won) {
   const beat = o.dare && g.all ? (deck ? g.sec < o.dare : g.reps > o.dare) : null;
   const line = beat != null ? (beat ? `You beat them${deck ? ` by ${fmtTime(o.dare - g.sec)}` : ` by ${plural(g.reps - o.dare, 'rep')}`}` : `${deck ? `${fmtTime(g.sec - o.dare)} behind them` : `${plural(o.dare - g.reps, 'rep')} short`}. Same ${deck ? 'cards' : 'rolls'} again any time.`)
     : won ? `Your best yet. Before: ${score(o.before)}` : g.all && o.before ? `Your best is ${score(o.before)}` : g.all ? 'Your first at this setting. Now there is one to beat.' : deck ? `${g.turn} of ${g.n} cards in ${fmtTime(g.sec)}` : `In ${fmtTime(g.sec)}`;
-  el.innerHTML = `<main class="gp-main gp-over"><p class="dim">${titleOf(g)}</p><h2 tabindex="-1">${g.all ? score(g) : plural(g.reps, 'rep')}</h2><p>${line}</p>
+  el.innerHTML = `<div class="gp-main gp-over"><p class="dim">${titleOf(g)}</p><h2 tabindex="-1">${g.all ? score(g) : plural(g.reps, 'rep')}</h2><p>${line}</p>
     <div class="gp-tally">${o.did.map((x) => `<div class="ex-row">${exThumbHTML({ ...EXERCISES[x.id], id: x.id })}<span class="ex-row-main"><span class="ex-row-name">${nameOf(x.id)}</span></span><span class="ex-row-n"><b>${x.reps}</b></span></div>`).join('')}</div>
     <p class="dim fs13" role="status">${o.kept ? `${!g.all ? '' : deck ? `${plural(g.reps, 'rep')}. ` : `${plural(g.turn, 'roll')}. `}Saved to your workouts, added up into sets.` : 'Not saved: storage is full. Back up in Settings, then finish again.'}</p>
-    ${o.kept ? `<div class="gp-links">${g.all ? `<button class="sec-link" onclick="playSend()">Send this to a friend</button>` : ''}<button class="sec-link" onclick="playShare()">Share a picture</button><button class="sec-link" onclick="playUnsave()">Do not keep it</button></div>` : ''}</main>
+    ${o.kept ? `<div class="gp-links">${g.all ? `<button class="sec-link" onclick="playSend()">Send this to a friend</button>` : ''}<button class="sec-link" onclick="playShare()">Share a picture</button><button class="sec-link" onclick="playUnsave()">Do not keep it</button></div>` : ''}</div>
     <footer class="gp-foot"><button class="btn btn-secondary btn-lg" onclick="playAgain()">${deck ? 'New deck' : 'Again'}</button><button class="btn btn-fire btn-lg" onclick="playClose()">Done</button></footer>`;
   el.querySelector('h2').focus({ preventScroll: true });
 }
