@@ -2,6 +2,7 @@
 //   FITNESS FORGE — Achievements & Streaks
 // ═══════════════════════════════════════════
 
+import { carriesOwnWeight } from '../engine/overload.js';
 import { state, save, formatWeight, weightUnitLabel } from '../store.js';
 import { summary, enabled as gamifyEnabled, TIERS, XP, STREAK_MILESTONES, tonnageEquivalent, RANKS, flameTier, FLAME_TIERS, titleFor, TITLE_ID_RE } from '../engine/gamify.js';
 import { sectionHead, toast, icon } from './ui.js';
@@ -98,7 +99,7 @@ ${Object.keys(prs).length > 0 ? `
          title="View ${exName} — demo, walkthrough and video">
       <div class="pr-card-head">${exThumbHTML({ id: exId, ...(EXERCISES[exId] || {}) })}<span class="label">${exName}</span></div>
       <div class="display" style="font-size:24px;color:var(--fire)">${formatWeight(pr.weight, false)} <span style="font-size:15px">${weightUnitLabel()}</span></div>
-      <div class="mono muted fs11">${pr.reps} reps · est. 1RM ${formatWeight(pr.e1rm)}</div>
+      <div class="mono muted fs11">${pr.reps} reps${carriesOwnWeight(exId) ? ', added weight' : ` · est. 1RM ${formatWeight(pr.e1rm)}`}</div>
       <div class="muted fs10 mt8" style="margin-top:6px">${new Date(pr.date).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'})}</div>
     </div>
     `;

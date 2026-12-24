@@ -12,7 +12,7 @@ import { ICONS } from '../data/icons.js';
 import { medalSrc } from '../data/medals.js';
 import { coachGoal } from '../data/coach-goals.js';
 import { summary, trainingWeek, weekOf, enabled, TIERS, _internals } from '../engine/gamify.js';
-import { estimateOneRepMax } from '../engine/overload.js';
+import { estimateOneRepMax, carriesOwnWeight } from '../engine/overload.js';
 import { strength, bandOf } from '../engine/muscle-progress.js';
 import { markers } from '../engine/coach.js';
 import { paintFigure } from './analytics.js';
@@ -49,7 +49,7 @@ function hero(p, r, value, words, { px = 340, color = p.fire, ic = '' } = {}) {
   const size = Math.min(px, r.h * 0.62), iw = ic ? size * 0.78 : 0;
   if (ic) drawIcon(p, ic, r.x - size * 0.06, r.y + size * 0.16, size * 0.7, color);
   const w = p.text(value, r.x + iw, r.y + size * 0.8, { px: size, min: 90, w: 700, wide: true, color, max: r.w - iw });
-  const beside = r.w - iw - w - 28 > 230;
+  p.ctx.font = p.font(600, 46); const beside = r.w - iw - w - 28 >= p.ctx.measureText(words).width;
   p.text(words, beside ? r.x + iw + w + 28 : r.x, r.y + (beside ? size * 0.8 : size * 0.8 + 62), { px: 46, w: 600, max: beside ? r.w - iw - w - 28 : r.w });
   return r.y + (beside ? size * 0.92 : size * 0.8 + 90);
 }
@@ -94,25 +94,25 @@ function historyOf(id) {
   for (const s of state.sessions || []) for (const e of s?.exercises || []) {
     if (e?.exId !== id) continue;
     const l = (e.sets || []).filter((x) => x?.completed && !x.warmup && !x.drop), best = bestSet(l); if (!best) continue;
-    const one = Math.max(0, ...l.filter((x) => x.weight > 0 && x.reps > 0 && x.reps <= 15).map((x) => estimateOneRepMax(x.weight, x.reps) || 0));
+    const own = carriesOwnWeight(id), one = Math.max(0, ...l.filter((x) => x.weight > 0 && x.reps > 0 && x.reps <= 15).map((x) => (own ? x.weight : estimateOneRepMax(x.weight, x.reps) || 0)));
     out.push({ t: new Date(s.date).getTime(), best, one, n: Math.max(0, ...l.map((x) => (timed ? x.seconds || 0 : x.reps || 0))) });
   }
   return out.filter((x) => Number.isFinite(x.t)).sort((a, b) => a.t - b.t);
 }
 export function liftSpec(id) {
-  const ex = EXERCISES[id], h = ex ? historyOf(id) : [], pr = state.prs?.[id]; if (!ex || (!h.length && !pr)) return null;
-  const loaded = h.some((x) => x.one > 0) || pr?.weight > 0, key = loaded ? 'one' : 'n', unit = isTimedMove(id) ? 'sec' : 'reps', pts = h.filter((x) => x[key] > 0).map((x) => ({ t: x.t, v: x[key] }));
+  const ex = EXERCISES[id], h = ex ? historyOf(id) : []; if (!ex || (!h.length && !state.prs?.[id]) || (carriesOwnWeight(id) && !h.length)) return null;
+  const own = carriesOwnWeight(id), pr = own ? null : state.prs?.[id], loaded = h.some((x) => x.one > 0) || pr?.weight > 0, key = loaded ? 'one' : 'n', unit = isTimedMove(id) ? 'sec' : 'reps', pts = h.filter((x) => x[key] > 0).map((x) => ({ t: x.t, v: x[key] }));
   const top = h.filter((x) => x[key] > 0).sort((a, b) => b[key] - a[key] || a.t - b.t)[0], best = loaded ? { w: top && (!pr || top.one >= (pr.e1rm || 0) - 0.5) ? top.best.weight : pr.weight, r: top && (!pr || top.one >= (pr.e1rm || 0) - 0.5) ? top.best.reps : pr.reps, one: Math.max(top?.one || 0, pr?.e1rm || 0), at: top && (!pr || top.one >= (pr.e1rm || 0) - 0.5) ? top.t : new Date(pr.date).getTime() } : { n: top.n, at: top.t };
-  const first = pts[0]?.v, up = pts.length > 1 && first > 0 ? Math.round(((loaded ? best.one : best.n) / first - 1) * 100) : 0, say = (v) => (loaded ? formatWeight(v) : `${Math.round(v)} ${unit}`), many = pts.length > 2;
+  const first = pts[0]?.v, up = pts.length > 1 && first > 0 ? Math.round(((loaded ? best.one : best.n) / first - 1) * 100) : 0, plus = own && loaded ? '+' : '', say = (v) => (loaded ? plus + formatWeight(v) : `${Math.round(v)} ${unit}`), many = pts.length > 2;
   const styles = [['record', 'The record'], ...(many ? [['line', 'Over time']] : []), ['muscles', 'Muscles']];
-  const words = loaded ? `${formatWeight(best.w)} × ${best.r}` : `${best.n} ${unit}`;
+  const words = loaded ? `${plus}${formatWeight(best.w)} × ${best.r}` : `${best.n} ${unit}`;
   return { name: 'record', title: `Share ${ex.name}`, opts: { style: 'record', gain: true }, groups: () => [{ label: 'Show', k: 'style', items: styles }], checks: () => (up > 0 ? [['gain', 'Show how far it has come']] : []), sticker: (o) => (o.style === 'record' ? 590 : 1080), text: () => `${ex.name}: ${words}, ${short(best.at)}.${up > 0 ? ` Up ${up}% since ${short(pts[0].t)}.` : ''}`,
     draw: (p) => {
-      const { o } = p, stats = [...(loaded ? [['Best single, estimated', formatWeight(best.one, false), weightUnitLabel()]] : [['Times trained', String(h.length)]]), ...(o.gain && up > 0 ? [[`Since ${short(pts[0].t)}`, `+${up}%`]] : [])];
+      const { o } = p, stats = [...(loaded && !own ? [['Best single, estimated', formatWeight(best.one, false), weightUnitLabel()]] : [['Times trained', String(h.length)]]), ...(o.gain && up > 0 ? [[`Since ${short(pts[0].t)}`, `+${up}%`]] : [])];
       card(p, { title: ex.name, sub: `Personal record, ${short(best.at)}`, stats, all: o.style === 'record' ? 0.3 : 0.48 }, (r) => {
         if (o.style === 'line') return line(p, { ...r, h: r.h - 20 }, pts, say);
         if (o.style === 'muscles') { const on = [...targetsOf({ id, ...ex })], lit = Object.fromEntries(on.map((g, i) => [g, i ? 0.5 : 1])), w = r.h * (638 / 1266), k = Math.min(1, r.w / (w * 2 + 60)), fh = r.h * k, fw = w * k, x0 = r.x + (r.w - fw * 2 - 60) / 2; [['Front', x0], ['Back', x0 + fw + 60]].forEach(([side, x]) => paintFigure(p.ctx, side, x, r.y + (r.h - fh) / 2, fh, { ink: p.ink, color: p.fire, lit, body: p.hasPhoto ? 1.7 : 1 })); return; }
-        const big = loaded ? formatWeight(best.w, false) : String(best.n), mid = { ...r, y: r.y + Math.max(0, (r.h - 460) / 2) };
+        const big = loaded ? plus + formatWeight(best.w, false) : String(best.n), mid = { ...r, y: r.y + Math.max(0, (r.h - 460) / 2) };
         hero(p, mid, big, loaded ? `${weightUnitLabel()} × ${best.r}` : unit, { px: 400 });
       });
     } };
@@ -121,7 +121,7 @@ export function liftSpec(id) {
 const records = () => Object.entries(state.prs || {}).filter(([id, r]) => EXERCISES[id] && r?.weight > 0).sort((a, b) => (b[1].e1rm || 0) - (a[1].e1rm || 0));
 export function boardSpec() {
   const l = records(); if (l.length < 2) return null;
-  const F = { title: 'My records', sub: `${plural(l.length, 'lift')}, best sets`, when: short(Date.now()), muscles: [], prs: [], lifts: l.slice(0, 10).map(([id, r]) => ({ name: nameOf(id), n: 1, note: short(r.date), best: `${formatWeight(r.weight)} × ${r.reps}` })), stats: () => [] };
+  const F = { title: 'My records', sub: `${plural(l.length, 'lift')}, best sets`, when: short(Date.now()), muscles: [], prs: [], lifts: l.slice(0, 10).map(([id, r]) => ({ name: nameOf(id), n: 1, note: short(r.date), best: `${carriesOwnWeight(id) ? '+' : ''}${formatWeight(r.weight)} × ${r.reps}` })), stats: () => [] };
   return { name: 'records', title: 'Share your records', opts: { style: 'lifts', weights: true }, sticker: (o) => factsHeight(o, F) - 130, text: () => F.lifts.map((x) => `${x.name}: ${x.best}`).join('\n'), draw: (p) => drawFacts(p, F) };
 }
 export function strengthSpec() {

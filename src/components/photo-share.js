@@ -26,7 +26,7 @@
 import { state, save, formatWeight, weightUnitLabel } from '../store.js';
 import { EXERCISES } from '../data/exercises.js';
 import { coverCrop } from '../engine/run-tracker.js';
-import { estimateOneRepMax } from '../engine/overload.js';
+import { estimateOneRepMax, carriesOwnWeight } from '../engine/overload.js';
 import { paintFigure } from './analytics.js';
 import { musclesOf, perHand } from './session-view.js';
 import { toast, leave } from './ui.js';
@@ -379,7 +379,7 @@ const clock = (s) => (s >= 60 ? `${Math.floor(s / 60)}:${String(Math.round(s % 6
 export function setText(ex, x) {
   if (!x) return '';
   if (x.timed) return `${x.weight > 0 ? `${formatWeight(x.weight)} · ` : ''}${clock(x.seconds || 0)}`;
-  return x.weight > 0 ? `${formatWeight(x.weight)}${ex && perHand(ex) ? '/hand' : ''} × ${x.reps}` : `${x.reps} reps`;
+  return x.weight > 0 ? `${ex && carriesOwnWeight(ex.id) ? '+' : ''}${formatWeight(x.weight)}${ex && perHand(ex) ? '/hand' : ''} × ${x.reps}` : `${x.reps} reps`;
 }
 
 export function workoutFacts(s) {
