@@ -9,7 +9,7 @@ import { sectionHead, toast, icon } from './ui.js';
 import { cue } from './feedback.js';
 import { medalSrc } from '../data/medals.js';
 import { EXERCISES } from '../data/exercises.js';
-import { exThumbHTML } from './modal.js';
+import { exRowHTML } from './session-view.js';
 import { serviceRecord, bestResults, TIER_NAMES } from '../engine/project500.js';
 import { eventDef } from '../data/aft-standards.js';
 
@@ -26,6 +26,17 @@ const ALL_ACHIEVEMENTS = [
   { id: 'first_nutrition', label: 'Fueled',         desc: 'Log a full day of nutrition', icon: '🥗' },
   { id: 'first_cardio',    label: 'Cardio King',    desc: 'Log a cardio session',        icon: '🏃' },
 ];
+
+// Records as rows, the newest first; the rest one tap away.
+let _recAll = false;
+window.recordsAll = () => { _recAll = true; const el = document.getElementById('records'); if (el) el.outerHTML = recordsHTML(); };
+function recordsHTML() {
+  const l = Object.entries(state.prs || {}).filter(([id, pr]) => EXERCISES[id] && pr?.weight > 0).sort((a, b) => (Date.parse(b[1].date) || 0) - (Date.parse(a[1].date) || 0)); if (!l.length) return '';
+  const n = _recAll ? l.length : Math.min(6, l.length);
+  return `<section class="card list-card" id="records"><div class="card-head rv-h"><h2>Records</h2><button class="sec-link" onclick="shareOpen('board')">Share</button></div>
+  ${l.slice(0, n).map(([id, pr]) => exRowHTML({ id }, { below: new Date(pr.date).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }), extra: '', right: `${carriesOwnWeight(id) ? '+' : ''}${formatWeight(pr.weight)} × ${pr.reps}` })).join('')}
+  ${l.length > n ? `<button class="btn btn-secondary w100 lt-more" onclick="recordsAll()">All ${l.length} records</button>` : ''}</section>`;
+}
 
 export function renderAchievements() {
   const { achievements, prs, workoutLog, bodyLog, nutritionLog, cardioLog } = state;
@@ -83,29 +94,8 @@ ${_rulesHTML()}
 ${_dailyCardHTML(G)}
 `}
 
-<!-- STREAK CALENDAR -->
-${buildStreakCalendar(workoutLog)}
-
 <!-- PERSONAL RECORDS -->
-${Object.keys(prs).length > 0 ? `
-<div class="sec-head" style="margin-bottom:16px">Personal records<button class="sec-link" onclick="shareOpen('board')">Share</button></div>
-<div class="g-auto mb24" style="margin-bottom:24px">
-  ${Object.entries(prs).map(([exId, pr]) => {
-    const exName = EXERCISES[exId]?.name || exId.replace(/_/g,' ');
-    return `
-    <div class="pr-card is-tappable" role="button" tabindex="0"
-         onclick="openExDetail('${exId}')"
-         onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openExDetail('${exId}')}"
-         title="View ${exName} — demo, walkthrough and video">
-      <div class="pr-card-head">${exThumbHTML({ id: exId, ...(EXERCISES[exId] || {}) })}<span class="label">${exName}</span></div>
-      <div class="display" style="font-size:24px;color:var(--fire)">${formatWeight(pr.weight, false)} <span style="font-size:15px">${weightUnitLabel()}</span></div>
-      <div class="mono muted fs11">${pr.reps} reps${carriesOwnWeight(exId) ? ', added weight' : ` · est. 1RM ${formatWeight(pr.e1rm)}`}</div>
-      <div class="muted fs10 mt8" style="margin-top:6px">${new Date(pr.date).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'})}</div>
-    </div>
-    `;
-  }).join('')}
-</div>
-` : ''}
+${recordsHTML()}
 
 <!-- FIRST-TIME MILESTONES -->
 <div class="sec-head" style="margin-bottom:16px">Firsts</div>
@@ -116,8 +106,8 @@ ${Object.keys(prs).length > 0 ? `
     return `
     <div class="achievement-badge ${unlocked ? 'unlocked' : 'locked'}">
       <div class="badge-icon">${unlocked ? a.icon : '🔒'}</div>
-      <div class="badge-label">${unlocked ? a.label : '???'}</div>
-      <div class="badge-desc">${unlocked ? a.desc : '???'}</div>
+      <div class="badge-label">${a.label}</div>
+      <div class="badge-desc">${a.desc}</div>
       ${achieved ? `<div class="badge-date">${new Date(achieved.unlockedAt).toLocaleDateString('en-US',{month:'short',day:'numeric'})}</div>` : ''}
     </div>
     `;
@@ -126,53 +116,6 @@ ${Object.keys(prs).length > 0 ? `
 `;
 }
 
-function buildStreakCalendar(workoutLog) {
-  // Local calendar days throughout: the cells are labelled S–S, so they are
-  // the user's days. Keys used to come from toISOString() on LOCAL midnight,
-  // which east of UTC is the previous day — today's workout lit yesterday.
-  const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-  const activeDates = new Set(
-    workoutLog.map(l => new Date(l.date)).filter(d => !isNaN(d)).map(ymd)
-  );
-
-  // 12 weeks × 7 days, starting on a Sunday so each column matches its S M T…
-  // header. It used to start exactly 83 days back, on whatever weekday that
-  // was, so every column sat under the wrong letter.
-  const weeks = 12;
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  const start = new Date(today);
-  start.setDate(today.getDate() - today.getDay() - (weeks - 1) * 7);
-
-  const cells = [];
-  for (let i = 0; i < weeks * 7; i++) {
-    const d = new Date(start);
-    d.setDate(start.getDate() + i);          // setDate, not +86400000: DST-safe
-    if (d > today) break;
-    const key = ymd(d);
-    cells.push({ key, active: activeDates.has(key), isToday: key === ymd(today), dow: d.getDay() });
-  }
-
-  return `
-<div class="sec-head" style="margin:24px 0 12px">12-week activity</div>
-<div class="streak-calendar mb24" style="margin-bottom:24px">
-  <div class="cal-dow-labels">
-    ${['S','M','T','W','T','F','S'].map(d => `<span>${d}</span>`).join('')}
-  </div>
-  <div class="cal-grid">
-    ${cells.map(c => `
-      <div class="cal-cell ${c.active ? 'active' : ''} ${c.isToday ? 'today' : ''}" title="${c.key}"></div>
-    `).join('')}
-  </div>
-  <div class="muted fs11" style="margin-top:8px;display:flex;align-items:center;gap:6px">
-    <span>Less</span>
-    <span class="cal-cell" style="display:inline-block;width:12px"></span>
-    <span class="cal-cell active" style="display:inline-block;width:12px"></span>
-    <span>More</span>
-  </div>
-</div>
-`;
-}
 
 // ═══════════════════════════════════════════
 //   FORGE RANK — XP, streaks, quests, badges
@@ -449,7 +392,7 @@ function _titlesHTML(G) {
       return { t, k: b && b.tier === Number(tier) - 1 ? b.pct : -1 };
     }).filter((x) => x.k >= 0).sort((a, b) => b.k - a.k).slice(0, 5).map((x) => x.t));
   return `
-<div class="card gm-titles">
+<details class="card gm-titles"><summary><b>${eq ? esc(eq.name) : 'No title'}</b><span>${un.length} of ${G.titles.length} unlocked</span></summary>
   <p class="muted fs12" style="margin:0 0 12px">Every rank, and silver or better in any badge, unlocks a title. Equip one and it shows under your name on the dashboard.</p>
   <div class="gm-title-grid">
     <button class="gm-title-opt ${!eq ? 'is-on' : ''}" onclick="equipTitle('')" aria-pressed="${!eq}"><span class="gm-title-name">No title</span><span class="muted fs10">Just your name</span></button>
@@ -458,8 +401,7 @@ function _titlesHTML(G) {
     ${near.map((t) => `<div class="gm-title-opt is-locked" aria-disabled="true">
       <span class="gm-title-name">🔒 ${esc(t.name)}</span><span class="muted fs10">${esc(_titleReq(G, t))}</span></div>`).join('')}
   </div>
-  <div class="muted fs11" style="margin-top:10px">${un.length} of ${G.titles.length} titles unlocked</div>
-</div>`;
+</details>`;
 }
 
 // ── SETTINGS HANDLERS ────────────────────────────────────────────────────────

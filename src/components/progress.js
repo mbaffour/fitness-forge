@@ -30,7 +30,7 @@ const changeOf = (t) => {
 const moved = (t) => (t.by === 'load' ? t.pct : Math.round(t.diff));
 
 function sparkHTML(pts, up) {
-  const l = pts.slice(0, 40).reverse(), lo = Math.min(...l.map((p) => p.v)), hi = Math.max(...l.map((p) => p.v)), a = l[0].t, b = l.at(-1).t;
+  const l = pts.slice(0, 40).reverse(), top = Math.max(...l.map((p) => p.v)), low = Math.min(...l.map((p) => p.v)), pad = Math.max(0, top * 0.1 - (top - low)) / 2, lo = low - pad, hi = top + pad, a = l[0].t, b = l.at(-1).t;
   const xy = l.map((p, i) => `${(2 + (b > a ? (p.t - a) / (b - a) : i / Math.max(1, l.length - 1)) * 60).toFixed(1)},${(hi > lo ? 25 - ((p.v - lo) / (hi - lo)) * 22 : 14).toFixed(1)}`);
   return `<svg class="lt-spark${up ? ' up' : ''}" viewBox="0 0 64 28" aria-hidden="true"><polyline points="${xy.join(' ')}"/></svg>`;
 }

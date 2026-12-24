@@ -18,7 +18,8 @@ const attr = (x) => String(x ?? '').replace(/&/g, '&amp;').replace(/[<>]/g, '').
 const plural = (n, w) => `${n.toLocaleString()} ${w}${n === 1 ? '' : 's'}`;
 const hard = (e) => (e?.sets || []).filter((x) => x?.completed && !x.warmup && !x.drop).length;
 const refresh = () => window.refreshCurrentPage?.();
-const monthOf = (d) => localDateStr(d).slice(0, 7), monthName = (k) => new Date(`${k}-15T12:00`).toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+const NONE = '2000-01', time = (l) => Date.parse(l.date) || 0;
+const monthOf = (d) => localDateStr(d).slice(0, 7), monthName = (k) => (k === NONE ? 'No date' : new Date(`${k}-15T12:00`).toLocaleDateString('en-US', { month: 'long', year: 'numeric' }));
 let _q = '', _n = 40, _open = null;   // what is searched for, how many of it, months opened or closed by hand
 
 // ── A ROW ───────────────────────────────────────────────────────────────────
@@ -37,8 +38,8 @@ export function logRowHTML(l, { s = (state.sessions || []).find((x) => x.date ==
 
 // ── THE PAGE ────────────────────────────────────────────────────────────────
 export function renderHistory() {
-  const log = state.workoutLog || [];
-  return `${pageHeader('Workouts', { sub: log.length ? `${plural(log.length, 'workout')} since ${new Date(log.at(-1).date).toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}` : 'Every session you finish is kept here' })}
+  const log = state.workoutLog || [], first = log.findLast((l) => time(l));
+  return `${pageHeader('Workouts', { sub: log.length ? `${plural(log.length, 'workout')}${first ? ` since ${monthName(monthOf(new Date(first.date)))}` : ''}` : 'Every session you finish is kept here' })}
 ${log.length > 5 ? `<input type="search" class="lib-search" id="hist-q" placeholder="Search exercises, names, notes, months" aria-label="Search your workouts" value="${attr(_q)}" autocomplete="off" autocapitalize="off" autocorrect="off" enterkeyhint="search" oninput="histFind(this.value)">` : ''}
 <button class="btn btn-secondary w100 hist-past" onclick="pastWorkout()">Log a workout you already did</button>
 <div id="hist-list">${listHTML()}</div>`;
@@ -58,7 +59,7 @@ function listHTML() {
     return `<details class="card list-card hist-m" ${on ? 'open' : ''} ontoggle="histMonth(this, '${k}')"><summary><h2>${monthName(k)}</h2><span>${plural(l.length, 'workout')}${vol ? ` · ${formatWeight(vol)}` : ''}</span></summary><div>${on ? rowsOf(l) : ''}</div></details>`; }).join('')}
   <button class="quiet-danger" onclick="historyClear()">Clear workout history</button>`;
 }
-function months() { const by = new Map(); for (const l of state.workoutLog || []) { const d = new Date(l.date), k = Number.isFinite(d.getTime()) ? monthOf(d) : '2000-01'; if (!by.has(k)) by.set(k, []); by.get(k).push(l); } return by; }
+function months() { const by = new Map(); for (const l of state.workoutLog || []) { const d = new Date(l.date), k = Number.isFinite(d.getTime()) ? monthOf(d) : NONE; if (!by.has(k)) by.set(k, []); by.get(k).push(l); } return by; }
 function rowsOf(l) { const by = new Map((state.sessions || []).map((s) => [s.date, s])); return l.map((x) => logRowHTML(x, { s: by.get(x.date) })).join(''); }
 const redraw = () => { const el = document.getElementById('hist-list'); if (el) el.innerHTML = listHTML(); };
 // A month's rows are made when it is opened, so years of them cost nothing.
@@ -76,7 +77,7 @@ const here = () => { const l = (state.workoutLog || []).find((x) => x.date === W
 function bodyHTML({ l, s }) {
   const d = new Date(l.date), did = (s?.exercises || []).filter((e) => (e.sets || []).some((x) => x?.completed)), best = new Set(s?.prExIds || []), left = (s?.exercises || []).length - did.length;
   return `${W.naming ? `<form class="wk-name" onsubmit="event.preventDefault();workoutName(this.elements.n.value)"><input class="input" name="n" value="${attr(l.label)}" maxlength="60" aria-label="Name" enterkeyhint="done"><button class="btn btn-secondary">Save</button></form>` : ''}
-  <p class="wk-when">${d.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}<span>${factsOf(l, s)}</span></p>
+  <p class="wk-when">${isNaN(d) ? 'No date' : d.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}<span>${factsOf(l, s)}</span></p>
   ${l.notes ? `<p class="wk-note">${l.notes}</p>` : ''}
   ${did.length ? `<div class="wk-list">${did.map((e) => { const ex = EXERCISES[e.exId], name = ex?.name || attr(e.exName) || 'An exercise', said = e.sets.filter((x) => x?.completed && x.note);
     return `<div class="wk-ex">${ex ? `<button class="pl-ex-open" onclick="openExDetail('${e.exId}')" aria-label="${attr(name)}: how to do it, and your history">` : '<span class="pl-ex-open">'}${exThumbHTML({ ...(ex || {}), id: e.exId })}<span class="ex-row-main"><span class="ex-row-name">${name}${best.has(e.exId) ? '<span class="tag tag-rec">Record</span>' : ''}</span>
@@ -84,7 +85,7 @@ function bodyHTML({ l, s }) {
   <div class="wk-acts">${!W.naming ? `<button class="sec-link" onclick="workoutName()">Rename</button>` : ''}${did.length && Number.isFinite(s.id) && !s.game ? `<button class="sec-link" onclick="closeSheet('workout');sessionSave(${s.id})">Save for later</button>` : ''}${did.length && Number.isFinite(s.id) ? `<button class="sec-link" onclick="sessionPicture(${s.id})">Share</button>` : ''}<button class="sec-link is-danger" onclick="workoutDelete()">Delete</button></div>`;
 }
 window.workoutOpen = (t) => {
-  const l = (state.workoutLog || []).find((x) => Date.parse(x.date) === t) || (state.sessions || []).find((x) => Date.parse(x.date) === t); if (!l) return;
+  const l = (state.workoutLog || []).find((x) => time(x) === t) || (state.sessions || []).find((x) => time(x) === t); if (!l) return;
   W = { date: l.date }; const x = here(), can = x.s && !x.s.game && x.s.exercises?.some((e) => EXERCISES[e?.exId]);
   sheet({ id: 'workout', title: x.l.label || 'Workout', width: 560, body: bodyHTML(x), onClose: () => { W = null; },
     foot: can && !document.body.classList.contains('session-active') && Number.isFinite(x.s.id) ? `<div class="sure-acts"><button class="btn btn-secondary btn-lg" onclick="workoutEdit()">Edit</button><button class="btn btn-fire btn-lg" onclick="workoutAgain(${x.s.id})">Do it again</button></div>` : '' });

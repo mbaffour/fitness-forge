@@ -97,7 +97,7 @@ function readoutHTML(chart, i, live) {
     // A week still running is not measured against a finished one.
     const pct = o.change && !(o.partial && i === vals.length - 1) && vals[prev] > 0 && v != null ? Math.round((v / vals[prev] - 1) * 100) : null;
     const good = pct === null || !pct ? '' : (pct > 0) === (o.change === 'up') ? ' is-good' : '';
-    return `<b class="read-n">${readFmt(v, o.dec)}<span>${o.unit || ''}</span></b><span class="read-t">${title}${
+    return `<b class="read-n">${readFmt(v, o.dec)}<span>${v === 1 && o.one ? o.one : o.unit || ''}</span></b><span class="read-t">${title}${
       pct === null ? '' : pct === 0 ? ` · level with the ${o.noun || 'one'} before` : ` · <em class="read-d${good}">${pct > 0 ? '+' : '−'}${Math.abs(pct)}%</em> on the ${o.noun || 'one'} before`}</span>`;
   }
   return `<span class="read-t">${title}</span>${sets.map(({ d }) => {
@@ -311,33 +311,6 @@ export function initVolumeBarChart(canvasId, labels, data, unitLabel = 'lbs') {
   chartInstances.set(canvasId, chart);
 }
 
-// ── ESTIMATED-1RM PROGRESSION LINE CHART (v3.4) ──
-// points: [{date, e1rm}] in the user's display unit.
-export function initE1rmChart(canvasId, points, unitLabel = 'lbs') {
-  ensureDefaults();
-  if (!window.Chart) return;
-  destroyIfExists(canvasId);
-  const canvas = document.getElementById(canvasId);
-  if (!canvas) return;
-  const green = cssVar('--forge-green') || COLORS.green;
-  const labels = points.map(p => dayLabel(p.date));
-  const chart = new Chart(canvas, {
-    type: 'line',
-    data: { labels, datasets: [{
-      ...lineLook(green, points.map(p => p.e1rm)),
-    }] },
-    options: {
-      responsive: true, maintainAspectRatio: false,
-      plugins: read({ unit: ` ${unitLabel}`, noun: 'session', change: 'up' }),
-      scales: {
-        x: { grid: { display: false }, ticks: { maxRotation: 0, maxTicksLimit: 10 } },
-        y: { grid: { color: cssVar('--border') || COLORS.border }, ticks: { callback: v => v + ' ' + unitLabel } },
-      },
-    },
-  });
-  chartInstances.set(canvasId, chart);
-}
-
 // ── MACRO DONUT CHART ──
 export function initMacroDonut(canvasId, { protein, carbs, fat }) {
   ensureDefaults();
@@ -512,7 +485,7 @@ export function initWeeklyFrequencyChart(canvasId, sessions) {
     data: { labels, datasets: [{ label: 'Sessions', data: counts, backgroundColor: colors, borderRadius: 4 }] },
     options: {
       responsive: true, maintainAspectRatio: false,
-      plugins: read({ unit: ' sessions', title: (n) => (n === 11 ? 'This week so far' : `Week of ${labels[n]}`) }),
+      plugins: read({ unit: ' workouts', one: ' workout', title: (n) => (n === 11 ? 'This week so far' : `Week of ${labels[n]}`) }),
       scales: {
         x: { grid: { display: false } },
         y: { grid: { color: COLORS.border }, beginAtZero: true, ticks: { stepSize: 1 } },
