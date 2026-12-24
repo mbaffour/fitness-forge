@@ -115,9 +115,32 @@ const totalOf = (P) => (P.length ? P[P.length - 1].start + P[P.length - 1].dur :
 let R = null;   // { mode, cfg, phases, total, t0, pausedAt, pausedMs, idx, beeped, rounds, laps, done, stopped }
 let _raf = 0, _iv = 0;
 
+// Kept beside the app's data while it runs, so a reload or a phone that threw the
+// page away comes back to the right second.
+const KEEP = 'fitness_forge_active_timer';
+function keep() {
+  try {
+    if (!R || R.done) { localStorage.removeItem(KEEP); return; }
+    localStorage.setItem(KEEP, JSON.stringify({ mode: R.mode, cfg: R.cfg, t0: R.t0, pausedAt: R.pausedAt, pausedMs: R.pausedMs, rounds: R.rounds, laps: R.laps, startedWall: R.startedWall }));
+  } catch { /* it still runs */ }
+}
+export function resumeTimer() {
+  let d = null; try { d = JSON.parse(localStorage.getItem(KEEP) || 'null'); } catch { /* nothing to go back to */ }
+  if (R || !d || !MODES.some((m) => m.id === d.mode)) return;
+  const num = (v) => (Number.isFinite(v) ? v : null), cfg = { ...DEFAULTS[d.mode] };
+  for (const [k, , min, max] of FIELDS[d.mode]) if (num(d.cfg?.[k]) != null) cfg[k] = clampNum(d.cfg[k], min, max);
+  const phases = buildPhases(d.mode, cfg);
+  R = { mode: d.mode, cfg, phases, total: totalOf(phases), t0: num(d.t0) ?? 0, pausedAt: num(d.pausedAt), pausedMs: num(d.pausedMs) ?? 0, idx: -1, beeped: {}, rounds: clampNum(d.rounds, 0, 999),
+    laps: (Array.isArray(d.laps) ? d.laps : []).filter((l) => num(l?.at) != null && num(l?.split) != null).slice(0, 200).map((l) => ({ at: l.at, split: l.split })), done: false, startedWall: num(d.startedWall) ?? Date.now() };
+  // Long over, or not from this app: let it go.
+  if (Date.now() - R.t0 > 6 * 3600e3 || R.t0 > Date.now() || (d.mode !== 'stopwatch' && elapsed() > R.total + 600)) { R = null; keep(); return; }
+  if (R.pausedAt == null) acquireWakeLock();
+  loop();
+}
+
 function elapsed() {
   if (!R) return 0;
-  const now = R.pausedAt ?? performance.now();
+  const now = R.pausedAt ?? Date.now();
   return Math.max(0, (now - R.t0 - R.pausedMs) / 1000);
 }
 
@@ -141,10 +164,10 @@ function start() {
   const mode = t.mode;
   const c = cfgFor(mode);
   const phases = buildPhases(mode, c);
-  R = { mode, cfg: c, phases, total: totalOf(phases), t0: performance.now(), pausedAt: null, pausedMs: 0,
+  R = { mode, cfg: c, phases, total: totalOf(phases), t0: Date.now(), pausedAt: null, pausedMs: 0,
         idx: -1, beeped: {}, rounds: 0, laps: [], done: false, startedWall: Date.now() };
   acquireWakeLock();
-  cue('start');
+  cue('start'); keep();
   loop();
   render();
 }
@@ -157,20 +180,21 @@ function stop(finished = false) {
   // lasted exactly as long as its plan, not until the phone was picked up.
   R.endElapsed = finished && R.mode !== 'stopwatch' ? Math.min(elapsed(), R.total)
     : finished && R.cfg.cap ? Math.min(elapsed(), R.cfg.cap) : elapsed();
-  R.pausedAt = R.pausedAt ?? performance.now();
+  R.pausedAt = R.pausedAt ?? Date.now();
   cancelAnimationFrame(_raf); clearInterval(_iv); _raf = 0; _iv = 0;
   clearQueue();
   if (!finished) hush();
   releaseWakeLock();
   _title(null);
-  _mini(null);
+  _mini(null); keep();
   render();
 }
 
 function togglePause() {
   if (!R || R.done) return;
-  if (R.pausedAt == null) { R.pausedAt = performance.now(); cue('select'); }
-  else { R.pausedMs += performance.now() - R.pausedAt; R.pausedAt = null; cue('select'); }
+  if (R.pausedAt == null) { R.pausedAt = Date.now(); cue('select'); }
+  else { R.pausedMs += Date.now() - R.pausedAt; R.pausedAt = null; cue('select'); }
+  keep();
   render();
 }
 
@@ -181,7 +205,7 @@ function skip() {
   const i = phaseAt(elapsed());
   const p = R.phases[i];
   if (!p) return;
-  R.t0 -= (p.start + p.dur - elapsed()) * 1000 + 1;
+  R.t0 -= (p.start + p.dur - elapsed()) * 1000 + 1; keep();
   cue('select');
 }
 
@@ -450,7 +474,7 @@ window.itStop = async () => {
 };
 window.itRound = () => {
   if (!R || R.done || R.pausedAt != null) return;
-  R.rounds++;
+  R.rounds++; keep();
   const el = document.getElementById('it-rounds'); if (el) el.textContent = R.rounds;
   cue('setDone');
 };
@@ -458,7 +482,7 @@ window.itLap = () => {
   if (!R || R.done) return;
   const t = elapsed();
   const prev = R.laps.length ? R.laps[R.laps.length - 1].at : 0;
-  R.laps.push({ at: t, split: t - prev });
+  R.laps.push({ at: t, split: t - prev }); keep();
   const el = document.getElementById('it-laps'); if (el) el.innerHTML = _lapsHTML();
   cue('setDone');
 };

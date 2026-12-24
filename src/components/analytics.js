@@ -151,7 +151,7 @@ export function renderBodyFigures(groups, { interactive = false, selected = null
       ).join('');
     }).join('');
 
-    return `<svg viewBox="${viewBox}" class="mm-body" role="img" aria-label="${label} muscle map">
+    return `<svg viewBox="${viewBox}" class="mm-body" role="${interactive ? 'group' : 'img'}" aria-label="${label} muscle map">
       <defs><linearGradient id="mmLit-${label}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".16"/><stop offset=".45" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".3"/></linearGradient></defs>
       ${body}${shapes}${outline ? `<path class="mm-lit" d="${outline}" fill="url(#mmLit-${label})"/>` : ''}</svg>`;
   };

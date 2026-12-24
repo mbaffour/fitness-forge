@@ -23,6 +23,30 @@ export function leave(el) {
   setTimeout(() => el.remove(), 170);
 }
 
+// On a phone a sheet follows the finger down and closes when let go past a
+// quarter of it, or on a flick. From its head, or from a body already at its top.
+function _pull(el) {
+  const card = el.querySelector('.sheet'), body = el.querySelector('.modal-body');
+  let y0 = 0, x0 = 0, dy = 0, t0 = 0, on = null;     // null: not decided yet
+  card.addEventListener('touchstart', (e) => {
+    on = e.touches.length === 1 && matchMedia('(max-width: 768px)').matches && !e.target.closest('input, textarea, select, canvas, [data-hold], .rt-map') && (!body.contains(e.target) || body.scrollTop <= 0) ? null : false;
+    y0 = e.touches[0].clientY; x0 = e.touches[0].clientX; dy = 0; t0 = e.timeStamp;
+  }, { passive: true });
+  card.addEventListener('touchmove', (e) => {
+    if (on === false) return;
+    const y = e.touches[0].clientY - y0;
+    if (on === null) { if (Math.hypot(y, e.touches[0].clientX - x0) < 8) return; on = y > 0 && y > Math.abs(e.touches[0].clientX - x0); if (!on) return; y0 = e.touches[0].clientY; }
+    dy = Math.max(0, e.touches[0].clientY - y0); if (e.cancelable) e.preventDefault();
+    card.style.animation = 'none'; card.style.transition = 'none'; card.style.transform = `translateY(${dy}px)`;
+  }, { passive: false });
+  const end = (e) => {
+    if (on !== true) return; on = false;
+    if (e.type === 'touchend' && (dy > card.offsetHeight / 4 || (dy > 40 && dy / (e.timeStamp - t0) > 0.5))) { card.style.setProperty('--from', `${dy}px`); card.style.animation = ''; card.style.transform = ''; el._close(); return; }
+    card.style.transition = 'transform .2s cubic-bezier(.2,.8,.2,1)'; card.style.transform = '';
+  };
+  card.addEventListener('touchend', end); card.addEventListener('touchcancel', end);
+}
+
 // A dialog: a sheet from the bottom on a phone, a card on a desktop. Focus goes
 // in, stays in, and returns to what opened it; Escape and the backdrop close it.
 // `foot` stays in view under a body that scrolls.
@@ -54,9 +78,16 @@ export function sheet({ id, title, body = '', foot = '', width = 480, cls = '', 
     if (e.shiftKey && document.activeElement === f[0]) { e.preventDefault(); f.at(-1).focus(); }
     else if (!e.shiftKey && document.activeElement === f.at(-1)) { e.preventDefault(); f[0].focus(); }
   });
+  _pull(el);
   document.body.appendChild(el); document.body.style.overflow = 'hidden';
   el.querySelector('.modal-close').focus({ preventScroll: true });
   return el;
+}
+// How much of the screen the keyboard covers. A phone lays it over the page, so
+// anything resting on the bottom edge has to be told.
+if (typeof window !== 'undefined' && window.visualViewport) {
+  const fit = () => { const v = visualViewport, k = v.scale > 1.05 ? 0 : Math.max(0, innerHeight - v.height - v.offsetTop); document.documentElement.style.setProperty('--kb', `${k > 80 ? Math.round(k) : 0}px`); };
+  visualViewport.addEventListener('resize', fit); visualViewport.addEventListener('scroll', fit);
 }
 if (typeof window !== 'undefined') window.closeSheet = (id) => document.getElementById(id)?._close?.();
 
@@ -182,6 +213,9 @@ export function toast(msg, { type = 'fire', ms, action = null, focus = false } =
   clearTimeout(t._hideTimer);
   t._hideTimer = setTimeout(hideToast, ms ?? (action ? 6000 : 3000));
 }
+// There before it has anything to say: a screen reader does not read out a
+// message box that arrives with its message.
+if (typeof document !== 'undefined' && document.body) { const t = document.createElement('div'); t.id = 'forge-toast'; t.className = 'forge-toast'; t.setAttribute('role', 'status'); document.body.appendChild(t); }
 /** Take the message down now: whatever its button was about is over. */
 export function hideToast() {
   const t = document.getElementById('forge-toast');

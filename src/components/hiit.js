@@ -654,7 +654,7 @@ function _openWorkoutModal(w, d) {
   document.getElementById('hiit-mbtn-start').style.display = '';
   document.getElementById('hiit-mbtn-skip').style.display  = '';
   _loadExInModal(_curExList[0], true);
-  document.getElementById('hiit-modal-overlay').classList.add('open');
+  document.getElementById('hiit-modal-overlay').classList.add('open'); window.syncLayers?.();
 }
 
 function _openCustomWorkoutModal() {
@@ -666,7 +666,7 @@ function _openCustomWorkoutModal() {
   document.getElementById('hiit-mbtn-start').style.display = '';
   document.getElementById('hiit-mbtn-skip').style.display  = '';
   _loadExInModal(_curExList[0], true);
-  document.getElementById('hiit-modal-overlay').classList.add('open');
+  document.getElementById('hiit-modal-overlay').classList.add('open'); window.syncLayers?.();
 }
 
 function _openDemoModal(exId) {
@@ -675,7 +675,7 @@ function _openDemoModal(exId) {
   document.getElementById('hiit-mbtn-start').style.display = 'none';
   document.getElementById('hiit-mbtn-skip').style.display  = 'none';
   _loadExInModal(exId, false);
-  document.getElementById('hiit-modal-overlay').classList.add('open');
+  document.getElementById('hiit-modal-overlay').classList.add('open'); window.syncLayers?.();
 }
 
 function _loadExInModal(exId, withTimer) {
@@ -796,6 +796,7 @@ function _closeModal() {
   if (box) box.innerHTML = '';
   const mo = document.getElementById('hiit-modal-overlay');
   if (mo) mo.classList.remove('open');
+  window.syncLayers?.();
   // Re-render program view to update done states
   if (_view === 'program') {
     const el = document.getElementById('page-hiit');

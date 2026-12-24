@@ -20,7 +20,7 @@ import { scheduleCardioCharts } from './components/cardio-log.js';
 import { renderPast, schedulePast } from './components/past.js';
 import { renderAnalytics, scheduleAnalyticsCharts } from './components/analytics.js';
 import { renderHIIT, scheduleHIITCharts } from './components/hiit.js';
-import { renderTimer, scheduleTimerPage } from './components/interval-timer.js';
+import { renderTimer, scheduleTimerPage, resumeTimer } from './components/interval-timer.js';
 import { renderProject500, scheduleP500Page } from './components/project500.js';
 import { renderRunTracker, scheduleRunPage } from './components/run-tracker.js';
 import { renderOverloadMode } from './components/overload-mode.js';
@@ -64,6 +64,8 @@ function applyTheme(name) {
   // Keep the phone status bar / address bar color matched to the active theme.
   const bg = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();
   if (bg) document.querySelector('meta[name="theme-color"]')?.setAttribute('content', bg);
+  // Kept by itself so index.html can set it before the first paint.
+  try { localStorage.setItem('forge_theme', t); } catch { /* the default shows for a moment */ }
 }
 
 // Apply immediately on load to avoid flash
@@ -72,6 +74,7 @@ applyTheme(state.settings?.theme || 'heat');
 window.setTheme = (name) => {
   state.settings.theme = name;
   save();
+  document.documentElement.classList.add('theming'); setTimeout(() => document.documentElement.classList.remove('theming'), 400);
   applyTheme(name);
   // Refresh settings page swatches to show new active state
   const el = document.getElementById('page-settings');
@@ -241,7 +244,7 @@ function hubSubtabsHTML(pageId) {
   const sections = hub.groups ? `<div class="hub-groups" role="group" aria-label="${hub.label} sections">${hub.groups.map(g => `
     <button class="hub-group ${g === grp ? 'active' : ''}" aria-pressed="${g === grp}" onclick="gotoGroup('${hub.id}','${g.id}')">${g.label}</button>`).join('')}</div>` : '';
   return `${sections}<div class="hub-tabs">${pages.map(id => `
-    <button class="hub-tab ${id === pageId ? 'active' : ''}" onclick="navigate('${id}')">${PAGE_META[id].label}</button>`).join('')}</div>`;
+    <button class="hub-tab ${id === pageId ? 'active' : ''}"${id === pageId ? ' aria-current="page"' : ''} onclick="navigate('${id}')">${PAGE_META[id].label}</button>`).join('')}</div>`;
 }
 window.gotoGroup = (hubId, groupId) => {
   const g = HUBS.find(h => h.id === hubId)?.groups?.find(x => x.id === groupId);
@@ -297,12 +300,57 @@ window.openExDetail = (exId) => {
 };
 
 let currentPage = 'dashboard';
-const navHistory = [];
 
-// ── URL HASH ROUTING ──
-// Keeps the address bar in sync so refresh restores the page, deep links work
-// (e.g. …/#library), and the browser back/forward buttons navigate the app.
-let _suppressHashEvent = false;
+// ── ONE HISTORY ──
+// The browser's, and nothing beside it: the app's back button, Android's, and a
+// swipe from the edge of an iPhone all do the same thing. An entry is
+// { i, page, y }, and opening anything over a page (a sheet, an exercise, the
+// drawer) adds one, so Back closes that first. Closed another way, its entry is
+// left behind and stepped over when Back reaches it.
+let _at = { i: 0, page: 'dashboard' };
+const _ys = {};                      // how far down each entry was
+try { history.scrollRestoration = 'manual'; } catch { /* it stays the browser's */ }
+const _put = (how, e) => { _at = e; try { history[how](e, '', `#${e.page}`); } catch { /* a browser that has had enough of them */ } };
+const OVER = '.modal-overlay:not(.is-leaving):not(.hiit-modal-overlay), #hiit-modal-overlay.open, .gm-lu:not(.is-shut), #play-on, .session-summary-toast, #rt-lock, .sidebar.open';
+// What is open over the page, the one on top last. An activity opened from the
+// list on Past activities counts too: it is a screen of its own.
+function layers() {
+  const l = [...document.querySelectorAll(OVER)].map((el) => [+getComputedStyle(el).zIndex || 0, el]).sort((x, y) => x[0] - y[0]).map(([, el]) => el);
+  return currentPage === 'past' && window.pastInside?.() ? ['past', ...l] : l;
+}
+let _open = 0;                       // how many of them already have an entry
+function syncLayers() {
+  const n = layers().length;
+  while (_open < n) { _open++; _put('pushState', { i: _at.i + 1, page: currentPage, over: true }); }
+  _open = n;
+}
+window.syncLayers = syncLayers;
+function closeTop() {
+  const el = layers().at(-1);
+  if (el === 'past') window.pastBack(true);
+  else if (el.id === 'sidebar') closeSidebar();
+  else if (el.id === 'rt-lock') return false;                 // in a pocket: only the hold opens it
+  else if (el.matches('.session-summary-toast')) el.querySelector('.sum-acts .btn-fire')?.click();
+  else (el.contains(document.activeElement) ? document.activeElement : el).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+  return !layers().includes(el);
+}
+const _stay = () => _put('pushState', { i: _at.i + 1, page: currentPage, over: true });
+window.addEventListener('popstate', (e) => {
+  const to = e.state; if (!to || !isPage(to.page)) return;    // typed into the address: hashchange has it
+  const from = _at, back = to.i < from.i;
+  _ys[from.i] = window.scrollY; _at = to;
+  if (back && layers().length) { const shut = closeTop(); _open = layers().length; if (!shut || to.page !== currentPage) _stay(); return; }
+  if (document.body.classList.contains('session-active')) {   // never swap the page under a workout
+    if (back) { _stay(); toast('Finish or discard the workout to leave it'); }
+    return;
+  }
+  if (to.page === currentPage) { if (back && to.i > 0) history.back(); return; }
+  navigate(to.page, false);
+  window.scrollTo(0, _ys[to.i] ?? to.y ?? 0);
+});
+// Where you were survives a reload, and an update that reloads for you.
+addEventListener('pagehide', () => { try { sessionStorage.setItem('forge_at', JSON.stringify([currentPage, Math.round(window.scrollY)])); } catch { /* it opens at the top */ } });
+const _wasAt = (() => { try { return JSON.parse(sessionStorage.getItem('forge_at')) || []; } catch { return []; } })();
 
 // Membership test that ignores inherited keys. `PAGES['__proto__']` and
 // `PAGES['constructor']` are truthy on any plain object, so a crafted hash
@@ -325,17 +373,16 @@ function maybeFlareStreak() {
 const isPage = (id) => Object.prototype.hasOwnProperty.call(PAGES, id);
 const chartFor = (id) => (Object.prototype.hasOwnProperty.call(CHART_PAGES, id) ? CHART_PAGES[id] : null);
 
-function syncHash(pageId) {
-  if (location.hash === `#${pageId}`) return;
-  _suppressHashEvent = true;           // our own assignment — don't re-navigate
-  location.hash = pageId;
-}
+// A fresh start: whatever was before is not somewhere to go back to.
+const startAt = (pageId) => _put('replaceState', { i: 0, page: pageId });
 
 window.addEventListener('hashchange', () => {
-  if (_suppressHashEvent) { _suppressHashEvent = false; return; }
   if (takeLink()) { showLink(); return; }
   const p = location.hash.slice(1);
-  if (isPage(p) && p !== currentPage) navigate(p, false);
+  if (p === currentPage) { if (!history.state) _put('replaceState', { i: _at.i + 1, page: p }); return; }
+  if (!isPage(p)) return;
+  if (document.body.classList.contains('session-active')) { _put('replaceState', { i: _at.i + 1, page: currentPage, over: true }); return; }
+  _put('replaceState', { i: _at.i + 1, page: p }); navigate(p, false);
 });
 
 // A shared workout or plan arrives as …/#add=code. It is taken out of the
@@ -346,7 +393,7 @@ function takeLink() {
   const code = location.hash.startsWith('#add=') ? codeIn(location.hash) : /^#play=[\w-]{8,60}$/.test(location.hash) ? location.hash : null;
   if (!code) return false;
   _link = code;
-  try { history.replaceState(null, '', location.pathname + location.search); } catch { /* it stays in the address */ }
+  try { history.replaceState(_at, '', location.pathname + location.search); } catch { /* it stays in the address */ }
   return true;
 }
 function showLink() {
@@ -388,8 +435,10 @@ const PAGE_LABELS = {
 window.toggleSidebar = () => {
   document.getElementById('sidebar')?.classList.toggle('open');
   document.getElementById('sidebar-backdrop')?.classList.toggle('visible');
+  syncLayers();
 };
 window.closeSidebar = () => {
+  setTimeout(() => syncLayers(), 0);
   document.getElementById('sidebar')?.classList.remove('open');
   document.getElementById('sidebar-backdrop')?.classList.remove('visible');
 };
@@ -401,7 +450,7 @@ function updateTopbar(pageId) {
   // title; the bar names the hub instead of saying it a third time.
   const hub = hubOf(pageId);
   if (titleEl) titleEl.textContent = hub && hub.pages.length > 1 ? hub.label : (PAGE_LABELS[pageId] || 'Fitness Forge');
-  if (backEl)  backEl.classList.toggle('visible', navHistory.length > 0);
+  if (backEl)  backEl.classList.toggle('visible', _at.i > 0);
 }
 
 // ── STATS STRIP ──
@@ -533,19 +582,21 @@ function navigate(pageId, pushHistory = true) {
   // Both flows replace the whole shell. Done → a fresh dashboard (with the
   // URL to match, or a refresh reopened the page you started from); Cancel →
   // the page you came from, program untouched.
-  const done = (start) => { currentPage = 'dashboard'; navHistory.length = 0; syncHash('dashboard'); buildShell(); if (start === true) window.startToday(); };
+  const done = (start) => { currentPage = 'dashboard'; startAt('dashboard'); buildShell(); if (start === true) window.startToday(); };
   const cancel = () => buildShell();
   if (pageId === 'onboard') { renderOnboarding(done, cancel); return; }
   if (pageId === 'builder') { renderBuilder(done, cancel); return; }
   if (!isPage(pageId) || pageId === currentPage) return;
 
   if (pushHistory) {
-    navHistory.push(currentPage);
-    if (navHistory.length > 15) navHistory.shift();
+    // An entry left by something opened over this page is used for the next one.
+    if (!_at.over) { _ys[_at.i] = window.scrollY; _put('replaceState', { ..._at, y: Math.round(window.scrollY) }); }
+    else _ys[_at.i - 1] = window.scrollY;
+    _put(_at.over ? 'replaceState' : 'pushState', { i: _at.i + (_at.over ? 0 : 1), page: pageId });
+    _open = 0;
   }
 
   currentPage = pageId;
-  syncHash(pageId);
   closeSidebar();
   updateTopbar(pageId);
   const _g = groupOf(hubOf(pageId), pageId);
@@ -553,7 +604,8 @@ function navigate(pageId, pushHistory = true) {
 
   document.querySelectorAll('.page').forEach(el => el.classList.remove('active'));
   document.querySelectorAll('.nav-btn').forEach(btn => {
-    btn.classList.toggle('active', btn.dataset.page === pageId);
+    const on = btn.dataset.page === pageId; btn.classList.toggle('active', on);
+    if (on) btn.setAttribute('aria-current', 'page'); else btn.removeAttribute('aria-current');
   });
 
   // Refresh hub sub-tabs + mobile tab-bar active state.
@@ -561,7 +613,8 @@ function navigate(pageId, pushHistory = true) {
   if (sub) { sub.innerHTML = hubSubtabsHTML(pageId); revealActiveSubtab(); }
   const activeHub = hubOf(pageId).id;
   document.querySelectorAll('.tabbar-btn').forEach((btn, i) => {
-    btn.classList.toggle('active', HUBS[i]?.id === activeHub);
+    const on = HUBS[i]?.id === activeHub; btn.classList.toggle('active', on);
+    if (on) btn.setAttribute('aria-current', 'true'); else btn.removeAttribute('aria-current');
   });
 
   const el = document.getElementById(`page-${pageId}`);
@@ -577,6 +630,10 @@ function navigate(pageId, pushHistory = true) {
   // page used to open wherever the previous one had been scrolled to.
   document.getElementById('main-area')?.scrollTo(0, 0);
   window.scrollTo(0, 0);
+  // A screen reader is told where it is; the tab just pressed keeps the place
+  // for a keyboard, unless it went with the page.
+  const h = el?.querySelector('h1');
+  if (h && (document.activeElement === document.body || !document.activeElement?.isConnected)) { h.tabIndex = -1; h.focus({ preventScroll: true }); }
 }
 
 // Navigate to a hub — land on the hub's current page if already inside it,
@@ -641,9 +698,7 @@ function refreshCurrentPage() {
 window.refreshCurrentPage = refreshCurrentPage;
 
 window.goBack = () => {
-  if (currentPage === 'past' && window.pastBack()) return;
-  if (!navHistory.length) return;
-  navigate(navHistory.pop(), false);
+  if (_at.i > 0) history.back();
 };
 
 window.changePhase = (n) => {
@@ -849,6 +904,17 @@ function _a11yPass(root) {
     if (!next.id) next.id = 'ff-ctl-' + Math.random().toString(36).slice(2, 9);
     lab.htmlFor = next.id;
   });
+  // A chosen segment or chip says so, not only by its colour.
+  root.querySelectorAll('.seg-btn, .st-chip').forEach((el) => {
+    if (el.hasAttribute('aria-selected') || el.hasAttribute('aria-checked') || (el.hasAttribute('aria-pressed') && !el._press)) return;
+    el._press = true; const on = String(el.classList.contains('active') || el.classList.contains('on')); if (el.getAttribute('aria-pressed') !== on) el.setAttribute('aria-pressed', on);
+  });
+  // The right keys for what is typed: digits, a decimal point only where one is
+  // used, and no spelling help in a search.
+  root.querySelectorAll('input[type="number"]:not([inputmode])').forEach((el) => { el.inputMode = /\.|any/.test(el.step) || /weight|dist/.test(el.id) ? 'decimal' : 'numeric'; });
+  root.querySelectorAll('input[type="search"]:not([enterkeyhint])').forEach((el) => {
+    for (const [k, v] of [['enterkeyhint', 'search'], ['autocomplete', 'off'], ['autocorrect', 'off'], ['autocapitalize', 'off'], ['spellcheck', 'false']]) el.setAttribute(k, v);
+  });
 }
 let _a11yQueued = false;
 new MutationObserver(() => {
@@ -856,6 +922,22 @@ new MutationObserver(() => {
   _a11yQueued = true;
   requestAnimationFrame(() => { _a11yQueued = false; _a11yPass(document.body); });
 }).observe(document.body, { childList: true, subtree: true });
+// Tapping a number is to change it: what is there is selected, so typing 60 over
+// 55 gives 60 and not 5560. After a tap iPhones put the caret in last, hence the wait.
+document.addEventListener('focusin', (e) => {
+  const el = e.target;
+  if (!(el instanceof HTMLInputElement) || el.readOnly || !(el.type === 'number' || /^(decimal|numeric)$/.test(el.inputMode))) return;
+  setTimeout(() => { if (document.activeElement !== el) return; try { el.select(); if (el.type === 'text') el.setSelectionRange(0, 9999); } catch { /* the caret is fine too */ } }, 0);
+});
+// A time on a number pad has no colon to press, so it is put in: 3100 → 31:00.
+document.addEventListener('input', (e) => {
+  const el = e.target; if (!el.matches?.('[data-mss]')) return;
+  const d = el.value.replace(/\D/g, '').slice(0, 6);
+  el.value = d.length < 3 ? d : d.length < 5 ? `${d.slice(0, -2)}:${d.slice(-2)}` : `${d.slice(0, -4)}:${d.slice(-4, -2)}:${d.slice(-2)}`;
+}, true);
+// Search, then look: scrolling the results puts the keyboard away.
+document.addEventListener('touchmove', (e) => { const el = document.activeElement; if (el?.type === 'search' && e.target !== el) el.blur(); }, { passive: true });
+document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.type === 'search') e.target.blur(); });
 // Enter / Space on a patched element does what a click does.
 document.addEventListener('keydown', (e) => {
   if ((e.key !== 'Enter' && e.key !== ' ') || e.defaultPrevented) return;
@@ -880,16 +962,17 @@ function boot() {
   if (!state.onboarded || !state.program) {
     renderOnboarding((start) => {
       currentPage = 'dashboard';
-      navHistory.length = 0;
-      syncHash('dashboard');
+      startAt('dashboard');
       buildShell();
       _startStripTimer();
       if (_link) showLink(); else if (start === true) window.startToday();
     });
   } else {
     currentPage = pageFromHash();      // deep link / refresh restores the page
-    syncHash(currentPage);
+    startAt(currentPage);
+    resumeTimer();
     buildShell();
+    if (_wasAt[0] === currentPage && _wasAt[1] > 0) requestAnimationFrame(() => window.scrollTo(0, _wasAt[1]));
     _startStripTimer();
     resumeActiveWorkout();           // a reload mid-session picks the workout back up
     showLink();
@@ -908,5 +991,28 @@ rollWeek();
 document.addEventListener('visibilitychange', () => { if (!document.hidden) newDay(); });
 setInterval(newDay, 60000);
 
+// ── A NEW VERSION ──
+// It used to reload whatever was on screen, half-typed or not. Now it waits: at
+// once if nothing has been touched, by itself after a while away, or when asked.
+let _newer = false, _touched = false, _left = 0;
+const busy = () => document.body.classList.contains('session-active') || layers().length || document.querySelector('#it-mini, .it-mini, #rt-mini, .rt-mini, #rt-run, .it-runcard')
+  || [...document.querySelectorAll('input:not([type=checkbox]):not([type=radio]), textarea')].some((x) => x.offsetParent && x.value !== x.defaultValue && x.type !== 'range');
+addEventListener('pointerdown', () => { _touched = true; }, { capture: true, passive: true });
+addEventListener('keydown', () => { _touched = true; }, { capture: true });
+document.addEventListener('click', (e) => { if (e.target.closest?.('.seg-btn, .st-chip')) setTimeout(() => _a11yPass(document.body), 0); });
+navigator.serviceWorker?.addEventListener('message', (e) => {
+  if (e.data?.type !== 'forge-updated') return;
+  e.ports[0]?.postMessage('ok');      // said, so the worker leaves this window alone
+  _newer = true;
+  if (!busy() && (!_touched || document.hidden)) { location.reload(); return; }
+  if (!document.body.classList.contains('session-active')) toast('A new version is ready', { ms: 9000, action: { label: 'Reload', fn: () => location.reload() } });
+});
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { _left = Date.now(); return; }
+  if (_newer && Date.now() - _left > 60000 && !busy()) location.reload();
+});
+
 boot();
 guard();
+// Anything opened over the page gets its entry in the history as it opens.
+new MutationObserver(syncLayers).observe(document.body, { childList: true });

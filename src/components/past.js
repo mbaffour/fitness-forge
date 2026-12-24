@@ -85,14 +85,15 @@ ${viewHTML(x)}
 
 window.pastOpen = (log, id) => {
   const to = { log: log === 'a' ? 'a' : 'c', id: Number(id) };
-  if (on()) { if (!_open) { _y = window.scrollY; _from = 'list'; } _open = to; redraw(); window.scrollTo({ top: 0, behavior: 'instant' }); return; }
+  if (on()) { if (!_open) { _y = window.scrollY; _from = 'list'; } _open = to; redraw(); window.scrollTo({ top: 0, behavior: 'instant' }); window.syncLayers?.(); return; }
   _next = to; _from = 'page'; window.navigate?.('past');
 };
 // Back from one activity: to the list it came from, at the same place. Returns
-// whether there was one to leave, so the app's own back button can use it.
+// whether there was one to leave. pastInside() tells the history it is open.
+window.pastInside = () => on() && !!_open && _from !== 'page';
 window.pastBack = (link = false) => {
   if (!on() || !_open || (!link && _from === 'page')) return false;
-  _open = null; redraw(); window.scrollTo({ top: _from === 'list' ? _y : 0, behavior: 'instant' }); return true;
+  _open = null; redraw(); window.scrollTo({ top: _from === 'list' ? _y : 0, behavior: 'instant' }); window.syncLayers?.(); return true;
 };
 window.pastKind = (k) => { _kind = k; _shown = PAGE; _area = 0; cue('select'); redraw(); };
 window.pastArea = (i) => { _area = Number(i) || 0; cue('select'); redraw(); };
@@ -123,7 +124,7 @@ window.pastEdit = () => {
     ${foot ? field('This was a', `<select class="input" id="pe-kind">${opt(KINDS.slice(0, 4), x.kind)}</select>`) : ''}
     ${field('Day', `<input class="input" id="pe-day" type="date" max="${localDateStr()}" value="${localDateStr(d)}">`)}${x.log === 'c' ? field('Started', `<input class="input" id="pe-at" type="time" value="${pad(d.getHours())}:${pad(d.getMinutes())}">`) : ''}
     ${field(`Distance (${distUnitLabel()})`, `<input class="input" id="pe-dist" type="number" inputmode="decimal" min="0" step="0.01" value="${x.distM ? (x.distM / U()).toFixed(2) : ''}">`)}
-    ${field(x.tracked ? 'Time (h:mm:ss)' : 'Time (minutes, or h:mm:ss)', `<input class="input" id="pe-time" inputmode="text" value="${x.sec ? (x.tracked ? fmtTime(x.sec) : Math.round(x.sec / 60)) : ''}">`)}
+    ${field(x.tracked ? 'Time (h:mm:ss)' : 'Time (minutes, or h:mm:ss)', `<input class="input" id="pe-time" ${x.tracked ? 'inputmode="numeric" data-mss' : 'inputmode="text"'} value="${x.sec ? (x.tracked ? fmtTime(x.sec) : Math.round(x.sec / 60)) : ''}">`)}
     ${x.log === 'a' ? field('How hard', `<select class="input" id="pe-hard">${opt([['Low', 'Low'], ['Moderate', 'Moderate'], ['High', 'High'], ['Max', 'Max']], ['Low', 'Moderate', 'High', 'Max'].includes(e.intensity) ? e.intensity : 'Moderate')}</select>`) : ''}
     ${foot && gear.length ? field(x.kind === 'ride' ? 'Bike' : 'Shoes', `<select class="input" id="pe-gear">${opt([['', 'None'], ...gear.map((g) => [g.id, g.name])], e.gear || '')}</select>`) : ''}
     <label class="pa-f is-wide"><span>Notes</span><textarea class="input" id="pe-notes" rows="3" maxlength="500">${esc(e.notes || '')}</textarea></label></div><p class="pa-bad" id="pe-bad" role="alert"></p>`,
