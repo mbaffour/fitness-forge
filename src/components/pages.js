@@ -16,6 +16,7 @@ import { keepCardHTML, keepCopy, backupNudgeHTML, putRoutes } from './vault.js';
 import { cleanRoute } from '../engine/past.js';
 import { nextSession } from './programs.js';
 import { coachTodayHTML } from './coach.js';
+import { gamesRowHTML } from './games.js';
 import { reviewNudgeHTML } from './review.js';
 import { requestNotifyPermission, setting, ALARMS, canRingSilent, applyAudioSettings, ring, hush, cue, speak } from './feedback.js';
 
@@ -166,7 +167,7 @@ function _weekCardHTML() {
     const on = trained.has(localDateStr(d));
     return `<div class="wk-day ${on ? 'on' : ''} ${d.toDateString() === today ? 'today' : ''}" title="${d.toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' })}${on ? ', trained' : ''}"><span>${l[0]}</span><i>${on ? '✓' : d.getDate()}</i></div>`;
   }).join('');
-  return `<section class="card"><div class="card-head"><h2>This week</h2><span>${n >= goal ? `Goal of ${goal} met` : `${n} of ${goal} days`}${n ? ' <button class="sec-link wk-share" onclick="shareOpen(\'week\')">Share</button>' : ''}</span></div><div class="wk-days">${cells}</div></section>`;
+  return `<section class="card"><div class="card-head"><h2>This week</h2><span>${n >= goal ? `Goal of ${goal} met` : `${n} of ${goal} days`}${n ? ' <button class="sec-link wk-share" onclick="shareOpen(\'week\')">Share</button>' : ''}</span></div><div class="wk-days">${cells}</div>${gamesRowHTML()}</section>`;
 }
 
 // Eight weeks of tonnage, and this week against the same point last week.

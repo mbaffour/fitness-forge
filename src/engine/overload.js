@@ -442,7 +442,7 @@ export function suggestNextSet(exId, targetRepsStr, sessions, profile, scheme = 
   // and drop sets are left out: a warm-up at 70% for three reps used to count
   // as a working set that missed its target, and asked for a lighter weight.
   const relevant = sessions
-    .filter(s => s.exercises?.some(e => e.exId === exId))
+    .filter(s => !s.game && s.exercises?.some(e => e.exId === exId))   // reps out of a deck of cards are no guide to a set
     .map(s => ({ ...s, exercises: s.exercises.filter(e => e.exId === exId).map(e => ({ ...e, sets: (e.sets || []).filter(x => x && !x.warmup && !x.drop && !x.timed) })) }))
     .filter(s => s.exercises.some(e => e.sets.some(x => x.completed)))
     .slice(0, 5);
@@ -579,7 +579,7 @@ function classifySignal(avgReps, avgRIR, targetMin, targetMax) {
 // down. All sets at the top of the range earn the smallest plate; otherwise the
 // same again. Null until some has been added once.
 export function suggestAdded(exId, targetRepsStr, sessions, scheme = 'double') {
-  const { max } = parseRepRange(targetRepsStr), last = (sessions || []).map((s) => (s.exercises || []).filter((e) => e.exId === exId).flatMap((e) => (e.sets || []).filter((x) => x?.completed && !x.warmup && !x.drop && !x.timed))).find((l) => l.length);
+  const { max } = parseRepRange(targetRepsStr), last = (sessions || []).filter((s) => !s.game).map((s) => (s.exercises || []).filter((e) => e.exId === exId).flatMap((e) => (e.sets || []).filter((x) => x?.completed && !x.warmup && !x.drop && !x.timed))).find((l) => l.length);
   const w = Math.max(0, ...(last || []).map((x) => x.weight || 0)); if (!w) return null;
   const top = last.filter((x) => x.weight === w), least = Math.min(...top.map((x) => x.reps || 0)), up = scheme !== 'none' && least >= max;
   return { weight: up ? w + (_kg ? 2.5 * LB_PER_KG : 5) : w, reps: up ? Math.max(1, parseRepRange(targetRepsStr).min) : scheme === 'none' ? least : Math.min(least + 1, max), rationale: scheme === 'none' ? '' : up ? 'Every set at the top. A little more on the belt.' : 'Same weight, one more rep.', added: true, isBodyweight: false };

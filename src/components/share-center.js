@@ -6,7 +6,7 @@
 //   by the files that know them. The dialog and canvas are photo-share.js.
 // ═══════════════════════════════════════════
 
-import { state, formatWeight, weightUnitLabel, toDisplayWeight, localDateStr, displayName } from '../store.js';
+import { state, formatWeight, weightUnitLabel, toDisplayWeight, localDateStr, displayName, distUnitLabel } from '../store.js';
 import { EXERCISES, isTimedMove, targetsOf } from '../data/exercises.js';
 import { ICONS } from '../data/icons.js';
 import { medalSrc } from '../data/medals.js';
@@ -20,6 +20,8 @@ import { openPicture, previewPicture, shade, heading, numbers, drawFacts, factsH
 import { reviewSpec } from './review.js';
 import { routeSpec } from './run-tracker.js';
 import { routeOf } from './vault.js';
+import { walkNow } from './games.js';
+import { fmtTime } from '../engine/project500.js';
 import { exRowHTML } from './session-view.js';
 import { icon, pageHeader, sheet, toast } from './ui.js';
 import { cue } from './feedback.js';
@@ -183,6 +185,28 @@ export async function medalSpec(b) {
   return b?.tier > 0 ? { name: 'medal', title: 'Share your medal', opts: {}, sticker: () => 900, text: () => `${TIERS[b.tier - 1]} ${b.name}: ${b.desc}`, draw: (p) => card(p, { title: b.name, sub: b.desc, stats: [['Medal', TIERS[b.tier - 1]], ['So far', Math.round(b.weight ? toDisplayWeight(b.value) : b.value).toLocaleString(), b.weight ? weightUnitLabel() : '']] }, (r) => { const s = Math.min(r.h, r.w * 0.8); if (m) p.ctx.drawImage(m, (p.W - s) / 2, r.y + (r.h - s) / 2, s, s); else drawIcon(p, 'medal', (p.W - s * 0.6) / 2, r.y + r.h * 0.2, s * 0.6, p.fire); }) } : null;
 }
 
+// ── GAMES ──────────────────────────────────────────────────────────────────
+function gameSpec(id) {
+  const s = (state.sessions || []).find((x) => x?.game && (!id || x.id === id)); if (!s) return null;
+  const g = s.game, deck = g.k === 'deck', what = deck ? (g.n === 52 ? 'A full deck' : g.all ? `${g.n} cards` : `${g.turn} of ${g.n} cards`) : `${g.n} minutes of dice`, timed = deck && g.all, big = timed ? fmtTime(g.sec) : g.reps.toLocaleString(), l = (s.exercises || []).map((e) => [nameOf(e.exId), String((e.sets || []).reduce((a, x) => a + (x.reps || 0), 0))]).slice(0, 4);
+  return { name: 'game', title: 'Share your game', opts: {}, sticker: () => 860, text: () => `${what}: ${timed ? big : `${big} reps`}.\n${l.map(([n, r]) => `${r} ${n}`).join('\n')}`,
+    draw: (p) => card(p, { title: what, sub: short(s.date), stats: deck ? [timed ? ['Reps', g.reps.toLocaleString()] : ['Time', fmtTime(g.sec)], ['Level', { easy: 'Easier', std: 'Standard', hard: 'Harder' }[g.lv]]] : [['Rolls', String(g.turn)], ['Level', { easy: 'Easier', std: 'Standard', hard: 'Harder' }[g.lv]]] }, (r) => {
+      let y = hero(p, r, big, timed ? 'start to finish' : 'reps', { px: 320 }) + 60;
+      for (const [n, v] of l) { if (y > r.y + r.h) break; p.text(v, r.x, y, { px: 46, w: 700, color: p.fire }); p.text(n, r.x + 150, y, { px: 42, w: 600, max: r.w - 150 }); y += 74; }
+    }) };
+}
+function journeySpec() {
+  const w = walkNow(); if (!w) return null;
+  const km = distUnitLabel() === 'km' ? 1000 : 1609.344, far = (m, d = 0) => (m / km).toFixed(d), last = w.stops[w.at], done = !!w.doneAt;
+  return { name: 'journey', title: 'Share the long walk', opts: {}, sticker: () => 900, text: () => `${w.trail.name}: ${far(w.m)} of ${far(w.end)} ${distUnitLabel()}${done ? ', finished' : `, past ${last.name}`}.`,
+    draw: (p) => card(p, { title: w.trail.name, sub: done ? `Finished ${short(w.doneAt)}` : `${w.trail.where}, since ${short(`${w.from}T12:00`)}`, stats: [['Of', far(w.end), distUnitLabel()], [done ? 'Outings' : 'Last place', done ? String(w.trips) : last.name]] }, (r) => {
+      const y = hero(p, r, far(w.m, w.m < 100 * km ? 1 : 0), `${distUnitLabel()} on foot`, { px: 320 }) + 70, x = (m) => r.x + 14 + (r.w - 28) * (m / w.end);
+      box(p, r.x, y - 7, r.w, 14, 7, p.ink, 0.18); box(p, r.x, y - 7, Math.max(14, x(w.m) - r.x), 14, 7, p.fire);
+      w.stops.forEach((s, i) => { p.ctx.fillStyle = i <= w.at ? p.fire : p.ink2; p.ctx.beginPath(); p.ctx.arc(x(s.m), y, i <= w.at ? 13 : 9, 0, 7); p.ctx.fill(); });
+      p.text(w.stops[0].name, r.x, y + 74, { px: 36, w: 600, color: p.ink2, max: r.w * 0.45 }); p.text(w.stops.at(-1).name, r.x + r.w, y + 74, { px: 36, w: 600, color: p.ink2, align: 'right', max: r.w * 0.5 });
+    }) };
+}
+
 // ── THE PAGE ────────────────────────────────────────────────────────────────
 const lastActivity = () => (state.cardioLog || []).find((e) => e?.timeSec > 0 && e.activity) || null;
 const lastRecord = () => records().sort((a, b) => new Date(b[1].date) - new Date(a[1].date))[0]?.[0] || null;
@@ -195,11 +219,13 @@ const THINGS = {
   activity: ['Now', 'Last run, walk or ride', () => { const e = lastActivity(); return e ? routeSpec('one', e) : null; }],
   lift: ['Records', 'A record', () => { const id = lastRecord(); return id ? liftSpec(id) : null; }],
   board: ['Records', 'All my records', () => boardSpec()],
+  game: ['Records', 'A game', (id) => gameSpec(id)],
   strength: ['Records', 'Strength score', () => strengthSpec()],
   goal: ['Over time', 'My goal', () => goalSpec()],
   month: ['Over time', 'The month', () => reviewSpec(month())],
   year: ['Over time', 'The year', () => reviewSpec(String(new Date().getFullYear()))],
   calendar: ['Over time', 'Calendar', () => calendarSpec()],
+  journey: ['Over time', 'The long walk', () => journeySpec()],
   heat: ['Over time', 'Everywhere I have been', () => ((state.cardioLog || []).some(routeOf) ? routeSpec('heat') : null)],
   weight: ['Over time', 'Weight trend', () => weightSpec()],
   rank: ['Rank', 'Rank and medals', () => rankSpec()],
@@ -228,7 +254,7 @@ window.shareOpen = async (id, arg) => {
   if (id === 'lift') return arg ? open(liftSpec(arg)) : pickLift();
   if (id === 'medal') return open(await medalSpec(summary().badges.find((b) => b.id === arg)));
   if (id === 'streak') return open(streakSpec(arg));
-  open(Object.hasOwn(THINGS, id) ? await THINGS[id][2]() : null);
+  open(Object.hasOwn(THINGS, id) ? await THINGS[id][2](arg) : null);
 };
 const open = (s) => (s ? openPicture(s) : toast('Nothing to put in a picture yet.', { type: 'danger' }));
 // Which one: everything done often enough to have a best, newest record first.
