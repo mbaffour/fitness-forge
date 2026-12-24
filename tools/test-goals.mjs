@@ -29,10 +29,10 @@ for (let i = 0; i < 60; i++) {
   const s0 = day(str, 1, 'Lower Body')[0];
   ok(s0.reps === (EXERCISES[s0.id].requires.length ? '6–8' : '10–12'), 'stronger: heavier main lift', JSON.stringify(s0));
   ok(day(str, 3, 'Lower Body')[0].reps === '4–6', 'later phases keep their own scheme');
-  ok(day(make(['build_muscle']), 1, 'Upper Pull').length > day(base, 1, 'Upper Pull').length, 'muscle: more pulling work');
-  ok(day(make(['lose_fat']), 1, 'Upper Push').every((e) => e.rest !== '60s'), 'fat loss: shorter rests');
+  ok(day(make(['build_muscle']), 1, 'Pull').length > day(base, 1, 'Pull').length, 'muscle: more pulling work');
+  ok(day(make(['lose_fat']), 1, 'Push').every((e) => e.rest !== '60s'), 'fat loss: shorter rests');
   const mix = make(['get_stronger', 'lose_fat', 'build_muscle']);
-  const push = day(mix, 1, 'Upper Push');
+  const push = day(mix, 1, 'Push');
   ok(push.some((e) => e.rest === '45s') && push.filter((e) => /tri|skull|cgbench|dips/.test(e.id)).length === 2, 'combined: muscle and fat loss both show', JSON.stringify(push));
   const hn = day(mix, 1, 'Lower Body')[1];
   ok(hn.reps === '6–8', 'combined: strength shows too', JSON.stringify(hn));

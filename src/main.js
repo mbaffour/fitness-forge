@@ -36,6 +36,7 @@ import {
   addSleepEntry, removeSleepEntry,
   addActivityEntry, removeActivityEntry,
   formatWeight, weightUnitLabel, localDateStr, currentStreak,
+  rollWeek,
 } from './store.js';
 import { generateProgram } from './engine/generator.js';
 import { EXERCISES } from './data/exercises.js';
@@ -124,54 +125,6 @@ window.installApp = async () => {
   _deferredInstall = null;
   refreshInstallUI();
 };
-
-// ── FIRST-RUN COACH TOUR ──
-// A short product tour shown once after onboarding, using the coach-mark styles.
-// Persisted via settings.tourDone; replayable from Settings.
-const TOUR_STEPS = [
-  { icon: '🔥', title: 'Welcome', body: 'Your training, nutrition, and recovery — all offline, all yours. No account, nothing leaves this device.' },
-  { icon: '⚡', title: 'Train', body: 'Start today\'s workout, run Progressive Overload, build a Freestyle session, or do HIIT. The live logger tracks every set, superset, and rest.' },
-  { icon: '📚', title: 'Exercise Library', body: '900+ exercises with form cues and demos — search, filter, or create your own. Tap any to see how it\'s done.' },
-  { icon: '📈', title: 'Progress & Analytics', body: 'Volume trends, estimated-1RM progression, PR history, a muscle map, and a consistency heatmap show the work paying off.' },
-];
-let _tourIdx = 0;
-
-function renderTourStep() {
-  const s = TOUR_STEPS[_tourIdx];
-  const last = _tourIdx === TOUR_STEPS.length - 1;
-  let ov = document.getElementById('coach-tour');
-  if (!ov) {
-    ov = document.createElement('div');
-    ov.id = 'coach-tour';
-    ov.className = 'coach-overlay';
-    document.body.appendChild(ov);
-  }
-  ov.innerHTML = `
-    <div class="coach-card">
-      <div style="font-size:40px;margin-bottom:8px">${s.icon}</div>
-      <h3>${s.title}</h3>
-      <p>${s.body}</p>
-      <div style="display:flex;gap:8px;justify-content:center;align-items:center;margin-bottom:12px">
-        ${TOUR_STEPS.map((_, i) => `<span style="width:7px;height:7px;border-radius:50%;background:${i === _tourIdx ? 'var(--fire)' : 'var(--border-hi)'}"></span>`).join('')}
-      </div>
-      <div style="display:flex;gap:8px">
-        <button class="btn btn-ghost btn-sm" style="flex:1" onclick="endTour()">${last ? 'Close' : 'Skip'}</button>
-        <button class="btn btn-fire btn-sm" style="flex:1" onclick="${last ? 'endTour()' : 'tourNext()'}">${last ? 'Start Training' : 'Next →'}</button>
-      </div>
-    </div>`;
-}
-
-window.tourNext = () => { _tourIdx = Math.min(_tourIdx + 1, TOUR_STEPS.length - 1); renderTourStep(); };
-window.endTour = () => {
-  document.getElementById('coach-tour')?.remove();
-  state.settings.tourDone = true;
-  save();
-};
-window.replayTour = () => { _tourIdx = 0; renderTourStep(); };
-
-function maybeShowTour() {
-  if (!state.settings?.tourDone) { _tourIdx = 0; setTimeout(renderTourStep, 400); }
-}
 
 // ── PAGES ──
 // Per-page display metadata (label + icon), used by the sidebar, sub-tabs,
@@ -578,7 +531,7 @@ function navigate(pageId, pushHistory = true) {
   // Both flows replace the whole shell. Done → a fresh dashboard (with the
   // URL to match, or a refresh reopened the page you started from); Cancel →
   // the page you came from, program untouched.
-  const done = () => { currentPage = 'dashboard'; navHistory.length = 0; syncHash('dashboard'); buildShell(); };
+  const done = (start) => { currentPage = 'dashboard'; navHistory.length = 0; syncHash('dashboard'); buildShell(); if (start === true) window.startToday(); };
   const cancel = () => buildShell();
   if (pageId === 'onboard') { renderOnboarding(done, cancel); return; }
   if (pageId === 'builder') { renderBuilder(done, cancel); return; }
@@ -923,24 +876,35 @@ function boot() {
   startSliders();                    // sliding tab indicators
   initGamifyCelebrations();
   if (!state.onboarded || !state.program) {
-    renderOnboarding(() => {
+    renderOnboarding((start) => {
       currentPage = 'dashboard';
       navHistory.length = 0;
       syncHash('dashboard');
       buildShell();
       _startStripTimer();
-      if (_link) showLink(); else maybeShowTour();   // first-run product tour after onboarding
+      if (_link) showLink(); else if (start === true) window.startToday();
     });
   } else {
     currentPage = pageFromHash();      // deep link / refresh restores the page
     syncHash(currentPage);
     buildShell();
     _startStripTimer();
-    if (!_link) maybeShowTour();
     resumeActiveWorkout();           // a reload mid-session picks the workout back up
     showLink();
   }
 }
+
+// The plan's week is looked at whenever the app is opened or a day begins. An
+// installed app comes back from the background as it was left, so in the
+// morning Today was still yesterday's.
+let _day = localDateStr();
+function newDay() {
+  const d = localDateStr(), moved = rollWeek(); if (d === _day && !moved) return; _day = d;
+  if (state.onboarded && state.program && ['dashboard', 'workout', 'schedule'].includes(currentPage) && !document.body.classList.contains('session-active') && !document.querySelector('.modal-overlay')) window.refreshCurrentPage();
+}
+rollWeek();
+document.addEventListener('visibilitychange', () => { if (!document.hidden) newDay(); });
+setInterval(newDay, 60000);
 
 boot();
 guard();

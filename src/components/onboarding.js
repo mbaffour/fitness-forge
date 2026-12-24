@@ -1,7 +1,11 @@
 import { toast } from './ui.js';
 import { GOAL_OPTIONS, LEVEL_OPTIONS, EQUIPMENT_OPTIONS, DAYS_OPTIONS, CARDIO_OPTIONS } from '../data/exercises.js';
 import { generateProgram, buildPhaseWorkouts, goalNotes } from '../engine/generator.js';
-import { state, setProfile, setProgram, weightUnitLabel, toStoredWeight } from '../store.js';
+import { state, setProfile, setProgram, setPlanDays, weightUnitLabel, toStoredWeight } from '../store.js';
+import { WEEK, dayIndex, daysFrom, startWeek } from '../engine/week-plan.js';
+import { estMinutes } from '../engine/session-fit.js';
+import { exRowsHTML, fitToday } from './session-view.js';
+import { dayChipsHTML } from './pages.js';
 
 const STEPS = [
   {
@@ -68,7 +72,7 @@ const attr = (v) => String(v ?? '').replace(/&/g, '&amp;').replace(/"/g, '&quot;
 // already has a program — they need a way back that does not replace it.
 export function renderOnboarding(onComplete, onCancel) {
   const answers = {};
-  let currentStep = 0;
+  let currentStep = 0, _go = 0;
   // Someone new gets the units of where they are. Britain weighs in kilos and
   // runs in miles.
   if (!onCancel) {
@@ -79,6 +83,8 @@ export function renderOnboarding(onComplete, onCancel) {
   function render() {
     const step = STEPS[currentStep];
     const total = STEPS.length;
+    // One answer moves on by itself, so Continue is only there once coming back.
+    const one = step.type === 'options' && !step.multi, onward = !one || answers[step.id] != null;
 
     document.getElementById('root').innerHTML = `
 <div class="onboard-wrap">
@@ -149,9 +155,7 @@ export function renderOnboarding(onComplete, onCancel) {
         <button class="btn btn-ghost" onclick="quizBack()" ${currentStep === 0 ? 'style="visibility:hidden"' : ''}>
           ← Back
         </button>
-        <button class="btn btn-fire btn-lg" onclick="quizNext()">
-          ${currentStep === total - 1 ? 'Build My Program 🔥' : 'Continue →'}
-        </button>
+        ${onward ? `<button class="btn btn-fire btn-lg" onclick="quizNext()">${currentStep === total - 1 ? 'Build my plan' : 'Continue'}</button>` : ''}
       </div>
       ${step.optional && (step.type === 'text' || step.type === 'number') ? `
         <div class="tc mt-3">
@@ -172,6 +176,8 @@ export function renderOnboarding(onComplete, onCancel) {
   window.quizSelect = (id, val, numVal) => {
     answers[id] = numVal !== undefined ? numVal : val;
     render();
+    // Long enough to see the choice land, then on.
+    const at = currentStep; clearTimeout(_go); _go = setTimeout(() => { if (currentStep === at) window.quizNext(); }, 220);
   };
 
   window.quizUnit = (u) => { answers.weight = document.querySelector('#num-input')?.value || ''; state.settings.weightUnit = u; render(); };
@@ -187,6 +193,7 @@ export function renderOnboarding(onComplete, onCancel) {
   window.quizCancel = () => { if (onCancel) onCancel(); };
 
   window.quizBack = () => {
+    clearTimeout(_go);
     if (currentStep > 0) { currentStep--; render(); }
   };
 
@@ -203,9 +210,7 @@ export function renderOnboarding(onComplete, onCancel) {
       weight:      null,
       weeks:       16,
     };
-    setProfile(profile);
-    setProgram(generateProgram(profile));
-    onComplete();
+    planReady(profile, onComplete);
   };
 
   // Skip an optional text/number step (guest / free mode for the name step).
@@ -219,6 +224,7 @@ export function renderOnboarding(onComplete, onCancel) {
   };
 
   window.quizNext = () => {
+    clearTimeout(_go);
     const step = STEPS[currentStep];
 
     // Collect text/number inputs
@@ -260,10 +266,7 @@ export function renderOnboarding(onComplete, onCancel) {
         weight:       answers.weight ? Math.round(toStoredWeight(answers.weight)) : null,  // store canonical lbs
         weeks:        16,
       };
-      setProfile(profile);
-      const program = generateProgram(profile);
-      setProgram(program);
-      onComplete();
+      planReady(profile, onComplete);
     }
   };
 
@@ -284,6 +287,57 @@ export function renderOnboarding(onComplete, onCancel) {
   document.head.appendChild(style);
 
   render();
+}
+
+// ── YOUR PLAN ──
+// The end of the questions: what they made, on days that start today, and one
+// button that begins it. It took the place of a four-card tour of the app.
+function planReady(profile, onComplete) {
+  setProfile(profile);
+  setProgram(generateProgram(profile));
+  const today = dayIndex(Date.now()), n = state.program.splitDays.filter((d) => d.type === 'strength').length;
+  let days = daysFrom(n, today);
+  // Always from the plan as made, so the first workout stays the first.
+  const { splitDays, phaseWorkouts } = state.program, place = () => { Object.assign(state.program, { splitDays, phaseWorkouts }); setPlanDays(days, today); state.program.weekOf = startWeek(state.program.splitDays); };
+  place();
+  const kit = { full_gym: 'at a full gym', dumbbells: 'with dumbbells', bodyweight: 'with no equipment', home_basic: 'with your home gym' }[profile.equipment] || '';
+  function draw() {
+    const order = [...WEEK.slice(today), ...WEEK.slice(0, today)], first = order.find((d) => days.includes(d)), w = state.program.phaseWorkouts.phase1[first], list = fitToday(w.exercises).list, on = first === WEEK[today];
+    const when = on ? 'today' : first === order[1] ? 'tomorrow' : `on ${first}`;
+    const loaded = profile.equipment !== 'bodyweight';
+    document.getElementById('root').innerHTML = `
+<div class="onboard-wrap"><div class="onboard-card rdy"><div class="onboard-body">
+  <h1 class="quiz-q">Your plan is ready</h1>
+  <p class="quiz-sub">${n} workouts a week ${kit}, about ${estMinutes(list)} minutes each. It gets harder in steps over 16 weeks.</p>
+  <h2 class="rdy-h">Your days</h2>
+  ${dayChipsHTML(days, 'readyDay')}
+  <p class="rdy-say" id="ready-say" aria-live="polite">Tap a day to move a workout. You can change this any time.</p>
+  <h2 class="rdy-h">First workout, ${when}</h2>
+  <p class="rdy-sub">${w.label} · ${list.length} exercises</p>
+  <div class="rdy-list">${exRowsHTML(list)}</div>
+  <h2 class="rdy-h">How it works</h2>
+  <ul class="rdy-how">
+    <li>${loaded ? (profile.weight ? 'Each lift comes with a weight to start on, worked out from yours and kept light on purpose.' : 'The first time, pick a weight you could lift about three more times than asked. After that, one is suggested.') : 'Do the reps you can with good form. The number to aim for goes up as you do.'}</li>
+    <li>Tap ✓ after each set. The rest timer starts by itself.</li>
+    <li>Tap any exercise to see how it is done.</li>
+    <li>Everything stays on this device. There is no account.</li>
+  </ul>
+  <div class="quiz-nav rdy-nav">
+    <button class="btn btn-ghost" onclick="readyGo()">${on ? 'Look around' : 'Not now'}</button>
+    <button class="btn btn-fire btn-lg" onclick="readyGo(${on})">${on ? 'Start first workout' : 'Go to the app'}</button>
+  </div>
+</div></div></div>`;
+  }
+  let moving = null;   // a workout picked up, waiting for its new day
+  window.readyDay = (d) => {
+    const y = window.scrollY, say = (t) => { document.getElementById('ready-say').textContent = t; };
+    if (moving && !days.includes(d)) { days = days.map((x) => (x === moving ? d : x)); moving = null; place(); draw(); window.scrollTo(0, y); document.querySelector(`.day-pick [aria-label="${d}"]`)?.focus({ preventScroll: true }); return; }
+    moving = days.includes(d) && moving !== d ? d : null;
+    document.querySelectorAll('.day-pick button').forEach((b) => b.classList.toggle('is-moving', b.getAttribute('aria-label') === moving));
+    say(moving ? `Now tap the day to move ${moving}’s workout to.` : days.includes(d) ? 'Tap a day to move a workout. You can change this any time.' : 'Tap one of your days first, then the day to move it to.');
+  };
+  window.readyGo = (start = false) => { state.settings.tourDone = true; onComplete(start === true); };
+  draw(); window.scrollTo(0, 0);
 }
 
 

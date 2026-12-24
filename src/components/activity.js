@@ -151,7 +151,7 @@ export function renderActivity() {
     </div>
     <div>
       <label class="label">Date</label>
-      <input type="date" id="act-date" class="form-input" value="${today}" style="width:100%;margin-top:4px;box-sizing:border-box">
+      <input type="date" id="act-date" aria-label="Date" class="form-input" value="${today}" style="width:100%;margin-top:4px;box-sizing:border-box">
     </div>
     <div>
       <label class="label">Distance (${distUnitLabel()}, optional)</label>

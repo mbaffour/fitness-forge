@@ -8,6 +8,7 @@ import { upsertExercise, removeExercise, EQUIP_ITEMS, goalsOf, setExercisePrefs,
 import { calcMacros } from './engine/bmr.js';
 import { sanitizeP500 } from './engine/project500.js';
 import { setOwnPlans } from './data/programs.js';
+import { startWeek, phaseOfWeek, firstWeekOf, mondayOf, advance, arrange, moveWorkouts } from './engine/week-plan.js';
 import { setLoadUnit } from './engine/overload.js';
 import { cleanGear, gearFor, kindOf } from './engine/past.js';
 import { cleanCoach } from './engine/coach.js';
@@ -206,6 +207,12 @@ function _deepClean(v, depth) {
     _deepClean(state, 0);
     // Numbers that are rendered raw must be numbers.
     const int = (v, lo, hi, d) => { const n = Math.round(Number(v)); return Number.isFinite(n) ? Math.min(Math.max(n, lo), hi) : d; };
+    if (state.program) {
+      const p = state.program; if (p.splitDays) p.splitDays = [].concat(p.splitDays).filter((d) => d && typeof d === 'object' && typeof d.day === 'string').map((d) => ({ ...d, type: String(d.type || 'rest'), label: String(d.label || 'Rest') }));
+      if (typeof p.weekOf !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(p.weekOf)) delete p.weekOf;
+      if (!Number.isFinite(p.since)) delete p.since;
+      p.totalWeeks = int(p.totalWeeks, 4, 52, 16);
+    }
     state.currentPhase = int(state.currentPhase, 1, 4, 1);
     state.currentWeek  = int(state.currentWeek, 1, 52, 1);
     state.streak.current = int(state.streak.current, 0, 100000, 0);
@@ -650,16 +657,40 @@ export function setProgram(program) {
   state.onboarded = true;
   state.currentPhase = 1;
   state.currentWeek = 1;
+  if (program?.splitDays?.length) program.weekOf = startWeek(program.splitDays);
   save();
 }
 
+// The phase and the week are one place in the plan: moving either moves both.
 export function setPhase(n) {
+  const total = state.program?.totalWeeks || 16;
   state.currentPhase = n;
+  if (phaseOfWeek(state.currentWeek, total) !== n) state.currentWeek = firstWeekOf(n, total);
+  if (state.program) state.program.weekOf = mondayOf(Date.now());
   save();
+}
+// Called when the app opens, comes back or a new day starts. True if it moved.
+export function rollWeek(now = Date.now()) {
+  const p = state.program; if (!p?.splitDays?.length) return false;
+  const total = p.totalWeeks || 16, r = advance({ week: state.currentWeek, weekOf: p.weekOf, total, split: p.splitDays, sessions: state.sessions, log: state.workoutLog, now });
+  if (r.weekOf === p.weekOf && !r.ended) return false;
+  const moved = r.week !== state.currentWeek, was = phaseOfWeek(state.currentWeek, total), is = phaseOfWeek(r.week, total);
+  p.weekOf = r.weekOf; state.currentWeek = r.week; if (r.ended) p.ended = true;
+  if (is > was) state.currentPhase = is;   // a phase picked by hand holds until the plan reaches the next one
+  save(); return moved;
+}
+// Other days for the same workouts. `since` keeps what was never due from
+// being called still to do.
+export function setPlanDays(days, start = 0) {
+  const p = state.program, a = p && arrange(p.splitDays || [], days, start); if (!a) return false;
+  p.phaseWorkouts = moveWorkouts(p.phaseWorkouts, a.from); p.splitDays = a.split; p.since = Date.now();
+  save(); return true;
 }
 
 export function setWeek(n) {
   state.currentWeek = n;
+  state.currentPhase = phaseOfWeek(n, state.program?.totalWeeks || 16);
+  if (state.program) { state.program.weekOf = mondayOf(Date.now()); delete state.program.ended; }
   save();
 }
 

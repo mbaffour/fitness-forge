@@ -12,7 +12,7 @@ import { programSuggestion, programProfile } from './program-coach.js';
 // ═══════════════════════════════════════════
 
 import { state, savePlan, logSession, saveOk, recordPR, clampReps, clampSeconds, MAX_WEIGHT_LB, MAX_REPS, updateStreak, checkFirstSession, formatWeight, weightUnitLabel, toStoredWeight, toDisplayWeight, weightInputStep, todayMods, ownedToday, setExPref, setExNote, setExRest, save, easyNow, setFeel, cleanText, localDateStr } from '../store.js';
-import { detectPR, implementOf, computeSessionVolume, estimateOneRepMax, suggestAdded, carriesOwnWeight } from '../engine/overload.js';
+import { detectPR, implementOf, computeSessionVolume, estimateOneRepMax, suggestAdded, carriesOwnWeight, correctStart } from '../engine/overload.js';
 import { openPicker, closePicker } from './picker.js';
 import { warmupSets, estMinutes, altFor } from '../engine/session-fit.js';
 import { EXERCISES, isTimedMove, isStretch, subOf, regionOf } from '../data/exercises.js';
@@ -381,6 +381,7 @@ function buildOverlayHTML() {
   <div class="session-prog" aria-hidden="true"><i id="session-prog"></i></div>
 </div>
 
+${!(state.sessions || []).length && !state.settings?.firstTip && s.workoutType !== 'mobility' ? `<div class="card sx-first" id="sx-first"><h2>Your first workout</h2><ul><li>Do a set, then tap ✓. The rest timer starts by itself.</li><li><b>Reps left</b> is how many more you could have done. Two or three is right. Answer it and the weight follows.</li><li>Tap a picture to see how it is done.</li></ul><button class="btn btn-secondary" onclick="firstTipDone()">Got it</button></div>` : ''}
 <div id="session-exercises">
   ${s.exercises.map((ex, exIdx) => renderExerciseBlock(ex, exIdx)).join('')}
 </div>
@@ -416,6 +417,7 @@ function _pastHTML() {
   return `<div class="sx-past-row"><label>Day<input type="date" class="input" value="${p.day}" max="${localDateStr()}" onchange="sessionPast(this.value)"></label><label>Minutes<input type="number" class="input" inputmode="numeric" min="1" max="600" placeholder="about ${estMinutes(sessionState.exercises.map((e) => ({ id: e.exId, sets: e.targetSets })))}" value="${p.min || ''}" onchange="sessionPast(null, this.value)"></label></div>
   <p class="dim fs13">Saved under ${new Date(`${p.day}T12:00:00`).toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' })}. Rest timers are off. <button class="set-link" onclick="sessionPast('')">It was today</button></p>`;
 }
+window.firstTipDone = () => { state.settings.firstTip = true; save(); document.getElementById('sx-first')?.remove(); };
 window.sessionPast = (day, min) => {
   if (!sessionState) return;
   const now = sessionState.past;
@@ -458,7 +460,9 @@ function renderExerciseBlock(ex, exIdx) {
   // A drop set starts about a fifth lighter than the set before it, whichever
   // kind that was, and takes as many reps as it takes.
   const dropping = !!ex.dropNext && !!lastSet, before = dropping ? [...ex.sets].reverse().find((x) => x.completed && !x.warmup) : null;
-  const nextW = toDisplayWeight(dropping ? _loadable(ex, before.weight * 0.8) : lastSet ? lastSet.weight : ex.prescribed?.weight || _loadable(ex, suggestion.weight, Math.max(0, ...prevSets.map((x) => x.weight || 0)))) || '';
+  // A first-time weight is a guess; the set just done says how good a one.
+  const fixed = !dropping && lastSet && suggestion.isColdStart && !isBodyweight && !own && !ex.timed && !ex.prescribed ? correctStart(ex.exId, lastSet, ex.targetReps) : null;
+  const nextW = toDisplayWeight(dropping ? _loadable(ex, before.weight * 0.8) : fixed ? _loadable(ex, fixed.weight) : lastSet ? lastSet.weight : ex.prescribed?.weight || _loadable(ex, suggestion.weight, Math.max(0, ...prevSets.map((x) => x.weight || 0)))) || '';
   // A hold starts from the last one, then the plan's seconds, then half a minute.
   const holdFor = lastSet?.seconds || prevSets[_doneSets(ex)]?.seconds || prevSets.at(-1)?.seconds || (/\d+\s*s/.test(`${ex.prescribed?.reps || ex.targetReps}`) ? parseInt(ex.prescribed?.reps || ex.targetReps) : 0) || 30;
   const nextR = ex.timed ? holdFor : dropping ? before.reps : lastSet?.reps || (/^\d+$/.test(ex.prescribed?.reps || '') ? Number(ex.prescribed.reps) : 0) || suggestion.reps || '';
@@ -470,7 +474,7 @@ function renderExerciseBlock(ex, exIdx) {
     : '';
   const held = ex.timed ? Math.max(0, ...prevSets.map((x) => x.seconds || 0)) : 0;
   const advice = ex.timed ? (held ? `Last time ${held} seconds. Try ${held + 5}.` : '') : ex.prescribed?.weight ? '' : suggestion.isColdStart
-    ? (suggestion.weight && !isBodyweight ? `Start around ${formatWeight(suggestion.weight)}` : '')
+    ? (isBodyweight || own ? '' : lastSet ? fixed?.say || '' : suggestion.weight ? `Start around ${formatWeight(suggestion.weight)}` : `Pick a weight you could lift about three more times than asked.`)
     : suggestion.quiet || (suggestion.added && !suggestion.rationale) ? '' : suggestion.added && !suggestion.weight ? 'Write down only the weight you add.' : `${isBodyweight ? `${suggestion.reps} reps` : `${suggestion.added ? '+' : ''}${formatWeight(suggestion.weight)} × ${suggestion.reps}`}. ${suggestion.rationale}`;
 
   // Form cues
@@ -826,7 +830,9 @@ window.logSet = (exIdx) => {
   // PR only for real working sets: non-warmup, weighted, rep-based.
   let wasPR = false;
   if (!warmup && !drop && !ex.timed && !isBodyweight && weight > 0) {
-    const best = _bestE1rm(ex.exId, setData);
+    // Finding the weight in a first session is not setting records, and the
+    // summary does not count it as one either.
+    const best = state.prs[ex.exId]?.e1rm > 0 ? _bestE1rm(ex.exId, setData) : 0;
     // A first-ever set has nothing to beat, so it is not announced as a record
     // (it is still stored as the mark to beat when the session is saved).
     const { isPR } = best ? detectPR(ex.exId, weight, count, { [ex.exId]: { e1rm: best } }) : { isPR: false };

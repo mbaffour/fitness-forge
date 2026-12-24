@@ -432,7 +432,7 @@ function coldStartRationale(profile, weight, isBodyweight) {
  * suggestNextSet(exId, targetReps, sessions, profile)
  * Returns { weight, reps, rationale, isBodyweight }
  */
-export function suggestNextSet(exId, targetRepsStr, sessions, profile, scheme = 'double') {
+export function suggestNextSet(exId, targetRepsStr, sessions, profile, scheme = 'double', now = Date.now()) {
   const exType  = classifyExercise(exId);
   const isBodyweight = exType === 'bodyweight';
   const level   = profile?.level || 'intermediate';
@@ -510,6 +510,23 @@ export function suggestNextSet(exId, targetRepsStr, sessions, profile, scheme = 
     return { weight: isBodyweight ? null : lastTopWeight, reps, rationale: 'Same as last time.', isBodyweight, quiet: true, ...(isBodyweight ? { bestReps: reps } : {}) };
   }
 
+  // Back after weeks away: a little under where it was left, whatever the last
+  // session earned. Strength holds for about three weeks and then slips. How far
+  // to go down is a judgement; doing the reps brings it back in a session or two.
+  // Still training that muscle with something else is not being away.
+  const WK = 6048e5, mus = EXERCISES[exId]?.muscle, near = sessions.find((s) => !s.game && s.workoutType !== 'mobility' && s.exercises?.some((e) => e.exId === exId || (mus && EXERCISES[e.exId]?.muscle === mus)));
+  const away = Math.floor((now - Date.parse((near || lastSession).date)) / WK), cut = away >= 26 ? 0.7 : away >= 8 ? 0.8 : away >= 3 ? 0.9 : 1;
+  if (cut < 1) {
+    const say = `${away} weeks since last time, so a little ${isBodyweight ? 'less' : 'lighter'} to ease back in.`, best = Math.max(0, ...workingSets.map((x) => x.reps || 0));
+    if (isBodyweight) return { weight: null, reps: Math.max(1, Math.round(best * cut)), bestReps: best, signal: 'BACK', rationale: say, isBodyweight: true };
+    if (lastTopWeight > 0) return { weight: stepDown(lastTopWeight, impl, lastTopWeight * cut), reps: targetMin, signal: 'BACK', rationale: say };
+  }
+
+  // The lighter day after a break went well: back to where it was, or half way
+  // there after a long one.
+  const gap = prevSession ? Math.floor((Date.parse(lastSession.date) - Date.parse(prevSession.date)) / WK) : 0, before = gap >= 3 && !isBodyweight ? Math.max(0, ...prevSession.exercises.flatMap((e) => e.sets.filter((x) => x.completed).map((x) => x.weight || 0))) : 0;
+  if (signal !== 'MISS' && before > lastTopWeight && lastTopWeight >= before * 0.6) return { weight: gap >= 8 ? stepDown(before, impl, (before + lastTopWeight) / 2) : before, reps: targetMin, signal: 'BACK', rationale: gap >= 8 ? 'That went well. Half way back to where you were.' : 'That went well. Back to where you were.' };
+
   if (isBodyweight) {
     const best = Math.max(0, ...workingSets.map(x => x.reps || 0));
     if (signal === 'HIT_UPPER') {
@@ -583,6 +600,16 @@ export function suggestAdded(exId, targetRepsStr, sessions, scheme = 'double') {
   const w = Math.max(0, ...(last || []).map((x) => x.weight || 0)); if (!w) return null;
   const top = last.filter((x) => x.weight === w), least = Math.min(...top.map((x) => x.reps || 0)), up = scheme !== 'none' && least >= max;
   return { weight: up ? w + (_kg ? 2.5 * LB_PER_KG : 5) : w, reps: up ? Math.max(1, parseRepRange(targetRepsStr).min) : scheme === 'none' ? least : Math.min(least + 1, max), rationale: scheme === 'none' ? '' : up ? 'Every set at the top. A little more on the belt.' : 'Same weight, one more rep.', added: true, isBodyweight: false };
+}
+// The first time a lift is done its weight is a guess, so the first sets correct
+// it: a step up with four left, two with five or more, a step down when the
+// reps were not there. Null when it was about right.
+export function correctStart(exId, set, targetRepsStr) {
+  const w = set?.weight, impl = implementOf(exId, EXERCISES[exId]); if (!(w > 0)) return null;
+  const { min } = parseRepRange(targetRepsStr);
+  if (set.rir >= 4 && set.reps >= min) { const up = stepUp(w, impl), to = set.rir >= 5 ? stepUp(up, impl) : up; return to > w ? { weight: to, say: `You had ${set.rir >= 5 ? 'five or more' : 'four'} left, so a little heavier.` } : null; }
+  if (set.reps < min) { const to = stepDown(w, impl, w * 0.9); return to < w ? { weight: to, say: 'Short of the reps, so a little lighter.' } : null; }
+  return null;
 }
 export const carriesOwnWeight = (exId) => isUnloaded(exId);
 

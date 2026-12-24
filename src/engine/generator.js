@@ -372,14 +372,15 @@ function build4DaySplit() {
   ];
 }
 
+// Five lifting days, as the question says. It used to be three and two of cardio.
 function build5DaySplit() {
   return [
-    { day: 'Monday',    type: 'strength', label: 'Lower Body' },
-    { day: 'Tuesday',   type: 'cardio',   label: 'Zone 2 + Core' },
-    { day: 'Wednesday', type: 'strength', label: 'Upper Push' },
-    { day: 'Thursday',  type: 'cardio',   label: 'Intervals / Tempo' },
-    { day: 'Friday',    type: 'strength', label: 'Upper Pull' },
-    { day: 'Saturday',  type: 'cardio',   label: 'Long Run / Sport' },
+    { day: 'Monday',    type: 'strength', label: 'Push' },
+    { day: 'Tuesday',   type: 'strength', label: 'Pull' },
+    { day: 'Wednesday', type: 'strength', label: 'Legs' },
+    { day: 'Thursday',  type: 'cardio',   label: 'Zone 2 + Core' },
+    { day: 'Friday',    type: 'strength', label: 'Upper Body' },
+    { day: 'Saturday',  type: 'strength', label: 'Lower Body' },
     { day: 'Sunday',    type: 'rest',     label: 'Active Recovery' },
   ];
 }
@@ -442,7 +443,8 @@ export function generateProgram(profile) {
 
   // Pick split structure
   const splitBuilders = { 2: build2DaySplit, 3: build3DaySplit, 4: build4DaySplit, 5: build5DaySplit, 6: build6DaySplit };
-  const splitDays = (splitBuilders[daysPerWeek] || build4DaySplit)();
+  // Someone who asked for no cardio was still told "Cardio or rest" twice a week.
+  const splitDays = (splitBuilders[daysPerWeek] || build4DaySplit)().map((d) => (cardioLevel === 'none' && d.type === 'cardio' ? { ...d, type: 'rest', label: 'Rest' } : d));
 
   // Build workouts for each phase
   const phaseWorkouts = buildPhaseWorkouts(equipment, level, goal, splitDays);
