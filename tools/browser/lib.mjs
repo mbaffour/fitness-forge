@@ -2,6 +2,7 @@
 //   python3 tools/devserver.py 8099 &   then   node tools/browser/all.mjs
 // or one of them:  W=1100 node tools/browser/logger.mjs
 import { createRequire } from 'module'; import fs from 'fs'; import os from 'os'; const { chromium } = createRequire('/')('playwright');
+export const URL_ = `http://localhost:${process.env.PORT || 8099}`;
 export const W = +(process.env.W || 390), ph = W < 800, NOW = Date.parse('2026-12-24T15:00:00Z'); let n = 0, bad = 0;
 export const ok = (c, m) => { n++; if (!c) { bad++; console.log('FAIL', m); } };
 if (!process.argv[1].endsWith('all.mjs')) setTimeout(() => { console.log('TIMEOUT'); process.exit(1); }, 110000).unref();
@@ -12,7 +13,7 @@ export async function open(st = null, { day = NOW, hash = '' } = {}) {
   const c = await b.newContext({ viewport: { width: W, height: 844 }, isMobile: ph, hasTouch: ph, serviceWorkers: 'block', acceptDownloads: true }), p = await c.newPage(); p.errs = []; p.setDefaultTimeout(5000);
   p.on('pageerror', (e) => p.errs.push(e.message)); p.on('console', (m) => { if (/Content Security|\[forge\]/.test(m.text())) p.errs.push(m.text().slice(0, 200)); }); p.on('dialog', (d) => { p.errs.push('browser dialog ' + d.message()); d.dismiss(); });
   await p.clock.install({ time: new Date(day) }); await p.addInitScript((s) => { try { if (s && !localStorage.t_done) { localStorage.fitness_forge_v1 = JSON.stringify(s); localStorage.t_done = 1; } } catch {} }, st);
-  await p.goto('http://localhost:8099/index.html' + hash, { timeout: 30000 }); await wait(p, 500); return p;
+  await p.goto(`${URL_}/index.html${hash}`, { timeout: 30000 }); await wait(p, 500); return p;
 }
 export const wait = (p, ms) => p.waitForTimeout(ms), S = (p) => p.evaluate(() => JSON.parse(localStorage.fitness_forge_v1)), txt = (p, s) => p.locator(s).first().innerText();
 export const go = async (p, x) => { await p.evaluate((v) => navigate(v), x); await wait(p, 120); };

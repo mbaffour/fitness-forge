@@ -129,6 +129,25 @@ export function photoLayer(src, alt = '') {
     decoding="async" onerror="this.closest('.fx-photo')?.remove()"></span>`;
 }
 
+// ── A DAY AND A TIME, SAID ONE WAY ──
+// Every list uses these: "Today", "Yesterday", "Tue, Dec 22" (with the year once
+// it is another one), and the clock the phone itself uses. A date-only key is a
+// local day, never midnight in London.
+const _day = (d) => (typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d) ? new Date(`${d}T12:00:00`) : new Date(d));
+export function dayWord(d) {
+  const x = _day(d); if (!Number.isFinite(x.getTime())) return '';
+  const now = new Date(), mid = (t) => new Date(t.getFullYear(), t.getMonth(), t.getDate()).getTime(), ago = Math.round((mid(now) - mid(x)) / 864e5);
+  if (ago === 0) return 'Today'; if (ago === 1) return 'Yesterday';
+  return x.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric', ...(x.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' }) });
+}
+// "23:10" or a moment → "11:10 PM", or "23:10" where that is how it is written.
+export function clockWord(t) {
+  const m = /^(\d{1,2}):(\d{2})/.exec(typeof t === 'string' ? t : ''), x = m && !/T/.test(t) ? new Date(2020, 0, 1, +m[1], +m[2]) : new Date(t);
+  return Number.isFinite(x.getTime()) ? x.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '';
+}
+// 455 → "7h 35m"
+export const spanWord = (min) => { const m = Math.max(0, Math.round(min || 0)), h = Math.floor(m / 60); return h ? `${h}h${m % 60 ? ` ${m % 60}m` : ''}` : `${m} min`; };
+
 export function sectionHead(label, note = '') {
   return `<div class="sec-head">${esc(label)}${note ? `<i class="sec-note">${esc(note)}</i>` : ''}</div>`;
 }
