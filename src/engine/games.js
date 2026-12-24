@@ -21,9 +21,9 @@ export function shuffle(list, r) { const l = list.slice(); for (let i = l.length
 export const SUITS = ['spade', 'heart', 'club', 'diamond'];
 export const SLOTS = ['push', 'legs', 'core', 'whole', 'legs', 'core'];   // the deck uses the first four, the dice all six
 export const MOVES = {
-  push:  [['pushup', 1], ['wg_plank_shoulder_tap', 2], ['fx_Push_Up_Wide', 1], ['pike_pu', 0.7], ['diamond_pu', 0.7]],
-  legs:  [['squat_bw', 1.5], ['hipthrust_bw', 1.5], ['lunge_bw', 1], ['wg_skater_hop', 1.5], ['jump_sq', 0.8]],
-  core:  [['crunch', 1.5], ['deadbug', 1], ['wg_bicycle_crunch', 1.5], ['mtn_climber', 2], ['fx_Sit_Up', 1], ['v_up', 0.7]],
+  push:  [['pushup', 1], ['wg_plank_shoulder_tap', 2], ['fx_Push_Up_Wide', 1], ['pike_pu', 0.7], ['diamond_pu', 0.7], ['wg_knee_push_up', 1], ['wg_wall_push_up', 1]],
+  legs:  [['squat_bw', 1.5], ['hipthrust_bw', 1.5], ['lunge_bw', 1], ['wg_skater_hop', 1.5], ['jump_sq', 0.8], ['wg_glute_bridge_march', 1.5]],
+  core:  [['crunch', 1.5], ['deadbug', 1], ['wg_bicycle_crunch', 1.5], ['mtn_climber', 2], ['fx_Sit_Up', 1], ['v_up', 0.7], ['wg_heel_tap', 2]],
   whole: [['wg_jumping_jack', 2], ['wg_high_knees', 2], ['wg_plank_jack', 1.5], ['fx_Star_Jump', 0.8], ['burpee', 0.6]],
 };
 const X = new Map(Object.values(MOVES).flat());
@@ -32,7 +32,7 @@ export const LEVELS = [['easy', 'Easier', 0.6], ['std', 'Standard', 1], ['hard',
 const lvl = (id) => LEVELS.find(([k]) => k === id) || LEVELS[1];
 export const repsFor = (n, id, level = 'std') => Math.max(1, Math.round(n * (X.get(id) || 1) * lvl(level)[2]));
 export function startMoves(level) {
-  return level === 'beginner' ? ['pushup', 'squat_bw', 'crunch', 'wg_jumping_jack', 'hipthrust_bw', 'deadbug'] : ['pushup', 'squat_bw', 'crunch', 'burpee', 'lunge_bw', 'mtn_climber'];
+  return level === 'beginner' ? ['wg_knee_push_up', 'squat_bw', 'crunch', 'wg_jumping_jack', 'hipthrust_bw', 'deadbug'] : ['pushup', 'squat_bw', 'crunch', 'burpee', 'lunge_bw', 'mtn_climber'];
 }
 // One of ours in every place, whatever was stored.
 export function cleanMoves(list, n = 6, level = null) {
