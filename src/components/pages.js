@@ -6,7 +6,7 @@ import { buildPhaseWorkouts, buildTargets, goalNotes, generateProgram } from '..
 import { GOAL_OPTIONS, LEVEL_OPTIONS, PHASE_NAMES, PHASE_DESCS, EXERCISES, goalsOf, goalNames, exerciseAvailable, toItemSet } from '../data/exercises.js';
 import { calcBMR, calcTDEE, calcMacros, ACTIVITY_MULTIPLIERS } from '../engine/bmr.js';
 import { renderCardioLog } from './cardio-log.js';
-import { initStrengthChart, initVolumeChart, initWeeklyFrequencyChart, initMuscleFrequencyChart } from './charts.js';
+import { logRowHTML } from './history.js';
 import { exPhotoURL, exThumbHTML } from './modal.js';
 import { exRowsHTML, exListHTML, sessionBriefHTML, sessionFactsHTML, sessionStatsHTML, fitNoteHTML, fitToday, forLogger, saveSession, easyOfferHTML, muscleTileHTML, recoveryNow, weekNow } from './session-view.js';
 import { estMinutes } from '../engine/session-fit.js';
@@ -65,24 +65,6 @@ function startCall(w, dayName, phase) {
   const list = JSON.stringify(forLogger(w.exercises)).replace(/'/g, '&#39;');
   return `window.startActiveWorkout("${dayName}-phase${phase}", "${esc(w.label)}", ${list})`;
 }
-// A logged session as a list row: what, when, how much.
-function logRowHTML(l, acts = false) {
-  const d = new Date(l.date);
-  const s = (state.sessions || []).find((x) => x.date === l.date);
-  const first = s?.exercises?.[0]?.exId;
-  return `
-  <div class="log-row">
-    ${first && EXERCISES[first] ? exThumbHTML({ ...EXERCISES[first], id: first }) : `<span class="ex-thumb log-ic">${l.type === 'cardio' ? '🏃' : l.type === 'mobility' ? '🧘' : '🏋'}</span>`}
-    <div class="ex-row-main">
-      <div class="ex-row-name">${l.label}</div>
-      <div class="ex-row-sub">${[l.duration ? `${l.duration} min` : '', l.totalVolume ? formatWeight(l.totalVolume) : '', s ? `${s.exercises.reduce((a, e) => a + e.sets.filter((x) => x.completed && !x.warmup && !x.drop).length, 0)} sets` : ''].filter(Boolean).join(' · ') || `Phase ${l.phase} · Week ${l.week}`}</div>
-      ${l.notes ? `<div class="ex-row-sub">${l.notes}</div>` : ''}
-      ${acts && s && Number.isFinite(s.id) ? `<div class="saved-acts"><button class="sec-link" onclick="sessionAgain(${s.id})">Do it again</button><button class="sec-link" onclick="sessionSave(${s.id})">Save</button><button class="sec-link" onclick="sessionPicture(${s.id})">Share</button></div>` : ''}
-    </div>
-    <span class="ex-row-n">${d.toLocaleDateString('en-US', { weekday: 'short' })}<br><span class="muted">${d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</span></span>
-  </div>`;
-}
-
 // ── TODAY'S PLACE IN THE PLAN ──
 // The session on today, or one from another day this week that was picked in its
 // place. Today and Workout both read it here.
@@ -339,6 +321,7 @@ function renderExerciseCard(plan, sched, currentPhase, dayName) {
   <button class="btn btn-fire btn-lg w100" onclick='${startCall(workout, dayName, currentPhase)}'>Start workout</button>
   ${sessionBriefHTML(workout.exercises)}
   ${exListHTML(workout.exercises, (ex) => ({ below: ex.rest ? `rest ${ex.rest}` : '', extra: ex.note || '' }))}
+  <button class="btn btn-secondary w100 wo-edit" onclick="planEdit('main','${dayName}')">Edit this workout</button>
 </section>
 `;
 }
@@ -521,218 +504,13 @@ export function renderSchedule() {
 `;
 }
 
-// ── PROGRESS ──
-// ── Training consistency heatmap (GitHub-style, last 16 weeks) ──
-// Counts any logged training day: workouts (incl. sessions), cardio, activity,
-// and HIIT logs. Keyed by LOCAL calendar day, like the log pages and streak —
-// a UTC key put an evening session in Los Angeles on tomorrow's square.
-function _activeDayCounts() {
-  const counts = {};
-  const add = (d) => {
-    if (!d) return;
-    let key = String(d).slice(0, 10);
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(key)) {
-      const t = new Date(d);
-      if (isNaN(t)) return;
-      key = localDateStr(t);
-    }
-    counts[key] = (counts[key] || 0) + 1;
-  };
-  (state.workoutLog  || []).forEach(e => add(e.date));
-  (state.cardioLog   || []).forEach(e => add(e.date));
-  (state.activityLog || []).forEach(e => add(e.date));
-  (state.hiitState?.logs || []).forEach(e => add(e.date));
-  return counts;
-}
-
-function _heatmapHTML() {
-  const counts   = _activeDayCounts();
-  const todayKey = localDateStr();
-  const today    = new Date(); today.setHours(12, 0, 0, 0);
-  const dow      = today.getDay();                     // 0 = Sun
-  const weeks    = 16;
-
-  let cells = '';
-  let activeDays = 0;
-  for (let i = 0; i < weeks * 7; i++) {
-    // Calendar steps, not 24h steps: across a DST change those drift a day.
-    const d   = new Date(today); d.setDate(today.getDate() - (7 * (weeks - 1) + dow) + i);
-    const key = localDateStr(d);
-    const n   = counts[key] || 0;
-    const future = key > todayKey;
-    if (n > 0 && !future) activeDays++;
-    const lvl = n >= 3 ? 'l3' : n === 2 ? 'l2' : n === 1 ? 'l1' : '';
-    cells += `<span class="hm-cell ${lvl}${future ? ' future' : ''}${key === todayKey ? ' today' : ''}" title="${key}${n ? ` · ${n} ${n === 1 ? 'entry' : 'entries'}` : ''}"></span>`;
-  }
-
-  return `
-<div class="sec-head" style="margin-bottom:12px">Training consistency</div>
-<div class="card mb24" style="margin-bottom:24px">
-  <div class="dim fs12" style="margin-bottom:12px">${activeDays} active day${activeDays === 1 ? '' : 's'} in the last ${weeks} weeks</div>
-  <div class="hm-wrap">
-    <div class="hm-flex">
-      <div class="hm-dows"><span></span><span>M</span><span></span><span>W</span><span></span><span>F</span><span></span></div>
-      <div class="hm-grid">${cells}</div>
-    </div>
-  </div>
-  <div class="hm-legend">Less <span class="hm-cell"></span><span class="hm-cell l1"></span><span class="hm-cell l2"></span><span class="hm-cell l3"></span> More</div>
-</div>`;
-}
-
-export function renderProgress() {
-  const { profile, program, sessions, prs } = state;
-  if (!profile || !program) return '<p class="dim">No program found.</p>';
-
-  const prKeys = Object.keys(prs);
-  // Nothing logged yet: one clear next step, not an empty heatmap and a chart
-  // of zeros.
-  const hasAny = (sessions || []).length || (state.workoutLog || []).length || (state.cardioLog || []).length;
-
-  setTimeout(() => {
-    if (hasAny) initWeeklyFrequencyChart('weekly-freq-chart', sessions);
-    if (sessions.length >= 2) {
-      initVolumeChart('volume-chart', sessions);
-      initMuscleFrequencyChart('muscle-freq-chart', sessions);
-    }
-    if (prKeys.length > 0) initStrengthChart('strength-chart-1', sessions, prKeys[0]);
-  }, 0);
-
-  return `
-<div class="page-header">
-  <div class="label" style="margin-bottom:6px">Benchmarks</div>
-  <h1 class="display page-title">Progress</h1>
-  <div class="page-sub">Strength targets relative to bodyweight · ${levelLabel(profile.level)}</div>
-</div>
-
-${hasAny ? `${_heatmapHTML()}
-
-<div class="sec-head" style="margin-bottom:12px">Weekly frequency</div>
-<div class="card mb24" style="margin-bottom:24px">
-  <div class="chart-wrap" style="height:160px"><canvas id="weekly-freq-chart"></canvas></div>
-</div>` : `<div class="card empty-next mb24" style="margin-bottom:24px">
-  <div class="label">Nothing logged yet</div>
-  <p class="fs13">Log one workout and this page starts filling in: the days you train, how often each week, your strength trends and your personal records.</p>
-  <button class="btn btn-fire" onclick="navigate('workout')">Go to today's workout</button>
-</div>`}
-
-${sessions.length >= 2 ? `
-<div class="sec-head" style="margin-bottom:12px">Muscle groups trained</div>
-<div class="card mb24" style="margin-bottom:24px">
-  <div class="chart-wrap" style="height:220px"><canvas id="muscle-freq-chart"></canvas></div>
-</div>
-` : ''}
-
-<div class="g4 mb24" style="margin-bottom:24px">
-  <div class="stat s-fire"><div class="label">Goals</div><div class="display stat-word">${goalNames(profile)}</div></div>
-  <div class="stat s-green"><div class="label">Level</div><div class="display stat-word">${levelLabel(profile.level)}</div></div>
-  <div class="stat s-steel"><div class="label">Equipment</div><div class="display stat-word">${equipLabel(profile.equipment) || 'Not set'}</div></div>
-  <div class="stat s-ember"><div class="label">PRs</div><div class="display stat-word">${prKeys.length}</div></div>
-</div>
-
-${sessions.length >= 2 ? `
-<div class="sec-head" style="margin-bottom:12px">Session volume</div>
-<div class="card mb24" style="margin-bottom:24px">
-  <div class="chart-wrap" style="height:180px"><canvas id="volume-chart"></canvas></div>
-</div>
-` : ''}
-
-${prKeys.length > 0 ? `
-<div class="sec-head" style="margin-bottom:12px">Strength trend — ${EXERCISES[prKeys[0]]?.name || prKeys[0].replace(/_/g,' ')} · PR ${formatWeight(state.prs[prKeys[0]]?.weight)}</div>
-<div class="card mb24" style="margin-bottom:24px">
-  <div class="chart-wrap" style="height:180px" id="strength-chart-1-wrap"><canvas id="strength-chart-1"></canvas></div>
-</div>
-` : ''}
-
-<div class="sec-head">Strength benchmarks</div>
-<div class="card mb24" style="margin-bottom:24px;overflow-x:auto">
-  <div style="min-width:500px">
-    <div style="display:grid;grid-template-columns:1fr 90px 90px 90px 90px 110px;gap:12px;padding:0 0 10px;border-bottom:1px solid var(--border);margin-bottom:4px">
-      <div class="label">Lift</div>
-      <div class="label tc">Wk 1</div>
-      <div class="label tc">Wk 4</div>
-      <div class="label tc">Wk 8</div>
-      <div class="label tc">Wk 12</div>
-      <div class="label tc" style="color:var(--fire)">Goal</div>
-    </div>
-    ${(program.benchmarks || []).map(b => `
-      <div style="display:grid;grid-template-columns:1fr 90px 90px 90px 90px 110px;gap:12px;padding:12px 0;border-bottom:1px solid var(--border);font-size:14px;align-items:center">
-        <div style="font-weight:500">${b.lift}</div>
-        <div class="mono muted tc fs11">${b.w1}</div>
-        <div class="mono muted tc fs11">${b.w4}</div>
-        <div class="mono muted tc fs11">${b.w8}</div>
-        <div class="mono muted tc fs11">${b.w12}</div>
-        <div class="mono fire tc fs12" style="font-weight:600">${b.goal}</div>
-      </div>
-    `).join('')}
-  </div>
-</div>
-
-${program.cardioPrescriptions?.length ? `
-  <div class="sec-head">Cardio prescription</div>
-  <div class="g-auto mb24" style="margin-bottom:24px">
-    ${(program.cardioPrescriptions || []).map(p => `
-      <div class="card">
-        <div class="label" style="margin-bottom:8px">${p.label || p.type}</div>
-        <div class="display" style="font-size:22px;margin-bottom:8px">${(p.type||'')}</div>
-        <div class="dim fs12" style="margin-bottom:12px">${p.desc}</div>
-        <div style="display:flex;gap:16px">
-          <div><div class="label">Duration</div><div class="mono fs12 mt8" style="margin-top:4px;color:var(--forge-green)">${p.duration}</div></div>
-          <div><div class="label">Zone</div><div class="mono fs12 mt8" style="margin-top:4px">${p.zone}</div></div>
-        </div>
-      </div>
-    `).join('')}
-  </div>
-` : ''}
-
-<div class="sec-head">Program targets</div>
-<div class="card">
-  <div style="display:flex;flex-direction:column;gap:12px">
-    ${(program.targets || []).map(t => `
-      <div style="display:flex;gap:12px;align-items:flex-start">
-        <span style="color:var(--fire);margin-top:3px;font-size:13px">◆</span>
-        <span class="fs13">${t}</span>
-      </div>
-    `).join('')}
-  </div>
-</div>
-`;
-}
-
 // ── WORKOUT HISTORY · CARDIO ──
-// These were one page called "Log" under a tab called "Cardio", which opened
-// on strength sessions.
-let _histN = 40;
-window.historyMore = () => { const y = window.scrollY; _histN += 50; window.refreshCurrentPage?.(); window.scrollTo({ top: y, behavior: 'instant' }); };
-window.historyClear = async () => { const n = state.workoutLog.length; if (await sure(`Delete all ${n} workout${n === 1 ? '' : 's'} from your history? This cannot be undone.`)) window.clearWorkoutLog(); };
-export function renderHistory() {
-  const { workoutLog } = state;
-  return `
-${pageHeader('Workouts', { sub: workoutLog.length ? `${workoutLog.length} logged, newest first` : 'Every session you finish is kept here' })}
-<button class="btn btn-secondary w100" style="margin-bottom:16px" onclick="pastWorkout()">Log a workout you already did</button>
-${renderSessionsTab(workoutLog)}`;
-}
+window.historyClear = async () => { const n = state.workoutLog.length; if (await sure(`Delete all ${n} workout${n === 1 ? '' : 's'} from your history? Their sets and your records go too. This cannot be undone.`)) window.clearWorkoutLog(); };
 export function renderCardio() {
   const n = state.cardioLog.length;
   return `
 ${pageHeader('Cardio', { sub: n ? `${n} session${n === 1 ? '' : 's'} logged` : 'Runs, rides, swims and rows' })}
 <div id="cardio-section">${renderCardioLog()}</div>`;
-}
-
-function renderSessionsTab(workoutLog) {
-  if (!workoutLog.length) return `
-<div class="card tc" style="padding:64px 24px">
-  <div style="font-size:48px;margin-bottom:16px">📋</div>
-  <div class="display" style="font-size:28px;margin-bottom:8px">No sessions yet</div>
-  <div class="dim" style="margin-bottom:24px">Complete your first workout to start tracking</div>
-  <button class="btn btn-fire" onclick="navigate('workout')">Go to Workout →</button>
-</div>`;
-
-  return `
-<div class="card list-card">
-  ${workoutLog.slice(0, _histN).map((l) => logRowHTML(l, true)).join('')}
-</div>
-${workoutLog.length > _histN ? `<button class="btn btn-secondary w100" style="margin-top:12px" onclick="historyMore()">Show ${Math.min(50, workoutLog.length - _histN)} more</button>` : ''}
-<button class="quiet-danger" onclick="historyClear()">Clear workout history</button>`;
 }
 
 // ── SETTINGS ──
@@ -1210,7 +988,7 @@ const BACKUP_KEYS = [
   // writes — so restoring a backup silently dropped the whole fasting history,
   // any fast in progress, HIIT progress and the Overload rotation.
   'fastingLog', 'activeFast', 'hiitState', 'overloadState',
-  'exPrefs', 'exNotes', 'exRest', 'savedWorkouts', 'recoveryAdj', 'myPlans', 'easyWeek', 'gear', 'coach',
+  'exPrefs', 'exNotes', 'exRest', 'savedWorkouts', 'recoveryAdj', 'eased', 'myPlans', 'easyWeek', 'gear', 'coach',
 ];
 function sanitizeBackup(parsed) {
   const out = {};

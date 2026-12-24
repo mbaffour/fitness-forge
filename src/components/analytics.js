@@ -11,7 +11,7 @@ import { pushPullOf } from '../engine/overload.js';
 import { BODY_FRONT, BODY_BACK,
          BODY_OUTLINE_FRONT, BODY_OUTLINE_BACK } from '../data/body-model.js';
 import { exThumbHTML } from './modal.js';
-import { initAnalyticsTrendChart, toggleChartSeries, initVolumeBarChart, initE1rmChart } from './charts.js';
+import { initAnalyticsTrendChart, toggleChartSeries, initVolumeBarChart } from './charts.js';
 import { drawWeightChart } from './body-stats.js';
 import { trainingWeek } from '../engine/gamify.js';
 
@@ -43,39 +43,6 @@ function _weeklyVolume(weeks = 8) {
   };
 }
 
-function _topLift() {
-  const freq = {};
-  for (const s of state.sessions || []) for (const ex of s.exercises || [])
-    if ((ex.sets || []).some(st => st.completed && !st.warmup && st.weight > 0))
-      freq[ex.exId] = (freq[ex.exId] || 0) + 1;
-  const top = Object.entries(freq).sort((a, b) => b[1] - a[1])[0];
-  return top ? top[0] : null;
-}
-
-function _e1rmSeries(exId) {
-  const pts = [];
-  const sorted = [...(state.sessions || [])].sort((a, b) => new Date(a.date) - new Date(b.date));
-  for (const s of sorted) {
-    const ex = s.exercises?.find(e => e.exId === exId);
-    if (!ex) continue;
-    let best = 0;
-    for (const st of ex.sets || []) if (st.completed && !st.warmup && st.weight > 0 && st.reps > 0)
-      best = Math.max(best, st.weight * (1 + st.reps / 30));
-    if (best > 0) pts.push({ date: s.date, e1rm: Math.round(toDisplayWeight(best) || 0) });
-  }
-  return pts;
-}
-
-function _prTimeline() {
-  return Object.entries(state.prs || {})
-    .map(([id, pr]) => ({ id, ...pr }))
-    .filter(p => p.date)
-    .sort((a, b) => new Date(b.date) - new Date(a.date))
-    .slice(0, 12);
-}
-
-// Per REGION (the 12 groups plus lower back, obliques, adductors and neck), so
-// a lower-back session lights the lower back rather than the whole back.
 function _muscleMap(mode) {
   const vals = {}; REGIONS.forEach(g => vals[g.id] = 0);
   const now = Date.now();
@@ -317,41 +284,17 @@ function _strengthSectionHTML() {
   }
   const unit = weightUnitLabel();
   const vol = _weeklyVolume();
-  const topLift = _topLift();
-  const topName = topLift ? (EXERCISES[topLift]?.name || topLift) : '';
-  const prs = _prTimeline();
   return `
 <div class="sec-head" style="margin-bottom:12px">Weekly training volume (${unit})</div>
 <div class="card mb24" style="margin-bottom:24px">
   <div class="chart-wrap" style="height:180px"><canvas id="strength-volume-chart"></canvas></div>
 </div>
 
-${topLift ? `
-<div class="sec-head" style="margin-bottom:12px">Estimated 1RM — <span class="is-tappable" role="button" tabindex="0" onclick="openExDetail('${topLift}')" onkeydown="if(event.key==='Enter'){openExDetail('${topLift}')}" title="View this exercise">${topName}</span></div>
-<div class="card mb24" style="margin-bottom:24px">
-  <div class="chart-wrap" style="height:180px"><canvas id="strength-e1rm-chart"></canvas></div>
-</div>` : ''}
-
 <div class="sec-head" style="margin-bottom:12px">Muscle map</div>
 <div class="card mb24" style="margin-bottom:24px" id="muscle-map-card">${_muscleMapHTML()}</div>
 
 ${_pushPullHTML()}
 
-<div class="sec-head" style="margin-bottom:12px">Personal record timeline</div>
-${prs.length ? `<div class="card mb24" style="margin-bottom:24px"><div class="pr-timeline">
-  ${prs.map(p => `
-    <div class="pr-tl-row">
-      <span class="pr-tl-dot"></span>
-      <div class="pr-tl-body">
-        <div class="pr-tl-name is-tappable" role="button" tabindex="0"
-             onclick="openExDetail('${p.id}')"
-             onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openExDetail('${p.id}')}"
-             title="View this exercise">${exThumbHTML({ id: p.id, ...(EXERCISES[p.id] || {}) })}<span>${(EXERCISES[p.id]?.name || p.id.replace(/_/g,' '))}</span></div>
-        <div class="pr-tl-meta">${formatWeight(p.weight)} × ${p.reps} · est. 1RM ${formatWeight(p.e1rm)}</div>
-      </div>
-      <div class="pr-tl-date">${new Date(p.date).toLocaleDateString('en-US',{month:'short',day:'numeric'})}</div>
-    </div>`).join('')}
-</div></div>` : `<div class="card"><div class="dim fs12">No PRs yet — they'll appear here as you hit them.</div></div>`}
 `;
 }
 
@@ -498,10 +441,6 @@ function _computeCorrelations() {
     }
   }
 
-  if (!insights.length) {
-    insights.push({ icon: '📊', title: 'Keep logging to see insights', desc: 'Log at least 5–7 days of sleep, activity, and workouts to unlock personalized correlations.' });
-  }
-
   return insights;
 }
 
@@ -538,6 +477,8 @@ function _buildTrendData() {
   return { labels, sleepScores, rpeValues, nutritionPcts, fastingPcts };
 }
 
+// Four lines on one chart say something only once two of them have a few days.
+const trendWorth = () => { const t = _buildTrendData(); return [t.sleepScores, t.rpeValues, t.nutritionPcts, t.fastingPcts].filter((l) => l.filter((v) => v != null).length >= 4).length >= 2; };
 export function renderAnalytics() {
   const correlations = _computeCorrelations();
   const startStr = _startOfWeek().toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
@@ -545,7 +486,6 @@ export function renderAnalytics() {
 
   return `
 <div class="page-header">
-  <div class="label" style="margin-bottom:6px">Command center</div>
   <h1 class="display page-title">Analytics</h1>
   <div class="page-sub">Week of ${startStr} – ${endStr}</div>
 </div>
@@ -553,8 +493,7 @@ export function renderAnalytics() {
 ${_weekCard()}
 ${(state.sessions || []).length ? _setsCard() + _strengthCard() : ''}
 
-<!-- 4-IN-1 TREND CHART -->
-<div class="sec-head" style="margin-bottom:12px">30-Day Trends</div>
+${trendWorth() ? `<div class="sec-head" style="margin-bottom:12px">30-Day Trends</div>
 <div class="card mb24" style="margin-bottom:24px">
   <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px">
     <button class="btn btn-ghost btn-sm" onclick="toggleAnalyticsSeries(0)" style="font-size:12px">💤 Sleep</button>
@@ -563,7 +502,7 @@ ${(state.sessions || []).length ? _setsCard() + _strengthCard() : ''}
     <button class="btn btn-ghost btn-sm" onclick="toggleAnalyticsSeries(3)" style="font-size:12px">⏱ Fasting %</button>
   </div>
   <div class="chart-wrap" style="height:220px"><canvas id="analytics-trend-chart"></canvas></div>
-</div>
+</div>` : ''}
 
 ${state.bodyLog.filter(e => Number(e?.weight) > 0).length >= 2 ? `
 <!-- BODY WEIGHT TREND -->
@@ -576,8 +515,7 @@ ${state.bodyLog.filter(e => Number(e?.weight) > 0).length >= 2 ? `
 <!-- STRENGTH ANALYTICS -->
 ${_strengthSectionHTML()}
 
-<!-- CORRELATION INSIGHTS -->
-<div class="sec-head" style="margin-bottom:12px">Insights</div>
+${correlations.length ? `<div class="sec-head" style="margin-bottom:12px">Insights</div>
 <div style="display:flex;flex-direction:column;gap:12px;margin-bottom:24px">
   ${correlations.map(c => `
   <div class="card" style="display:flex;align-items:flex-start;gap:14px">
@@ -587,22 +525,19 @@ ${_strengthSectionHTML()}
       <div class="dim fs12" style="line-height:1.6">${c.desc}</div>
     </div>
   </div>`).join('')}
-</div>
+</div>` : ''}
 `;
 }
 
 export function scheduleAnalyticsCharts() {
   setTimeout(() => {
-    const trendData = _buildTrendData();
-    initAnalyticsTrendChart('analytics-trend-chart', trendData);
+    if (document.getElementById('analytics-trend-chart')) initAnalyticsTrendChart('analytics-trend-chart', _buildTrendData());
     if (document.getElementById('analytics-weight-chart')) drawWeightChart('analytics-weight-chart');
     // Strength charts
     if ((state.sessions || []).length) {
       const unit = weightUnitLabel();
       const vol = _weeklyVolume();
       initVolumeBarChart('strength-volume-chart', vol.labels, vol.data, unit);
-      const topLift = _topLift();
-      if (topLift) initE1rmChart('strength-e1rm-chart', _e1rmSeries(topLift), unit);
     }
   }, 0);
 }
