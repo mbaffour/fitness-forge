@@ -3895,3 +3895,4 @@ body:has(.sheet-ov) .forge-toast { z-index: 10001; bottom: 100px; } body:has(.sh
 .stats-row { flex-wrap: wrap; } .stats-row > .btn, .stats-row > button { flex: none; }
 .saved-acts { flex-wrap: wrap; row-gap: 0; }
 @media (max-width: 380px) { .log-row .saved-acts { gap: 0 14px; } }
+body:has(#rt-lock) .forge-toast { z-index: 10060; }
