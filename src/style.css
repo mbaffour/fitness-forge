@@ -3956,7 +3956,7 @@ body:has(#rt-lock) .forge-toast { z-index: 10060; }
 .gp-top { display: flex; align-items: center; justify-content: space-between; min-height: 52px; } .gp-top b { font-size: 1.7rem; font-weight: 650; font-stretch: 110%; font-variant-numeric: tabular-nums; } .gp-top .is-up { color: var(--fire); } .gp-top .btn { min-width: 84px; }
 .gp-main { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; overflow-y: auto; } .gp-main > p { margin: 0; text-align: center; }
 .gp-card { position: relative; width: min(100%, 340px); max-height: 100%; padding: 16px; display: flex; flex-direction: column; align-items: center; gap: 8px; border-radius: 22px; } .gc-corner { align-self: flex-start; display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 26px; line-height: 1; } .gc-corner b { font-size: 30px; font-weight: 700; } .gc-corner.is-low { align-self: flex-end; transform: rotate(180deg); }
-.gp-pic { width: 100%; height: min(28dvh, 230px); display: flex; align-items: center; justify-content: center; } .gp-pic video { filter: brightness(1.07); mix-blend-mode: multiply; max-width: 100%; height: 100%; object-fit: contain; } .gp-pic .ex-thumb { width: 180px; height: 180px; }
+.gp-pic { width: 100%; height: min(28dvh, 230px); display: flex; align-items: center; justify-content: center; } .gp-pic video { filter: brightness(1.07); mix-blend-mode: multiply; max-width: 100%; height: 100%; object-fit: contain; } .gp-pic .ex-thumb { width: auto; height: 100%; max-height: 180px; aspect-ratio: 1; }
 .gp-do { display: flex; flex-direction: column; align-items: center; text-align: center; } .gp-do b { font-size: 5rem; line-height: 1; font-weight: 700; font-stretch: 112%; font-variant-numeric: tabular-nums; } .gp-do span { font-size: 1.25rem; font-weight: 600; } .gp-do small { margin-top: 4px; font-size: 14px; color: var(--play-ink-2); }
 .gp-dice { display: flex; gap: 14px; } .gp-dice .gdie { width: 64px; } .gp-foot { display: flex; gap: 10px; width: min(100%, 520px); margin: 12px auto 0; } .gp-foot .btn { flex: 1; } .gp-foot .btn-fire { flex: 2; }
 .gp-over { gap: 10px; justify-content: safe center; } .gp-over h2 { font-size: 4rem; line-height: 1; font-weight: 700; font-stretch: 112%; font-variant-numeric: tabular-nums; outline: none; } .gp-tally { width: min(100%, 420px); margin: 10px 0; }
@@ -3968,7 +3968,7 @@ body:has(#rt-lock) .forge-toast { z-index: 10060; }
 @keyframes gp-roll { from { transform: translateY(-26px) rotate(-200deg); opacity: 0; } }
 @media (max-height: 700px) { .gp-do b { font-size: 3.6rem; } .gc-corner.is-low { display: none; } }
 #play-set .modal-body > p { margin: 12px 0 0; }
-@media (max-height: 620px) { .gp-main { gap: 10px; } .gp-dice .gdie { width: 48px; } .gp-dice + .gp-card { padding: 10px 14px; gap: 4px; } .gp-dice + .gp-card .gp-pic { height: 22dvh; } }
+@media (max-height: 620px) { .gp-main { gap: 10px; } .gp-card .gc-corner { position: absolute; top: 14px; left: 16px; } .gp-card .gp-pic { height: 26dvh; } .gp-dice .gdie { width: 48px; } .gp-dice + .gp-card { padding: 10px 14px; gap: 4px; } .gp-dice + .gp-card .gp-pic { height: 22dvh; } }
 
 /* The plan and the calendar */
 .today-alt { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; } .today-alt p { font-size: 14px; line-height: 1.45; color: var(--text-2); } .today-alt .btn { flex: 0 0 auto; } .today-alt .sec-link { flex: 0 0 auto; min-height: 44px; }
