@@ -13,7 +13,7 @@ import { recovery, readyText, lastText } from '../engine/recovery.js';
 import { fitSession, estMinutes, setsOf } from '../engine/session-fit.js';
 import { weekProgress } from '../engine/muscle-progress.js';
 import { setChanges, wantsEasyWeek } from '../engine/checkin.js';
-import { estimateOneRepMax } from '../engine/overload.js';
+import { estimateOneRepMax, carriesOwnWeight } from '../engine/overload.js';
 import { weeklyGoal } from '../engine/gamify.js';
 import { muscleFigure } from './analytics.js';
 import { exThumbHTML } from './modal.js';
@@ -306,21 +306,21 @@ function historyHTML(id) {
   const ex = EXERCISES[id], hist = [];
   for (const s of state.sessions || []) {
     const sets = (s.exercises || []).filter((e) => e.exId === id).flatMap((e) => (e.sets || []).filter((x) => x.completed && !x.warmup));
-    if (sets.length && Number.isFinite(new Date(s.date).getTime())) hist.push({ d: new Date(s.date), sets, top: Math.max(0, ...sets.map((x) => (x.weight > 0 && !x.timed ? estimateOneRepMax(x.weight, x.reps) : x.timed ? x.seconds || 0 : x.reps || 0))) });
+    if (sets.length && Number.isFinite(new Date(s.date).getTime())) hist.push({ d: new Date(s.date), sets, top: Math.max(0, ...sets.map((x) => (x.weight > 0 && !x.timed ? (carriesOwnWeight(id) ? x.weight : estimateOneRepMax(x.weight, x.reps)) : x.timed ? x.seconds || 0 : x.reps || 0))) });
   }
   hist.sort((a, b) => b.d - a.d);
   if (!hist.length) return '';
   const loaded = hist.some((h) => h.sets.some((x) => x.weight > 0)), timed = !loaded && hist.some((h) => h.sets.some((x) => x.timed));
   const said = (h) => h.sets.filter((x) => x.note).map((x) => `<small>${attr(x.note)}</small>`).join('');
-  const one = (x) => (x.drop ? '↓ ' : '') + (x.timed ? `${x.seconds || 0}s` : x.weight > 0 ? `${formatWeight(x.weight, false)} × ${x.reps}` : `${x.reps}`);
+  const one = (x) => (x.drop ? '↓ ' : '') + (x.timed ? `${x.seconds || 0}s` : x.weight > 0 ? `${carriesOwnWeight(id) ? '+' : ''}${formatWeight(x.weight, false)} × ${x.reps}` : `${x.reps}`);
   const val = (v) => (loaded ? toDisplayWeight(v) : v);
   const pts = hist.slice(0, 12).reverse().map((h) => val(h.top) || 0), best = Math.max(...hist.map((h) => val(h.top) || 0));
   const lo = Math.min(...pts), hi = Math.max(...pts), y = (v) => (hi === lo ? 20 : 36 - ((v - lo) / (hi - lo)) * 32);
   const line = pts.length > 1 ? `<svg class="ex-spark" viewBox="0 0 200 40" preserveAspectRatio="none" role="img" aria-label="Last ${pts.length} sessions, from ${Math.round(pts[0])} to ${Math.round(pts.at(-1))}"><polyline points="${pts.map((v, i) => `${(i / (pts.length - 1)) * 196 + 2},${y(v).toFixed(1)}`).join(' ')}" fill="none" stroke="var(--fire)" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linejoin="round"/></svg>` : '';
   const unit = loaded ? weightUnitLabel() : timed ? 'sec' : 'reps';
   const now = new Date().getFullYear(), older = hist.some((h) => h.d.getFullYear() < now), yr = hist.filter((h) => h.d.getFullYear() === now).map((h) => val(h.top) || 0);
-  return `<h3 class="brief-h">Your history</h3>
-  <div class="ex-mine"><div><div class="big-n">${Math.round(best)}<small>${unit}</small></div><div class="big-sub">${loaded ? `best estimated max${perHand(ex) ? ', each hand' : ''}` : timed ? 'longest hold' : 'most in one set'}${older && yr.length ? `. ${Math.round(Math.max(...yr))} this year` : ''}</div></div>${line}</div>
+  return `<h3 class="brief-h brief-act">Your history<button class="sec-link" onclick="shareOpen('lift','${id}')">Share</button></h3>
+  <div class="ex-mine"><div><div class="big-n">${Math.round(best)}<small>${unit}</small></div><div class="big-sub">${loaded ? `${carriesOwnWeight(id) ? 'most added' : 'best estimated max'}${perHand(ex) ? ', each hand' : ''}` : timed ? 'longest hold' : 'most in one set'}${older && yr.length ? `. ${Math.round(Math.max(...yr))} this year` : ''}</div></div>${line}</div>
   <div class="ex-hist">${hist.slice(0, 4).map((h) => `<div><span>${h.d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</span><b>${h.sets.slice(0, 6).map(one).join(', ')}${said(h)}</b></div>`).join('')}</div>`;
 }
 export function exerciseYoursHTML(ex) {

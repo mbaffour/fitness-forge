@@ -8,7 +8,7 @@ import { state, formatWeight, weightUnitLabel, toDisplayDist, distUnitLabel, loc
 import { review, periodOf, periodsWith } from '../engine/review.js';
 import { exRowHTML } from './session-view.js';
 import { muscleFigure } from './analytics.js';
-import { openPicture, drawFacts, setText } from './photo-share.js';
+import { openPicture, drawFacts, factsHeight, setText } from './photo-share.js';
 import { icon, pageHeader } from './ui.js';
 import { EXERCISES } from '../data/exercises.js';
 import { cue } from './feedback.js';
@@ -52,15 +52,16 @@ export function renderReview() {
   <button class="btn btn-fire btn-lg w100" onclick="reviewPicture()">Share a picture</button>`;
 }
 window.reviewShow = (id) => { if (!periodOf(id)) return; _id = id; cue('select'); const el = document.getElementById('page-review'), y = window.scrollY; if (el) el.innerHTML = renderReview(); window.scrollTo(0, y); };
-window.reviewPicture = () => {
-  const r = _id && review(data(), _id); if (!r) return;
+window.reviewPicture = () => { const x = _id && reviewSpec(_id); if (x) openPicture(x); };
+export function reviewSpec(id) {
+  const r = review(data(), id); if (!r || !r.now.days) return null;
   const [h, hu] = hours(r.now.minutes), v = r.now.volume;
   const F = { title: r.period.name, when: '', sub: `${r.now.days} active days${r.records.length ? `, ${r.records.length} record${r.records.length === 1 ? '' : 's'}` : ''}`, muscles: r.muscles.map((m) => ({ ...m })), prs: r.records.slice(0, 3).map((l) => ({ name: l.name, best: setOf(l) })),
     lifts: r.lifts.slice(0, 10).map((l) => ({ name: l.name, n: l.times, unit: 'time', best: setOf(l), pr: l.record })),
     stats: (o) => [...(o.weights && v > 0 ? [['Lifted', v >= 1e5 ? `${Math.round(Number(formatWeight(v, false).replace(/\D/g, '')) / 1000).toLocaleString()}k` : formatWeight(v, false), weightUnitLabel()]] : []), ['Workouts', String(r.now.workouts)], ['Moving', h, hu], ...(!(o.weights && v > 0) && r.now.sets ? [['Sets', r.now.sets.toLocaleString()]] : [])] };
   const styles = [['numbers', 'Numbers'], ...(F.muscles.length ? [['muscles', 'Muscles']] : []), ...(F.lifts.length ? [['lifts', 'Best lifts']] : [])];
-  openPicture({ name: r.period.kind === 'year' ? 'year' : 'month', title: `Share ${r.period.name}`, opts: { style: 'numbers', weights: true }, groups: () => [{ label: 'Show', k: 'style', items: styles }], checks: () => (v > 0 ? [['weights', 'Show the weights']] : []), draw: (p) => drawFacts(p, F) });
-};
+  return { name: r.period.kind === 'year' ? 'year' : 'month', title: `Share ${r.period.name}`, opts: { style: 'numbers', weights: true }, groups: () => [{ label: 'Show', k: 'style', items: styles }], checks: () => (v > 0 ? [['weights', 'Show the weights']] : []), sticker: (o) => factsHeight(o, F), draw: (p) => drawFacts(p, F) };
+}
 
 // On Today in the first week of a new month (or year), about the one before.
 export function reviewNudgeHTML(now = new Date()) {

@@ -2,6 +2,7 @@
 //   FITNESS FORGE — Achievements & Streaks
 // ═══════════════════════════════════════════
 
+import { carriesOwnWeight } from '../engine/overload.js';
 import { state, save, formatWeight, weightUnitLabel } from '../store.js';
 import { summary, enabled as gamifyEnabled, TIERS, XP, STREAK_MILESTONES, tonnageEquivalent, RANKS, flameTier, FLAME_TIERS, titleFor, TITLE_ID_RE } from '../engine/gamify.js';
 import { sectionHead, toast, icon } from './ui.js';
@@ -87,7 +88,7 @@ ${buildStreakCalendar(workoutLog)}
 
 <!-- PERSONAL RECORDS -->
 ${Object.keys(prs).length > 0 ? `
-<div class="sec-head" style="margin-bottom:16px">Personal records</div>
+<div class="sec-head" style="margin-bottom:16px">Personal records<button class="sec-link" onclick="shareOpen('board')">Share</button></div>
 <div class="g-auto mb24" style="margin-bottom:24px">
   ${Object.entries(prs).map(([exId, pr]) => {
     const exName = EXERCISES[exId]?.name || exId.replace(/_/g,' ');
@@ -98,7 +99,7 @@ ${Object.keys(prs).length > 0 ? `
          title="View ${exName} — demo, walkthrough and video">
       <div class="pr-card-head">${exThumbHTML({ id: exId, ...(EXERCISES[exId] || {}) })}<span class="label">${exName}</span></div>
       <div class="display" style="font-size:24px;color:var(--fire)">${formatWeight(pr.weight, false)} <span style="font-size:15px">${weightUnitLabel()}</span></div>
-      <div class="mono muted fs11">${pr.reps} reps · est. 1RM ${formatWeight(pr.e1rm)}</div>
+      <div class="mono muted fs11">${pr.reps} reps${carriesOwnWeight(exId) ? ', added weight' : ` · est. 1RM ${formatWeight(pr.e1rm)}`}</div>
       <div class="muted fs10 mt8" style="margin-top:6px">${new Date(pr.date).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'})}</div>
     </div>
     `;
@@ -251,7 +252,7 @@ function _dailyCardHTML(G) {
   const frozeRecently = lastFrozen && (Date.now() - new Date(lastFrozen + 'T12:00').getTime()) < 3 * 864e5;
   return `
 <div class="card gm-streak ${d.current > 0 ? 'is-lit' : ''}">
-  <div class="gm-streak-head"><div class="label">Daily streak</div>${_freezePips(d.bank)}</div>
+  <div class="gm-streak-head"><div class="label">Daily streak</div>${_freezePips(d.bank)}${d.current > 1 ? '<button class="sec-link" onclick="shareOpen(\'streak\',\'days\')">Share</button>' : ''}</div>
   <div class="gm-streak-main">
     ${d.current > 0 ? flameHTML(d.current, { size: 'lg', low: !d.todayDone }) : flameHTML(0, { size: 'lg', low: true }).replace('gm-flame ', 'gm-flame is-out ')}
     <div><div class="display gm-big" data-count="${d.current}">${d.current}</div><div class="muted fs12">day${d.current === 1 ? '' : 's'} lit${d.longest > d.current ? ` · best ${d.longest}` : ''}${d.current > 0 ? ` · <span class="gm-flame-name flame-${G.flame.id}">${G.flame.name}</span>` : ''}</div></div>
@@ -273,7 +274,7 @@ function _weeklyCardHTML(G) {
   const met = w.thisWeek >= w.goal;
   return `
 <div class="card gm-streak ${w.current > 0 ? 'is-lit' : ''}">
-  <div class="gm-streak-head"><div class="label">Training weeks</div>
+  <div class="gm-streak-head"><div class="label">Training weeks</div>${w.current > 1 ? '<button class="sec-link" onclick="shareOpen(\'streak\',\'weeks\')">Share</button>' : ''}
     <span class="gm-goal" aria-label="Weekly goal">
       <button class="bs-x" onclick="setWeeklyGoal(${w.goal - 1})" aria-label="Lower weekly goal" ${w.goal <= 1 ? 'disabled' : ''}>−</button>
       <span class="mono fs12">${w.goal}×/wk</span>
@@ -609,10 +610,11 @@ function _toastCard(c) {
   el.innerHTML = `
     <span class="gm-cel-ic" aria-hidden="true">${c.art || c.icon}</span>
     <div class="gm-cel-body"><div class="gm-cel-title">${esc(c.title)}</div>${c.sub ? `<div class="gm-cel-sub">${esc(c.sub)}</div>` : ''}</div>
-    <button class="bs-x" aria-label="Dismiss">✕</button>`;
+    ${c.share ? '<button class="sec-link gm-cel-share">Share</button>' : ''}<button class="bs-x" aria-label="Dismiss">✕</button>`;
   document.body.appendChild(el);
   const close = _closer(el);
-  el.querySelector('button').onclick = close;
+  el.querySelector('.bs-x').onclick = close;
+  if (c.share) el.querySelector('.gm-cel-share').onclick = () => { close(); window.shareOpen(...c.share); };
   el.onclick = (e) => { if (c.go && e.target.tagName !== 'BUTTON') { close(); window.navigate?.(c.go); } };
   requestAnimationFrame(() => {
     el.classList.add('show');
@@ -636,12 +638,12 @@ function _flyXP() {
 function _levelUp(c) {
   const G = summary();
   const rankUp = c.kind === 'level' && c.newRank;
-  const el = _award({ c, cls: rankUp ? 'is-rank' : '', art: crestSVG(G.rank.index, G.level, { size: 132 }), kicker: c.kicker || (rankUp ? 'New rank' : 'Level up'),
+  const el = _award({ c, share: c.kind === 'level' ? ['rank'] : null, cls: rankUp ? 'is-rank' : '', art: crestSVG(G.rank.index, G.level, { size: 132 }), kicker: c.kicker || (rankUp ? 'New rank' : 'Level up'),
     title: c.title, line: c.rankLine || G.rank.name, sub: c.sub || '', extra: rankUp ? `Title unlocked: ${G.rank.name}` : '', cta: c.cta || 'Continue', bar: true, ms: rankUp ? 9000 : 7000 });
   cue(rankUp ? 'rankUp' : 'levelUp');
   setTimeout(() => { const bar = el.querySelector('.gm-lu-bar i'); if (bar) bar.style.width = `${(G.pct * 100).toFixed(1)}%`; }, 350);
 }
-function _award({ c, cls = '', art, kicker, title, line, sub, extra, cta, bar = false, ms }) {
+function _award({ c, share = null, cls = '', art, kicker, title, line, sub, extra, cta, bar = false, ms }) {
   const el = document.createElement('div');
   el.className = `gm-lu ${cls}`;
   el.setAttribute('role', 'dialog');
@@ -656,11 +658,12 @@ function _award({ c, cls = '', art, kicker, title, line, sub, extra, cta, bar = 
       ${bar ? '<div class="gm-bar gm-lu-bar"><i style="width:0%"></i></div>' : ''}
       ${sub ? `<div class="gm-lu-sub">${esc(sub)}</div>` : ''}
       ${extra ? `<div class="gm-lu-sub">${esc(extra)}</div>` : ''}
-      <button class="btn btn-fire btn-lg w100 gm-lu-go">${esc(cta)}</button>
+      <button class="btn btn-fire btn-lg w100 gm-lu-go">${esc(cta)}</button>${share ? '<button class="btn btn-secondary btn-lg w100 gm-lu-share">Share</button>' : ''}
     </div>`;
   document.body.appendChild(el);
   const close = _closer(el, 320);
   el.querySelector('.gm-lu-go').onclick = (e) => { e.stopPropagation(); close(); };
+  if (share) el.querySelector('.gm-lu-share').onclick = (e) => { e.stopPropagation(); close(); window.shareOpen(...share); };
   el.onclick = close;
   el.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
   requestAnimationFrame(() => { el.classList.add('show'); el.querySelector('.gm-lu-go').focus({ preventScroll: true }); });
@@ -672,7 +675,7 @@ function _award({ c, cls = '', art, kicker, title, line, sub, extra, cta, bar = 
 function _badgeUp(c) {
   const b = c.badge;
   const t = b.tier >= 2 ? titleFor(`badge:${b.id}:${b.tier}`) : '';
-  _award({ c, art: medalSVG(b, { size: 120 }), kicker: `${TIERS[b.tier - 1]} badge`, title: b.name, line: _badgeValue(b, b.value),
+  _award({ c, share: ['medal', b.id], art: medalSVG(b, { size: 120 }), kicker: `${TIERS[b.tier - 1]} badge`, title: b.name, line: _badgeValue(b, b.value),
     sub: `${b.desc}${b.next != null ? ` · next tier at ${_badgeValue(b, b.next)}` : ' · maxed out'}`, extra: t ? `Title unlocked: ${t}` : '', cta: 'Continue', ms: 6500 });
   cue(`badge${b.tier}`);
 }
@@ -777,7 +780,7 @@ function _check() {
   const crossed = STREAK_MILESTONES.filter(([n]) => seenDaily < n && G.daily.current >= n).pop();
   if (crossed) {
     const [n, xp] = crossed;
-    cards.push({ big: n >= 7, icon: '🔥', art: flameHTML(G.daily.current), fx: 'fire', sound: 'streak', xp,
+    cards.push({ big: n >= 7, icon: '🔥', share: ['streak', 'days'], art: flameHTML(G.daily.current), fx: 'fire', sound: 'streak', xp,
       title: `${n}-day streak`, sub: `+${xp} XP${G.daily.bank > 0 ? ` · ${G.daily.bank} streak freeze${G.daily.bank > 1 ? 's' : ''} banked` : ''}`, go: 'achievements' });
   }
   // The fire changed colour — a moment worth marking on its own.
@@ -787,7 +790,7 @@ function _check() {
     // Stages sit on milestones (7 / 30 / 100), so usually this rides on that card.
     if (ms) Object.assign(ms, { big: true, art: flameHTML(G.daily.current, { size: 'lg' }),
       title: `${ms.title.replace(/!$/, '')} — your fire burns ${colour}!`, sub: `${ms.sub} · ${G.flame.name} stage unlocked` });
-    else cards.push({ big: true, icon: '🔥', art: flameHTML(G.daily.current, { size: 'lg' }), fx: 'fire', sound: 'streak',
+    else cards.push({ big: true, icon: '🔥', share: ['streak', 'days'], art: flameHTML(G.daily.current, { size: 'lg' }), fx: 'fire', sound: 'streak',
       title: `Your fire burns ${G.flame.id === 'roaring' ? 'gold' : G.flame.id === 'blue' ? 'blue-hot' : 'eternal'}`,
       sub: `${G.flame.name} — ${G.daily.current} days lit.${G.flame.next ? ` Next stage at ${G.flame.next.min} days.` : ' The highest stage there is.'}`, go: 'achievements' });
   }

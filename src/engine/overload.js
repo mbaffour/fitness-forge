@@ -504,6 +504,12 @@ export function suggestNextSet(exId, targetRepsStr, sessions, profile, scheme = 
   const signal = classifySignal(avgReps, avgRIR, targetMin, targetMax);
   const impl = implementOf(exId, EXERCISES[exId]);
 
+  // Asked to be left alone: what was done last time, and no opinion.
+  if (scheme === 'none') {
+    const top = isBodyweight ? workingSets : workingSets.filter((x) => (x.weight || 0) === lastTopWeight), reps = Math.max(1, ...top.map((x) => x.reps || 0));
+    return { weight: isBodyweight ? null : lastTopWeight, reps, rationale: 'Same as last time.', isBodyweight, quiet: true, ...(isBodyweight ? { bestReps: reps } : {}) };
+  }
+
   if (isBodyweight) {
     const best = Math.max(0, ...workingSets.map(x => x.reps || 0));
     if (signal === 'HIT_UPPER') {
@@ -569,6 +575,17 @@ function classifySignal(avgReps, avgRIR, targetMin, targetMax) {
 /**
  * Epley formula for estimated 1-rep max
  */
+// Weight hung on a pull-up, a dip or a push-up: only what was added is written
+// down. All sets at the top of the range earn the smallest plate; otherwise the
+// same again. Null until some has been added once.
+export function suggestAdded(exId, targetRepsStr, sessions, scheme = 'double') {
+  const { max } = parseRepRange(targetRepsStr), last = (sessions || []).map((s) => (s.exercises || []).filter((e) => e.exId === exId).flatMap((e) => (e.sets || []).filter((x) => x?.completed && !x.warmup && !x.drop && !x.timed))).find((l) => l.length);
+  const w = Math.max(0, ...(last || []).map((x) => x.weight || 0)); if (!w) return null;
+  const top = last.filter((x) => x.weight === w), least = Math.min(...top.map((x) => x.reps || 0)), up = scheme !== 'none' && least >= max;
+  return { weight: up ? w + (_kg ? 2.5 * LB_PER_KG : 5) : w, reps: up ? Math.max(1, parseRepRange(targetRepsStr).min) : scheme === 'none' ? least : Math.min(least + 1, max), rationale: scheme === 'none' ? '' : up ? 'Every set at the top. A little more on the belt.' : 'Same weight, one more rep.', added: true, isBodyweight: false };
+}
+export const carriesOwnWeight = (exId) => isUnloaded(exId);
+
 export function estimateOneRepMax(weight, reps) {
   const w = Number(weight), r = Number(reps);
   if (!Number.isFinite(w) || !Number.isFinite(r) || w <= 0 || r < 1) return 0;

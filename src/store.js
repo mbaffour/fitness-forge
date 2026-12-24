@@ -76,6 +76,7 @@ const defaultState = {
   // ── v3.42 additions ──
   // ── v3.57 additions ──
   exPrefs:     {},    // { exId: 'more'|'less'|'never' }, what the person wants suggested
+  exRest:      {},    // { exId: seconds to rest after it }, when not the usual
   exNotes:     {},    // { exId: text }, shown every time that exercise comes up
   savedWorkouts: [],  // [{ id, name, exercises:[{ id, sets, reps }] }]
   recoveryAdj: {},    // { muscle: { t: ms, to: 'sore'|'fresh' } }, the person's own word
@@ -111,7 +112,7 @@ export const state = (() => {
                        'gymProfiles', 'bodyMapTray', 'bodyMapSel', 'metricLog', 'savedWorkouts', 'myPlans', 'gear']) {
         parsed[k] = arr(parsed[k]);
       }
-      for (const k of ['prs', 'customExercises', 'metricDefs', 'gamify', 'exPrefs', 'exNotes', 'recoveryAdj']) parsed[k] = obj(parsed[k]);
+      for (const k of ['prs', 'customExercises', 'metricDefs', 'gamify', 'exPrefs', 'exNotes', 'exRest', 'recoveryAdj']) parsed[k] = obj(parsed[k]);
 
       return {
         ...defaultState,
@@ -281,6 +282,7 @@ function _deepClean(v, depth) {
     _sortBodyLog();
     // v3.57: every id reaches an inline handler, every value is one of a few.
     state.exPrefs = Object.fromEntries(Object.entries(pruneIdMap(state.exPrefs)).filter(([, v]) => ['more', 'less', 'never'].includes(v)));
+    state.exRest = Object.fromEntries(Object.entries(pruneIdMap(state.exRest)).filter(([, v]) => Number.isFinite(v) && v >= 10 && v <= 900).map(([k, v]) => [k, Math.round(v)]));
     state.exNotes = Object.fromEntries(Object.entries(pruneIdMap(state.exNotes)).map(([k, v]) => [k, cleanText(v, 300)]).filter(([, v]) => v));
     state.recoveryAdj = Object.fromEntries(Object.entries(pruneIdMap(state.recoveryAdj)).filter(([k, v]) => regionOf(k) && Number.isFinite(v?.t) && ['sore', 'fresh'].includes(v.to)));
     state.todayMods = _cleanToday(state.todayMods);
@@ -315,6 +317,7 @@ setOwnPlans(state.myPlans);
 setLoadUnit(state.settings?.weightUnit);
 
 // ── WHAT THE PERSON WANTS SUGGESTED ──
+export function setExRest(id, sec) { if (!isValidId(id)) return; if (sec >= 10 && sec <= 900) state.exRest[id] = Math.round(sec); else delete state.exRest[id]; save(); }
 export function setExPref(id, pref) {
   if (!isValidId(id)) return;
   if (['more', 'less', 'never'].includes(pref)) state.exPrefs[id] = pref; else delete state.exPrefs[id];

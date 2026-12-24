@@ -166,7 +166,7 @@ function _weekCardHTML() {
     const on = trained.has(localDateStr(d));
     return `<div class="wk-day ${on ? 'on' : ''} ${d.toDateString() === today ? 'today' : ''}" title="${d.toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' })}${on ? ', trained' : ''}"><span>${l[0]}</span><i>${on ? '✓' : d.getDate()}</i></div>`;
   }).join('');
-  return `<section class="card"><div class="card-head"><h2>This week</h2><span>${n >= goal ? `Goal of ${goal} met` : `${n} of ${goal} days`}</span></div><div class="wk-days">${cells}</div></section>`;
+  return `<section class="card"><div class="card-head"><h2>This week</h2><span>${n >= goal ? `Goal of ${goal} met` : `${n} of ${goal} days`}${n ? ' <button class="sec-link wk-share" onclick="shareOpen(\'week\')">Share</button>' : ''}</span></div><div class="wk-days">${cells}</div></section>`;
 }
 
 // Eight weeks of tonnage, and this week against the same point last week.
@@ -796,7 +796,7 @@ ${keepCardHTML()}
       <div class="muted fs11" style="margin-top:2px">How the app suggests your next weight</div>
     </div>
     <select class="form-input" aria-label="Progression scheme" style="width:150px" onchange="setProgression(this.value)">
-      ${[['double','Double progression'],['linear','Linear (add each time)'],['greyskull','Greyskull LP']].map(([v,l]) =>
+      ${[['double','Double progression'],['linear','Linear (add each time)'],['greyskull','Greyskull LP'],['none','None: repeat last time']].map(([v,l]) =>
         `<option value="${v}" ${(state.settings?.progression || 'double') === v ? 'selected' : ''}>${l}</option>`
       ).join('')}
     </select>
@@ -931,7 +931,7 @@ window.saveRestSetting = (val) => {
 };
 
 window.setProgression = (val) => {
-  state.settings.progression = ['double','linear','greyskull'].includes(val) ? val : 'double';
+  state.settings.progression = ['double','linear','greyskull','none'].includes(val) ? val : 'double';
   save();
 };
 
@@ -1149,7 +1149,7 @@ const BACKUP_KEYS = [
   // writes — so restoring a backup silently dropped the whole fasting history,
   // any fast in progress, HIIT progress and the Overload rotation.
   'fastingLog', 'activeFast', 'hiitState', 'overloadState',
-  'exPrefs', 'exNotes', 'savedWorkouts', 'recoveryAdj', 'myPlans', 'easyWeek', 'gear', 'coach',
+  'exPrefs', 'exNotes', 'exRest', 'savedWorkouts', 'recoveryAdj', 'myPlans', 'easyWeek', 'gear', 'coach',
 ];
 function sanitizeBackup(parsed) {
   const out = {};

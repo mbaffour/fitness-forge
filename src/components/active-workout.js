@@ -11,8 +11,8 @@ import { programSuggestion, programProfile } from './program-coach.js';
 //   Live set-by-set session overlay
 // ═══════════════════════════════════════════
 
-import { state, savePlan, logSession, saveOk, recordPR, clampReps, clampSeconds, MAX_WEIGHT_LB, MAX_REPS, updateStreak, checkFirstSession, formatWeight, weightUnitLabel, toStoredWeight, toDisplayWeight, weightInputStep, todayMods, ownedToday, setExPref, setExNote, save, easyNow, setFeel, cleanText, localDateStr } from '../store.js';
-import { detectPR, implementOf, computeSessionVolume, estimateOneRepMax } from '../engine/overload.js';
+import { state, savePlan, logSession, saveOk, recordPR, clampReps, clampSeconds, MAX_WEIGHT_LB, MAX_REPS, updateStreak, checkFirstSession, formatWeight, weightUnitLabel, toStoredWeight, toDisplayWeight, weightInputStep, todayMods, ownedToday, setExPref, setExNote, setExRest, save, easyNow, setFeel, cleanText, localDateStr } from '../store.js';
+import { detectPR, implementOf, computeSessionVolume, estimateOneRepMax, suggestAdded, carriesOwnWeight } from '../engine/overload.js';
 import { openPicker, closePicker } from './picker.js';
 import { warmupSets, estMinutes, altFor } from '../engine/session-fit.js';
 import { EXERCISES, isTimedMove, isStretch, subOf, regionOf } from '../data/exercises.js';
@@ -66,6 +66,7 @@ function startRestTimer(seconds, ex) {
     <div class="rest-controls">
       <button class="rest-btn" onclick="adjustRest(-15)" aria-label="15 seconds less">−15s</button>
       <button class="rest-btn" onclick="adjustRest(30)" aria-label="30 seconds more">+30s</button>
+      <button class="rest-btn" id="rest-keep" onclick="restKeep()" hidden>Always this</button>
       <button class="rest-btn" id="rest-pause" onclick="toggleRestPause()">Pause</button>
       <button class="rest-btn" onclick="skipRest()">Skip</button>
     </div>`;
@@ -175,8 +176,11 @@ window.adjustRest = (delta) => {
   if (_rest.pausedLeft != null) _rest.pausedLeft = ms; else _rest.endAt = Date.now() + ms;
   _rest.total = Math.max(_rest.total, ms);
   _rest.shown = null;
+  _rest.want = Math.min(600, Math.max(15, (_rest.want ?? _restFor(_rest.ex)) + delta));
+  const k = document.getElementById('rest-keep'); if (k) { k.hidden = _rest.want === _restFor(_rest.ex); k.textContent = `Always ${_restSay(_rest.want)}`; } _restSpace();
   tickRest();
 };
+window.restKeep = () => { const ex = _rest?.ex; if (!ex || !_rest.want) return; setExRest(ex.exId, _rest.want); document.getElementById('rest-keep').hidden = true; _restSpace(); cue('select'); const i = sessionState?.exercises.indexOf(ex) ?? -1; if (i >= 0) refreshExerciseBlock(i); toast(`${_restSay(_rest.want)} after ${ex.exName} from now on`); };
 window.skipRest = () => stopRestTimer();
 
 // ── SESSION BOOTSTRAP ──
@@ -250,7 +254,11 @@ function _planWarmups() {
     if (EXERCISES[ex.exId]?.type === 'compound') groups.forEach((g) => warm.add(g));
   }
 }
-const _suggest = (ex) => programSuggestion(ex.exId, ex.targetReps, state.sessions,
+const _suggest = (ex) => {
+  const base = _suggestPlain(ex); if (ex.timed || !carriesOwnWeight(ex.exId) || ex.loaded === false) return base;
+  return suggestAdded(ex.exId, ex.targetReps, state.sessions, state.settings?.progression) || (ex.loaded ? { ...base, weight: null, added: true, isBodyweight: false } : base);
+};
+const _suggestPlain = (ex) => programSuggestion(ex.exId, ex.targetReps, state.sessions,
   programProfile(state.profile || {}, state.bodyLog || []),
   sessionState.programProgression ? { ...sessionState, targetSets: ex.targetSets } : null,
   state.settings?.progression || 'double');
@@ -421,7 +429,7 @@ window.sessionPast = (day, min) => {
 function renderExerciseBlock(ex, exIdx) {
   const suggestion = _suggest(ex);
   const pr = state.prs[ex.exId];
-  const isBodyweight = suggestion.isBodyweight;
+  const isBodyweight = suggestion.isBodyweight, own = !ex.timed && carriesOwnWeight(ex.exId);   // own: pull-ups, dips, push-ups
   const exData = EXERCISES[ex.exId];
 
   // What this lift did last time, set by set: the number to match or beat.
@@ -436,7 +444,7 @@ function renderExerciseBlock(ex, exIdx) {
     const p = prevSets[k];
     if (!p) return '–';
     if (p.timed) return `${p.seconds}s`;
-    return isBodyweight || !(p.weight > 0) ? `${p.reps}` : `${formatWeight(p.weight, false)} × ${p.reps}`;
+    return !(p.weight > 0) ? `${p.reps}` : `${own ? '+' : ''}${formatWeight(p.weight, false)} × ${p.reps}`;
   };
   // Working sets are numbered; warm-ups are not.
   let wk = 0;
@@ -463,7 +471,7 @@ function renderExerciseBlock(ex, exIdx) {
   const held = ex.timed ? Math.max(0, ...prevSets.map((x) => x.seconds || 0)) : 0;
   const advice = ex.timed ? (held ? `Last time ${held} seconds. Try ${held + 5}.` : '') : ex.prescribed?.weight ? '' : suggestion.isColdStart
     ? (suggestion.weight && !isBodyweight ? `Start around ${formatWeight(suggestion.weight)}` : '')
-    : `${isBodyweight ? `${suggestion.reps} reps` : `${formatWeight(suggestion.weight)} × ${suggestion.reps}`}. ${suggestion.rationale}`;
+    : suggestion.quiet || (suggestion.added && !suggestion.rationale) ? '' : suggestion.added && !suggestion.weight ? 'Write down only the weight you add.' : `${isBodyweight ? `${suggestion.reps} reps` : `${suggestion.added ? '+' : ''}${formatWeight(suggestion.weight)} × ${suggestion.reps}`}. ${suggestion.rationale}`;
 
   // Form cues
   const cuesHTML = exData?.cues?.length ? `
@@ -493,6 +501,8 @@ function renderExerciseBlock(ex, exIdx) {
     <button onclick="swapExercise(${exIdx})">${icon('repeat-2')} Swap exercise</button>
     ${exIdx > 0 ? `<button onclick="toggleSuperset(${exIdx})">${icon('link-2')} ${groupedAbove ? 'Remove from superset' : 'Superset with the one above'}</button>` : ''}
     ${!ex.timed ? `<button onclick="logRemainingSets(${exIdx})">${icon('list-checks')} Log all remaining sets</button>` : ''}
+    ${own ? `<button onclick="addedLoad(${exIdx}, ${isBodyweight})">${icon('dumbbell')} ${isBodyweight ? 'Add weight (belt, vest, plate)' : 'Only my bodyweight'}</button>` : ''}
+    <button onclick="restPick(${exIdx})">${icon('timer')} Rest: ${_restSay(_restFor(ex))}${state.exRest?.[ex.exId] ? '' : ' (usual)'}</button>
     <button onclick="noteEdit(${exIdx})">${icon('scroll-text')} ${state.exNotes?.[ex.exId] ? 'Edit your note' : 'Add a note'}</button>
     <button onclick="neverAgain(${exIdx})">${icon('repeat-2')} Swap and never suggest it</button>
     <button class="is-danger" onclick="removeExerciseFromSession(${exIdx})">${icon('trash-2')} Remove exercise</button>
@@ -503,7 +513,7 @@ function renderExerciseBlock(ex, exIdx) {
   ${cuesHTML}
 
   <div class="set-rows-header set-grid">
-    <span>Set</span><span>Previous</span>${isBodyweight ? '' : `<span>${weightUnitLabel()}</span>`}<span>${ex.timed ? 'Seconds' : ex.unilateral ? 'Reps/side' : 'Reps'}</span><span></span>
+    <span>Set</span><span>Previous</span>${isBodyweight ? '' : `<span>${own ? '+ ' : ''}${weightUnitLabel()}</span>`}<span>${ex.timed ? 'Seconds' : ex.unilateral ? 'Reps/side' : 'Reps'}</span><span></span>
   </div>
 
   <div id="set-rows-${exIdx}">
@@ -527,7 +537,7 @@ function renderExerciseBlock(ex, exIdx) {
         ${[0,1,2,3,4,5].map(r => `<button class="rir-btn" data-rir="${r}" aria-pressed="false" aria-label="${r === 5 ? '5 or more' : r} left" onclick="setRIR(${exIdx}, ${r})">${r === 5 ? '5+' : r}</button>`).join('')}
       </div>
       ${ex.timed ? `<button class="sx-tool" id="tmr-${exIdx}" title="Hold timer" aria-label="Hold timer" onclick="toggleSetTimer(${exIdx})">⏱</button>` : ''}
-      ${isBodyweight ? '' : `<button class="sx-tool" title="Plate calculator" aria-label="Plate calculator" onclick="openPlateCalc(document.getElementById('wi-${exIdx}')?.value)">${icon('calculator')}</button>`}
+      ${isBodyweight || own ? '' : `<button class="sx-tool" title="Plate calculator" aria-label="Plate calculator" onclick="openPlateCalc(document.getElementById('wi-${exIdx}')?.value)">${icon('calculator')}</button>`}
     </div>
   </div>
   ${Array.from({ length: doneSets < ex.targetSets ? upcoming + (dropping ? 1 : 0) : 0 }, (_, k) => `<div class="set-grid set-next"><span>${doneSets + (dropping ? 1 : 2) + k}</span><span class="set-prevcell">${prevCell(doneSets + (dropping ? 0 : 1) + k)}</span>${isBodyweight ? '' : `<span>${(dropping ? toDisplayWeight(lastSet.weight) : nextW) || '–'}</span>`}<span>${nextR || ex.targetReps}${ex.timed ? 's' : ''}</span><i></i></div>`).join('')}` : ''}
@@ -603,6 +613,24 @@ window.neverAgain = (exIdx) => {
   toast(`${name} won’t be suggested again`, { action: { label: 'Undo', fn: () => setExPref(id, was) } });
 };
 
+// Weight on a bodyweight move, for this workout and, once logged, from then on.
+window.addedLoad = (exIdx, on) => {
+  const ex = sessionState?.exercises[exIdx]; if (!ex) return;
+  ex.loaded = !!on; cue('select'); refreshExerciseBlock(exIdx, { fresh: true }); _saveDraft();
+  if (on) document.getElementById(`wi-${exIdx}`)?.focus();
+};
+// How long to rest after this one: its own time, the plan's, or the usual.
+const _restFor = (ex) => state.exRest?.[ex.exId] ?? sessionState?.programRestSeconds ?? state.settings?.restSeconds ?? 90;
+const _restSay = (s) => (s < 120 && s % 60 ? `${s} sec` : s % 60 ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` : `${s / 60} min`);
+window.restPick = (exIdx) => {
+  const ex = sessionState?.exercises[exIdx]; if (!ex) return;
+  const now = state.exRest?.[ex.exId] || 0, usual = sessionState.programRestSeconds ?? state.settings?.restSeconds ?? 90, chip = (v, l) => `<button class="seg-btn${v === now ? ' active' : ''}" aria-pressed="${v === now}" onclick="restSet(${exIdx}, ${v})">${l}</button>`;
+  sheet({ id: 'rest-pick', title: `Rest after ${ex.exName}`, body: `<div class="snd-chips" role="group" aria-label="Rest">${chip(0, `As usual, ${_restSay(usual)}`)}${[30, 45, 60, 90, 120, 150, 180, 240, 300].concat(now && ![30, 45, 60, 90, 120, 150, 180, 240, 300].includes(now) ? [now] : []).sort((a, b) => a - b).map((s) => chip(s, _restSay(s))).join('')}</div><p class="dim fs14" style="margin-top:14px">Remembered for this exercise, in every workout.</p>` });
+};
+window.restSet = (exIdx, sec) => {
+  const ex = sessionState?.exercises[exIdx]; if (!ex) return;
+  setExRest(ex.exId, sec); window.closeSheet('rest-pick'); cue('select'); refreshExerciseBlock(exIdx); toast(sec ? `${_restSay(sec)} after ${ex.exName}` : 'Back to your usual rest');
+};
 window.toggleExMenu = (exIdx) => {
   const m = document.getElementById(`sx-menu-${exIdx}`);
   if (!m) return;
@@ -827,7 +855,7 @@ window.logSet = (exIdx) => {
     cue('go');
     scrollToExercise(ss);
   } else {
-    const restSecs = sessionState?.programRestSeconds ?? state.settings?.restSeconds ?? 90;
+    const restSecs = _restFor(ex);
     startRestTimer(restSecs, ex);
   }
 };
@@ -855,7 +883,7 @@ window.logRemainingSets = (exIdx) => {
   if (ex.sets.length === had) return;   // the input was rejected — nothing to rest from
   for (let i = had; i < ex.sets.length; i++) document.getElementById(`set-row-${exIdx}-${i}`)?.classList.add('is-new');
   cue('setDone');
-  const restSecs = sessionState?.programRestSeconds ?? state.settings?.restSeconds ?? 90;
+  const restSecs = _restFor(ex);
   startRestTimer(restSecs, ex);
 };
 
@@ -1035,6 +1063,7 @@ function _swapTo(i, exId) {
         exName: exData.name || exId,
         timed: isTimed(exId, exData),
         unilateral: isUnilateral(exId, exData),
+        loaded: undefined,
         sets: [],   // different lift → start fresh
         warm: [],
         // The prescribed load was for the other lift.
@@ -1451,7 +1480,7 @@ function showSessionSummary(session, persisted = true, xpBefore = null) {
   <div><b>${dur}</b><span>min</span></div><div><b>${sets}</b><span>set${sets === 1 ? '' : 's'}</span></div>
   ${vol > 0 ? `<div><b>${formatWeight(vol, false)}</b><span>${weightUnitLabel()}</span></div>` : ''}
 </div>
-${prs.length ? `<div class="sum-prs">${prs.map((id) => { const st = (session.exercises.find((e) => e.exId === id)?.sets || []).filter((x) => x.completed && !x.warmup && x.weight > 0).sort((x, y) => (estimateOneRepMax(y.weight, y.reps) || 0) - (estimateOneRepMax(x.weight, x.reps) || 0))[0]; return `<div><span>${EXERCISES[id]?.name || id}</span><b>${st ? `${formatWeight(st.weight)} × ${st.reps}` : ''}</b><em>Record</em></div>`; }).join('')}</div>` : ''}
+${prs.length ? `<div class="sum-prs">${prs.map((id) => { const st = (session.exercises.find((e) => e.exId === id)?.sets || []).filter((x) => x.completed && !x.warmup && x.weight > 0).sort((x, y) => (estimateOneRepMax(y.weight, y.reps) || 0) - (estimateOneRepMax(x.weight, x.reps) || 0))[0]; return `<div><span>${EXERCISES[id]?.name || id}</span><b>${st ? `${formatWeight(st.weight)} × ${st.reps}` : ''}</b><em>Record</em>${persisted ? `<button class="sec-link" onclick="shareOpen('lift','${id}')" aria-label="Share ${EXERCISES[id]?.name || 'this record'}">Share</button>` : ''}</div>`; }).join('')}</div>` : ''}
 ${persisted && xpBefore != null ? (() => {
   const G = gamifySummary();
   const gain = Math.max(0, G.xp - xpBefore);
