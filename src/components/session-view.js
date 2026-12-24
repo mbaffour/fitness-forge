@@ -319,7 +319,7 @@ function historyHTML(id) {
   const line = pts.length > 1 ? `<svg class="ex-spark" viewBox="0 0 200 40" preserveAspectRatio="none" role="img" aria-label="Last ${pts.length} sessions, from ${Math.round(pts[0])} to ${Math.round(pts.at(-1))}"><polyline points="${pts.map((v, i) => `${(i / (pts.length - 1)) * 196 + 2},${y(v).toFixed(1)}`).join(' ')}" fill="none" stroke="var(--fire)" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linejoin="round"/></svg>` : '';
   const unit = loaded ? weightUnitLabel() : timed ? 'sec' : 'reps';
   const now = new Date().getFullYear(), older = hist.some((h) => h.d.getFullYear() < now), yr = hist.filter((h) => h.d.getFullYear() === now).map((h) => val(h.top) || 0);
-  return `<h3 class="brief-h">Your history</h3>
+  return `<h3 class="brief-h brief-act">Your history<button class="sec-link" onclick="shareOpen('lift','${id}')">Share</button></h3>
   <div class="ex-mine"><div><div class="big-n">${Math.round(best)}<small>${unit}</small></div><div class="big-sub">${loaded ? `best estimated max${perHand(ex) ? ', each hand' : ''}` : timed ? 'longest hold' : 'most in one set'}${older && yr.length ? `. ${Math.round(Math.max(...yr))} this year` : ''}</div></div>${line}</div>
   <div class="ex-hist">${hist.slice(0, 4).map((h) => `<div><span>${h.d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</span><b>${h.sets.slice(0, 6).map(one).join(', ')}${said(h)}</b></div>`).join('')}</div>`;
 }

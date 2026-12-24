@@ -40,6 +40,7 @@ import {
 import { generateProgram } from './engine/generator.js';
 import { EXERCISES } from './data/exercises.js';
 import { guard, emptyVault } from './components/vault.js';
+import { renderShare, scheduleShare } from './components/share-center.js';
 import { renderCoach } from './components/coach.js';
 import { renderMyPlans, openShared } from './components/my-plans.js';
 import { renderReview } from './components/review.js';
@@ -200,6 +201,7 @@ const PAGE_META = {
   cardio:       { label: 'Cardio',       icon: '≡' },
   achievements: { label: 'Rank & Awards', icon: '★' },
   review:       { label: 'In review',    icon: '◷' },
+  share:        { label: 'Share',        icon: '↗' },
   coach:        { label: 'Coach',        icon: '🎯' },
   myplans:      { label: 'My plans',     icon: '✎' },
   analytics:    { label: 'Analytics',    icon: '◎' },
@@ -220,7 +222,7 @@ const HUBS = [
       { id: 'tools', label: 'Tools', pages: ['run','timer','library'] },
     ] },
   { id: 'log',      label: 'Log',      icon: 'clipboard-list', pages: ['history','past','cardio','activity','body','nutrition','sleep','fasting'] },
-  { id: 'progress', label: 'Progress', icon: 'trending-up', pages: ['progress','analytics','review','achievements'] },
+  { id: 'progress', label: 'Progress', icon: 'trending-up', pages: ['progress','analytics','review','share','achievements'] },
   { id: 'profile',  label: 'Profile',  icon: 'settings', pages: ['settings'] },
 ];
 
@@ -269,6 +271,7 @@ const PAGES = {
   coach:        { render: renderCoach        },
   myplans:      { render: renderMyPlans      },
   review:       { render: renderReview       },
+  share:        { render: renderShare        },
 };
 
 // Sub-tab bar for the hub containing `pageId` (empty for single-page hubs).
@@ -321,6 +324,7 @@ const CHART_PAGES = {
   fasting:    scheduleFastingTimer,
   activity:   scheduleActivityCharts,
   past:       schedulePast,
+  share:      scheduleShare,
   cardio:     scheduleCardioCharts,
   analytics:  scheduleAnalyticsCharts,
   hiit:       scheduleHIITCharts,

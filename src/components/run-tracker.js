@@ -775,7 +775,7 @@ export function presetIntervals(iv) {
 // person picks. The dialog and canvas are photo-share.js. Map tiles are
 // deliberately not drawn in (they are someone else's images); the route is a
 // line, like the sketch.
-function photoData(mode, kind = 'all') {
+function photoData(mode, kind = 'all', entry = null) {
   const unitWord = imperial() ? 'mi' : 'km';
   if (mode === 'heat') {
     const every = (state.cardioLog || []).filter((e) => e?.timeSec > 0 && routeOf(e));
@@ -790,7 +790,7 @@ function photoData(mode, kind = 'all') {
              stats: [[kind === 'all' ? 'Activities' : `${T.activityOf(kind).label}s`, String(list.length)], ['Distance', `${fmtDist(totalM, totalM / unitM() >= 100 ? 0 : 1)} ${unitWord}`], ['Time', fmtTime(sec)]] };
   }
   let act, goal, sec, distM, route, when, src;
-  const e = viewEntry();
+  const e = entry || viewEntry();
   if (!e && PHASE === 'done' && RUN) { const r = T.result(RUN); act = RUN.activity || 'run'; goal = META.goal; sec = r.sec; distM = r.distM; route = RUN.source === 'gps' ? RUN.route : []; when = META.startedISO; src = RUN.source; }
   else { if (!e) return null; act = actOfEntry(e); goal = e.goal || { kind: 'open' }; sec = Number(e.timeSec); distM = entryDistM(e); route = routeOf(e) || []; when = e.date; src = e.source; }
   const A = T.activityOf(act);
@@ -805,7 +805,7 @@ function drawRoutes(p, d) {
   heading(p, d.mode === 'heat' ? '' : d.when);
   const y = o.stats ? numbers(p, { title: d.title, sub: d.sub, stats: d.stats.map(([l, v]) => [l, ...v.split(/ (?=\D+$)/)]) }) : p.bottom;
   const routes = o.hideEnds ? d.routes.map((r) => T.trimEnds(r, 200)).filter((r) => r.length > 1) : d.routes;
-  const y0 = p.top + 90, P = T.fitRoutes(routes, 110, y0, W - 220, y - y0 - 30);
+  const y0 = p.y0, P = T.fitRoutes(routes, 110, y0, W - 220, y - y0 - 30);
   const trace = (r) => { ctx.beginPath(); r.forEach(([x, y1], i) => (i ? ctx.lineTo(x, y1) : ctx.moveTo(x, y1))); ctx.stroke(); };
   ctx.lineJoin = 'round'; ctx.lineCap = 'round';
   if (P.length > 1 || (d.mode === 'heat' && P.length)) {
@@ -820,10 +820,14 @@ function drawRoutes(p, d) {
 }
 window.rtPhoto = async (mode) => {
   if (mode === 'heat') await loadRoutes();
-  let d = photoData(mode === 'heat' ? 'heat' : 'one');
-  if (!d) return toast('Nothing to put in a picture yet.', { type: 'danger' });
+  const spec = routeSpec(mode); if (!spec) return toast('Nothing to put in a picture yet.', { type: 'danger' });
+  openPicture(spec);
+};
+// The heatmap, one activity, or whichever is open in the tracker.
+export function routeSpec(mode, entry = null) {
+  let d = photoData(mode === 'heat' ? 'heat' : 'one', 'all', entry); if (!d) return null;
   const kinds = d.mode === 'heat' && d.kindsAll.length > 1 ? d.kindsAll : null, has = d.routes.length > 0;
-  openPicture({
+  return {
     name: d.mode === 'heat' ? 'heatmap' : 'activity', title: d.mode === 'heat' ? 'Share your heatmap' : 'Share your activity',
     opts: { kind: 'all', color: 'fire', stats: true, hideEnds: true },
     groups: () => [
@@ -832,7 +836,8 @@ window.rtPhoto = async (mode) => {
     ],
     checks: () => [...(has ? [['stats', 'Show the numbers'], ['hideEnds', 'Hide the first and last 200 m']] : [])],
     change: (o, k) => { if (k === 'kind') d = photoData('heat', o.kind) || d; },
+    sticker: (o) => (has ? 1080 : 400) - (o.stats ? 0 : 150), text: () => `${d.title}${d.when ? `, ${d.when}` : ''}\n${d.stats.map(([l, v]) => `${l} ${v}`).join(' · ')}`,
     note: has ? 'Hiding the start and finish keeps your door off it.' : '',
     draw: (p) => drawRoutes(p, d),
-  });
-};
+  };
+}
