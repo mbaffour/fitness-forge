@@ -135,15 +135,15 @@ export function renderSleep() {
   <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:12px;margin-bottom:16px">
     <div>
       <label class="label">Bedtime</label>
-      <input type="time" id="sleep-bed" class="form-input" value="23:00" style="width:100%;margin-top:4px;box-sizing:border-box">
+      <input type="time" aria-label="Went to bed" id="sleep-bed" class="form-input" value="23:00" style="width:100%;margin-top:4px;box-sizing:border-box">
     </div>
     <div>
       <label class="label">Wake time</label>
-      <input type="time" id="sleep-wake" class="form-input" value="07:00" style="width:100%;margin-top:4px;box-sizing:border-box">
+      <input type="time" aria-label="Woke up" id="sleep-wake" class="form-input" value="07:00" style="width:100%;margin-top:4px;box-sizing:border-box">
     </div>
     <div>
       <label class="label">Date</label>
-      <input type="date" id="sleep-date" class="form-input" value="${today}" style="width:100%;margin-top:4px;box-sizing:border-box">
+      <input type="date" aria-label="Night of" id="sleep-date" class="form-input" value="${today}" style="width:100%;margin-top:4px;box-sizing:border-box">
     </div>
   </div>
 
