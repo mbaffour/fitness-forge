@@ -3973,3 +3973,4 @@ body:has(#rt-lock) .forge-toast { z-index: 10060; }
 @keyframes gp-roll { from { transform: translateY(-26px) rotate(-200deg); opacity: 0; } }
 @media (max-height: 700px) { .gp-do b { font-size: 3.6rem; } .gc-corner.is-low { display: none; } }
 #play-set .modal-body > p { margin: 12px 0 0; }
+@media (max-height: 620px) { .gp-main { gap: 10px; } .gp-dice .gdie { width: 48px; } .gp-dice + .gp-card { padding: 10px 14px; gap: 4px; } .gp-dice + .gp-card .gp-pic { height: 22dvh; } }
