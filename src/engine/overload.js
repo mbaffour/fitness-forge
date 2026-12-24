@@ -11,6 +11,9 @@ import { EXERCISES, forceOf, isStretch } from '../data/exercises.js';
 // to a 50 lb dumbbell, or a 5.5 kg one, is advice nobody can follow.
 const LB_PER_KG = 2.20462;
 let _kg = false;
+// A stuck lift the person chose to start again lighter: { exId: ms }.
+let _eased = () => null;
+export function setEased(fn) { _eased = fn; }
 export function setLoadUnit(unit) { _kg = unit === 'kg'; }
 const range = (a, b, step) => Array.from({ length: Math.floor((b - a) / step) + 1 }, (_, i) => a + i * step);
 const RACK = {
@@ -509,6 +512,10 @@ export function suggestNextSet(exId, targetRepsStr, sessions, profile, scheme = 
     const top = isBodyweight ? workingSets : workingSets.filter((x) => (x.weight || 0) === lastTopWeight), reps = Math.max(1, ...top.map((x) => x.reps || 0));
     return { weight: isBodyweight ? null : lastTopWeight, reps, rationale: 'Same as last time.', isBodyweight, quiet: true, ...(isBodyweight ? { bestReps: reps } : {}) };
   }
+
+  // Chosen on a lift that had stopped moving: 10% down once, then the usual way
+  // of adding brings it past where it was.
+  if (_eased()?.[exId] > Date.parse(lastSession.date) && !isBodyweight && lastTopWeight > 0) return { weight: stepDown(lastTopWeight, impl, lastTopWeight * 0.9), reps: targetMin, signal: 'BACK', rationale: '10% lighter, as you chose, to build up past it.' };
 
   // Back after weeks away: a little under where it was left, whatever the last
   // session earned. Strength holds for about three weeks and then slips. How far

@@ -379,60 +379,6 @@ export function initMacroDonut(canvasId, { protein, carbs, fat }) {
   chartInstances.set(canvasId, chart);
 }
 
-// ── STRENGTH PROGRESSION LINE CHART ──
-export function initStrengthChart(canvasId, sessions, exId) {
-  ensureDefaults();
-  if (!window.Chart) return;
-  destroyIfExists(canvasId);
-
-  const canvas = document.getElementById(canvasId);
-  if (!canvas) return;
-
-  // Extract best weight per session for this exercise
-  const relevant = sessions
-    .filter(s => s.exercises?.some(e => e.exId === exId))
-    .reverse()
-    .slice(-20);
-
-  if (relevant.length < 2) {
-    canvas.parentElement.innerHTML = '<div class="dim fs12 tc" style="padding:20px">Log at least 2 sessions to see chart</div>';
-    return;
-  }
-
-  const labels = relevant.map(s => {
-    const d = new Date(s.date);
-    return dayLabel(d);
-  });
-  const weights = relevant.map(s => {
-    const ex = s.exercises.find(e => e.exId === exId);
-    // Working sets only, in the user's display unit (this plotted raw lbs in
-    // kg mode). An empty list is -Infinity from Math.max, which is truthy.
-    const maxW = Math.max(0, ...(ex?.sets || []).filter(s => s.completed && !s.warmup).map(s => s.weight || 0));
-    return maxW ? toDisplayWeight(maxW) : null;
-  });
-
-  const chart = new Chart(canvas, {
-    type: 'line',
-    data: {
-      labels,
-      datasets: [{
-        label: 'Top Weight',
-        ...lineLook(COLORS.green, weights),
-      }],
-    },
-    options: {
-      responsive: true,
-      maintainAspectRatio: false,
-      plugins: read({ unit: ` ${weightUnitLabel()}`, noun: 'session', change: 'up' }),
-      scales: {
-        x: { grid: { display: false } },
-        y: { grid: { color: COLORS.border }, ticks: { callback: v => `${v} ${weightUnitLabel()}` } },
-      },
-    },
-  });
-  chartInstances.set(canvasId, chart);
-}
-
 // ── WEEKLY CALORIE BAR CHART ──
 export function initCalorieChart(canvasId, nutritionLog) {
   ensureDefaults();
@@ -570,50 +516,6 @@ export function initWeeklyFrequencyChart(canvasId, sessions) {
       scales: {
         x: { grid: { display: false } },
         y: { grid: { color: COLORS.border }, beginAtZero: true, ticks: { stepSize: 1 } },
-      },
-    },
-  });
-  chartInstances.set(canvasId, chart);
-}
-
-// ── MUSCLE GROUP FREQUENCY HORIZONTAL BAR ──
-export function initMuscleFrequencyChart(canvasId, sessions) {
-  ensureDefaults();
-  if (!window.Chart) return;
-  destroyIfExists(canvasId);
-  const canvas = document.getElementById(canvasId);
-  if (!canvas) return;
-
-  const counts = {};
-  sessions.forEach(s => {
-    s.exercises?.forEach(ex => {
-      // A stretch is not a training hit for that muscle — counting it made a
-      // cool-down look like extra hamstring work.
-      const data = EXERCISES[ex.exId];
-      if (!data || isStretch({ id: ex.exId, ...data })) return;
-      data.groups?.forEach(g => { counts[g] = (counts[g] || 0) + 1; });
-    });
-  });
-
-  if (!Object.keys(counts).length) {
-    canvas.parentElement.innerHTML = '<div class="dim fs12 tc" style="padding:20px">Log sessions to see muscle data</div>';
-    return;
-  }
-
-  const sorted = Object.entries(counts).sort((a, b) => b[1] - a[1]).slice(0, 10);
-  const labels = sorted.map(([g]) => g.charAt(0).toUpperCase() + g.slice(1));
-  const data   = sorted.map(([, c]) => c);
-
-  const chart = new Chart(canvas, {
-    type: 'bar',
-    data: { labels, datasets: [{ label: 'Sets', data, backgroundColor: COLORS.fire, borderRadius: 4 }] },
-    options: {
-      indexAxis: 'y',
-      responsive: true, maintainAspectRatio: false,
-      plugins: read({ unit: ' exercises', rest: 0 }),
-      scales: {
-        x: { grid: { display: false }, beginAtZero: true, ticks: { stepSize: 1 } },
-        y: { grid: { display: false }, ticks: { autoSkip: false } },
       },
     },
   });
@@ -857,40 +759,3 @@ export function initRouteChart(canvasId, labels, data, { color = 'fire', reverse
   }));
 }
 
-export function initVolumeChart(canvasId, sessions) {
-  ensureDefaults();
-  if (!window.Chart) return;
-  destroyIfExists(canvasId);
-
-  const canvas = document.getElementById(canvasId);
-  if (!canvas) return;
-
-  const recent = sessions.slice(0, 12).reverse();
-  const labels  = recent.map(s => {
-    const d = new Date(s.date);
-    return dayLabel(d);
-  });
-  const volumes = recent.map(s => Math.round(toDisplayWeight(s.totalVolume || 0) || 0));   // display unit, not raw lbs
-
-  const chart = new Chart(canvas, {
-    type: 'bar',
-    data: {
-      labels,
-      datasets: [{
-        label: `Volume (${weightUnitLabel()})`,
-        data: volumes,
-        backgroundColor: nowBars(COLORS.steel, volumes.length),
-      }],
-    },
-    options: {
-      responsive: true,
-      maintainAspectRatio: false,
-      plugins: read({ unit: ` ${weightUnitLabel()}` }),
-      scales: {
-        x: { grid: { display: false } },
-        y: { grid: { color: COLORS.border }, beginAtZero: true },
-      },
-    },
-  });
-  chartInstances.set(canvasId, chart);
-}

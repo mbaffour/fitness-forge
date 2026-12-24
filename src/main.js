@@ -2,8 +2,10 @@ import { renderOnboarding, renderBuilder } from './components/onboarding.js';
 import { startIconizer, startHolds, startSliders, icon, toast } from './components/ui.js';
 import {
   renderDashboard, renderWorkout, renderSchedule,
-  renderProgress, renderHistory, renderCardio, renderSettings,
+  renderCardio, renderSettings,
 } from './components/pages.js';
+import { renderHistory } from './components/history.js';
+import { renderProgress } from './components/progress.js';
 import { renderFreestyle } from './components/freestyle.js';
 import { renderCalisthenics } from './components/calisthenics.js';
 import { renderNutrition, scheduleNutritionCharts } from './components/nutrition.js';

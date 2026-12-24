@@ -301,18 +301,27 @@ window.exPref = (id, v) => {
 };
 window.exNote = (id, el) => { setExNote(id, el.value); };
 
+// "135 × 10, 135 × 9", or "60s, 45s": the sets that were done, warm-ups left out.
+const oneSet = (id) => (x) => (x.drop ? '↓ ' : '') + (x.timed ? `${x.seconds || 0}s` : x.weight > 0 ? `${carriesOwnWeight(id) ? '+' : ''}${formatWeight(x.weight, false)} × ${x.reps}` : `${x.reps}`);
+export const setsText = (id, sets, max = 6) => {
+  const l = (sets || []).filter((x) => x?.completed && !x.warmup), t = l.slice(0, max).map(oneSet(id)).join(', '), more = l.length > max ? `, +${l.length - max}` : '';
+  return !l.length ? 'Warm-up only' : l.some((x) => x.weight > 0 || x.timed) ? t + more : `${t}${more} reps`;
+};
+
 // Best set, the last few sessions, and which way it is going.
+let _histAll = null;
+window.exHistAll = (id) => { _histAll = id; const el = document.querySelector('.ex-yours .ex-hist'); if (!el) return; const t = document.createElement('template'); t.innerHTML = historyHTML(id); el.replaceWith(t.content.querySelector('.ex-hist')); document.getElementById('ex-hist-more')?.remove(); };
 function historyHTML(id) {
   const ex = EXERCISES[id], hist = [];
   for (const s of state.sessions || []) {
     const sets = (s.exercises || []).filter((e) => e.exId === id).flatMap((e) => (e.sets || []).filter((x) => x.completed && !x.warmup));
-    if (sets.length && Number.isFinite(new Date(s.date).getTime())) hist.push({ d: new Date(s.date), sets, top: Math.max(0, ...sets.map((x) => (x.weight > 0 && !x.timed ? (carriesOwnWeight(id) ? x.weight : estimateOneRepMax(x.weight, x.reps)) : x.timed ? x.seconds || 0 : x.reps || 0))) });
+    if (sets.length && Number.isFinite(new Date(s.date).getTime())) hist.push({ d: new Date(s.date), t: new Date(s.date).getTime(), sets, top: Math.max(0, ...sets.map((x) => (x.weight > 0 && !x.timed ? (carriesOwnWeight(id) ? x.weight : estimateOneRepMax(x.weight, x.reps)) : x.timed ? x.seconds || 0 : x.reps || 0))) });
   }
   hist.sort((a, b) => b.d - a.d);
   if (!hist.length) return '';
   const loaded = hist.some((h) => h.sets.some((x) => x.weight > 0)), timed = !loaded && hist.some((h) => h.sets.some((x) => x.timed));
   const said = (h) => h.sets.filter((x) => x.note).map((x) => `<small>${attr(x.note)}</small>`).join('');
-  const one = (x) => (x.drop ? '↓ ' : '') + (x.timed ? `${x.seconds || 0}s` : x.weight > 0 ? `${carriesOwnWeight(id) ? '+' : ''}${formatWeight(x.weight, false)} × ${x.reps}` : `${x.reps}`);
+  const one = oneSet(id), all = _histAll === id; _histAll = null;
   const val = (v) => (loaded ? toDisplayWeight(v) : v);
   const pts = hist.slice(0, 12).reverse().map((h) => val(h.top) || 0), best = Math.max(...hist.map((h) => val(h.top) || 0));
   const lo = Math.min(...pts), hi = Math.max(...pts), y = (v) => (hi === lo ? 20 : 36 - ((v - lo) / (hi - lo)) * 32);
@@ -321,7 +330,8 @@ function historyHTML(id) {
   const now = new Date().getFullYear(), older = hist.some((h) => h.d.getFullYear() < now), yr = hist.filter((h) => h.d.getFullYear() === now).map((h) => val(h.top) || 0);
   return `<h3 class="brief-h brief-act">Your history<button class="sec-link" onclick="shareOpen('lift','${id}')">Share</button></h3>
   <div class="ex-mine"><div><div class="big-n">${Math.round(best)}<small>${unit}</small></div><div class="big-sub">${loaded ? `${carriesOwnWeight(id) ? 'most added' : 'best estimated max'}${perHand(ex) ? ', each hand' : ''}` : timed ? 'longest hold' : 'most in one set'}${older && yr.length ? `. ${Math.round(Math.max(...yr))} this year` : ''}</div></div>${line}</div>
-  <div class="ex-hist">${hist.slice(0, 4).map((h) => `<div><span>${h.d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</span><b>${h.sets.slice(0, 6).map(one).join(', ')}${said(h)}</b></div>`).join('')}</div>`;
+  <div class="ex-hist">${(all ? hist : hist.slice(0, 4)).map((h) => `<button onclick="workoutOpen(${h.t})" aria-label="Open the workout of ${h.d.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}"><span>${h.d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', ...(h.d.getFullYear() === now ? {} : { year: '2-digit' }) })}</span><b>${h.sets.slice(0, 6).map(one).join(', ')}${said(h)}</b></button>`).join('')}</div>
+  ${!all && hist.length > 4 ? `<button class="sec-link" id="ex-hist-more" onclick="exHistAll('${id}')">All ${hist.length} times</button>` : ''}`;
 }
 export function exerciseYoursHTML(ex) {
   const id = ex?.id; if (!id || !EXERCISES[id]) return '';

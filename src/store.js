@@ -4,12 +4,13 @@
 //   or manual builder. Zero hardcoded values.
 // ═══════════════════════════════════════════
 
-import { upsertExercise, removeExercise, EQUIP_ITEMS, goalsOf, setExercisePrefs, regionOf } from './data/exercises.js';
+import { EXERCISES, upsertExercise, removeExercise, EQUIP_ITEMS, goalsOf, setExercisePrefs, regionOf } from './data/exercises.js';
 import { calcMacros } from './engine/bmr.js';
 import { sanitizeP500 } from './engine/project500.js';
 import { setOwnPlans } from './data/programs.js';
 import { startWeek, phaseOfWeek, firstWeekOf, mondayOf, advance, arrange, moveWorkouts } from './engine/week-plan.js';
-import { setLoadUnit } from './engine/overload.js';
+import { setLoadUnit, setEased, estimateOneRepMax } from './engine/overload.js';
+import { recordFrom, recordsIn } from './engine/lifts.js';
 import { cleanGear, gearFor, kindOf } from './engine/past.js';
 import { cleanCoach } from './engine/coach.js';
 import { cleanPlay, cleanPlayed } from './engine/games.js';
@@ -82,6 +83,7 @@ const defaultState = {
   exRest:      {},    // { exId: seconds to rest after it }, when not the usual
   exNotes:     {},    // { exId: text }, shown every time that exercise comes up
   savedWorkouts: [],  // [{ id, name, exercises:[{ id, sets, reps }] }]
+  eased:       {},    // { exId: ms }: a stuck lift started again 10% lighter, until it has been done since
   recoveryAdj: {},    // { muscle: { t: ms, to: 'sore'|'fresh' } }, the person's own word
   todayMods:   null,  // { date, minutes, place, items, supersets }, for one day only
   // ── v3.59 additions ──
@@ -116,7 +118,7 @@ export const state = (() => {
                        'gymProfiles', 'bodyMapTray', 'bodyMapSel', 'metricLog', 'savedWorkouts', 'myPlans', 'gear']) {
         parsed[k] = arr(parsed[k]);
       }
-      for (const k of ['prs', 'customExercises', 'metricDefs', 'gamify', 'exPrefs', 'exNotes', 'exRest', 'recoveryAdj']) parsed[k] = obj(parsed[k]);
+      for (const k of ['prs', 'customExercises', 'metricDefs', 'gamify', 'exPrefs', 'exNotes', 'exRest', 'recoveryAdj', 'eased']) parsed[k] = obj(parsed[k]);
 
       return {
         ...defaultState,
@@ -294,6 +296,7 @@ function _deepClean(v, depth) {
     state.exPrefs = Object.fromEntries(Object.entries(pruneIdMap(state.exPrefs)).filter(([, v]) => ['more', 'less', 'never'].includes(v)));
     state.exRest = Object.fromEntries(Object.entries(pruneIdMap(state.exRest)).filter(([, v]) => Number.isFinite(v) && v >= 10 && v <= 900).map(([k, v]) => [k, Math.round(v)]));
     state.exNotes = Object.fromEntries(Object.entries(pruneIdMap(state.exNotes)).map(([k, v]) => [k, cleanText(v, 300)]).filter(([, v]) => v));
+    state.eased = Object.fromEntries(Object.entries(pruneIdMap(state.eased)).filter(([, v]) => Number.isFinite(v) && v > 0 && v < Date.now() + 864e5));
     state.recoveryAdj = Object.fromEntries(Object.entries(pruneIdMap(state.recoveryAdj)).filter(([k, v]) => regionOf(k) && Number.isFinite(v?.t) && ['sore', 'fresh'].includes(v.to)));
     state.todayMods = _cleanToday(state.todayMods);
     // The Body Map kept one unnamed session waiting; it is a saved workout now.
@@ -327,6 +330,7 @@ for (const [id, ex] of Object.entries(state.customExercises || {})) upsertExerci
 setExercisePrefs(state.exPrefs);
 setOwnPlans(state.myPlans);
 setLoadUnit(state.settings?.weightUnit);
+setEased(() => state.eased);
 
 // ── WHAT THE PERSON WANTS SUGGESTED ──
 export function setExRest(id, sec) { if (!isValidId(id)) return; if (sec >= 10 && sec <= 900) state.exRest[id] = Math.round(sec); else delete state.exRest[id]; save(); }
@@ -705,10 +709,80 @@ export function logWorkout(entry) {
   save();
 }
 
+// Every workout, with its sets and the records they set.
 export function clearLog() {
-  state.workoutLog = [];
+  state.workoutLog = []; state.sessions = []; state.prs = {};
   save();
 }
+
+// ── CHANGING WHAT WAS LOGGED ──
+// A workout is known by its date in both lists. A record goes with the set that
+// made it: the next best one still here takes its place. One set by a workout no
+// longer kept (past the 400 newest) is not touched.
+const _late = (a, b) => (Date.parse(b?.date) || 0) - (Date.parse(a?.date) || 0);
+const _liftsOf = (...l) => [...new Set(l.flatMap((s) => (s?.exercises || []).map((e) => e?.exId)).filter((id) => typeof id === 'string' && Object.hasOwn(EXERCISES, id)))];
+const _madeBy = (pr, s) => !!pr && Math.abs(Date.parse(pr.date) - Date.parse(s.date)) < 18 * 36e5 && (s.exercises || []).some((e) => state.prs[e.exId] === pr && (e.sets || []).some((x) => x?.weight === pr.weight && x?.reps === pr.reps));
+function _settleRecords(ids, gone, from) {
+  for (const id of ids) {
+    if (gone.has(id)) delete state.prs[id];
+    const best = recordFrom(state.sessions, id); if (best && best.e1rm > (state.prs[id]?.e1rm || 0)) state.prs[id] = best;
+  }
+  // Later workouts were judged against the set that has changed.
+  if (state.sessions.length >= 400) return;
+  const set = new Set(ids);
+  for (const s of state.sessions) if (Array.isArray(s.prExIds) && Date.parse(s.date) >= from && _liftsOf(s).some((id) => set.has(id))) s.prExIds = [...s.prExIds.filter((id) => !set.has(id)), ...recordsIn(s, state.sessions).filter((id) => set.has(id))];
+}
+const _keepOf = () => { const c = structuredClone; return { sessions: c(state.sessions), workoutLog: c(state.workoutLog), prs: c(state.prs), goalProgram: c(state.goalProgram), p500: c(state.p500) }; };
+// Undo puts back this workout and what hung on it, and leaves alone anything
+// logged since.
+function _undoTo(was, date, next = null) {
+  const s = was.sessions.find((x) => x.date === date), l = was.workoutLog.find((x) => x.date === date), here = (x) => x.date !== date && x.date !== next;
+  return () => {
+    const since = _liftsOf(s, state.sessions.find((x) => x.date === (next || date)));
+    state.sessions = [...state.sessions.filter(here), ...(s ? [s] : [])].sort(_late); state.workoutLog = [...state.workoutLog.filter(here), ...(l ? [l] : [])].sort(_late);
+    for (const id of since) if (was.prs[id]) state.prs[id] = was.prs[id]; else delete state.prs[id];
+    _settleRecords(since, new Set(), Date.parse(date));
+    if (was.goalProgram && state.goalProgram?.id === was.goalProgram.id) state.goalProgram.done = [...new Set([...(state.goalProgram.done || []), ...(was.goalProgram.done || [])])];
+    if (was.p500 && state.p500) { state.p500.log = was.p500.log; state.p500.lifts = was.p500.lifts; }
+    return save();
+  };
+}
+/** Take one workout out of the history. Returns the way back, or null. */
+export function deleteWorkout(date) {
+  const s = state.sessions.find((x) => x.date === date); if (!s && !state.workoutLog.some((l) => l.date === date)) return null;
+  const was = _keepOf(), ids = _liftsOf(s), gone = new Set(s ? ids.filter((id) => _madeBy(state.prs[id], s)) : []);
+  state.sessions = state.sessions.filter((x) => x !== s); state.workoutLog = state.workoutLog.filter((l) => l.date !== date);
+  _settleRecords(ids, gone, Date.parse(date));
+  // It was one of a plan's workouts, so that one is to do again.
+  const gp = state.goalProgram, k = /^program-(.+)-(w\d+d\d+)$/.exec(s?.workoutId || '');
+  if (gp && k && k[1] === gp.id && !state.sessions.some((x) => x.workoutId === s.workoutId && Date.parse(x.date) >= (Number(gp.startedAt) || Date.parse(gp.startedAt) || 0))) gp.done = (gp.done || []).filter((x) => x !== k[2]);
+  if (s?.p500 && state.p500) {
+    state.p500.log = (state.p500.log || []).filter((x) => x.ref !== s.id);
+    const lift = state.p500.lifts?.trap_dl, h = lift?.hist?.at(-1); if (h && s.p500.tpl === 'lower' && h.date === s.p500.date) { lift.hist.pop(); lift.work = h.from; }
+  }
+  save(); return _undoTo(was, date);
+}
+/** Put a changed workout in place of the one logged on `date`. Returns the way back, or null. */
+export function replaceWorkout(date, next) {
+  const i = state.sessions.findIndex((x) => x.date === date); if (i < 0) return null;
+  const was = _keepOf(), old = state.sessions[i], ids = _liftsOf(old, next), gone = new Set(ids.filter((id) => _madeBy(state.prs[id], old)));
+  const s = { ...old, ...next, id: old.id, workoutLabel: cleanText(next.workoutLabel ?? old.workoutLabel, 120), notes: cleanText(next.notes ?? old.notes, 2000), exercises: _cleanLogged(next.exercises || old.exercises) };
+  if (!Array.isArray(s.prExIds)) s.prExIds = [];
+  state.sessions[i] = s; state.sessions.sort(_late);
+  const l = { ...(state.workoutLog.find((x) => x.date === date) || { id: old.id, type: s.workoutType || 'strength', phase: state.currentPhase, week: state.currentWeek }), date: s.date, label: s.workoutLabel, notes: s.notes, totalVolume: s.totalVolume, duration: s.durationMinutes };
+  state.workoutLog = [...state.workoutLog.filter((x) => x.date !== date), l].sort(_late);
+  _settleRecords(ids, gone, Math.min(Date.parse(date), Date.parse(s.date)));
+  const p = s.p500 && state.p500?.log?.find((x) => x.ref === s.id); if (p?.actual) p.actual = { sets: s.exercises.flatMap((e) => e.sets.filter((x) => x.completed && !x.warmup)).length, volume: Math.round(s.totalVolume || 0), min: s.durationMinutes || 0 };
+  save(); return _undoTo(was, date, s.date);
+}
+/** A new name for one. */
+export function renameWorkout(date, name) {
+  const n = cleanText(name, 120).trim(); if (!n) return false;
+  for (const s of state.sessions) if (s.date === date) s.workoutLabel = n;
+  for (const l of state.workoutLog) if (l.date === date) l.label = n;
+  return save();
+}
+export function easeLift(id) { if (!isValidId(id)) return null; const was = state.eased[id]; state.eased[id] = Date.now(); save(); return () => { if (was) state.eased[id] = was; else delete state.eased[id]; save(); }; }
 
 export function resetAll() {
   for (const id of Object.keys(state.customExercises || {})) removeExercise(id);
@@ -812,12 +886,13 @@ export function advanceOverloadVariant() {
 
 // Returns false if the session did not reach storage, so the caller can say so
 // instead of showing a success summary for data that was dropped.
+function _cleanLogged(list) { return (list || []).map((e) => ({ ...e, exName: cleanText(e.exName, 120), sets: (e.sets || []).map((x) => (x?.note != null ? { ...x, note: cleanText(x.note, 120) } : x)) })); }
 export function logSession(session) {
   const safe = {
     ...session,
     workoutLabel: cleanText(session.workoutLabel, 120),
     notes: cleanText(session.notes, 2000),
-    exercises: (session.exercises || []).map((e) => ({ ...e, exName: cleanText(e.exName, 120), sets: (e.sets || []).map((x) => (x?.note != null ? { ...x, note: cleanText(x.note, 120) } : x)) })),
+    exercises: _cleanLogged(session.exercises),
   };
   state.sessions.unshift({ id: Date.now(), ...safe });
   // Two years at four a week, about a megabyte.
@@ -1168,7 +1243,7 @@ export function deleteMetricEntry(id) {
 // ── NEW: PERSONAL RECORDS ──
 
 export function recordPR(exId, weight, reps, date) {
-  const e1rm = Math.round(weight * (1 + reps / 30));
+  const e1rm = estimateOneRepMax(weight, reps);   // a single is worth what it weighed
   const prev = state.prs[exId];
   if (!prev || e1rm > prev.e1rm) {
     state.prs[exId] = { weight, reps, date: date || new Date().toISOString(), e1rm };   // date: imported history keeps its own

@@ -5,8 +5,8 @@
 //   A saved workout or a plan can be sent as a link: engine/share-link.js.
 // ═══════════════════════════════════════════
 
-import { state, savePlan, deletePlan, addCustomExercise, cleanCustomExercise, cleanText, saveWorkoutAs, getOwnedItems } from '../store.js';
-import { EXERCISES, isTimedMove, isStretch, MUSCLE_GROUPS } from '../data/exercises.js';
+import { state, save, savePlan, deletePlan, addCustomExercise, cleanCustomExercise, cleanText, saveWorkoutAs, getOwnedItems } from '../store.js';
+import { EXERCISES, isTimedMove, isStretch, MUSCLE_GROUPS, PHASE_NAMES } from '../data/exercises.js';
 import { getProgram } from '../data/programs.js';
 import { estMinutes } from '../engine/session-fit.js';
 import { setTargets, TRACKED, weekSets } from '../engine/muscle-progress.js';
@@ -20,11 +20,39 @@ import { cue } from './feedback.js';
 
 const attr = (x) => String(x ?? '').replace(/[<>"&]/g, '');
 const has = (id) => Object.hasOwn(EXERCISES, id);
-const planOf = (id) => (state.myPlans || []).find((p) => p.id === id) || null;
+const planOf = (id) => (id === 'main' ? mainPlan() : (state.myPlans || []).find((p) => p.id === id) || null);
 const copy = (x) => JSON.parse(JSON.stringify(x));
 const minutesOf = (p) => { const l = p.days.filter((d) => d.exercises.length).map((d) => estMinutes(d.exercises)); return l.length ? Math.round(l.reduce((a, x) => a + x, 0) / l.length / 5) * 5 : 0; };
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
-let _edit = null, _menu = null;   // plan id; 'day' or 'day-exercise'
+// ── THE PROGRAM THE APP WROTE ───────────────────────────────────────────────
+// The same editor on the workouts of this phase. What is added, swapped or
+// removed carries on into the phases after it; sets and reps are this one's.
+const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+const phase = () => state.currentPhase || 1, phaseDays = (n) => state.program?.phaseWorkouts?.[`phase${n}`] || {};
+function mainPlan() {
+  const w = phaseDays(phase()), days = WEEKDAYS.filter((d) => Array.isArray(w[d]?.exercises)).map((d) => ({ key: d, label: w[d].label || d, exercises: strip(w[d].exercises) }));
+  return days.length ? { id: 'main', name: 'Your workouts', weeks: state.program.totalWeeks || 16, easyEvery: 0, progress: 'double', rest: 90, days } : null;
+}
+function putMain(next) {
+  const now = phaseDays(phase()), full = (e, was) => { const x = EXERCISES[e.id], o = was.find((y) => y.id === e.id); const f = { ...(o || { id: e.id, name: x.name, muscle: x.muscle }), sets: e.sets, reps: e.reps }; if (e.pair) f.pair = e.pair; else delete f.pair; return f; };
+  for (const d of next.days) {
+    const day = now[d.key]; if (!day) continue;
+    const was = day.exercises, had = was.map((e) => e.id), has_ = d.exercises.map((e) => e.id), gone = had.filter((id) => !has_.includes(id)), come = has_.filter((id) => !had.includes(id));
+    day.exercises = d.exercises.filter((e) => has(e.id)).map((e) => full(e, was));
+    if (!gone.length && !come.length) continue;
+    for (let n = phase() + 1; n <= 4; n++) {
+      const l = phaseDays(n)[d.key]?.exercises; if (!Array.isArray(l)) continue;
+      const swap = gone.length === 1 && come.length === 1;
+      if (swap) { const at = l.findIndex((e) => e.id === gone[0]); if (at >= 0 && !l.some((e) => e.id === come[0])) { const e = d.exercises.find((x) => x.id === come[0]), timed = isTimedMove(e.id, EXERCISES[e.id]); l[at] = { id: e.id, name: EXERCISES[e.id].name, muscle: EXERCISES[e.id].muscle, sets: l[at].sets, reps: timed === /s$/.test(l[at].reps) ? l[at].reps : e.reps, ...(l[at].rest ? { rest: l[at].rest } : {}), ...(l[at].pair ? { pair: l[at].pair } : {}) }; } continue; }
+      for (const id of gone) { const at = l.findIndex((e) => e.id === id); if (at >= 0 && l.length > 1) l.splice(at, 1); }
+      for (const id of come) if (l.length < 20 && !l.some((e) => e.id === id)) l.push(full(d.exercises.find((e) => e.id === id), []));
+    }
+  }
+  return save() ? next : null;
+}
+const put = (p) => (p.id === 'main' ? putMain(p) : savePlan(p));
+
+let _edit = null, _menu = null, _back = null;   // plan id; 'day' or 'day-exercise'
 
 export function renderMyPlans() {
   const p = _edit && planOf(_edit);
@@ -72,8 +100,15 @@ window.planFrom = (what) => {
   _edit = saved.id; _menu = null;
   window.navigate('myplans'); rerender(); window.scrollTo(0, 0);
 };
-window.planEdit = (id) => { _edit = planOf(id) ? id : null; _menu = null; window.navigate('myplans'); rerender(); window.scrollTo(0, 0); };
-window.planDone = () => { _edit = null; _menu = null; rerender(); window.scrollTo(0, 0); };
+// `at` is an exercise or a weekday to open on.
+window.planEdit = (id, at = null) => {
+  _edit = planOf(id) ? id : null; _menu = null; _back = id === 'main' ? (document.querySelector('.page.active')?.id.slice(5) || 'workout') : null;
+  const i = _edit && at ? planOf(id).days.findIndex((d) => d.key === at || d.exercises.some((e) => e.id === at)) : -1, k = i >= 0 ? planOf(id).days[i].exercises.findIndex((e) => e.id === at) : -1;
+  if (k >= 0) _menu = `${i}-${k}`;
+  window.navigate('myplans'); rerender(); window.scrollTo(0, 0);
+  if (i >= 0) document.querySelector(k >= 0 ? '#page-myplans .pl-ex [aria-expanded="true"]' : `#pl-day-${i}`)?.scrollIntoView({ block: k >= 0 ? 'center' : 'start' });
+};
+window.planDone = () => { const to = _back; _edit = null; _menu = null; _back = null; rerender(); if (to) window.navigate(to); window.scrollTo(0, 0); };
 window.planCopy = (id) => { const p = planOf(id); if (!p) return; const c = savePlan({ ...copy(p), id: null, name: `${p.name} copy` }); if (!c) return toast('There is room for 20 plans.', { type: 'danger' }); rerender(); };
 window.planDelete = (id) => { const undo = deletePlan(id); if (!undo) return; _edit = null; rerender(); toast('Plan deleted', { action: { label: 'Undo', fn: () => { undo(); rerender(); } } }); };
 window.planStart = (id) => {
@@ -89,6 +124,11 @@ window.planStart = (id) => {
 const EASY = [[0, 'None'], [4, 'Every 4th week'], [6, 'Every 6th week']], REST = [60, 90, 120, 180];
 const chips = (label, items, now, call) => `<h3 class="brief-h">${label}</h3><div class="snd-chips" role="group" aria-label="${label}">${items.map(([v, l]) => `<button class="seg-btn${v === now ? ' active' : ''}" aria-pressed="${v === now}" onclick="${call(v)}">${l}</button>`).join('')}</div>`;
 function editorHTML(p) {
+  if (p.id === 'main') return `<div class="pl-edit"><div class="pl-head"><button class="sec-link" onclick="planDone()">${icon('chevron-left')} Back</button></div>
+  <div><h1 class="page-title">Your workouts</h1><p class="page-sub">${phase() < 4 ? `The ${PHASE_NAMES[phase() - 1].toLowerCase()} phase. What you add, swap or remove carries on into the next phases; sets and reps are for this one.` : 'The last phase of your program.'}</p></div>
+  <div id="pl-sets">${setsHTML(p)}</div>
+  ${p.days.map((d, i) => dayHTML(p, d, i)).join('')}
+  <div class="pl-end"><button class="btn btn-secondary btn-lg w100" onclick="daysSheet()">Change days</button><button class="btn btn-fire btn-lg w100" onclick="planDone()">Done</button></div></div>`;
   return `<div class="pl-edit"><div class="pl-head"><button class="sec-link" onclick="planDone()">${icon('chevron-left')} My plans</button></div>
   <h1 class="page-title sr-only">Edit ${p.name}</h1>
   <input class="input pl-title" value="${attr(p.name)}" maxlength="60" aria-label="Plan name" oninput="planSet('name', this.value)">
@@ -130,8 +170,8 @@ function dayHTML(p, d, i) {
         ${e.pair ? `<button onclick="planPair(${i},${k})">${icon('link-2')} Undo the superset</button>` : next && !next.pair ? `<button onclick="planPair(${i},${k})">${icon('link-2')} Superset with the next one</button>` : ''}
         <button onclick="planPick(${i},${k})">${icon('repeat-2')} Swap it</button><button class="is-danger" onclick="planDrop(${i},${k})">${icon('trash-2')} Remove</button></div>` : ''}</div>${second ? '</div>' : ''}`;
   });
-  return `<section class="card pl-day" id="pl-day-${i}"><div class="pl-day-head"><input class="input" value="${attr(d.label)}" maxlength="40" aria-label="Name of day ${i + 1}" oninput="planDay('name', ${i}, this.value)">
-    <button class="sx-more" aria-label="More for ${attr(d.label)}" aria-expanded="${open}" onclick="planMenu('${i}')">${icon('ellipsis')}</button></div>
+  return `<section class="card pl-day" id="pl-day-${i}"><div class="pl-day-head">${d.key ? `<h2>${d.key}<span>${d.label}</span></h2></div>` : `<input class="input" value="${attr(d.label)}" maxlength="40" aria-label="Name of day ${i + 1}" oninput="planDay('name', ${i}, this.value)">
+    <button class="sx-more" aria-label="More for ${attr(d.label)}" aria-expanded="${open}" onclick="planMenu('${i}')">${icon('ellipsis')}</button></div>`}
     ${open ? `<div class="sx-menu">${i ? `<button onclick="planDay('up', ${i})">Move up</button>` : ''}${i < p.days.length - 1 ? `<button onclick="planDay('down', ${i})">Move down</button>` : ''}${p.days.length < 7 ? `<button onclick="planDay('copy', ${i})">Copy this day</button>` : ''}${p.days.length > 1 ? `<button class="is-danger" onclick="planDay('drop', ${i})">${icon('trash-2')} Remove this day</button>` : ''}</div>` : ''}
     ${d.exercises.length ? `<div class="ex-row-sub">${plural(d.exercises.length, 'exercise')}, ${d.exercises.reduce((a, e) => a + e.sets, 0)} sets, about ${estMinutes(d.exercises)} min</div>` : ''}
     ${html}<button class="btn btn-secondary w100 pl-add" onclick="planPick(${i})">${icon('plus')} Add exercises</button></section>`;
@@ -141,12 +181,13 @@ function dayHTML(p, d, i) {
 function change(fn, { draw = true, undo = '' } = {}) {
   const p = planOf(_edit); if (!p) return;
   const before = copy(p), next = copy(p); if (fn(next) === false) return;
-  if (!savePlan(next)) return toast('Not saved: storage is full', { type: 'danger' });
+  const wk = p.id === 'main' && undo ? copy(state.program.phaseWorkouts) : null;
+  if (!put(next)) return toast('Not saved: storage is full', { type: 'danger' });
   if (!draw) return;
   const at = document.activeElement?.getAttribute?.('aria-label'), y = window.scrollY;
   _menu = null; rerender(); window.scrollTo(0, y);
   if (at) [...document.querySelectorAll('#page-myplans [aria-label]')].find((x) => x.getAttribute('aria-label') === at)?.focus({ preventScroll: true });
-  if (undo) toast(undo, { action: { label: 'Undo', fn: () => { savePlan(before); _edit = before.id; rerender(); } } });
+  if (undo) toast(undo, { action: { label: 'Undo', fn: () => { if (wk) { state.program.phaseWorkouts = wk; save(); } else put(before); _edit = before.id; rerender(); } } });
 }
 window.planMenu = (k) => { _menu = _menu === k ? null : k; const y = window.scrollY; rerender(); window.scrollTo(0, y); document.querySelector('#page-myplans [aria-expanded="true"]')?.focus({ preventScroll: true }); };
 window.planSet = (k, v) => {
@@ -176,13 +217,13 @@ window.planPick = (i, k = null) => {
   const p = planOf(_edit), old = k == null ? null : p?.days[i]?.exercises[k]; if (!p?.days[i]) return;
   _menu = null;
   const day = () => planOf(_edit)?.days[i]?.exercises || [], g = old && EXERCISES[old.id]?.groups?.[0], used = new Set(day().map((e) => e.id));
-  openPicker({ title: old ? `Instead of ${EXERCISES[old.id]?.name || 'this'}` : `Add to ${p.days[i].label}`, one: !!old, owned: getOwnedItems(), kind: old ? (isStretch({ id: old.id, ...EXERCISES[old.id] }) ? 'stretch' : g || 'all') : 'all', skip: old ? used : null,
+  openPicker({ title: old ? `Instead of ${EXERCISES[old.id]?.name || 'this'}` : `Add to ${p.days[i].key || p.days[i].label}`, one: !!old, owned: getOwnedItems(), kind: old ? (isStretch({ id: old.id, ...EXERCISES[old.id] }) ? 'stretch' : g || 'all') : 'all', skip: old ? used : null,
     on: () => new Set(day().map((e) => e.id)), done: () => (day().length ? `Done, ${plural(day().length, 'exercise')}` : 'Done'),
     pick: (id) => {
       const next = copy(planOf(_edit)), l = next.days[i].exercises, at = l.findIndex((e) => e.id === id), ex = EXERCISES[id], timed = isTimedMove(id, ex);
-      if (old) { l[k] = { ...l[k], id, reps: timed ? '30s' : /s$/.test(l[k].reps) ? '8–12' : l[k].reps }; savePlan(next); cue('select'); return closePicker(); }
+      if (old) { l[k] = { ...l[k], id, reps: timed ? '30s' : /s$/.test(l[k].reps) ? '8–12' : l[k].reps }; put(next); cue('select'); return closePicker(); }
       if (at >= 0) { l.splice(at, 1); settle(l); } else if (l.length >= 20) return toast('Twenty exercises is as many as a day can hold.'); else l.push({ id, sets: 3, reps: timed ? '30s' : ex.type === 'isolation' ? '10–15' : '8–12' });
-      savePlan(next);
+      put(next);
     },
     onClose: () => { const y = window.scrollY; rerender(); window.scrollTo(0, y); } });
 };
