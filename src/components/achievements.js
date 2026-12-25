@@ -503,11 +503,12 @@ const _queue = [];
 let _showing = false;
 function _celebrate(card) { _queue.push(card); if (!_showing) _soon(); }
 // What you just did comes first: a level-up waits until the workout's own
-// summary has been read and closed.
+// summary has been read and closed, and until a workout is no longer in front.
+// The next in line waits the same way.
 let _wait = null;
 function _soon() {
   clearTimeout(_wait);
-  if (document.querySelector('.session-summary-toast')) { _wait = setTimeout(_soon, 350); return; }
+  if (document.querySelector('.session-summary-toast') || document.body.classList.contains('session-active')) { _wait = setTimeout(_soon, 350); return; }
   if (!_showing) _next();
 }
 
@@ -518,9 +519,10 @@ function _closer(el, delay = 240) {
   let done = false;
   return () => {
     if (done) return; done = true;
-    if (!el.isConnected) { _next(); return; }
+    const on = () => { _showing = false; if (_queue.length) _soon(); };
+    if (!el.isConnected) { on(); return; }
     el.classList.remove('show'); el.classList.add('hide', 'is-shut');
-    setTimeout(() => { el.remove(); _next(); }, delay);
+    setTimeout(() => { el.remove(); on(); }, delay);
   };
 }
 

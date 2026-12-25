@@ -25,6 +25,7 @@ export const SOURCES = {
   both:      { t: 'Running and lifting together do not cost size or strength. Explosive strength suffers a little, mostly when both are in one session.', by: 'Review of 43 studies', url: pm(34757594) },
   stretch:   { t: 'Stretching gives nearly all it can at about ten minutes a week for a muscle, and the stiffest people gain most.', by: 'Review of 189 studies', url: pm(39614059) },
   couch:     { t: 'Only about a quarter of people finished a nine-week couch to 5K on its fixed schedule.', by: 'Study of one programme', url: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC10487403/' },
+  spike:     { t: 'A run more than 10% longer than the longest of the last month came with clearly more injuries.', by: 'Study of 5,205 runners', url: pm(40623829) },
 };
 
 // A place in a session: exercises that can fill it, best first, and why it is
@@ -168,6 +169,7 @@ export const COACH_GOALS = [
   { id: 'deadlift', kind: 'ability', name: 'Deadlift', line: 'More off the floor', focus: ['hamstrings', 'glutes', 'back'], half: 'lower', ex: 'deadlift', lift: true, needs: 'barbell', lead: [['deadh', 'squatv', 'absload'], ['hinge', 'rowheavy', 'side'], ['deadv', 'split', 'carry']], rest: 180 },
   { id: 'overhead', kind: 'ability', name: 'Overhead press', line: 'More over your head', focus: ['shoulders', 'triceps'], half: 'upper', ex: 'ohp_bb', lift: true, needs: 'barbell', lead: [['ohph', 'row', 'triover'], ['ohpv', 'press', 'lateral'], ['ohpv', 'pulldown', 'tripush']], rest: 150 },
   { id: 'run5k', kind: 'ability', name: 'Run 5K', line: 'Three runs a week, at your own speed', focus: [], run: true, test: { unit: 'min', max: 60, ask: 'How long can you jog without stopping?', how: 'In minutes, slow enough to talk. A guess is fine.', marks: [1, 3, 5, 8, 10, 15, 20, 30], step: 1 }, lead: [['squat', 'calfstand', 'row'], ['hinge', 'step', 'side'], ['split', 'press', 'calfone']], src: ['couch', 'both'], hope: 'There is no week you have to be on. A step repeats until it feels all right, then the next one opens.' },
+  { id: 'run10k', kind: 'ability', name: 'Run 10K', line: 'One long run a week that grows a little at a time', focus: [], run: true, weeks: 12, from: 25, test: { unit: 'min', max: 120, ask: 'How long is your longest run lately?', how: 'In minutes, from the last month, without stopping.', marks: [30, 40, 50, 60, 72], step: 1 }, lead: [['squat', 'calfstand', 'row'], ['hinge', 'step', 'side'], ['split', 'press', 'calfone']], src: ['spike', 'both'], hope: 'The long run is what gets you there. It grows by a tenth at most, and a week repeats until it feels all right.' },
   { id: 'jumphigh', kind: 'ability', name: 'Jump higher', line: 'Strong legs, used fast', focus: ['quads', 'glutes'], half: 'lower', test: { unit: 'len', max: 60, ask: 'How high do you jump?', how: 'Reach up beside a wall and mark it, then jump and mark that. The gap is your jump. Leave it empty if you do not know.', optional: true, dir: 'up' }, lead: [['jump', 'squat', 'calfstand'], ['jump2', 'hinge', 'split'], ['jump', 'squat', 'calfstand']], src: ['jumps'], rest: 120 },
   { id: 'plankhold', kind: 'ability', name: 'Longer plank', line: 'And a middle that holds', focus: ['core'], ex: 'plank', test: { unit: 'sec', max: 900, ask: 'How long can you hold a plank?', how: 'In seconds, elbows under shoulders, until your hips drop.', marks: [30, 60, 90, 120, 180, 240, 300], step: 5 }, lead: [['hold', 'side'], ['hollow', 'brace'], ['hold', 'side']], secs: (n) => Math.max(10, Math.round((n * 0.65) / 5) * 5) },
   { id: 'toes', kind: 'ability', name: 'Touch your toes', line: 'About ten minutes, close to every day', focus: ['hamstrings'], stretch: true, tape: [], test: { unit: 'len', max: 40, ask: 'How far from the floor do your fingertips stop?', how: 'Knees straight, fold slowly. Nothing is zero; that is the goal reached.', dir: 'down', marks: [0] }, lead: [['swings', 'fold', 'ham1', 'calfst']], src: ['stretch'], weeks: 6, hope: 'Most of the change is getting used to the stretch, and it comes in the first weeks. Pull gently: it should never hurt.' },
@@ -180,6 +182,10 @@ export const EAT_TEXT = EAT;
 // Runs for the 5K, one step at a time: [run min, walk min, times]. A step is
 // done three times before the next is offered.
 export const RUN_STEPS = [[1, 1.5, 8], [1.5, 1.5, 8], [2, 1.5, 7], [3, 1.5, 6], [4, 2, 5], [5, 2, 4], [7, 2, 3], [9, 1.5, 3], [12, 1.5, 2], [15, 1, 2], [20, 0, 1], [25, 0, 1], [30, 0, 1]];
+// The weeks towards 10K, in minutes: an easy run, a faster one as [times, on,
+// off], and the long one, which is never more than a tenth longer than the last.
+export const RUN_WEEKS = [[20, [4, 2, 2], 30], [20, [5, 2, 2], 33], [22, [4, 3, 2], 36], [24, [5, 3, 2], 39], [25, [4, 4, 2], 42], [28, [5, 4, 2], 46], [30, [4, 5, 2], 50], [32, [5, 5, 2], 55], [35, [4, 6, 2], 60], [38, [5, 5, 2], 66], [40, [4, 6, 2], 72]]
+  .map(([easy, fast, long]) => ({ easy, fast, long }));
 
 // The self-check doctors and trainers use before starting. Linked, not copied.
 export const PARQ = 'https://southlake.ca/wp-content/uploads/2025/02/PARQPlus2025-Form-fillable.pdf';

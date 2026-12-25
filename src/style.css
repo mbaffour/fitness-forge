@@ -3402,7 +3402,7 @@ body:has(#rt-lock) .forge-toast { z-index: 10060; }
 @media (max-height: 620px) { .gp-main { gap: 10px; } .gp-card .gc-corner { position: absolute; top: 14px; left: 16px; } .gp-card .gp-pic { height: 26dvh; } .gp-dice .gdie { width: 48px; } .gp-dice + .gp-card { padding: 10px 14px; gap: 4px; } .gp-dice + .gp-card .gp-pic { height: 22dvh; } }
 
 /* The plan and the calendar */
-.today-alt { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; } .today-alt p { font-size: .875rem; line-height: 1.45; color: var(--text-2); } .today-alt .btn { flex: 0 0 auto; } .today-alt .sec-link { flex: 0 0 auto; min-height: 44px; }
+.today-alt { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; } .today-alt p { font-size: .875rem; line-height: 1.45; color: var(--text-2); } .today-alt .btn { flex: 0 0 auto; } .today-alt .sec-link { flex: 0 0 auto; min-height: 44px; } .today-alt.has-two { flex-wrap: wrap; gap: 8px 12px; } .today-alt.has-two p { flex: 1 0 100%; } .today-alt.has-two .btn { flex: 1 1 auto; }
 .phase-note { font-size: .875rem; line-height: 1.5; color: var(--text-2); padding: 0 4px; } .phase-note b { color: var(--text); font-weight: 600; }
 .day-pick { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; } .day-pick button { min-height: 48px; padding: 0; border: 0; border-radius: var(--r-md); background: var(--bg-3); color: var(--text-2); font: 600 .875rem var(--ff-body); cursor: pointer; } .day-pick button.is-on { background: var(--text); color: var(--bg); }
 .day-pick button.is-moving { background: var(--bg-3); color: var(--text); box-shadow: inset 0 0 0 2px var(--fire); }
@@ -3627,3 +3627,11 @@ body.session-on:not(.session-active) .rest-timer-bar { display: none; }
 .hu-card { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; } .hu-card > div:first-child { flex: 1 1 200px; } .hu-card p { margin: 4px 0 0; font-size: .875rem; color: var(--text-2); } .hu-acts { display: flex; gap: 8px; }
 .add-list .set-go:last-child { border-bottom: 0; } .add-list .set-go > span { flex: 1; } .add-list .set-go.is-two > .ico:first-child { flex: none; width: 24px; font-size: 1.25rem; color: var(--text-2); }
 .side-add { width: 100%; margin-bottom: 14px; } @media (max-width: 768px) { .side-add { display: none; } }
+
+/* v3.73: the workout clock, paused or put right */
+.session-clock { display: inline-flex; align-items: center; gap: 5px; min-height: 32px; margin: -6px 0; padding: 0; border: 0; background: none; font: inherit; font-weight: 600; color: var(--text); cursor: pointer; }
+.session-clock .ico, .session-clock svg { font-size: .75rem; color: var(--text-2); } .session-clock.is-paused .ico, .session-clock.is-paused svg, .session-clock.is-day .ico, .session-clock.is-day svg { display: none; } .sum-time .set-link { color: var(--text); }
+.session-clock.is-paused { color: var(--ember); } .sx-mini.is-paused .sx-mini-t { color: var(--ember); }
+.clk-now { display: flex; align-items: baseline; gap: 10px; margin-bottom: 18px; } .clk-now b { font-size: 2.1rem; font-weight: 650; font-stretch: 110%; font-variant-numeric: tabular-nums; } .clk-now span { color: var(--text-2); }
+.clk-set { display: flex; align-items: flex-end; gap: 10px; } .clk-set label { flex: 1; display: grid; gap: 6px; font-size: .875rem; font-weight: 500; }
+.sum-time { display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; margin: -4px 0 12px; font-size: .875rem; color: var(--text-2); }
