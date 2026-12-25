@@ -191,11 +191,12 @@ const PATTERN_BY_NAME = [
   [/shrug/i,                                        'shrug'],
   [/carry|farmer|suitcase|waiter/i,                 'carry'],
   [/lateral raise|side raise|front raise|upright row/i, 'lat_raise'],
+  // Before the arm's curl: a seated leg curl was being given a biceps weight.
+  [/leg curl|hamstring curl/i,                      'leg_curl'],
   [/curl/i,                                         'curl'],
   [/tricep|pushdown|push[- ]?down|skull ?crusher|extension.*tricep|kickback/i, 'tri_ext'],
   [/calf|heel raise/i,                              'calf'],
   [/leg extension|knee extension/i,                 'leg_ext'],
-  [/leg curl|hamstring curl/i,                      'leg_curl'],
   [/abduction|adduction|clamshell|glute kick/i,     'hip_iso'],
   [/\bwrist\b|\bforearm\b|gripper|grip (?:strength|trainer|machine)|pinch|hand squeeze/i, 'forearm'],
   [/crunch|sit[- ]?up|twist|woodchop|wood chop|pallof|leg raise|plank/i, 'core_loaded'],

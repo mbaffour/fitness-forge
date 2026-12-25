@@ -15,7 +15,7 @@ import { state, savePlan, replaceWorkout, logSession, saveOk, recordPR, clampRep
 import { detectPR, implementOf, computeSessionVolume, estimateOneRepMax, suggestAdded, carriesOwnWeight, correctStart } from '../engine/overload.js';
 import { openPicker, closePicker } from './picker.js';
 import { warmupSets, estMinutes, altFor } from '../engine/session-fit.js';
-import { EXERCISES, isTimedMove, isStretch, subOf, regionOf } from '../data/exercises.js';
+import { EXERCISES, isTimedMove, isStretch, subOf, regionOf, hurtOf } from '../data/exercises.js';
 import { cue, ring, hush, queueCues, clearQueue, speak, setting, acquireWakeLock, releaseWakeLock, notify, countUp, reducedMotion } from './feedback.js';
 import { toast, hideToast, icon, leave, sheet, sure } from './ui.js';
 
@@ -451,7 +451,7 @@ ${!(state.sessions || []).length && !state.settings?.firstTip && s.workoutType !
 <div class="session-notes-wrap">
   <label class="label">Session notes (optional)</label>
   <textarea id="session-notes" oninput="saveSessionDraft()" placeholder="How did it feel? Any PRs, pain points, notes..."
-    style="width:100%;margin-top:8px;padding:10px;background:var(--bg-2);border:1px solid var(--border);color:var(--text);font-family:var(--ff-body);font-size:14px;border-radius:4px;resize:vertical;min-height:60px;box-sizing:border-box"></textarea>
+    style="width:100%;margin-top:8px;padding:10px;background:var(--bg-2);border:1px solid var(--border);color:var(--text);font-family:var(--ff-body);font-size:0.875rem;border-radius:4px;resize:vertical;min-height:60px;box-sizing:border-box"></textarea>
 </div>
 
 ${/^p500-/.test(s.workoutId || '') ? '' : `<div class="sx-past" id="sx-past">${_pastHTML()}</div>`}
@@ -720,6 +720,16 @@ window.noteEdit = (exIdx) => {
   ta.focus();
   ta.addEventListener('blur', () => { setExNote(ex.exId, ta.value); if (el.isConnected) el.innerHTML = _noteHTML(ex, exIdx); }, { once: true });
 };
+// Say where, and it offers another in its place; what is done stays done.
+window.thisHurts = (exIdx) => {
+  const ex = sessionState?.exercises[exIdx]; if (!ex) return;
+  window.hurtOpen(ex.exId, () => {
+    if (!sessionState || !hurtOf(ex.exId)) return;
+    const more = sessionState.exercises.filter((e) => e !== ex && hurtOf(e.exId) && _doneSets(e) < e.targetSets).length;
+    window.swapExercise(sessionState.exercises.indexOf(ex));
+    if (more) toast(`${more} more in this workout ${more === 1 ? 'leans' : 'lean'} on it too`, { ms: 6000 });
+  });
+};
 window.neverAgain = (exIdx) => {
   const ex = sessionState?.exercises[exIdx]; if (!ex) return;
   const id = ex.exId, name = ex.exName, was = state.exPrefs[id] || null;
@@ -759,6 +769,7 @@ window.toggleExMenu = (exIdx) => {
     ${own ? `<button onclick="addedLoad(${exIdx}, ${isBodyweight})">${icon('dumbbell')} ${isBodyweight ? 'Add weight (belt, vest, plate)' : 'Only my bodyweight'}</button>` : ''}
     <button onclick="restPick(${exIdx})">${icon('timer')} Rest: ${_restSay(_restFor(ex))}${state.exRest?.[ex.exId] ? '' : ' (usual)'}</button>
     <button onclick="noteEdit(${exIdx})">${icon('scroll-text')} ${state.exNotes?.[ex.exId] ? 'Edit your note' : 'Add a note'}</button>
+    <button onclick="thisHurts(${exIdx})">${icon('bandage')} This hurts</button>
     <button onclick="neverAgain(${exIdx})">${icon('repeat-2')} Swap and never suggest it</button>
     <button class="is-danger" onclick="removeExerciseFromSession(${exIdx})">${icon('trash-2')} Remove exercise</button>
   </div>` });

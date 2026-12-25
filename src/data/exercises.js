@@ -775,7 +775,17 @@ export function exerciseAvailable(ex, ownedSet, id = ex?.id) {
 // over at boot, so every generator follows them without reading app state.
 let _prefs = {};
 export function setExercisePrefs(map) { _prefs = map || {}; }
-export const prefOf = (id) => (Object.hasOwn(_prefs, id) ? _prefs[id] : null);
+// What hurts, by the same door (engine/hurts.js): id → the sore area it leans on.
+// It counts as 'never' for as long as it lasts, so everything that suggests or
+// swaps follows it. The person's own choice alone is ownPrefOf().
+let _hurt = () => null;
+export function setHurtTest(fn) { _hurt = fn; }
+export const hurtOf = (id) => _hurt(id);
+// A plan is for months and a sore knee is not: plans are written as if nothing
+// hurt, and each day is fitted to it afterwards.
+export function calmly(fn) { const was = _hurt; _hurt = () => null; try { return fn(); } finally { _hurt = was; } }
+export const ownPrefOf = (id) => (Object.hasOwn(_prefs, id) ? _prefs[id] : null);
+export const prefOf = (id) => (_hurt(id) ? 'never' : ownPrefOf(id));
 
 export function getExercisesForItems(groupId, ownedItems, level) {
   const diffMap = { beginner:['beg'], intermediate:['beg','int'], advanced:['beg','int','adv'] };

@@ -8,7 +8,9 @@
 
 import { coachGoal } from '../data/coach-goals.js';
 import { state, save, todayMods, setTodayMods, easyNow, setEasyWeek, getOwnedItems, setExPref, setExNote, saveWorkoutAs, formatWeight, weightUnitLabel, toDisplayWeight } from '../store.js';
-import { EXERCISES, EQUIP_ITEMS, LOCATION_PRESETS, prefOf, equipTags, needsGym, regionOf, subOf, targetsOf } from '../data/exercises.js';
+import { exHurtHTML } from './hurts.js';
+import { hurtLabel } from '../engine/hurts.js';
+import { EXERCISES, EQUIP_ITEMS, LOCATION_PRESETS, ownPrefOf, equipTags, needsGym, regionOf, subOf, targetsOf } from '../data/exercises.js';
 import { recovery, readyText, lastText } from '../engine/recovery.js';
 import { fitSession, estMinutes, setsOf } from '../engine/session-fit.js';
 import { weekProgress } from '../engine/muscle-progress.js';
@@ -213,8 +215,8 @@ export function fitNoteHTML(fit) {
   const m = todayMods(), head = [m.minutes ? `${m.minutes} minutes` : '', m.items ? m.place || 'different equipment' : ''].filter(Boolean).join(', ');
   // A swap that was then left out for time is only "left out", by its own name.
   const out = new Set(fit.cut), was = Object.fromEntries(fit.swapped.map((x) => [x.to, x.from]));
-  const s = fit.swapped.filter((x) => !out.has(x.to)).map((x) => `<li><b>${nameOf(x.to)}</b> for ${nameOf(x.from)}${x.why === 'never' ? ', which you never want' : ''}</li>`)
-    .concat(fit.dropped.map((x) => `<li>${nameOf(x.id)} left out: nothing ${x.why === 'kit' ? 'here' : 'else'} does the same job</li>`))
+  const s = fit.swapped.filter((x) => !out.has(x.to)).map((x) => `<li><b>${nameOf(x.to)}</b> for ${nameOf(x.from)}${x.why === 'never' ? ', which you never want' : x.why === 'hurt' ? `, for your ${hurtLabel(x.area).toLowerCase()}` : ''}</li>`)
+    .concat(fit.dropped.map((x) => `<li>${nameOf(x.id)} left out${x.why === 'hurt' ? ` for your ${hurtLabel(x.area).toLowerCase()}` : ''}: nothing ${x.why === 'kit' ? 'here' : 'else'} does the same job</li>`))
     .concat(fit.cut.length ? [`<li>Left out for time: ${fit.cut.map((id) => nameOf(was[id] || id)).join(', ')}</li>`] : [])
     .concat((fit.sets || []).map((x) => `<li>${Math.abs(x.by)} ${x.by > 0 ? 'more' : 'fewer'} set${Math.abs(x.by) === 1 ? '' : 's'} for ${regionOf(x.id)?.label.toLowerCase()}, from how your last workouts felt</li>`))
     .concat(fit.added.length ? [`<li>Added: ${fit.added.map(nameOf).join(', ')}</li>`] : []);
@@ -235,7 +237,8 @@ function adjustBody() {
   <h3 class="brief-h">Where</h3>
   <div class="snd-chips" role="group" aria-label="Where">${chip(!m.items, 'My usual gym', 'adjustToday({ items: null })')}${spots.filter(([l, id]) => itemsFor(id)?.slice().sort().join() !== mine).map(([l, id]) => chip(!!m.items && m.place === l, l, `adjustToday({ at: ${typeof id === 'number' ? id : `'${id}'`} })`)).join('')}</div>
   <div class="snd-row adj-ss"><div><div class="snd-name">Supersets to save time</div><div class="snd-note">Pairs small exercises that use different muscles</div></div><button class="switch" role="switch" aria-checked="${m.supersets}" aria-label="Supersets to save time" onclick="adjustToday({ supersets: ${!m.supersets} })"><i></i></button></div>
-  <p class="dim fs13">This is for today only. Your plan stays as it is.</p>`;
+  <p class="dim fs13">This is for today only. Your plan stays as it is.</p>
+  <button class="set-link" onclick="closeAdjustToday();hurtOpen()">Something hurts</button>`;
 }
 function itemsFor(at) {
   return typeof at === 'number' ? (state.gymProfiles || []).find((g) => g.id === at)?.items : LOCATION_PRESETS.find((l) => l.id === at)?.items;
@@ -292,7 +295,7 @@ export function saveSession(name, list, { quiet = false } = {}) {
 // ── YOURS ON THE EXERCISE PAGE ──────────────────────────────────────────────
 const PREFS = [['more', 'More'], ['', 'Normal'], ['less', 'Less'], ['never', 'Never']];
 const PREF_SAY = { more: 'Suggested more often in new sessions.', less: 'Only suggested when little else fits.', never: 'Never suggested. If a plan has it, a similar one takes its place.' };
-const prefHTML = (id) => `<div class="snd-chips" role="group" aria-label="How often to suggest this">${PREFS.map(([v, l]) => { const on = (prefOf(id) || '') === v; return `<button class="seg-btn${on ? ' active' : ''}" aria-pressed="${on}" onclick="exPref('${id}','${v}')">${l}</button>`; }).join('')}</div>${prefOf(id) ? `<p class="dim fs13" style="margin-top:8px">${PREF_SAY[prefOf(id)]}</p>` : ''}`;
+const prefHTML = (id) => `<div class="snd-chips" role="group" aria-label="How often to suggest this">${PREFS.map(([v, l]) => { const on = (ownPrefOf(id) || '') === v; return `<button class="seg-btn${on ? ' active' : ''}" aria-pressed="${on}" onclick="exPref('${id}','${v}')">${l}</button>`; }).join('')}</div>${ownPrefOf(id) ? `<p class="dim fs13" style="margin-top:8px">${PREF_SAY[ownPrefOf(id)]}</p>` : ''}`;
 window.exPref = (id, v) => {
   cue('select');
   setExPref(id, v || null);
@@ -338,7 +341,7 @@ export function exerciseYoursHTML(ex) {
   return `<div class="ex-yours">${historyHTML(id)}
   <h3 class="brief-h"><label for="ex-note">Your note</label></h3>
   <textarea id="ex-note" class="ex-note" rows="2" maxlength="300" placeholder="Seat height, grip, what to watch for. It shows up in your workout." oninput="exNote('${id}', this)">${attr(state.exNotes?.[id] || '')}</textarea>
-  <h3 class="brief-h">Suggest this</h3><div id="ex-pref">${prefHTML(id)}</div></div>`;
+  <div id="ex-hurt">${exHurtHTML(id)}</div><h3 class="brief-h">Suggest this</h3><div id="ex-pref">${prefHTML(id)}</div></div>`;
 }
 
 // The exercise page: each muscle it trains with its recovery, the anatomical

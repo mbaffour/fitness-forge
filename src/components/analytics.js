@@ -272,7 +272,7 @@ function _strengthSectionHTML() {
   if (!hasSessions) {
     return `
 <div class="sec-head" style="margin-bottom:12px">Strength</div>
-<div class="card tc p-6"><div style="font-size:40px;margin-bottom:12px">🏋</div>
+<div class="card tc p-6"><div style="font-size:2.5rem;margin-bottom:12px">🏋</div>
   <div class="dim fs13">Log a workout to unlock volume trends, 1RM progression, PR history and your muscle map.</div>
   <div class="mt-4"><button class="btn btn-fire" onclick="navigate('workout')">Start a Workout →</button></div></div>`;
   }
@@ -490,10 +490,10 @@ ${(state.sessions || []).length ? _setsCard() + _strengthCard() : ''}
 ${trendWorth() ? `<div class="sec-head" style="margin-bottom:12px">30-Day Trends</div>
 <div class="card mb24" style="margin-bottom:24px">
   <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px">
-    <button class="btn btn-ghost btn-sm" onclick="toggleAnalyticsSeries(0)" style="font-size:12px">💤 Sleep</button>
-    <button class="btn btn-ghost btn-sm" onclick="toggleAnalyticsSeries(1)" style="font-size:12px">⚡ RPE×10</button>
-    <button class="btn btn-ghost btn-sm" onclick="toggleAnalyticsSeries(2)" style="font-size:12px">🥗 Nutrition %</button>
-    <button class="btn btn-ghost btn-sm" onclick="toggleAnalyticsSeries(3)" style="font-size:12px">⏱ Fasting %</button>
+    <button class="btn btn-ghost btn-sm" onclick="toggleAnalyticsSeries(0)" style="font-size:0.75rem">💤 Sleep</button>
+    <button class="btn btn-ghost btn-sm" onclick="toggleAnalyticsSeries(1)" style="font-size:0.75rem">⚡ RPE×10</button>
+    <button class="btn btn-ghost btn-sm" onclick="toggleAnalyticsSeries(2)" style="font-size:0.75rem">🥗 Nutrition %</button>
+    <button class="btn btn-ghost btn-sm" onclick="toggleAnalyticsSeries(3)" style="font-size:0.75rem">⏱ Fasting %</button>
   </div>
   <div class="chart-wrap" style="height:220px"><canvas id="analytics-trend-chart"></canvas></div>
 </div>` : ''}
@@ -513,9 +513,9 @@ ${correlations.length ? `<div class="sec-head" style="margin-bottom:12px">Insigh
 <div style="display:flex;flex-direction:column;gap:12px;margin-bottom:24px">
   ${correlations.map(c => `
   <div class="card" style="display:flex;align-items:flex-start;gap:14px">
-    <span style="font-size:24px;margin-top:2px">${c.icon}</span>
+    <span style="font-size:1.5rem;margin-top:2px">${c.icon}</span>
     <div>
-      <div style="font-weight:600;font-size:14px;margin-bottom:4px">${c.title}</div>
+      <div style="font-weight:600;font-size:0.875rem;margin-bottom:4px">${c.title}</div>
       <div class="dim fs12" style="line-height:1.6">${c.desc}</div>
     </div>
   </div>`).join('')}

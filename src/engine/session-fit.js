@@ -7,7 +7,8 @@
 //   (tools/test-session-fit.mjs).
 // ═══════════════════════════════════════════
 
-import { EXERCISES, EQUIP_ITEMS, getExercisesForItems, rankedForGroup, exerciseAvailable, subOf, prefOf, isStretch } from '../data/exercises.js';
+import { standIns, repsFor } from './hurts.js';
+import { EXERCISES, EQUIP_ITEMS, getExercisesForItems, rankedForGroup, exerciseAvailable, subOf, prefOf, hurtOf, isStretch } from '../data/exercises.js';
 import { movementPattern } from './overload.js';
 import { applySets, easySets } from './checkin.js';
 
@@ -54,6 +55,8 @@ export function altFor(id, { owned = ALL_KIT, level = 'intermediate', used = new
   if (!g) return null;
   const region = subOf(ex), pattern = movementPattern(id, ex), still = STILL.test(ex.name), kit = new Set(owned), words = wordsOf(ex.name);
   const fits = (x) => x && x.id !== id && !used.has(x.id) && prefOf(x.id) !== 'never' && !x.timed && STILL.test(x.name) === still;
+  // Something hurts: only what was chosen for that, never the nearest by name.
+  if (hurtOf(id)) return standIns(id).map(exOf).find((x) => x && x.id !== id && !used.has(x.id) && prefOf(x.id) !== 'never' && exerciseAvailable(x, kit, x.id) && !(level === 'beginner' && x.diff === 'adv')) || null;
   const bare = region === g ? (BARE[g] || []).map(exOf).find(fits) : null;
   if (!kit.size && bare) return bare;
   const loaded = (x) => (x.requires || []).some((r) => r !== 'bench' && r !== 'pull_up_bar' && r !== 'resistance_bands');
@@ -131,19 +134,19 @@ export function fitToTime(input, minutes, { supersets = true, more = null } = {}
 //   minutes — or null for as planned
 //   changes, room — sets to add or take per muscle, from check-ins (checkin.js)
 //   easy    — an easier week: the same lifts, fewer sets
-// → { list, swapped: [{ from, to, why: 'never' | 'kit' }], dropped, cut, added, sets: [{ id, by }], easy }
+// → { list, swapped: [{ from, to, why: 'never' | 'hurt' | 'kit', area? }], dropped, cut, added, sets: [{ id, by }], easy }
 export function fitSession(list, { owned = null, have = ALL_KIT, minutes = null, supersets = true, level = 'intermediate', changes = null, room = null, easy = false } = {}) {
   const swapped = [], dropped = [], out = [];
   const used = new Set((list || []).map((e) => e.id)), kit = owned ? new Set(owned) : null;
   for (const e of list || []) {
     const ex = EXERCISES[e.id];
-    const why = !ex ? null : prefOf(e.id) === 'never' ? 'never' : kit && !exerciseAvailable(ex, kit, e.id) ? 'kit' : null;
+    const area = ex ? hurtOf(e.id) : null, why = !ex ? null : area ? 'hurt' : prefOf(e.id) === 'never' ? 'never' : kit && !exerciseAvailable(ex, kit, e.id) ? 'kit' : null;
     if (!why) { out.push({ ...e }); continue; }
     const to = altFor(e.id, { owned: owned || have, level, used });
-    if (!to) { dropped.push({ id: e.id, why }); continue; }
+    if (!to) { dropped.push({ id: e.id, why, ...(area ? { area } : {}) }); continue; }
     used.add(to.id);
-    swapped.push({ from: e.id, to: to.id, why });
-    out.push({ ...e, id: to.id, name: to.name, muscle: to.muscle, note: '' });
+    swapped.push({ from: e.id, to: to.id, why, ...(area ? { area } : {}) });
+    out.push({ ...e, id: to.id, name: to.name, muscle: to.muscle, note: '', ...(area ? { reps: repsFor(to.id, e.id, e.reps) } : {}) });
   }
   // More of what the session already trains, main muscles first.
   const groups = [...new Set(out.map((e) => EXERCISES[e.id]?.groups?.[0]).filter(Boolean))];

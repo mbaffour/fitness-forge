@@ -42,6 +42,7 @@
   <!-- The chosen theme, before anything is drawn (kept by applyTheme in main.js) -->
   <script>
     try { var t = localStorage.getItem('forge_theme'); if (t !== 'forge') document.documentElement.dataset.theme = /^[a-z]{3,12}$/.test(t || '') ? t : 'heat'; } catch (e) { document.documentElement.dataset.theme = 'heat'; }
+    try { var z = localStorage.getItem('forge_text'); if (/^1[123][257]$/.test(z || '')) { document.documentElement.style.fontSize = z + '%'; document.documentElement.classList.add('big-text'); } } catch (e) { /* normal size */ }
     document.addEventListener('touchstart', function () {}, { passive: true });   // iPhones show :active only on a page that listens
   </script>
   <link rel="preload" href="src/vendor/archivo.woff2" as="font" type="font/woff2" crossorigin>

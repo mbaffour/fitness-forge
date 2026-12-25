@@ -12,6 +12,7 @@ import { buildPhaseWorkouts, buildTargets, goalNotes } from '../engine/generator
 import { GOAL_OPTIONS, LEVEL_OPTIONS, EXERCISES, goalsOf, goalNames, exerciseAvailable, toItemSet } from '../data/exercises.js';
 import { calcBMR, calcTDEE, calcMacros, ACTIVITY_MULTIPLIERS } from '../engine/bmr.js';
 import { setsText } from './session-view.js';
+import { hurtWords } from './hurts.js';
 import { icon, pageHeader, toast, sheet, spanWord } from './ui.js';
 import { keepCardHTML } from './vault.js';
 import { requestNotifyPermission, setting, ALARMS, canRingSilent, applyAudioSettings, ring, hush, cue, speak } from './feedback.js';
@@ -49,6 +50,11 @@ const themeTile = ([id, name, bg, card, a, b, c], scene) => {
 
 const equipLabel = (v) => { const t = String(v || '').replace(/_/g, ' ').trim(); return t ? t[0].toUpperCase() + t.slice(1) : ''; };
 
+// Every size in the app is in rem, so it all follows the root (main.js).
+const TEXT_SIZES = [[100, 'Normal'], [112, 'Large'], [125, 'Larger'], [137, 'Largest']];
+const textHTML = () => choice(TEXT_SIZES.map(([v, l]) => [String(v), `<b style="font-size:${v}%;font-weight:600">${l}</b>`]), String(state.settings?.textSize || 100), 'setText');
+window.setText = (v) => { state.settings.textSize = TEXT_SIZES.some(([n]) => n === Number(v)) ? Number(v) : 100; save(); window.applyText(); cue('select'); const b = document.querySelector('#set-text .modal-body'); if (b) b.innerHTML = textHTML(); };
+
 // ── THE PAGE ──
 const row = (id, name, value = '', go = `setOpen('${id}')`, cls = '') => `<button class="set-go ${cls}" data-row="${id}" onclick="${go}"><span>${name}</span><em>${value}</em>${icon('chevron-right')}</button>`;
 const flip = (name, note, on, go) => `<div class="snd-row"><div><div class="snd-name">${name}</div>${note ? `<div class="snd-note">${note}</div>` : ''}</div><button class="switch" role="switch" aria-checked="${on}" aria-label="${name}" onclick="${go}"><i></i></button></div>`;
@@ -76,6 +82,7 @@ ${group('You', [
 ${group('Workouts', [
     row('rest', 'Rest between sets', restNow()),
     row('scheme', 'Suggested weights', (SCHEMES.find(([v]) => v === (S.progression || 'double')) || SCHEMES[0])[1]),
+    row('hurts', 'Something hurts', hurtWords() || 'Nothing', 'hurtOpen()'),
     row('picks', 'Exercise choices', picks ? String(picks) : 'None'),
     flip('Warm-up sets', 'Lighter sets before your first heavy lift for each muscle', S.autoWarmup !== false, `setAutoWarmup(${S.autoWarmup === false})`),
     flip('Check-ins change my sets', 'Say how a workout was, and your plan gets a set more or fewer', S.autoSets !== false, `setAutoSets(${S.autoSets === false})`),
@@ -83,6 +90,7 @@ ${group('Workouts', [
 ${group('App', [
     row('sound', 'Sound and alarms', S.sound === false ? 'Off' : ALARMS[setting('alarm')]?.name || ''),
     row('theme', 'Theme', themeName()),
+    row('text', 'Text size', (TEXT_SIZES.find(([v]) => v === (S.textSize || 100)) || TEXT_SIZES[0])[1]),
     two('Weight', [['lbs', 'lbs'], ['kg', 'kg']], S.weightUnit === 'kg' ? 'kg' : 'lbs', 'setWeightUnit'),
     two('Distance', [['miles', 'mi'], ['km', 'km']], S.distanceUnit === 'km' ? 'km' : 'miles', 'setDistanceUnit'),
     row('week', 'Weekly goal', `${weeklyGoal()} day${weeklyGoal() === 1 ? '' : 's'}`),
@@ -102,6 +110,7 @@ const open = (o) => sheet({ ...o, onClose: () => { o.onClose?.(); again(); setTi
 const choice = (list, cur, fn) => `<div class="set-pick" role="radiogroup">${list.map(([v, l, note]) => `<button role="radio" aria-checked="${v === cur}" onclick="${fn}('${v}')"><span>${l}${note ? `<small>${note}</small>` : ''}</span>${v === cur ? '<b aria-hidden="true">✓</b>' : ''}</button>`).join('')}</div>`;
 
 const SHEETS = {
+  text: () => open({ row: 'text', id: 'set-text', title: 'Text size', body: textHTML() }),
   about: () => open({ row: 'about', id: 'set-about', title: 'About you', body: aboutHTML(), foot: '<button class="btn btn-fire btn-lg w100" onclick="saveBMR()">Save</button>' }),
   goals: () => state.profile && open({ row: 'goals', id: 'set-goals', title: 'Goals', body: `<p class="dim fs14" style="margin-bottom:14px">Pick as many as you like.</p>${_goalsHTML(state.profile)}` }),
   plan: () => open({ row: 'plan', id: 'set-plan', title: 'Start a new plan', body: `<p class="dim fs14" style="margin-bottom:8px">It takes the place of the plan on Today. Your history stays.</p>${[['coach', 'Let the coach build one', 'For a muscle, a look or an ability'], ['onboard', 'Answer the questions again', 'Goals, days and equipment, from the start'], ['programs', 'Pick a program', 'Written plans with an end'], ['builder', 'Set it up by hand', 'Choose the split yourself']].map(([go, l, n]) => `<button class="set-go is-two" onclick="closeSheet('set-plan');navigate('${go}')"><span>${l}<small>${n}</small></span>${icon('chevron-right')}</button>`).join('')}` }),
