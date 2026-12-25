@@ -42,7 +42,7 @@ function sumHTML(d) {
   return `<section class="card nu-sum"><div class="nu-cal"><span class="big-n">${num(d.calories)}<small>${has('calories') ? `of ${num(goal.calories)} kcal` : 'kcal'}</small></span>${has('calories') ? `<span>${left(d.calories, goal.calories, '')}</span>` : ''}</div>${has('calories') ? bar(d.calories, goal.calories, 'is-cal') : ''}
   <div class="nu-macros">${[['Protein', 'protein'], ['Carbs', 'carbs'], ['Fat', 'fat']].map(([l, k]) => `<div><span>${l}</span><b>${num(d[k])} g</b>${has(k) ? `${bar(d[k], goal[k], `is-${k}`)}<span>${left(d[k], goal[k], ' g')}</span>` : ''}</div>`).join('')}</div>
   <button class="btn btn-fire btn-lg w100" id="nu-log" onclick="foodOpen()">Log food</button>
-  ${state.profile?.tdee ? '' : '<p class="dim fs14 nu-goal">Fill in your profile for a daily goal. <button class="sec-link" onclick="navigate(\'settings\')">Go to Settings</button></p>'}
+  ${state.profile?.tdee ? '' : '<p class="dim fs14 nu-goal">Your height, age and how active you are give you a daily goal. <button class="sec-link" onclick="setOpen(\'about\')">Add them</button></p>'}
   ${has('calories') && day() === today() ? '<button class="sec-link nu-how" onclick="goalHow()">Where this goal comes from</button>' : ''}</section>`;
 }
 

@@ -54,7 +54,7 @@ export function renderFreestyle() {
 <div class="page-header">
   <div class="label" style="margin-bottom:6px">Build a Session</div>
   <h1 class="display page-title">Freestyle</h1>
-  <div class="page-sub">Pick your targets → get a custom session on the spot</div>
+  <div class="page-sub">Pick muscles and get a workout for them</div>
 </div>
 
 ${!hasProfile ? `

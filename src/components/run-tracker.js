@@ -250,7 +250,7 @@ function reset() {
 
 // ── RENDER ───────────────────────────────────────────────────────────────────
 export function renderRunTracker() {
-  return `${pageHeader('Activity Tracker', { eyebrow: 'Train', sub: 'Run, walk, hike or ride — a distance, a time or open, measured by GPS, track laps or a treadmill' })}
+  return `${pageHeader('Activity Tracker', { eyebrow: 'Train', sub: 'Run, walk, hike or ride, outdoors, on a track or on a treadmill' })}
 <div id="rt-root">${rootHTML()}</div>`;
 }
 function rootHTML() {

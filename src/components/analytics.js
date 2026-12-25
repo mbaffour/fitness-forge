@@ -481,7 +481,7 @@ export function renderAnalytics() {
   return `
 <div class="page-header">
   <h1 class="display page-title">Analytics</h1>
-  <div class="page-sub">Week of ${startStr} – ${endStr}</div>
+  <div class="page-sub">${startStr === endStr ? startStr : `${startStr} to ${endStr}`}</div>
 </div>
 
 ${_weekCard()}

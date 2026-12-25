@@ -834,7 +834,7 @@ window.removeSet = (exIdx) => {
 };
 window.addSetRow = (exIdx) => {
   if (!sessionState) return;
-  sessionState.exercises[exIdx].targetSets += 1;   // was a no-op Math.min self-max
+  sessionState.grown = true; sessionState.exercises[exIdx].targetSets += 1;   // was a no-op Math.min self-max
   refreshExerciseBlock(exIdx);
 };
 
@@ -1039,11 +1039,14 @@ window.logSet = (exIdx) => {
   if (ss != null) {
     cue('go');
     scrollToExercise(ss);
-  } else {
-    const restSecs = _restFor(ex);
-    startRestTimer(restSecs, ex);
-  }
+  } else _restAfter(ex, exIdx);
 };
+// Nothing to rest for after the last set, unless the workout is being made up as it goes.
+function _restAfter(ex, exIdx) {
+  const s = sessionState;
+  if (!s.grown && s.exercises.length > 1 && _nextUpLabel(exIdx) === 'All sets done') return stopRestTimer();
+  startRestTimer(_restFor(ex), ex);
+}
 
 // ── QUICK-LOG: one tap logs every remaining target set with the shown values ──
 // (confirm-not-type: each new input row starts from the set just logged, so every
@@ -1068,8 +1071,7 @@ window.logRemainingSets = (exIdx) => {
   if (ex.sets.length === had) return;   // the input was rejected — nothing to rest from
   for (let i = had; i < ex.sets.length; i++) document.getElementById(`set-row-${exIdx}-${i}`)?.classList.add('is-new');
   cue('setDone');
-  const restSecs = _restFor(ex);
-  startRestTimer(restSecs, ex);
+  _restAfter(ex, exIdx);
 };
 
 // ── EDIT / DELETE LOGGED SETS ──
@@ -1263,7 +1265,7 @@ function _swapTo(i, exId) {
 }
 function _addEx(exId) {
   const exData = EXERCISES[exId], timed = isTimed(exId, exData);
-  sessionState.exercises.push({
+  sessionState.grown = true; sessionState.exercises.push({
     exId, exName: exData.name || exId, added: true,
     targetSets: 3, targetReps: timed ? '30s' : '8–10',
     timed, unilateral: isUnilateral(exId, exData),
