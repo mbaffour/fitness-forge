@@ -1,308 +1,129 @@
 // ════════════════════════════════════════════════
-//   Calisthenics — Standalone Bodyweight Training
-//   Fully separate from the weighted program.
-//   Own exercise library, circuits, session log.
+//   Calisthenics — training with your own bodyweight
+//   Circuits, moves with a rep target that follows what you have logged, and
+//   the steps towards the hard skills.
 // ════════════════════════════════════════════════
 
-import { EXERCISES } from '../data/exercises.js';
-import { state, save, logWorkout, updateStreak } from '../store.js';
-import { showExerciseModal, exThumbHTML } from './modal.js';
+import { EXERCISES, isTimedMove } from '../data/exercises.js';
+import { state, save } from '../store.js';
+import { estMinutes } from '../engine/session-fit.js';
 import { suggestNextSet } from '../engine/overload.js';
+import { exRowHTML, sessionFactsHTML, fitToday, fitNoteHTML, forLogger } from './session-view.js';
+import { exThumbHTML } from './modal.js';
+import { logRowHTML } from './history.js';
+import { pageHeader, sheet, icon, toast } from './ui.js';
+import { cue } from './feedback.js';
 
-// ── Movement categories (covers both bodyweight + caliOnly pools) ──────────
-const CALI_CATEGORIES = [
-  {
-    id: 'upper_push',
-    label: 'Upper Push',
-    icon: '💪',
-    desc: 'Chest, shoulders, triceps',
-    ids: ['pushup', 'diamond_pu', 'pike_pu', 'hspu', 'dips', 'ring_dip'],
-  },
-  {
-    id: 'upper_pull',
-    label: 'Upper Pull',
-    icon: '🔙',
-    desc: 'Lats, biceps, rhomboids',
-    ids: ['pullup', 'chinup', 'inverted_row', 'muscle_up'],
-  },
-  {
-    id: 'lower',
-    label: 'Lower Body',
-    icon: '🦵',
-    desc: 'Quads, glutes, hamstrings',
-    ids: ['squat_bw', 'lunge_bw', 'bss', 'stepup', 'hipthrust_bw', 'jump_sq', 'pistol_sq', 'nordic_curl', 'calfr_bw'],
-  },
-  {
-    id: 'core',
-    label: 'Core',
-    icon: '⚙️',
-    desc: 'Abs, obliques, stability',
-    ids: ['plank', 'deadbug', 'crunch', 'russian', 'legraise', 'hollow', 'ab_wheel', 'l_sit', 'dragon_flag'],
-  },
-  {
-    id: 'conditioning',
-    label: 'Conditioning',
-    icon: '🔥',
-    desc: 'Full-body power & cardio',
-    ids: ['burpee', 'mtn_climber', 'jump_sq', 'boxjump'],
-  },
+const LEVELS = [['beginner', 'Beginner'], ['intermediate', 'Intermediate'], ['advanced', 'Advanced']];
+const DIFFS = { beginner: ['beg'], intermediate: ['beg', 'int'], advanced: ['beg', 'int', 'adv'] };
+
+const CATEGORIES = [
+  ['Push', ['pushup', 'diamond_pu', 'pike_pu', 'hspu', 'dips', 'ring_dip']],
+  ['Pull', ['pullup', 'chinup', 'inverted_row', 'muscle_up']],
+  ['Legs', ['squat_bw', 'lunge_bw', 'bss', 'stepup', 'hipthrust_bw', 'jump_sq', 'pistol_sq', 'nordic_curl', 'calfr_bw']],
+  ['Core', ['plank', 'deadbug', 'crunch', 'russian', 'legraise', 'hollow', 'ab_wheel', 'l_sit', 'dragon_flag']],
+  ['Conditioning', ['burpee', 'mtn_climber', 'boxjump']],
 ];
 
-// Rep / duration targets per exercise
-const CALI_REPS = {
-  pushup:'10–20 reps',      diamond_pu:'8–15 reps',   pike_pu:'8–12 reps',
-  hspu:'3–8 reps',          dips:'8–15 reps',          ring_dip:'5–10 reps',
-  pullup:'5–12 reps',       chinup:'5–12 reps',        inverted_row:'10–15 reps',
-  muscle_up:'3–6 reps',
-  squat_bw:'15–25 reps',    lunge_bw:'12–16 reps',     bss:'8–12/side',
-  stepup:'10–15/side',      hipthrust_bw:'15–25 reps', jump_sq:'10–15 reps',
-  pistol_sq:'3–8/side',     nordic_curl:'3–8 reps',    calfr_bw:'15–25/side',
-  boxjump:'5–10 reps',
-  plank:'30–60s',           deadbug:'8–12/side',       crunch:'15–25 reps',
-  russian:'20–30 reps',     legraise:'8–15 reps',      hollow:'20–40s',
-  ab_wheel:'6–12 reps',     l_sit:'10–20s hold',       dragon_flag:'4–8 reps',
-  burpee:'10–15 reps',      mtn_climber:'20–30 reps',
+// Rep or duration target of each, before anything has been logged.
+const REPS = {
+  pushup: '10–20 reps', diamond_pu: '8–15 reps', pike_pu: '8–12 reps', hspu: '3–8 reps', dips: '8–15 reps', ring_dip: '5–10 reps',
+  pullup: '5–12 reps', chinup: '5–12 reps', inverted_row: '10–15 reps', muscle_up: '3–6 reps',
+  squat_bw: '15–25 reps', lunge_bw: '12–16 reps', bss: '8–12/side', stepup: '10–15/side', hipthrust_bw: '15–25 reps', jump_sq: '10–15 reps', pistol_sq: '3–8/side', nordic_curl: '3–8 reps', calfr_bw: '15–25/side',
+  boxjump: '5–10 reps', plank: '30–60s', deadbug: '8–12/side', crunch: '15–25 reps', russian: '20–30 reps', legraise: '8–15 reps', hollow: '20–40s', ab_wheel: '6–12 reps', l_sit: '10–20s hold', dragon_flag: '4–8 reps',
+  burpee: '10–15 reps', mtn_climber: '20–30 reps',
 };
 
-// Pre-built circuits ───────────────────────────────────────────────────────
 const CIRCUITS = {
-  beginner: {
-    label: 'Foundation Circuit',
-    desc: '3 rounds · 45s rest between exercises · 2 min between rounds',
-    rounds: 3,
-    exercises: ['pushup', 'squat_bw', 'inverted_row', 'lunge_bw', 'plank', 'crunch'],
-    diff: 'beg',
-  },
-  intermediate: {
-    label: 'Strength Circuit',
-    desc: '4 rounds · 30s rest between exercises · 90s between rounds',
-    rounds: 4,
-    exercises: ['pullup', 'dips', 'bss', 'diamond_pu', 'inverted_row', 'hollow', 'mtn_climber'],
-    diff: 'int',
-  },
-  advanced: {
-    label: 'Skill & Power Circuit',
-    desc: '5 rounds · Minimal rest · Maximum output',
-    rounds: 5,
-    exercises: ['muscle_up', 'ring_dip', 'hspu', 'pistol_sq', 'l_sit', 'dragon_flag', 'nordic_curl'],
-    diff: 'adv',
-  },
+  beginner:     { label: 'Foundation circuit', rounds: 3, exercises: ['pushup', 'squat_bw', 'inverted_row', 'lunge_bw', 'plank', 'crunch'] },
+  intermediate: { label: 'Strength circuit', rounds: 4, exercises: ['pullup', 'dips', 'bss', 'diamond_pu', 'inverted_row', 'hollow', 'mtn_climber'] },
+  advanced:     { label: 'Skill and power circuit', rounds: 5, exercises: ['muscle_up', 'ring_dip', 'hspu', 'pistol_sq', 'l_sit', 'dragon_flag', 'nordic_curl'] },
 };
 
-// ── Skill progressions ─────────────────────────────────────────────────────
-const PROGRESSIONS = [
-  { skill:'Handstand Push-Up',  steps:['Wall Plank Hold → Pike Push-Up → Elevated Pike Push-Up → Wall HSPU → Full HSPU'] },
-  { skill:'Muscle-Up',          steps:['Dead Hang → Pull-Up (10+) → High Pull-Up → Transition Drill → Full Muscle-Up'] },
-  { skill:'Pistol Squat',       steps:['Bodyweight Squat → Box Pistol (sit to box) → Partial Pistol → Assisted Pistol → Full Pistol'] },
-  { skill:'L-Sit',              steps:['Knee Tuck Hold → Single Leg Extension → L-Sit on Parallel Bars → Full L-Sit'] },
-  { skill:'Dragon Flag',        steps:['Hollow Body Hold → Tuck Flag → Single Leg Extension → Full Dragon Flag'] },
-  { skill:'Ring Dips',          steps:['Bar Dips (15+ reps) → Stable Ring Support → Ring Dip Negative → Full Ring Dips'] },
+// Each step: name, the exercise that logs it, and how many (reps, or seconds
+// for a hold) in one set mean you are past it.
+const SKILLS = [
+  ['hspu', 'Handstand push-up', [['Pike push-up', 'pike_pu', 12], ['Feet-elevated pike push-up', 'wg_feet_elevated_pike_push_up', 10], ['Wall handstand push-up', 'wg_wall_handstand_push_up', 5], ['Handstand push-up', 'hspu', 1]]],
+  ['mu', 'Muscle-up', [['Dead hang', 'wg_dead_hang', 30], ['Pull-up', 'pullup', 10], ['High pull-up, bar to chest'], ['Slow lowering over the bar'], ['Muscle-up', 'muscle_up', 1]]],
+  ['pistol', 'Pistol squat', [['Bodyweight squat', 'squat_bw', 20], ['One leg, down to a box', 'wg_single_leg_box_squat', 8], ['Assisted pistol squat', 'wg_assisted_pistol_squat', 8], ['Pistol squat', 'pistol_sq', 1]]],
+  ['lsit', 'L-sit', [['Seated knee tuck', 'wg_seated_knee_tuck', 15], ['Tuck hold, one leg straight'], ['L-sit', 'l_sit', 10]]],
+  ['flag', 'Dragon flag', [['Hollow body hold', 'hollow', 30], ['Tuck flag'], ['Flag with one leg straight'], ['Dragon flag', 'dragon_flag', 1]]],
+  ['rings', 'Ring dips', [['Dips on bars', 'dips', 15], ['Holding still at the top of the rings'], ['Slow lowering on the rings'], ['Ring dips', 'ring_dip', 1]]],
 ];
 
-// The rep target was a fixed string per exercise, so the page told everyone the
-// same thing forever — the bodyweight equivalent of the generic starting
-// weight the other sections had. Bodyweight progression IS rep progression, so
-// the base range goes through the same engine: once you have logged the
-// movement the target moves with you, and says why.
-function caliTarget(exId) {
-  const base = CALI_REPS[exId] || '8–12 reps';
-  const sug  = suggestNextSet(exId, base, state.sessions || [], state.profile || {});
-  if (sug.isColdStart || sug.reps == null) return { text: base, why: '' };
-  const isHold = /\d\s*s\b|hold|sec\b|min\b/i.test(base);
-  const unit = isHold ? 's hold' : ' reps';
-  // On a hit-upper the engine resets reps because the next step is added load
-  // or a harder variant. Showing that lower number after a big set reads as a
-  // demotion, so hold the mark you actually reached and let the note explain.
-  if (sug.signal === 'HIT_UPPER' && sug.bestReps) {
-    return { text: `${sug.bestReps}${unit} ✓`, why: sug.rationale || '' };
-  }
-  return { text: `${sug.reps}${unit}`, why: sug.rationale || '' };
+// Bodyweight progression IS rep progression, so the base range goes through the
+// same engine as a loaded lift: once a move is logged its target follows.
+function targetOf(id) {
+  const base = REPS[id] || '8–12 reps', sug = suggestNextSet(id, base, state.sessions || [], state.profile || {}), plain = base.replace(/ reps$| hold$/, '');
+  if (sug.isColdStart || sug.reps == null) return { n: plain, why: '' };
+  const unit = isTimedMove(id) ? 's' : /side/.test(base) ? '/side' : '';
+  // At the top of the range the engine takes reps off, because the next step is
+  // a harder version. The mark that was reached stays; the note says the rest.
+  if (sug.signal === 'HIT_UPPER' && sug.bestReps) return { n: `${sug.bestReps}${unit} ✓`, why: sug.rationale || '' };
+  return { n: `${sug.reps}${unit}`, why: sug.rationale || '' };
 }
 
-let selectedLevel = null;
+let _level = null;
+const level = () => (_level ||= Object.hasOwn(DIFFS, state.profile?.level) ? state.profile.level : 'beginner');
+const rounds = (n) => `${n} round${n === 1 ? '' : 's'}`;
 
+// ── CIRCUITS ────────────────────────────────────────────────────────────────
+const circuit = (c) => fitToday(c.exercises.filter((id) => EXERCISES[id]).map((id) => ({ id, name: EXERCISES[id].name, sets: String(c.rounds), reps: REPS[id] || '10 reps', muscle: EXERCISES[id].muscle })));
+function circuitsHTML() {
+  const now = LEVELS.findIndex(([k]) => k === level());
+  return `<section class="card list-card"><div class="card-head hiit-h"><h2>Circuits</h2></div>${LEVELS.map(([k, l], i) => {
+    const c = CIRCUITS[k], open = i <= now, fit = circuit(c);
+    return `<div class="saved"><div class="saved-top"><div><div class="ex-row-name">${c.label}</div><div class="ex-row-sub">${fit.list.length} moves, ${rounds(c.rounds)}, about ${estMinutes(fit.list)} min</div></div>${open ? `<button class="btn btn-secondary" onclick="startCaliCircuit('${k}')" aria-label="Start ${c.label.toLowerCase()}">Start</button>` : ''}</div>
+      ${open ? `${sessionFactsHTML(fit.list)}${fitNoteHTML(fit)}` : `<p class="cali-shut">Opens when your level is ${l.toLowerCase()}. Change it at the top of the page.</p>`}</div>`; }).join('')}</section>`;
+}
+
+// ── SKILLS ──────────────────────────────────────────────────────────────────
+const best = (id) => {
+  let top = 0;
+  for (const s of state.sessions || []) for (const e of s?.exercises || []) if (e?.exId === id) for (const x of e.sets || []) if (x?.completed && !x.warmup) top = Math.max(top, Number(x.timed ? x.seconds : x.reps) || 0);
+  return top;
+};
+const said = (id) => { const v = state.settings?.cali?.[id]; return Number.isInteger(v) && v >= 0 ? v : 0; };      // the step someone put themselves on
+// The step after the furthest one the log shows was passed, or the one they
+// chose, whichever is further. steps.length: they have it.
+function stepOf([id, , steps]) {
+  let at = Math.min(said(id), steps.length - 1);
+  steps.forEach(([, ex, need], i) => { if (ex && i >= at && best(ex) >= need) at = i + 1; });
+  return at;
+}
+function skillRow(k) {
+  const [id, name, steps] = k, at = stepOf(k), have = at >= steps.length, ex = steps.at(-1)[1];
+  return `<button class="ex-row" onclick="caliSkill('${id}')">${exThumbHTML({ ...EXERCISES[ex], id: ex })}<span class="ex-row-main"><span class="ex-row-name">${name}</span><span class="ex-row-sub">${have ? '✓ You have it' : `Step ${at + 1} of ${steps.length}: ${steps[at][0]}`}</span></span>${icon('chevron-right')}</button>`;
+}
+function skillBody(k) {
+  const [id, , steps] = k, at = stepOf(k);
+  return `<p class="dim hiit-lead">A step is passed when you log the number beside it in one set. Ones without a number you judge yourself.</p><ol class="cali-steps">${steps.map(([name, ex, need], i) => {
+    const done = i < at, on = i === at, unit = need && (isTimedMove(ex) ? `${need}s` : need === 1 ? 'one good rep' : `${need} reps`), had = ex && best(ex);
+    return `<li class="${on ? 'is-on' : ''}"><i>${done ? '✓' : i + 1}</i><div class="ex-row-main"><span class="ex-row-name">${name}</span><span class="ex-row-sub">${[unit ? `Pass: ${unit}` : 'You decide', had ? `best ${had}${isTimedMove(ex) ? 's' : ''}` : ''].filter(Boolean).join(' · ')}</span>
+      <span class="cali-acts">${ex ? `<button class="sec-link" onclick="openExDetail('${ex}')">How to</button>` : ''}${i > at ? `<button class="sec-link" onclick="caliStep('${id}', ${i})">I am here</button>` : ''}</span></div></li>`; }).join('')}</ol>${said(id) ? `<button class="sec-link" onclick="caliStep('${id}', 0)">Go by my log only</button>` : ''}`;
+}
+window.caliSkill = (id) => { const k = SKILLS.find((x) => x[0] === id); if (k) sheet({ id: 'cali-skill', title: k[1], body: skillBody(k) }); };
+window.caliStep = (id, i) => {
+  const k = SKILLS.find((x) => x[0] === id); if (!k) return; const c = state.settings.cali, old = said(id), set = (v) => { state.settings.cali = { ...(c && typeof c === 'object' && !Array.isArray(c) ? c : {}), [id]: v }; save(); redraw(); const b = document.querySelector('#cali-skill .modal-body'); if (b) b.innerHTML = skillBody(k); };
+  set(i); cue('select'); toast(i ? `${k[1]}: step ${i + 1}` : 'Going by your log', { action: { label: 'Undo', fn: () => set(old) } });
+};
+
+// ── THE PAGE ────────────────────────────────────────────────────────────────
 export function renderCalisthenics() {
-  // Auto-set level from profile on first load
-  if (!selectedLevel) {
-    selectedLevel = state.profile?.level || 'beginner';
-  }
-
-  const diffMap = { beginner:['beg'], intermediate:['beg','int'], advanced:['beg','int','adv'] };
-  const allowed  = diffMap[selectedLevel] || ['beg'];
-
-  // Recent calisthenics sessions (workoutType = 'calisthenics')
-  const recentSessions = (state.sessions || [])
-    .filter(s => s.workoutType === 'calisthenics')
-    .slice(0, 5);
-
-  return `
-<!-- ── HEADER ────────────────────────────────────── -->
-<div class="page-header">
-  <div class="label" style="margin-bottom:6px">Bodyweight training</div>
-  <h1 class="display page-title">Calisthenics</h1>
-  <div class="page-sub">Master your bodyweight — anywhere, no equipment needed</div>
-</div>
-
-<!-- ── LEVEL SELECTOR ───────────────────────────── -->
-<div class="sec-head" style="margin-bottom:14px">Training level</div>
-<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:32px">
-  ${['beginner','intermediate','advanced'].map(lvl => `
-    <button class="seg-btn ${selectedLevel === lvl ? 'active' : ''}"
-            onclick="setCaliLevel('${lvl}')">
-      ${lvl === 'beginner' ? '🌱' : lvl === 'intermediate' ? '📈' : '🏆'}
-      ${lvl.charAt(0).toUpperCase() + lvl.slice(1)}
-    </button>
-  `).join('')}
-</div>
-
-<!-- ── PRE-BUILT CIRCUITS ────────────────────────── -->
-<div class="sec-head" style="margin-bottom:14px">Circuits</div>
-<div style="display:flex;flex-direction:column;gap:8px;margin-bottom:32px">
-  ${Object.entries(CIRCUITS).map(([lvl, c]) => {
-    const accessible = allowed.includes(c.diff);
-    return `
-  <div class="card ${accessible ? 'cali-circuit-card' : ''}"
-       style="padding:14px 16px;opacity:${accessible ? '1' : '0.4'};${accessible ? 'cursor:pointer' : 'cursor:default'}"
-       ${accessible ? `onclick="startCaliCircuit('${lvl}')"` : ''}>
-    <div style="display:flex;align-items:flex-start;gap:12px">
-      <div style="flex:1;min-width:0">
-        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:5px">
-          <span style="font-family:var(--ff-mono);font-size:0.85rem;font-weight:600;color:var(--text)">${c.label}</span>
-          <span class="tag ${c.diff==='beg'?'t-dim':c.diff==='int'?'t-steel':'t-fire'}" style="font-size:12px">${lvl}</span>
-          <span style="font-family:var(--ff-mono);font-size:0.8rem;color:var(--text-3)">${c.rounds} rounds</span>
-        </div>
-        <div style="font-family:var(--ff-mono);font-size:0.8rem;color:var(--text-2);margin-bottom:8px">${c.desc}</div>
-        <div style="display:flex;flex-wrap:wrap;gap:4px">
-          ${c.exercises.map(id => {
-            const ex = EXERCISES[id];
-            return ex ? `<span class="tag t-dim" style="font-size:12px">${ex.name}</span>` : '';
-          }).join('')}
-        </div>
-      </div>
-      <div style="font-size:20px;flex-shrink:0;margin-top:2px">${accessible ? '⚡' : '🔒'}</div>
-    </div>
-  </div>
-    `;
-  }).join('')}
-</div>
-
-<!-- ── EXERCISE LIBRARY ──────────────────────────── -->
-<div class="sec-head" style="margin-bottom:20px">Exercise library</div>
-${CALI_CATEGORIES.map(cat => {
-  const available = cat.ids
-    .map(id => ({ id, ...(EXERCISES[id] || {}) }))
-    .filter(ex => ex.name && allowed.includes(ex.diff));
-  if (!available.length) return '';
-
-  return `
-<div style="margin-bottom:28px">
-  <div style="display:flex;align-items:center;gap:8px;margin-bottom:12px">
-    <span style="font-size:15px">${cat.icon}</span>
-    <span style="font-family:var(--ff-mono);font-size:0.8rem;font-weight:600;color:var(--text-2)">${cat.label}</span>
-    <span style="font-family:var(--ff-mono);font-size:0.75rem;color:var(--text-3)">${cat.desc}</span>
-    <span style="font-family:var(--ff-mono);font-size:0.75rem;color:var(--text-3);padding:2px 6px;border:1px solid var(--border);border-radius:var(--r-sm);margin-left:auto">${available.length} exercises</span>
-  </div>
-  <div style="display:flex;flex-direction:column;gap:6px">
-    ${available.map(ex => `
-      <div class="cali-ex-card" onclick="openCaliExDetail('${ex.id}')">
-        ${exThumbHTML(ex)}
-        <div style="flex:1;min-width:0">
-          <div style="font-family:var(--ff-mono);font-size:0.85rem;font-weight:600;color:var(--text);margin-bottom:4px">${ex.name}</div>
-          <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap">
-            <span class="tag ${ex.diff==='adv'?'t-fire':ex.diff==='int'?'t-steel':'t-dim'}" style="font-size:12px">
-              ${ex.diff==='beg'?'Beginner':ex.diff==='int'?'Intermediate':'Advanced'}
-            </span>
-            ${ex.type ? `<span class="tag t-dim" style="font-size:12px">${ex.type}</span>` : ''}
-            ${ex.caliOnly ? `<span class="tag t-cali" style="font-size:12px">skill</span>` : ''}
-            <span style="font-family:var(--ff-mono);font-size:0.8rem;color:var(--text-2)">${ex.muscle || ''}</span>
-          </div>
-        </div>
-        <div style="text-align:right;flex-shrink:0;display:flex;flex-direction:column;align-items:flex-end;justify-content:center;gap:4px;max-width:180px">
-          <div style="font-family:var(--ff-mono);font-size:0.875rem;color:var(--fire);font-weight:600">${caliTarget(ex.id).text}</div>
-          ${caliTarget(ex.id).why
-            ? `<div style="font-family:var(--ff-mono);font-size: 0.75rem;color:var(--text-2);line-height:1.35">${caliTarget(ex.id).why}</div>`
-            : `<div style="font-family:var(--ff-mono);font-size:0.75rem;color:var(--text-3)">Tap for form ↗</div>`}
-        </div>
-      </div>
-    `).join('')}
-  </div>
-</div>
-  `;
-}).join('')}
-
-<!-- ── SKILL PROGRESSIONS ─────────────────────────── -->
-<div class="sec-head" style="margin-bottom:14px">Skill progressions</div>
-<div style="display:flex;flex-direction:column;gap:8px;margin-bottom:32px">
-  ${PROGRESSIONS.map((p, i) => `
-  <div class="card" style="padding:14px 16px">
-    <div style="display:flex;align-items:flex-start;gap:12px">
-      <div style="width:24px;height:24px;border-radius:50%;background:var(--fire-dim);border:1px solid var(--fire);display:flex;align-items:center;justify-content:center;font-family:var(--ff-mono);font-size:12px;color:var(--fire);font-weight:700;flex-shrink:0;margin-top:1px">${i+1}</div>
-      <div>
-        <div style="font-family:var(--ff-mono);font-size:0.82rem;font-weight:600;color:var(--text);margin-bottom:5px">${p.skill}</div>
-        <div style="font-family:var(--ff-mono);font-size:0.8rem;color:var(--text-2);line-height:1.6">${p.steps[0]}</div>
-      </div>
-    </div>
-  </div>
-  `).join('')}
-</div>
-
-<!-- ── RECENT SESSIONS ───────────────────────────── -->
-${recentSessions.length ? `
-<div class="sec-head" style="margin-bottom:14px">Recent sessions</div>
-<div style="display:flex;flex-direction:column;gap:6px;margin-bottom:32px">
-  ${recentSessions.map(s => {
-    const d = new Date(s.date);
-    const dateStr = d.toLocaleDateString('en-US', { weekday:'short', month:'short', day:'numeric' });
-    const exCount = s.exercises?.length || 0;
-    const dur = s.durationMinutes ? `${s.durationMinutes} min` : '';
-    return `
-  <div class="card" style="padding:12px 14px;display:flex;align-items:center;gap:12px">
-    <div style="flex:1;min-width:0">
-      <div style="font-family:var(--ff-mono);font-size:0.82rem;font-weight:600;color:var(--text);margin-bottom:2px">${s.workoutLabel || 'Calisthenics'}</div>
-      <div style="font-family:var(--ff-mono);font-size:0.8rem;color:var(--text-2)">${dateStr}${exCount ? ` · ${exCount} exercises` : ''}${dur ? ` · ${dur}` : ''}</div>
-    </div>
-    <span class="tag t-cali" style="font-size:12px;flex-shrink:0">Done</span>
-  </div>
-    `;
-  }).join('')}
-</div>
-` : ''}
-`;
+  const allowed = DIFFS[level()], recent = (state.sessions || []).filter((s) => s?.workoutType === 'calisthenics').slice(0, 5), logs = new Map((state.workoutLog || []).map((l) => [l?.date, l]));
+  return `${pageHeader('Calisthenics', { sub: 'Your own bodyweight, almost anywhere' })}
+<div class="cali"><div class="snd-chips" role="group" aria-label="Your level">${LEVELS.map(([k, l]) => `<button class="seg-btn${level() === k ? ' active' : ''}" aria-pressed="${level() === k}" onclick="setCaliLevel('${k}')">${l}</button>`).join('')}</div>
+${circuitsHTML()}
+<div class="cali-cats">${CATEGORIES.map(([name, ids]) => {
+    const l = ids.filter((id) => allowed.includes(EXERCISES[id]?.diff));
+    return l.length ? `<section class="card list-card"><div class="card-head hiit-h"><h2>${name}</h2><span>next set</span></div>${l.map((id) => { const t = targetOf(id); return exRowHTML({ id }, { right: `<b>${t.n}</b>`, extra: t.why }); }).join('')}</section>` : ''; }).join('')}</div>
+<section class="card list-card"><div class="card-head hiit-h"><h2>Skills</h2></div>${SKILLS.map(skillRow).join('')}</section>
+${recent.length ? `<section class="card list-card"><div class="card-head hiit-h"><h2>Recent</h2></div>${recent.map((s) => logRowHTML(logs.get(s.date) || { date: s.date, label: s.workoutLabel, duration: s.durationMinutes, notes: s.notes }, { s })).join('')}</section>` : ''}</div>`;
 }
+function redraw() { const el = document.getElementById('page-calisthenics'); if (el?.classList.contains('active')) el.innerHTML = renderCalisthenics(); }
 
-// ── GLOBAL HANDLERS ─────────────────────────────────────────────────────────
-
-window.setCaliLevel = (lvl) => {
-  selectedLevel = lvl;
-  const el = document.getElementById('page-calisthenics');
-  if (el) el.innerHTML = renderCalisthenics();
-};
-
-window.openCaliExDetail = (exId) => {
-  const ex = EXERCISES[exId];
-  if (ex) showExerciseModal({ id: exId, ...ex });
-};
-
-window.startCaliCircuit = (lvl) => {
-  const circuit = CIRCUITS[lvl];
-  if (!circuit) return;
-
-  const exercises = circuit.exercises
-    .map(id => {
-      const ex = EXERCISES[id];
-      if (!ex) return null;
-      return {
-        id,
-        name: ex.name,
-        sets: String(circuit.rounds),
-        reps: CALI_REPS[id] || '10 reps',
-        muscle: ex.muscle,
-        notes: 'Bodyweight',
-      };
-    })
-    .filter(Boolean);
-
-  if (exercises.length) {
-    window.startActiveWorkout(`cali_${lvl}`, circuit.label, exercises, 'calisthenics');
-  }
+window.setCaliLevel = (l) => { if (!Object.hasOwn(DIFFS, l)) return; _level = l; redraw(); };
+window.startCaliCircuit = (k) => {
+  const c = Object.hasOwn(CIRCUITS, k) && CIRCUITS[k]; if (!c) return; const list = forLogger(circuit(c).list);
+  if (list.length) window.startActiveWorkout(`cali_${k}`, c.label, list, 'calisthenics');
 };

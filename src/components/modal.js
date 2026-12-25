@@ -471,7 +471,6 @@ document.addEventListener('keydown', e => {
   for (const [id, close] of ESC_CLOSERS) {
     if (document.getElementById(id)) { e.preventDefault(); close(); return; }
   }
-  if (document.querySelector('#hiit-modal-overlay.open')) { e.preventDefault(); window.hiitModalClose?.(); }
 });
 
 // Playback controls affect only their own exercise illustration.

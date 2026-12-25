@@ -25,68 +25,65 @@ import { cue } from './feedback.js';
 import { toast, pageHeader, sectionHead, emptyState, photoLayer } from './ui.js';
 import { exThumbHTML, exPhotoURL } from './modal.js';
 import { exFacts, perHand } from './session-view.js';
+import { muscleFigure } from './analytics.js';
 
 // A bench is a surface, not a second piece of kit — every press and row done
 // on one is really a dumbbell or barbell movement. So for an item station it
 // counts as a support rather than disqualifying the movement.
 const SUPPORTS = new Set(['bench']);
 
-const CATEGORIES = [
-  { id: 'free', label: 'Free Weights',  note: 'Load it yourself' },
-  { id: 'rig',  label: 'Bars & Rigs',   note: 'Benches, bars and things you hang from' },
-  { id: 'mach', label: 'Machines',      note: 'Fixed paths and selectorised stacks' },
-  { id: 'kit',  label: 'Small Kit',     note: 'Fits in a bag or a corner' },
-  { id: 'cond', label: 'Bodyweight & Conditioning', note: 'No stack to set' },
-];
+const CATEGORIES = [['free', 'Free weights'], ['rig', 'Bars and benches'], ['mach', 'Machines'], ['kit', 'Small kit'], ['cond', 'Bodyweight and conditioning']];
 
 // Every station, in the order each category lists them. `item` matches one of
 // the coarse requires buckets exclusively; `tags` matches the fine equipment
-// map. A station with no movements is dropped rather than shown as an empty
+// map. `photo` names the picture when the best move's own does not show the
+// kit, or another station has it already ('' is none); each was looked at. A
+// station with no movements is dropped rather than shown as an empty
 // room — nothing here is padded to look fuller than it is.
 const CATALOG = [
   // ── free weights ─────────────────────────────────────────────────────────
-  { id:'barbell',    cat:'free', icon:'🏋️‍♂️', label:'Barbell',          item:'barbell',    blurb:'Heaviest loads, the classic strength lifts' },
-  { id:'dumbbells',  cat:'free', icon:'🏋️',   label:'Dumbbells',        item:'dumbbells',  blurb:'The most versatile thing in any gym' },
-  { id:'kettlebell', cat:'free', icon:'🔔',   label:'Kettlebell',       item:'kettlebell', blurb:'Swings, carries and everything ballistic' },
-  { id:'ez_bar',     cat:'free', icon:'〰️',   label:'EZ-Curl Bar',      tags:['ez_bar'],   blurb:'Angled grip — kinder to the wrists than a straight bar' },
-  { id:'trap_bar',   cat:'free', icon:'⬡',    label:'Trap / Hex Bar',   tags:['trap_bar'], blurb:'Neutral grip with the load in line with you' },
-  { id:'plate',      cat:'free', icon:'🥏',   label:'Weight Plate',     tags:['plate'],    blurb:'One plate — raises, carries and loaded twists' },
+  { id:'barbell',    cat:'free', label:'Barbell',          item:'barbell',    blurb:'Heaviest loads, the classic strength lifts' },
+  { id:'dumbbells',  cat:'free', label:'Dumbbells',        item:'dumbbells',  blurb:'The most versatile thing in any gym' },
+  { id:'kettlebell', cat:'free', label:'Kettlebell',       item:'kettlebell', blurb:'Swings, carries and everything ballistic' },
+  { id:'ez_bar',     cat:'free', label:'EZ-curl bar',      tags:['ez_bar'],   blurb:'Angled grip — kinder to the wrists than a straight bar' },
+  { id:'trap_bar',   cat:'free', label:'Trap or hex bar',   tags:['trap_bar'], blurb:'Neutral grip with the load in line with you' },
+  { id:'plate',      cat:'free', label:'Weight plate',     tags:['plate'], photo:'Front_Plate_Raise', blurb:'One plate — raises, carries and loaded twists' },
 
   // ── bars & rigs ──────────────────────────────────────────────────────────
-  { id:'bench',      cat:'rig', icon:'🛋️', label:'Bench',           item:'bench', inclusive:true, blurb:'Flat, incline and decline — paired with a bar or dumbbells' },
-  { id:'pull_up_bar',cat:'rig', icon:'🚧', label:'Pull-Up Bar',     item:'pull_up_bar',  blurb:'Hanging work — the cheapest upper body there is' },
-  { id:'dip_station',cat:'rig', icon:'🤸‍♂️', label:'Dip Station',   tags:['dip_station'],blurb:'Parallel bars — the upper-body squat' },
-  { id:'smith',      cat:'rig', icon:'🏗️', label:'Smith Machine',   tags:['smith'],      blurb:'A bar on rails — press and squat heavy without a spotter' },
-  { id:'preacher',   cat:'rig', icon:'💺', label:'Preacher Bench',  tags:['preacher'],   blurb:'Arm pinned to the pad — no swinging the curl up' },
-  { id:'landmine',   cat:'rig', icon:'📐', label:'Landmine',        tags:['landmine'],   blurb:'One end of a bar pinned — arcing presses, rows and twists' },
-  { id:'tbar',       cat:'rig', icon:'⚓', label:'T-Bar Row',       tags:['tbar'],       blurb:'Chest-supported rowing, loaded with plates' },
-  { id:'rings_trx',  cat:'rig', icon:'💍', label:'Rings / TRX',     tags:['rings_trx'],  blurb:'Unstable straps — bodyweight at any angle' },
+  { id:'bench',      cat:'rig', label:'Bench',           item:'bench', inclusive:true, blurb:'Flat, incline and decline — paired with a bar or dumbbells' },
+  { id:'pull_up_bar',cat:'rig', label:'Pull-up bar',     item:'pull_up_bar',  blurb:'Hanging work — the cheapest upper body there is' },
+  { id:'dip_station',cat:'rig', label:'Dip station',   tags:['dip_station'],blurb:'Parallel bars — the upper-body squat' },
+  { id:'smith',      cat:'rig', label:'Smith machine',   tags:['smith'],      blurb:'A bar on rails — press and squat heavy without a spotter' },
+  { id:'preacher',   cat:'rig', label:'Preacher bench',  tags:['preacher'],   blurb:'Arm pinned to the pad — no swinging the curl up' },
+  { id:'landmine',   cat:'rig', label:'Landmine',        tags:['landmine'],   blurb:'One end of a bar pinned — arcing presses, rows and twists' },
+  { id:'tbar',       cat:'rig', label:'T-bar row',       tags:['tbar'],       blurb:'Chest-supported rowing, loaded with plates' },
+  { id:'rings_trx',  cat:'rig', label:'Rings and TRX',     tags:['rings_trx'], photo:'Ring_Dips', blurb:'Unstable straps — bodyweight at any angle' },
 
   // ── machines ─────────────────────────────────────────────────────────────
-  { id:'cable',      cat:'mach', icon:'🔌', label:'Cable Machine',   item:'cable',          blurb:'Constant tension through the whole range' },
-  { id:'lat_tower',  cat:'mach', icon:'🗼', label:'Lat Pulldown',    tags:['lat_tower'],    blurb:'Vertical pulling when a pull-up is still out of reach' },
-  { id:'leg_press',  cat:'mach', icon:'🦵', label:'Leg Press',       tags:['leg_press'],    blurb:'Heavy legs with your back supported' },
-  { id:'hack_squat', cat:'mach', icon:'⛰️', label:'Hack Squat',      tags:['hack_squat'],   blurb:'Squat pattern on a fixed track — quad-biased' },
-  { id:'leg_ext_curl',cat:'mach',icon:'🪑', label:'Leg Ext / Curl',  tags:['leg_ext_curl'], blurb:'Isolating the quads and hamstrings one joint at a time' },
-  { id:'pec_deck',   cat:'mach', icon:'🦋', label:'Pec Deck',        tags:['pec_deck'],     blurb:'Chest and rear-delt flyes on a fixed arc' },
-  { id:'machine',    cat:'mach', icon:'⚙️', label:'Weight Machines', item:'machine',        blurb:'The rest of the selectorised floor — easiest to learn' },
+  { id:'cable',      cat:'mach', label:'Cable machine',   item:'cable', photo:'Cable_Crossover', blurb:'Constant tension through the whole range' },
+  { id:'lat_tower',  cat:'mach', label:'Lat pulldown',    tags:['lat_tower'], photo:'Wide-Grip_Lat_Pulldown', blurb:'Vertical pulling when a pull-up is still out of reach' },
+  { id:'leg_press',  cat:'mach', label:'Leg press',       tags:['leg_press'],    blurb:'Heavy legs with your back supported' },
+  { id:'hack_squat', cat:'mach', label:'Hack squat',      tags:['hack_squat'], photo:'Hack_Squat', blurb:'Squat pattern on a fixed track — quad-biased' },
+  { id:'leg_ext_curl',cat:'mach',icon:'🪑', label:'Leg extension, curl',  tags:['leg_ext_curl'], blurb:'Isolating the quads and hamstrings one joint at a time' },
+  { id:'pec_deck',   cat:'mach', label:'Pec deck',        tags:['pec_deck'],     blurb:'Chest and rear-delt flyes on a fixed arc' },
+  { id:'machine',    cat:'mach', label:'Weight machines', item:'machine', photo:'Machine_Bench_Press', blurb:'The rest of the selectorised floor — easiest to learn' },
 
   // ── small kit ────────────────────────────────────────────────────────────
-  { id:'resistance_bands',cat:'kit', icon:'🎗️', label:'Resistance Bands', item:'resistance_bands', blurb:'Packable, joint-friendly, constant tension' },
-  { id:'medicine_ball',   cat:'kit', icon:'⚽',  label:'Medicine Ball',    item:'medicine_ball',    blurb:'Throws and slams — power you cannot practise with a stack' },
-  { id:'stability_ball',  cat:'kit', icon:'🔵',  label:'Stability Ball',   item:'stability_ball',   blurb:'Take the floor away and the core has to work' },
-  { id:'ab_wheel',        cat:'kit', icon:'🎡',  label:'Ab Wheel',         item:'ab_wheel',         blurb:'The hardest core movement most people will ever try' },
-  { id:'towel',           cat:'kit', icon:'🧻',  label:'Towel',            tags:['towel'],          blurb:'A towel and a door frame — rows and curls from nothing' },
-  { id:'bosu',            cat:'kit', icon:'🌗',  label:'Bosu',             tags:['bosu'],           blurb:'Half-ball balance work' },
+  { id:'resistance_bands',cat:'kit', label:'Resistance bands', item:'resistance_bands', blurb:'Packable, joint-friendly, constant tension' },
+  { id:'medicine_ball',   cat:'kit', label:'Medicine ball',    item:'medicine_ball',    blurb:'Throws and slams — power you cannot practise with a stack' },
+  { id:'stability_ball',  cat:'kit', label:'Stability ball',   item:'stability_ball',   blurb:'Take the floor away and the core has to work' },
+  { id:'ab_wheel',        cat:'kit', label:'Ab wheel',         item:'ab_wheel',         blurb:'The hardest core movement most people will ever try' },
+  { id:'towel',           cat:'kit', label:'Towel',            tags:['towel'],          blurb:'A towel and a door frame — rows and curls from nothing' },
+  { id:'bosu',            cat:'kit', label:'Bosu',             tags:['bosu'],           blurb:'Half-ball balance work' },
 
   // ── bodyweight & conditioning ────────────────────────────────────────────
-  { id:'__bw',        cat:'cond', icon:'🤸', label:'Bodyweight',    bodyweight:true,        blurb:'No kit at all — anywhere, any time' },
-  { id:'plyo_box',    cat:'cond', icon:'📦', label:'Plyo Box',      tags:['plyo_box'],      blurb:'Step, jump and land — the cheapest power work there is' },
-  { id:'sled',        cat:'cond', icon:'🛷', label:'Sled / Prowler',tags:['sled'],          blurb:'Push, drag, repeat — all effort, no eccentric' },
-  { id:'battle_ropes',cat:'cond', icon:'🪢', label:'Battle Ropes',  tags:['battle_ropes'],  blurb:'Arms and lungs, no joint load' },
-  { id:'strongman',   cat:'cond', icon:'🪨', label:'Strongman',     tags:['strongman'],     blurb:'Stones, axles, chains and carries' },
-  { id:'wall',        cat:'cond', icon:'🧱', label:'Wall',          tags:['wall'],          blurb:'A flat vertical surface is a piece of equipment' },
-  { id:'chair',       cat:'cond', icon:'🪑', label:'Chair / Doorway',tags:['chair','doorway'],blurb:'Training with the furniture you already own' },
+  { id:'__bw',        cat:'cond', label:'Bodyweight',    bodyweight:true,        blurb:'No kit at all — anywhere, any time' },
+  { id:'plyo_box',    cat:'cond', label:'Plyo box',      tags:['plyo_box'], photo:'Front_Box_Jump', blurb:'Step, jump and land — the cheapest power work there is' },
+  { id:'sled',        cat:'cond', label:'Sled',tags:['sled'],          blurb:'Push, drag, repeat — all effort, no eccentric' },
+  { id:'battle_ropes',cat:'cond', label:'Battle ropes',  tags:['battle_ropes'],  blurb:'Arms and lungs, no joint load' },
+  { id:'strongman',   cat:'cond', label:'Strongman',     tags:['strongman'],     blurb:'Stones, axles, chains and carries' },
+  { id:'wall',        cat:'cond', label:'Wall',          tags:['wall'],          blurb:'A flat vertical surface is a piece of equipment' },
+  { id:'chair',       cat:'cond', label:'Chair or doorway',tags:['chair','doorway'], photo:'', blurb:'Training with the furniture you already own' },
 ];
 
 let _tool = null;      // selected station id, or null for the picker
@@ -119,12 +116,11 @@ function stations() {
 
 const groupsOf = (movs) => MUSCLE_GROUPS.filter((g) => movs.some((m) => m.groups?.[0] === g.id));
 
-// The photograph that represents a station: the best-ranked movement it has
-// that actually owns one. Deterministic, so a station keeps the same face
-// between renders. 870 of 1077 exercises have a photo pair; a station whose
-// movements have none (towel, battle ropes) simply renders without one rather
-// than borrowing a picture of something else.
+// The photograph that represents a station: its own, or that of the best-ranked
+// movement that has one, so it keeps the same face between renders. With none
+// (wall, towel) the muscle it trains most is the picture.
 function coverFor(station) {
+  if (station.photo != null) return station.photo ? exPhotoURL({ imgKey: station.photo }, 0) : '';
   const best = station.movements
     .filter((m) => m.imgKey)
     .sort((a, b) => stapleRank(a, a.groups?.[0]) - stapleRank(b, b.groups?.[0])
@@ -132,7 +128,7 @@ function coverFor(station) {
                  || (a.name || '').localeCompare(b.name || ''))[0];
   return best ? exPhotoURL(best, 0) : '';
 }
-
+const mostTrained = (movs) => { const n = {}; for (const m of movs) { const g = m.groups?.[0]; if (g) n[g] = (n[g] || 0) + 1; } return Object.keys(n).sort((a, b) => n[b] - n[a])[0] || 'core'; };
 
 // What to load, from the same engine every other surface uses — so a movement
 // shows the weight your history says you should be on, not a generic number.
@@ -146,48 +142,16 @@ function loadFor(ex) {
 
 // ── PICKER ──────────────────────────────────────────────────────────────────
 function cardHTML(s) {
-  const cov = groupsOf(s.movements).length;
-  const cover = coverFor(s);
-  return `
-  <button class="st-card${cover ? ' has-photo' : ''}" onclick="stationOpen('${s.id}')">
-    ${photoLayer(cover)}
-    <span class="st-ic">${s.icon}</span>
-    <span class="st-body">
-      <span class="st-top">
-        <span class="st-name">${s.label}</span>
-        <span class="st-meta">
-          <b>${s.movements.length}</b><i>move${s.movements.length === 1 ? '' : 's'}</i>
-          <b>${cov}/${MUSCLE_GROUPS.length}</b><i>groups</i>
-        </span>
-      </span>
-      <span class="st-blurb">${s.blurb}</span>
-    </span>
-  </button>`;
+  const n = s.movements.length;
+  return `<button class="st-card" onclick="stationOpen('${s.id}')"><span class="st-pic">${muscleFigure(mostTrained(s.movements), 'var(--text-3)')}${photoLayer(coverFor(s))}</span>
+    <span class="st-name">${s.label}</span><span class="st-n">${n} move${n === 1 ? '' : 's'}</span></button>`;
 }
 
 function pickerHTML() {
   const all = stations();
-  const sections = CATEGORIES.map((c) => {
-    const mine = all.filter((s) => s.cat === c.id);
-    if (!mine.length) return '';
-    return `${sectionHead(c.label, c.note)}<div class="st-grid">${mine.map(cardHTML).join('')}</div>`;
-  }).join('');
-
-  const totalMoves = new Set(all.flatMap((s) => s.movements.map((m) => m.id))).size;
-
-  return `
-${pageHeader('Stations', { eyebrow: 'Pick a tool', sub: 'Choose a piece of kit and work through everything it can do' })}
-<div class="st-intro">
-  <b>${all.length}</b> stations · <b>${totalMoves}</b> movements between them
-</div>
-${sections}
-<div class="dim fs12" style="margin-top:18px;line-height:1.6">
-  A station for a tool you own lists only what that tool can do on its own — a bench counts
-  as a surface, not a second piece of kit. The specific stations (Smith, preacher, leg press,
-  landmine…) list a movement when the source data or its own name says it uses that thing;
-  nothing is guessed at from a near-name. Looking for what your whole gym covers instead?
-  <span class="is-tappable" style="color:var(--fire)" onclick="navigate('equipment')">Equipment →</span>
-</div>`;
+  return `${pageHeader('Stations', { sub: 'Pick what is in front of you' })}${CATEGORIES.map(([id, label]) => {
+    const mine = all.filter((s) => s.cat === id);
+    return mine.length ? `${sectionHead(label)}<div class="st-grid">${mine.map(cardHTML).join('')}</div>` : ''; }).join('')}`;
 }
 
 // ── STATION DETAIL ──────────────────────────────────────────────────────────
@@ -240,13 +204,12 @@ function detailHTML(station) {
 <div class="st-hero">
   ${photoLayer(cover, `${station.label} station`)}
   <div class="st-hero-text">
-    <span class="st-hero-eyebrow">Station</span>
     <h1 class="st-hero-title">${station.label}</h1>
     <p class="st-hero-sub">${station.blurb}</p>
     <span class="st-hero-stats"><b>${movs.length}</b> move${movs.length === 1 ? '' : 's'}
       · <b>${groups.length}</b>/${MUSCLE_GROUPS.length} muscle groups</span>
   </div>
-</div>` : pageHeader(station.label, { eyebrow: 'Station', sub: station.blurb });
+</div>` : pageHeader(station.label, { sub: station.blurb });
 
   return `
 ${hero}
