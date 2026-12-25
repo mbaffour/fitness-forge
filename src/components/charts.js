@@ -2,8 +2,6 @@
 //   FITNESS FORGE — Chart.js Wrappers
 //   All charts use design-system colors
 // ═══════════════════════════════════════════
-import { EXERCISES, isStretch } from '../data/exercises.js';
-import { toDisplayWeight, weightUnitLabel } from '../store.js';
 
 // "Dec 22". A bare YYYY-MM-DD is a local calendar day; parsed as is, it is UTC
 // midnight and reads as the day before anywhere west of London.

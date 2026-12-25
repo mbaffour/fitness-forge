@@ -5,12 +5,10 @@
 import { weekNow } from './session-view.js';
 import { strength, bandOf } from '../engine/muscle-progress.js';
 import { programProfile } from './program-coach.js';
-import { state, toDisplayWeight, weightUnitLabel, formatWeight, localDateStr } from '../store.js';
+import { state, toDisplayWeight, weightUnitLabel, localDateStr } from '../store.js';
 import { EXERCISES, isStretch, REGIONS, SUB_REGIONS, targetsOf, subOf } from '../data/exercises.js';
 import { pushPullOf } from '../engine/overload.js';
-import { BODY_FRONT, BODY_BACK,
-         BODY_OUTLINE_FRONT, BODY_OUTLINE_BACK } from '../data/body-model.js';
-import { exThumbHTML } from './modal.js';
+import { BODY_FRONT, BODY_BACK, BODY_OUTLINE_FRONT, BODY_OUTLINE_BACK } from '../data/body-model.js';
 import { initAnalyticsTrendChart, toggleChartSeries, initVolumeBarChart } from './charts.js';
 import { drawWeightChart } from './body-stats.js';
 import { trainingWeek } from '../engine/gamify.js';
