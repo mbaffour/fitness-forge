@@ -1,324 +1,128 @@
 // ═══════════════════════════════════════════
-//   FITNESS FORGE — Sleep Tracker
+//   FITNESS FORGE — Sleep
+//   Log → Sleep: last night, two weeks against a goal, and every night by
+//   month. A night is written down, and put right, in one sheet.
 // ═══════════════════════════════════════════
 
-import { state, addSleepEntry, removeSleepEntry, localDateStr } from '../store.js';
-import { initSleepBarChart } from './charts.js';
-import { toast } from './ui.js';
+import { state, save, addSleepEntry, updateSleepEntry, removeSleepEntry, localDateStr, cleanText } from '../store.js';
+import { initDailyChart } from './charts.js';
+import { pageHeader, sheet, toast, dayWord, clockWord, spanWord } from './ui.js';
+import { cue } from './feedback.js';
 
-let _sleepQuality = 3;
-let _sleepFeeling = 3;
+const FEELINGS = ['Exhausted', 'Groggy', 'OK', 'Rested', 'Energized'];
+const QUALITY = ['Very badly', 'Badly', 'OK', 'Well', 'Very well'];
+const DAY = 864e5, esc = (v) => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const refresh = () => window.refreshCurrentPage?.();
+const goalH = () => { const n = Number(state.settings.sleepGoal); return n >= 4 && n <= 12 ? n : 8; };
+const mins = (e) => Math.round((Number(e.durationHours) || 0) * 60);
+// A night belongs to the day it ended on.
+const nightWord = (d) => (d === localDateStr() ? 'Last night' : dayWord(d) || 'No date');
+const timesText = (e) => (e.bedtime && e.wakeTime ? `${clockWord(e.bedtime)} to ${clockWord(e.wakeTime)}` : '');
+const feelText = (e) => FEELINGS[Math.round(e.feeling) - 1] || (e.from === 'apple' ? 'From Apple Health' : '');
+const daysBack = (n) => { const d = new Date(); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() - n); return localDateStr(d); };
+let _open = {};       // months opened or closed by hand
 
-const FEELINGS = ['😴','😐','🙂','😄','⚡'];
-const FEELING_LABELS = ['Exhausted','Groggy','OK','Rested','Energized'];
-
-function _todayStr() {
-  return localDateStr();
+// Usual times are the middle one of the last fourteen, so one late night does not
+// move them. Bedtimes run past midnight: before noon counts as the night before.
+function usual(key) {
+  const l = state.sleepLog.filter((e) => e[key] && mins(e) >= 120).slice(0, 14).map((e) => { const [h, m] = e[key].split(':').map(Number), t = h * 60 + m; return key === 'bedtime' && t < 720 ? t + 1440 : t; }).sort((a, b) => a - b);
+  if (!l.length) return null;
+  const t = (Math.round(l[Math.floor((l.length - 1) / 2)] / 5) * 5) % 1440;
+  return `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`;
 }
+// Minutes slept by day; a nap joins the night of its day.
+function byDay() { const m = new Map(); for (const e of state.sleepLog) if (e.date && mins(e)) m.set(e.date, (m.get(e.date) || 0) + mins(e)); return m; }
+const fortnight = (all) => Array.from({ length: 14 }, (_, i) => { const date = daysBack(13 - i), v = all.get(date); return { date, v: v ? v / 60 : null }; });
 
-function _scoreColor(score) {
-  if (score >= 80) return 'var(--forge-green)';
-  if (score >= 60) return 'var(--ember)';
-  return 'var(--danger)';
-}
-
-function _scoreTag(score) {
-  if (score >= 80) return 't-green';
-  if (score >= 60) return 't-ember';
-  return 't-fire';
-}
-
-function _fmtDuration(hours) {
-  const h = Math.floor(hours);
-  const m = Math.round((hours - h) * 60);
-  return `${h}h ${m}m`;
-}
-
-function _calcSleepDebt(sleepLog) {
-  const target = 8;
-  const recent = sleepLog.slice(0, 14);
-  if (!recent.length) return 0;
-  const totalDebt = recent.reduce((acc, e) => acc + Math.max(target - e.durationHours, 0), 0);
-  return parseFloat(totalDebt.toFixed(1));
-}
-
-function _buildInsights(sleepLog) {
-  if (!sleepLog.length) return null;
-
-  const today = _todayStr();
-  const sevenDaysAgo = localDateStr(new Date(Date.now() - 6 * 86400000));
-  const last7 = sleepLog.filter(e => e.date >= sevenDaysAgo);
-  const avgScore = last7.length ? Math.round(last7.reduce((a, e) => a + e.score, 0) / last7.length) : null;
-
-  // Best day of week
-  const byDOW = {};
-  sleepLog.forEach(e => {
-    const dow = new Date(e.date + 'T12:00').getDay();
-    if (!byDOW[dow]) byDOW[dow] = [];
-    byDOW[dow].push(e.score);
-  });
-  const DOW_NAMES = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
-  let bestDOW = null, bestAvg = 0;
-  Object.entries(byDOW).forEach(([d, scores]) => {
-    const avg = scores.reduce((a, b) => a + b, 0) / scores.length;
-    if (avg > bestAvg) { bestAvg = avg; bestDOW = parseInt(d); }
-  });
-
-  // Average bedtime. Clock times wrap at midnight, so a plain mean of 23:30
-  // and 01:00 came out as 12:15 — midday. Times before noon are counted as
-  // the small hours of the same night (+24h) before averaging.
-  const bedtimes = sleepLog.slice(0, 14).map(e => {
-    const [h, m] = String(e.bedtime || '').split(':').map(Number);
-    if (!Number.isFinite(h) || !Number.isFinite(m)) return null;
-    const mins = h * 60 + m;
-    return mins < 720 ? mins + 1440 : mins;
-  }).filter(v => v != null);
-  const avgBedMins = bedtimes.length ? Math.round(bedtimes.reduce((a,b) => a+b, 0) / bedtimes.length) : null;
-  const avgBedHour = avgBedMins != null ? `${String(Math.floor(avgBedMins / 60) % 24).padStart(2,'0')}:${String(avgBedMins % 60).padStart(2,'0')}` : null;
-
-  const debt = _calcSleepDebt(sleepLog);
-
-  return { avgScore, bestDOW: bestDOW != null ? DOW_NAMES[bestDOW] : null, avgBedtime: avgBedHour, debt };
-}
-
-function _renderHeatmap(sleepLog) {
-  // Pad so each cell sits under its weekday letter; the grid used to start
-  // on whatever weekday was 34 days ago, so S M T W … labelled nothing.
-  const lead = new Date(Date.now() - 34 * 86400000).getDay();
-  const cells = Array.from({ length: lead }, () => `<div class="sleep-cell" style="visibility:hidden"></div>`);
-  for (let i = 34; i >= 0; i--) {
-    const d = new Date(Date.now() - i * 86400000);
-    const key = localDateStr(d);
-    const entry = sleepLog.find(e => e.date === key);
-    const score = entry?.score;
-    const bg = !score ? 'var(--bg-3)'
-      : score >= 80 ? 'color-mix(in srgb, var(--forge-green) 50%, transparent)'
-      : score >= 60 ? 'color-mix(in srgb, var(--ember) 50%, transparent)'
-      : 'color-mix(in srgb, var(--danger) 50%, transparent)';
-    const dow = ['S','M','T','W','T','F','S'][d.getDay()];
-    cells.push(`<div class="sleep-cell" style="background:${bg}" title="${key}${score ? ' · Score: ' + score : ' · No data'}"></div>`);
-  }
-  const DOW_LABELS = ['S','M','T','W','T','F','S'];
-  return `
-<div>
-  <div style="display:grid;grid-template-columns:repeat(7,1fr);gap:3px;margin-bottom:4px">
-    ${DOW_LABELS.map(d => `<div style="font-size:12px;text-align:center;color:var(--text-3);font-family:var(--ff-mono);">${d}</div>`).join('')}
-  </div>
-  <div class="sleep-heatmap">${cells.join('')}</div>
-  <div style="display:flex;gap:12px;margin-top:8px;font-size:12px;font-family:var(--ff-mono)">
-    <span style="display:flex;align-items:center;gap:4px"><span style="width:10px;height:10px;border-radius:2px;background:color-mix(in srgb, var(--forge-green) 50%, transparent);display:inline-block"></span>≥80</span>
-    <span style="display:flex;align-items:center;gap:4px"><span style="width:10px;height:10px;border-radius:2px;background:color-mix(in srgb, var(--ember) 50%, transparent);display:inline-block"></span>60–79</span>
-    <span style="display:flex;align-items:center;gap:4px"><span style="width:10px;height:10px;border-radius:2px;background:color-mix(in srgb, var(--danger) 50%, transparent);display:inline-block"></span>&lt;60</span>
-    <span style="display:flex;align-items:center;gap:4px"><span style="width:10px;height:10px;border-radius:2px;background:var(--bg-3);display:inline-block"></span>No data</span>
-  </div>
-</div>`;
-}
-
+// ── THE PAGE ────────────────────────────────────────────────────────────────
 export function renderSleep() {
-  const { sleepLog } = state;
-  const today = _todayStr();
-  const lastEntry = sleepLog[0];
-  const todayEntry = sleepLog.find(e => e.date === today);
-  const insights = _buildInsights(sleepLog);
-  const debt = _calcSleepDebt(sleepLog);
-
-  return `
-<div class="page-header">
-  <div class="label" style="margin-bottom:6px">Recovery tracking</div>
-  <h1 class="display page-title">Sleep</h1>
-  <div class="page-sub">Log sleep, track quality &amp; manage recovery debt</div>
-</div>
-
-<!-- LOG FORM -->
-<div class="sec-head" style="margin-bottom:12px">Log sleep</div>
-<div class="card" style="margin-bottom:24px">
-  <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:12px;margin-bottom:16px">
-    <div>
-      <label class="label">Bedtime</label>
-      <input type="time" aria-label="Went to bed" id="sleep-bed" class="form-input" value="23:00" style="width:100%;margin-top:4px;box-sizing:border-box">
-    </div>
-    <div>
-      <label class="label">Wake time</label>
-      <input type="time" aria-label="Woke up" id="sleep-wake" class="form-input" value="07:00" style="width:100%;margin-top:4px;box-sizing:border-box">
-    </div>
-    <div>
-      <label class="label">Date</label>
-      <input type="date" aria-label="Night of" id="sleep-date" class="form-input" value="${today}" style="width:100%;margin-top:4px;box-sizing:border-box">
-    </div>
-  </div>
-
-  <div style="margin-bottom:16px">
-    <label class="label" style="margin-bottom:8px;display:block">Sleep quality</label>
-    <div id="sleep-quality-stars" style="display:flex;gap:8px">
-      ${[1,2,3,4,5].map(n => `
-      <button onclick="setSleepQuality(${n})" style="font-size:24px;color:var(--ember);background:none;border:none;cursor:pointer;padding:4px;opacity:${n <= _sleepQuality ? 1 : 0.3};transition:opacity 0.2s" title="${n} star${n>1?'s':''}">★</button>
-      `).join('')}
-    </div>
-  </div>
-
-  <div style="margin-bottom:16px">
-    <label class="label" style="margin-bottom:8px;display:block">How did you feel on waking?</label>
-    <div id="sleep-feeling-btns" style="display:flex;gap:8px;flex-wrap:wrap">
-      ${FEELINGS.map((emoji, i) => `
-      <button class="seg-btn ${_sleepFeeling === i+1 ? 'active' : ''}" aria-label="${FEELING_LABELS[i]}" onclick="setSleepFeeling(${i+1})" style="font-size:20px" title="${FEELING_LABELS[i]}">${emoji}</button>
-      `).join('')}
-    </div>
-  </div>
-
-  <div style="margin-bottom:16px">
-    <label class="label">Notes (optional)</label>
-    <textarea id="sleep-notes" class="form-input" placeholder="Dreams, wakeups, stress…" rows="2" style="width:100%;margin-top:4px;box-sizing:border-box;resize:vertical"></textarea>
-  </div>
-
-  <button class="btn btn-fire" onclick="logSleep()">+ Log Sleep</button>
-</div>
-
-${todayEntry ? `
-<!-- TODAY STATS -->
-<div class="g4 mb24" style="margin-bottom:24px">
-  <div class="stat s-fire">
-    <div class="label">Duration</div>
-    <div class="display" style="font-size:22px;margin-top:6px">${_fmtDuration(todayEntry.durationHours)}</div>
-  </div>
-  <div class="stat">
-    <div class="label">Score</div>
-    <div class="display" style="font-size:28px;margin-top:6px;color:${_scoreColor(todayEntry.score)}">${todayEntry.score}</div>
-  </div>
-  <div class="stat s-steel">
-    <div class="label">Cycles</div>
-    <div class="display" style="font-size:22px;margin-top:6px">~${Math.floor(todayEntry.durationHours / 1.5)}</div>
-  </div>
-  <div class="stat ${debt > 4 ? 's-fire' : 's-ember'}">
-    <div class="label">Sleep debt</div>
-    <div class="display" style="font-size:22px;margin-top:6px">${debt}h</div>
-  </div>
-</div>
-` : debt > 2 ? `
-<div class="alert alert-fire" style="margin-bottom:24px">
-  <span>⚠️</span>
-  <div><div style="font-weight:500">${debt}h sleep debt accumulated</div><div class="fs12">Aim for 8h/night to recover</div></div>
-</div>
-` : ''}
-
-${insights ? `
-<!-- INSIGHT CARDS -->
-<div class="g4 mb24" style="margin-bottom:24px">
-  <div class="stat">
-    <div class="label">Avg score (7d)</div>
-    <div class="display" style="font-size:28px;margin-top:6px;color:${insights.avgScore ? _scoreColor(insights.avgScore) : 'var(--text-3)'}">${insights.avgScore ?? '—'}</div>
-  </div>
-  <div class="stat">
-    <div class="label">Best day</div>
-    <div class="display" style="font-size:16px;margin-top:6px">${insights.bestDOW ?? '—'}</div>
-  </div>
-  <div class="stat">
-    <div class="label">Avg bedtime</div>
-    <div class="display" style="font-size:20px;margin-top:6px">${insights.avgBedtime ?? '—'}</div>
-  </div>
-  <div class="stat">
-    <div class="label">14d Debt</div>
-    <div class="display" style="font-size:22px;margin-top:6px;color:${insights.debt > 4 ? 'var(--danger)' : 'var(--ember)'}">${insights.debt}h</div>
-  </div>
-</div>
-` : ''}
-
-${sleepLog.length >= 3 ? `
-<!-- CHARTS -->
-<div class="sec-head" style="margin-bottom:12px">30-Night History</div>
-<div class="card mb24" style="margin-bottom:24px">
-  <div class="chart-wrap" style="height:200px"><canvas id="sleep-bar-chart"></canvas></div>
-</div>
-` : ''}
-
-<!-- HEATMAP -->
-<div class="sec-head" style="margin-bottom:12px">35-Night Heatmap</div>
-<div class="card mb24" style="margin-bottom:24px">
-  ${_renderHeatmap(sleepLog)}
-</div>
-
-${sleepLog.length > 0 ? `
-<!-- HISTORY LIST -->
-<div class="sec-head" style="margin-bottom:12px">Recent entries</div>
-<div class="card" style="margin-bottom:24px">
-  ${sleepLog.slice(0, 14).map(e => `
-  <div style="display:flex;align-items:center;justify-content:space-between;padding:12px 0;border-bottom:1px solid var(--border)">
-    <div>
-      <div style="font-size:14px;font-weight:500">${e.date} <span style="font-size:13px;color:var(--text-3);margin-left:4px">${e.bedtime || "—"} → ${e.wakeTime || "—"}</span></div>
-      <div class="muted fs11" style="margin-top:3px">${_fmtDuration(e.durationHours)} · ${e.feeling ? `${FEELINGS[e.feeling-1] || ''} ${FEELING_LABELS[e.feeling-1] || ""}` : e.from === 'apple' ? 'from Apple Health' : ''}${e.notes ? ' · ' + e.notes.slice(0,40) : ''}</div>
-    </div>
-    <div style="display:flex;align-items:center;gap:8px">
-      <span class="tag ${_scoreTag(e.score)}">${e.score}</span>
-      <button class="btn-remove" onclick="deleteSleepEntry(${e.id})" title="Remove">✕</button>
-    </div>
-  </div>`).join('')}
-</div>
-` : `
-<div class="card tc" style="padding:40px;margin-bottom:24px">
-  <div style="font-size:36px;margin-bottom:12px">🌙</div>
-  <div class="dim fs13">No sleep logged yet. Add your first entry above.</div>
-</div>
-`}
-`;
+  const log = state.sleepLog, e = log.find((x) => x.date && mins(x)) || log[0];
+  if (!e) return `${pageHeader('Sleep')}<section class="card empty-next"><p>Write down when you went to bed and got up, and this shows how long you sleep, your usual bedtime and how a week compares with your goal.</p><button class="btn btn-fire" onclick="sleepEdit()">Log sleep</button></section>`;
+  const all = byDay(), two = fortnight(all), n = two.filter((d) => d.v).length, done = e.date === localDateStr();
+  return `${pageHeader('Sleep')}
+<div class="dy-cols"><div class="dy-col">
+<section class="card dy-hero"><div class="dy-when"><h2>${nightWord(e.date)}</h2><span class="tag">Score ${Math.round(e.score) || 0}</span></div>
+  <div class="big-n">${spanWord(mins(e))}</div><p>${[timesText(e), feelText(e)].filter(Boolean).join(' · ')}</p>
+  ${done ? `<button class="btn btn-secondary btn-lg w100" onclick="sleepEdit(${e.id})">Edit last night</button><button class="sec-link dy-other" onclick="sleepEdit()">Log another night</button>` : '<button class="btn btn-fire btn-lg w100" onclick="sleepEdit()">Log sleep</button>'}</section>
+${n >= 3 ? factsHTML(all, two) : ''}</div>
+${n >= 3 ? `<section class="card dy-chart"><div class="card-head"><h2>Fourteen nights</h2><button class="sec-link" onclick="sleepGoal()">Goal ${spanWord(goalH() * 60)}</button></div><div class="chart-wrap"><canvas id="sleep-chart" role="img" aria-label="Hours slept, last fourteen nights"></canvas></div></section>` : ''}</div>
+${monthsHTML()}`;
 }
+function factsHTML(all, two) {
+  const had = two.filter((d) => d.v), avg = had.reduce((a, d) => a + d.v, 0) / had.length * 60, bed = usual('bedtime');
+  const week = had.filter((d) => d.date >= daysBack((new Date().getDay() + 6) % 7)), off = Math.round(week.reduce((a, d) => a + d.v * 60 - goalH() * 60, 0) / 5) * 5;
+  const facts = [[spanWord(avg), 'Average a night'], bed && [clockWord(bed), 'Usual bedtime'], week.length && [Math.abs(off) < 15 ? 'On goal' : `${spanWord(Math.abs(off))} ${off < 0 ? 'under' : 'over'}`, `Goal, ${week.length} ${week.length === 1 ? 'night' : 'nights'} this week`]].filter(Boolean);
+  return `<section class="card dy-facts">${facts.map(([v, l]) => `<div><b>${v}</b><span>${l}</span></div>`).join('')}</section>`;
+}
+const rowHTML = (e) => `<button class="ex-row" onclick="sleepEdit(${e.id})"><span class="ex-row-main"><span class="ex-row-name">${nightWord(e.date)}</span><span class="ex-row-sub">${[timesText(e), feelText(e)].filter(Boolean).join(' · ') || 'Times not known'}</span>${e.notes ? `<span class="ex-row-sub log-note">${esc(e.notes)}</span>` : ''}</span><span class="ex-row-n"><b>${mins(e) ? spanWord(mins(e)) : '–'}</b></span></button>`;
+function months() { const by = new Map(); for (const e of state.sleepLog) { const k = e.date ? e.date.slice(0, 7) : ''; if (!by.has(k)) by.set(k, []); by.get(k).push(e); } return by; }
+function monthsHTML() {
+  return [...months()].map(([k, l], i) => { const on = _open[k] ?? i < 1, had = l.filter(mins);
+    return `<details class="card list-card hist-m dy-list" ${on ? 'open' : ''} ontoggle="sleepMonth(this, '${k}')"><summary><h2>${k ? new Date(`${k}-15T12:00`).toLocaleDateString([], { month: 'long', year: 'numeric' }) : 'No date'}</h2><span>${l.length} ${l.length === 1 ? 'night' : 'nights'}${had.length ? ` · ${spanWord(had.reduce((a, e) => a + mins(e), 0) / had.length)} average` : ''}</span></summary><div>${on ? l.map(rowHTML).join('') : ''}</div></details>`; }).join('');
+}
+window.sleepMonth = (el, k) => { _open[k] = el.open; const box = el.querySelector('div'); if (el.open && !box.childElementCount) box.innerHTML = (months().get(k) || []).map(rowHTML).join(''); };
 
 export function scheduleSleepCharts() {
   setTimeout(() => {
-    if (state.sleepLog.length >= 3) {
-      initSleepBarChart('sleep-bar-chart', state.sleepLog);
-    }
+    if (!document.getElementById('sleep-chart')) return;
+    const days = fortnight(byDay()), at = days.findLast((d) => d.v);
+    if (at) initDailyChart('sleep-chart', days, { goal: goalH(), fmt: (v) => spanWord(v * 60), tick: (v) => `${v}h`, note: nightWord(at.date) });
   }, 0);
 }
 
-// ── GLOBAL HANDLERS ──
-
-window.setSleepQuality = (n) => {
-  _sleepQuality = n;
-  const stars = document.querySelectorAll('#sleep-quality-stars button');
-  stars.forEach((btn, i) => { btn.style.opacity = i < n ? '1' : '0.3'; });
+// ── ONE NIGHT ───────────────────────────────────────────────────────────────
+let N = null;   // the night in the sheet: { id, feeling, quality }
+const chips = (l, now, k) => l.map((t, i) => `<button type="button" class="seg-btn${now === i + 1 ? ' active' : ''}" aria-pressed="${now === i + 1}" onclick="sleepPick('${k}', ${i + 1})">${t}</button>`).join('');
+window.sleepEdit = (id = null) => {
+  const e = state.sleepLog.find((x) => x.id === id) || null, had = new Set(state.sleepLog.map((x) => x.date));
+  // Opened again after last night is in: the latest night of the week still missing.
+  const day = e ? e.date || localDateStr() : [0, 1, 2, 3, 4, 5, 6].map(daysBack).find((d) => !had.has(d)) || localDateStr();
+  N = { id: e?.id ?? null, feeling: Math.round(e?.feeling) || null, quality: Math.round(e?.quality) || null };
+  const bed = e ? e.bedtime || '' : usual('bedtime') || '23:00', wake = e ? e.wakeTime || '' : usual('wakeTime') || '07:00';
+  sheet({ id: 'sleep-one', title: e ? 'Edit this night' : 'Log sleep', onClose: () => { N = null; }, body: `<div oninput="sleepLength()">
+    <div class="pa-form dy-pair"><label class="pa-f"><span>Went to bed</span><input class="input" type="time" id="sl-bed" value="${bed.padStart(bed && 5, '0')}"></label><label class="pa-f"><span>Got up</span><input class="input" type="time" id="sl-wake" value="${wake.padStart(wake && 5, '0')}"></label></div>
+    <p class="dy-long" id="sl-long" aria-live="polite"></p><p class="pa-bad" id="sl-bad" role="alert"></p>
+    <h3 class="brief-h">How did you feel?</h3><div class="snd-chips" id="sl-feeling" role="group" aria-label="How did you feel?">${chips(FEELINGS, N.feeling, 'feeling')}</div>
+    <details class="dy-more" ${e ? 'open' : ''}><summary>More: another day, how well, notes</summary>
+      <label class="pa-f"><span>Got up on</span><input class="input" type="date" id="sl-day" max="${localDateStr()}" value="${day}"></label>
+      <h3 class="brief-h">How well did you sleep?</h3><div class="snd-chips" id="sl-quality" role="group" aria-label="How well did you sleep?">${chips(QUALITY, N.quality, 'quality')}</div>
+      <label class="pa-f"><span>Notes</span><textarea class="input" id="sl-notes" rows="2" maxlength="500">${esc(e?.notes || '')}</textarea></label>
+      <p class="dim fs13">The score, out of 100, is how long, how well, and how close to your other nights.</p></details></div>
+    ${e ? '<button class="set-link pa-del" onclick="sleepDelete()">Delete this night</button>' : ''}`,
+    foot: '<button class="btn btn-fire btn-lg w100" onclick="sleepSave()">Save</button>' });
+  window.sleepLength();
+};
+const val = (id) => document.getElementById(id)?.value ?? '';
+window.sleepPick = (k, n) => { if (!N) return; N[k] = N[k] === n ? null : n; cue('select'); document.querySelectorAll(`#sl-${k} button`).forEach((b, i) => { b.classList.toggle('active', N[k] === i + 1); b.setAttribute('aria-pressed', N[k] === i + 1); }); };
+window.sleepLength = () => {
+  const el = document.getElementById('sl-long'); if (!el) return; document.getElementById('sl-bad').textContent = '';
+  const [a, b] = [val('sl-bed'), val('sl-wake')].map((t) => { const m = /^(\d\d):(\d\d)/.exec(t); return m ? m[1] * 60 + +m[2] : null; }), day = val('sl-day'), was = state.sleepLog.find((e) => e.id === N?.id);
+  const kept = was && was.bedtime === val('sl-bed') && was.wakeTime === val('sl-wake') || was && !val('sl-bed') && !val('sl-wake');
+  const long = kept ? mins(was) : a == null || b == null || a === b ? 0 : (b - a + 1440) % 1440, other = state.sleepLog.some((e) => e.date === day && e.id !== N?.id);
+  el.innerHTML = `<b>${long ? spanWord(long) : '–'}</b> ${day === localDateStr() ? 'up today' : day ? `up ${dayWord(day).replace('Yesterday', 'yesterday')}` : ''}${other ? '. There is a night on this day already, and this adds to it' : ''}`;
+};
+window.sleepSave = () => {
+  if (!N) return;
+  const bed = val('sl-bed').slice(0, 5), wake = val('sl-wake').slice(0, 5), day = val('sl-day'), was = state.sleepLog.find((e) => e.id === N.id);
+  const bad = (t, id) => { const f = document.getElementById(id); f?.closest('details')?.setAttribute('open', ''); document.getElementById('sl-bad').textContent = t; f?.focus(); cue('error'); };
+  const blank = !bed && !wake && was && !was.bedtime && !was.wakeTime;            // it never had times: they stay unknown
+  if (!blank && (!bed || !wake)) return bad('Enter both times.', bed ? 'sl-wake' : 'sl-bed');
+  if (!blank && bed === wake) return bad('Those two times are the same.', 'sl-wake');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || day > localDateStr() || day < '1990-01-01') return bad('Pick a day up to today.', 'sl-day');
+  const e = { date: day, quality: N.quality || undefined, feeling: N.feeling || undefined, notes: cleanText(val('sl-notes').trim(), 500) };
+  if (!blank) Object.assign(e, { bedtime: bed, wakeTime: wake });
+  const undo = was ? updateSleepEntry(was.id, e) : addSleepEntry(e);
+  window.closeSheet('sleep-one'); cue('select'); refresh();
+  toast(was ? 'Night changed' : 'Sleep logged', { type: 'green', action: { label: 'Undo', fn: () => { if (was) undo?.(); else removeSleepEntry(undo.id); refresh(); } } });
+};
+window.sleepDelete = () => {
+  const undo = N && removeSleepEntry(N.id); if (!undo) return;
+  window.closeSheet('sleep-one'); cue('select'); refresh();
+  toast('Night deleted', { action: { label: 'Undo', fn: () => { undo(); refresh(); } } });
 };
 
-window.setSleepFeeling = (n) => {
-  _sleepFeeling = n;
-  const btns = document.querySelectorAll('#sleep-feeling-btns button');
-  btns.forEach((btn, i) => {
-    btn.style.borderColor = i + 1 === n ? 'var(--fire)' : 'var(--border)';
-    btn.style.background  = i + 1 === n ? 'var(--fire-dim)' : 'var(--bg-2)';
-  });
-};
-
-window.logSleep = () => {
-  const bedtime = document.getElementById('sleep-bed')?.value;
-  const wakeTime = document.getElementById('sleep-wake')?.value;
-  const date = document.getElementById('sleep-date')?.value || _todayStr();
-  const notes = document.getElementById('sleep-notes')?.value?.trim() || '';
-
-  if (!bedtime || !wakeTime) {
-    toast('Enter a bedtime and a wake time.', { type: 'danger' });
-    return;
-  }
-  // Equal times compute to 0h, which was logged as a night of no sleep and
-  // dragged every average and the debt figure with it.
-  if (bedtime === wakeTime) {
-    toast('Bedtime and wake time are the same — check the times.', { type: 'danger' });
-    document.getElementById('sleep-wake')?.classList.add('input-error');
-    setTimeout(() => document.getElementById('sleep-wake')?.classList.remove('input-error'), 400);
-    return;
-  }
-
-  addSleepEntry({ date, bedtime, wakeTime, quality: _sleepQuality, feeling: _sleepFeeling, notes });
-  _sleepQuality = 3;
-  _sleepFeeling = 3;
-  _refreshSleepPage();
-};
-
-window.deleteSleepEntry = (id) => {
-  removeSleepEntry(id);
-  _refreshSleepPage();
-};
-
-function _refreshSleepPage() {
-  const el = document.getElementById('page-sleep');
-  if (!el) return;
-  el.innerHTML = renderSleep();
-  scheduleSleepCharts();
-}
+// ── THE GOAL ────────────────────────────────────────────────────────────────
+window.sleepGoal = () => sheet({ id: 'sleep-goal', title: 'Sleep goal', width: 400, body: `<p class="dim fs14">The line on the chart, and what your week is compared with.</p><div class="dy-goal" role="group" aria-label="Hours a night">${goalStep()}</div>`,
+  foot: '<button class="btn btn-fire btn-lg w100" onclick="closeSheet(\'sleep-goal\')">Done</button>', onClose: refresh });
+const goalStep = () => `<div class="pl-step"><button aria-label="Less" onclick="sleepGoalBy(-0.25)" ${goalH() <= 4 ? 'disabled' : ''}>−</button><b aria-live="polite">${spanWord(goalH() * 60)}</b><button aria-label="More" onclick="sleepGoalBy(0.25)" ${goalH() >= 12 ? 'disabled' : ''}>+</button></div>`;
+window.sleepGoalBy = (by) => { state.settings.sleepGoal = Math.min(12, Math.max(4, goalH() + by)); save(); cue('select'); const el = document.querySelector('.dy-goal'); el.innerHTML = goalStep(); el.querySelectorAll('button')[by < 0 ? 0 : 1].focus(); };

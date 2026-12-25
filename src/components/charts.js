@@ -311,98 +311,25 @@ export function initVolumeBarChart(canvasId, labels, data, unitLabel = 'lbs') {
   chartInstances.set(canvasId, chart);
 }
 
-// ── MACRO DONUT CHART ──
-export function initMacroDonut(canvasId, { protein, carbs, fat }) {
+// ── DAILY BARS ──
+// Sleep and food, a bar a day against a dashed goal. `days` run oldest first,
+// null where nothing was logged, so a gap stays a gap.
+export function initDailyChart(canvasId, days, { fmt, tick, note, goal = null, color = 'fire' }) {
   ensureDefaults();
   if (!window.Chart) return;
   destroyIfExists(canvasId);
-
-  const canvas = document.getElementById(canvasId);
-  if (!canvas) return;
-
-  const chart = new Chart(canvas, {
-    type: 'doughnut',
-    data: {
-      labels: ['Protein', 'Carbs', 'Fat'],
-      datasets: [{
-        // Nothing eaten yet: an empty track, so the ring is still there.
-        data: protein + carbs + fat > 0 ? [protein * 4, carbs * 4, fat * 9] : [1],
-        backgroundColor: protein + carbs + fat > 0 ? [COLORS.fire, COLORS.green, COLORS.steel] : [COLORS.bg2],
-        borderColor: COLORS.bg,
-        borderWidth: 3,
-        hoverOffset: 4,
-      }],
-    },
-    options: {
-      responsive: true,
-      maintainAspectRatio: false,
-      cutout: '80%',
-      plugins: {
-        legend: { display: protein + carbs + fat > 0, position: 'bottom', labels: { color: COLORS.text2, padding: 14, font: { size: 11 } } },
-        tooltip: {
-          enabled: protein + carbs + fat > 0,
-          callbacks: {
-            // Fat is 9 kcal/g; `raw / 4 || raw / 9` always took the /4 branch.
-            label: ctx => ` ${ctx.label}: ${Math.round(ctx.raw / (ctx.dataIndex === 2 ? 9 : 4))}g (${Math.round(ctx.raw)} kcal)`,
-          },
-        },
-      },
-    },
-  });
-  chartInstances.set(canvasId, chart);
-}
-
-// ── WEEKLY CALORIE BAR CHART ──
-export function initCalorieChart(canvasId, nutritionLog) {
-  ensureDefaults();
-  if (!window.Chart) return;
-  destroyIfExists(canvasId);
-
-  const canvas = document.getElementById(canvasId);
-  if (!canvas) return;
-
-  const sorted = [...nutritionLog].reverse().slice(-14);
-  const labels = sorted.map(d => {
-    const dt = new Date(d.date + 'T12:00:00');
-    return dayLabel(dt);
-  });
-  const calories = sorted.map(d => d.calories);
-  const targets  = sorted.map(d => d.target?.calories || null);
-
-  const chart = new Chart(canvas, {
+  const canvas = document.getElementById(canvasId); if (!canvas) return;
+  const data = days.map((d) => d.v), goals = days.map((d) => d.goal ?? goal), now = data.findLastIndex((v) => v != null);
+  chartInstances.set(canvasId, new Chart(canvas, {
     type: 'bar',
-    data: {
-      labels,
-      datasets: [
-        {
-          label: 'Calories',
-          data: calories,
-          backgroundColor: COLORS.fire,
-          borderRadius: 5,
-        },
-        {
-          _ref: true, label: 'Target',
-          data: targets,
-          type: 'line',
-          borderColor: COLORS.steel,
-          borderDash: [4, 4],
-          pointRadius: 0,
-          tension: 0,
-          fill: false,
-        },
-      ],
-    },
-    options: {
-      responsive: true,
-      maintainAspectRatio: false,
-      plugins: read({ unit: ' kcal' }),
-      scales: {
-        x: { grid: { display: false } },
-        y: { grid: { color: COLORS.border }, beginAtZero: true },
-      },
-    },
-  });
-  chartInstances.set(canvasId, chart);
+    data: { labels: days.map((d) => dayLabel(d.date)), datasets: [
+      { data, backgroundColor: data.map((_, i) => (i === now ? COLORS[color] : withAlpha(COLORS[color], 0.42))), maxBarThickness: 34 },
+      ...(goals.some(Boolean) ? [{ _ref: true, type: 'line', data: goals, borderColor: COLORS.text3, borderWidth: 1.5, borderDash: [4, 4], pointRadius: 0, pointHoverRadius: 0, fill: false, spanGaps: true }] : []),
+    ] },
+    options: { responsive: true, maintainAspectRatio: false,
+      plugins: read({ fmt: (v) => (v == null ? 'Nothing logged' : fmt(v)), still: data[now], note }),
+      scales: { x: { grid: { display: false } }, y: { grid: { color: COLORS.border }, beginAtZero: true, ticks: { maxTicksLimit: 5, callback: tick } } } },
+  }));
 }
 
 // ── CARDIO DISTANCE BAR CHART ──
@@ -495,60 +422,6 @@ export function initWeeklyFrequencyChart(canvasId, sessions) {
   chartInstances.set(canvasId, chart);
 }
 
-// ── SLEEP DURATION BAR CHART ──
-export function initSleepBarChart(canvasId, sleepLog) {
-  ensureDefaults();
-  if (!window.Chart) return;
-  destroyIfExists(canvasId);
-  const canvas = document.getElementById(canvasId);
-  if (!canvas) return;
-
-  const sorted = [...sleepLog].reverse().slice(-30);
-  const labels = sorted.map(e => {
-    const dt = new Date(e.date + 'T12:00');
-    return dayLabel(dt);
-  });
-  const durations = sorted.map(e => e.durationHours);
-  const colors = sorted.map(e =>
-    e.score >= 80 ? COLORS.green + 'cc' :
-    e.score >= 60 ? COLORS.ember + 'cc' : COLORS.fire
-  );
-
-  const chart = new Chart(canvas, {
-    type: 'bar',
-    data: {
-      labels,
-      datasets: [
-        {
-          label: 'Duration (h)',
-          data: durations,
-          backgroundColor: colors,
-        },
-        {
-          _ref: true, label: '8h target',
-          data: sorted.map(() => 8),
-          type: 'line',
-          borderColor: COLORS.steel,
-          borderDash: [4, 4],
-          pointRadius: 0,
-          tension: 0,
-          fill: false,
-        },
-      ],
-    },
-    options: {
-      responsive: true,
-      maintainAspectRatio: false,
-      plugins: read({ unit: ' h', dec: 1 }),
-      scales: {
-        x: { grid: { display: false } },
-        y: { grid: { color: COLORS.border }, beginAtZero: true, ticks: { callback: v => v + 'h' } },
-      },
-    },
-  });
-  chartInstances.set(canvasId, chart);
-}
-
 // ── ACTIVITY STACKED BAR CHART ──
 export function initActivityStackedBar(canvasId, activityLog) {
   const palette = [COLORS.fire, COLORS.steel, COLORS.green, COLORS.ember, COLORS.text2, COLORS.text3];
@@ -598,43 +471,6 @@ export function initActivityStackedBar(canvasId, activityLog) {
       scales: {
         x: { stacked: true, grid: { display: false } },
         y: { stacked: true, grid: { color: COLORS.border }, beginAtZero: true, ticks: { callback: v => v + 'm' } },
-      },
-    },
-  });
-  chartInstances.set(canvasId, chart);
-}
-
-// ── MACRO STACKED BAR CHART ──
-export function initMacroStackedChart(canvasId, nutritionLog) {
-  ensureDefaults();
-  if (!window.Chart) return;
-  destroyIfExists(canvasId);
-  const canvas = document.getElementById(canvasId);
-  if (!canvas) return;
-
-  const last7 = [...nutritionLog].reverse().slice(-7);
-  const labels = last7.map(d => {
-    const dt = new Date(d.date + 'T12:00');
-    return ['Su','Mo','Tu','We','Th','Fr','Sa'][dt.getDay()];
-  });
-
-  const chart = new Chart(canvas, {
-    type: 'bar',
-    data: {
-      labels,
-      datasets: [
-        { label: 'Protein', data: last7.map(d => d.protein || 0), backgroundColor: COLORS.fire, borderRadius: 2 },
-        { label: 'Carbs',   data: last7.map(d => d.carbs   || 0), backgroundColor: COLORS.green + 'cc', borderRadius: 2 },
-        { label: 'Fat',     data: last7.map(d => d.fat     || 0), backgroundColor: COLORS.steel + 'cc', borderRadius: 2 },
-      ],
-    },
-    options: {
-      responsive: true,
-      maintainAspectRatio: false,
-      plugins: read({ unit: ' g', title: (i) => dayLabel(last7[i].date) }),
-      scales: {
-        x: { stacked: true, grid: { display: false } },
-        y: { stacked: true, grid: { color: COLORS.border }, beginAtZero: true, ticks: { callback: v => v + 'g' } },
       },
     },
   });
