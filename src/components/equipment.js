@@ -1,165 +1,83 @@
 // ═══════════════════════════════════════════
-//   FITNESS FORGE — Equipment-Specific Workouts
-//   Pick exactly the gear you have → get a
-//   full-body session filtered to it, with
-//   auto-progressed targets. Save gym profiles.
+//   FITNESS FORGE — Equipment
+//   Say where you are or what you have, and there is a full-body session for
+//   it. Saved gyms are kept here and used all over the app.
 // ═══════════════════════════════════════════
 
-import { state, getOwnedItems, saveGymProfile, setActiveGym, deleteGymProfile, renameGymProfile, formatWeight } from '../store.js';
-import { EQUIP_ITEMS, LOCATION_PRESETS, MUSCLE_GROUPS, EXERCISES, getExercisesForItems, isStrengthExercise, goalsOf } from '../data/exercises.js';
+import { state, save, getOwnedItems, saveGymProfile, setActiveGym, deleteGymProfile, renameGymProfile } from '../store.js';
+import { EQUIP_ITEMS, LOCATION_PRESETS, MUSCLE_GROUPS, getExercisesForItems, isStrengthExercise, goalsOf } from '../data/exercises.js';
 import { buildFullBodyOverload, OVERLOAD_VARIANTS } from '../engine/generator.js';
-import { suggestNextSet } from '../engine/overload.js';
-import { muscleFigure } from './analytics.js';
-import { exListHTML, sessionBriefHTML, sessionStatsHTML, fitNoteHTML, fitToday, forLogger, perHand } from './session-view.js';
-import { sectionHead, icon, sure } from './ui.js';
+import { fitToday, forLogger } from './session-view.js';
+import { abcHTML, readyCardHTML } from './overload-mode.js';
+import { pageHeader, icon, sheet, toast } from './ui.js';
+import { cue } from './feedback.js';
 
-// Session-local selection (seeded from the active gym profile / onboarding preset).
-let _owned = new Set(getOwnedItems());
-let _variant = 0;
-let _plan = null;
+const KNOWN = new Set(EQUIP_ITEMS.map((i) => i.id));
+const attr = (x) => String(x ?? '').replace(/&/g, '&amp;').replace(/[<>]/g, '').replace(/"/g, '&quot;');
+let _try = null;        // a kit looked at without saving it; null is the gym in use
+let _variant = 0, _plan = null;
+const gym = () => (_try ? null : (state.gymProfiles || []).find((g) => g.id === state.activeGymId) || null);
+const kit = () => new Set((_try || getOwnedItems()).filter((i) => KNOWN.has(i)));
+const same = (a, b) => { const x = new Set(a), y = new Set(b); return x.size === y.size && [...x].every((i) => y.has(i)); };
 
-function rebuild() {
-  const p = state.profile || {};
-  const level = p.level || 'intermediate';
-  const goal  = goalsOf(p);
-  const phase = state.currentPhase || 1;
-  _plan = buildFullBodyOverload(_owned, level, goal, phase, _variant);
+function plan(force = false) {
+  const p = state.profile || {}, own = kit(), key = [_variant, state.currentPhase, p.level, goalsOf(p), [...own].sort()].join('|');
+  if (force || _plan?.key !== key) _plan = { key, list: buildFullBodyOverload(own, p.level || 'intermediate', goalsOf(p), state.currentPhase || 1, _variant) };
+  return _plan.list;
 }
-
-function targetLine(ex) {
-  const sug = suggestNextSet(ex.id, ex.reps, state.sessions || [], state.profile || {});
-  const reps = sug.reps != null ? sug.reps : ex.reps;
-  const load = sug.isBodyweight ? `${reps} reps`
-    : (sug.weight != null ? `${formatWeight(sug.weight)}${perHand(EXERCISES[ex.id]) ? '/hand' : ''} × ${reps}` : `~${reps} reps`);
-  const tag = sug.isColdStart ? 'start' : (sug.isBodyweight ? 'bodyweight' : 'target');
-  return { load, tag, why: sug.rationale || '' };
-}
+const andList = (l) => l.join(', ').replace(/, ([^,]*)$/, ' and $1');
+const kitText = (own) => { const l = EQUIP_ITEMS.filter((i) => own.has(i.id)).map((i) => i.label.toLowerCase()); const t = !l.length ? 'no equipment' : l.length === EQUIP_ITEMS.length ? 'everything in a full gym' : l.length > 4 ? `${l.slice(0, 3).join(', ')} and ${l.length - 3} more` : andList(l); return t[0].toUpperCase() + t.slice(1); };
 
 export function renderEquipment() {
-  if (!_plan) rebuild();
-  const p = state.profile || {};
-  const level = p.level || 'intermediate';
-
-  // coverage across the 12 groups given the owned items
-  const cov = {};
-  // Count only real strength movements — the public-domain library brought in
-  // stretches, mobility drills and cardio machines, and counting those made a
-  // thin kit look better covered than it is.
-  MUSCLE_GROUPS.forEach(g => {
-    cov[g.id] = getExercisesForItems(g.id, _owned, level).filter(isStrengthExercise).length;
-  });
-  const hit = Object.values(cov).filter(c => c > 0).length;
-
-  const presetChips = LOCATION_PRESETS.map(loc => {
-    const on = sameSet(loc.items, _owned);
-    return `<button class="eq-chip${on ? ' on' : ''}" onclick="equipPreset('${loc.id}')"><span class="eq-ic">${icon(loc.icon)}</span>${loc.label}</button>`;
-  }).join('');
-
-  const itemChips = EQUIP_ITEMS.map(it => {
-    const on = _owned.has(it.id);
-    return `<button class="eq-chip${on ? ' on' : ''}" onclick="equipToggle('${it.id}')"><span class="eq-ic">${icon(it.icon)}</span>${it.label}</button>`;
-  }).join('');
-
-  const coverageGrid = MUSCLE_GROUPS.map((g) => `<div class="mt ${cov[g.id] ? '' : 'is-none'}">${muscleFigure(g.id, cov[g.id] ? 'var(--fire)' : 'var(--body-muscle)')}<span class="mt-name">${g.label}</span><span class="mt-note">${cov[g.id] || 'None'}</span></div>`).join('');
-
-  const fit = fitToday(_plan, { place: false }), session = fit.list;
-  const exercisesJson = JSON.stringify(forLogger(session)).replace(/'/g, '&#39;');
-
-  // Saved profiles could be created and switched but never renamed or
-  // removed — the handlers existed with no button wired to them.
-  const activeGym = state.gymProfiles.find(gp => gp.id === state.activeGymId);
-  const profilesRow = state.gymProfiles.length ? `
-    <div class="flex f-wrap gap-2 mt-3" style="align-items:center">
-      ${state.gymProfiles.map(gp => `
-        <button class="eq-chip${gp.id === state.activeGymId ? ' on' : ''}" onclick="equipLoadProfile(${Number(gp.id)})" title="${gp.items.length} items">${gp.name}</button>
-      `).join('')}
-      ${activeGym ? `
-        <button class="btn btn-ghost btn-sm" onclick="equipRenameProfile(${Number(activeGym.id)})" title="Rename ${activeGym.name}">✎ Rename</button>
-        <button class="btn btn-danger btn-sm" onclick="equipDeleteProfile(${Number(activeGym.id)})" title="Delete ${activeGym.name}">🗑 Delete</button>` : ''}
-    </div>` : '';
-
-  return `
-<div class="page-header">
-  <div class="label mb-2">Equipment Workout</div>
-  <h1 class="display page-title">Train with what you have</h1>
-  <div class="page-sub">Pick your gear — every exercise shown is one you can actually do.</div>
-</div>
-
-${sectionHead('Quick setups')}
-<div class="eq-grid mb-4">${presetChips}</div>
-
-${sectionHead('Your equipment')}
-<div class="eq-grid">${itemChips}</div>
-<div class="flex f-wrap gap-2 mt-4">
-  <button class="btn btn-ghost btn-sm" onclick="equipSaveProfile()">💾 Save as Gym Profile</button>
-  ${profilesRow ? '<span class="dim fs11" style="align-self:center">Saved:</span>' : ''}
-</div>
-${profilesRow}
-
-${sectionHead('Session')}
-<div class="flex f-wrap gap-2 mb-4" style="align-items:center">
-  <span class="label" style="margin-right:4px">Variant:</span>
-  ${OVERLOAD_VARIANTS.map((v, i) => `<button class="seg-btn${i === _variant ? ' active' : ''}" onclick="equipVariant(${i})">${v.key}</button>`).join('')}
-  <button class="btn btn-ghost btn-sm" style="margin-left:auto" onclick="equipShuffle()">🔀 Shuffle</button>
-</div>
-
-<div class="card wo-card">
-  <div class="card-head"><h2>Full body ${OVERLOAD_VARIANTS[_variant].key}</h2></div>
-  ${session.length ? `${sessionStatsHTML(session)}
-  ${fitNoteHTML(fit)}
-  <button class="btn btn-fire btn-lg w100" onclick='window.equipStart(${exercisesJson})'>Start workout</button>
-  ${sessionBriefHTML(session)}
-  ${exListHTML(session, (ex) => { const t = targetLine(ex); return { below: t.load, extra: t.tag === 'target' ? t.why : '' }; })}` : '<div class="dim tc" style="padding:24px">Select some equipment above to build a session.</div>'}
-</div>
-
-${sectionHead('Coverage with this equipment')}
-<div class="page-sub mb-3" style="margin-top:-8px">${hit}/${MUSCLE_GROUPS.length} muscle groups, with how many exercises each has</div>
-<div class="mt-grid">${coverageGrid}</div>
-`;
-}
-
-// ── helpers ──
-function sameSet(arr, set) {
-  return arr.length === set.size && arr.every(i => set.has(i));
+  const own = kit(), on = gym(), gyms = state.gymProfiles || [], level = state.profile?.level || 'intermediate';
+  const chip = (is, label, call) => `<button class="seg-btn${is ? ' active' : ''}" aria-pressed="${is}" onclick="${call}">${label}</button>`;
+  // The one in use is brought into view the first time the page is drawn.
+  requestAnimationFrame(() => { const row = document.getElementById('eq-spots'), a = row?.querySelector('.active'); if (a && !row.dataset.at) { row.dataset.at = '1'; if (!row.scrollLeft) row.scrollLeft = a.offsetLeft - row.clientWidth + a.offsetWidth + 16; } });
+  const spots = gyms.map((g) => chip(on?.id === g.id, attr(g.name) || 'My gym', `equipLoadProfile(${Number(g.id)})`))
+    .concat(LOCATION_PRESETS.map((l) => chip(!on && same(l.items, own), l.label, `equipPreset('${l.id}')`)));
+  const fit = fitToday(plan(), { place: false });
+  const cannot = MUSCLE_GROUPS.filter((g) => !getExercisesForItems(g.id, own, level).some(isStrengthExercise)).map((g) => g.label.toLowerCase());
+  return `${pageHeader('Equipment', { sub: 'A full-body session from what you have' })}
+<div class="chip-line" id="eq-spots" role="group" aria-label="Where you train">${spots.join('')}</div>
+<div class="eq-now"><p>${kitText(own)}</p><button class="sec-link" onclick="equipEdit()">Edit kit</button></div>
+${abcHTML(_variant, 'equipVariant')}
+${fit.list.length ? readyCardHTML(fit, 'equipStart()', { other: 'equipShuffle()' }) : '<section class="card empty-next"><p class="fs14">There is no session for this kit yet. Add something to it.</p><button class="btn btn-fire" onclick="equipEdit()">Edit kit</button></section>'}
+${cannot.length ? `<p class="dim fs14 eq-cannot">This kit cannot train ${andList(cannot)}.</p>` : ''}`;
 }
 function rerender() {
-  const el = document.getElementById('page-equipment');
-  if (el) el.innerHTML = renderEquipment();
+  const el = document.getElementById('page-equipment'); if (!el) return;
+  const x = document.getElementById('eq-spots')?.scrollLeft || 0; el.innerHTML = renderEquipment(); document.getElementById('eq-spots').scrollLeft = x;
 }
 
-// ── window handlers ──
-window.equipToggle = (id) => { _owned.has(id) ? _owned.delete(id) : _owned.add(id); rebuild(); rerender(); };
-window.equipPreset = (locId) => {
-  const loc = LOCATION_PRESETS.find(l => l.id === locId);
-  if (loc) { _owned = new Set(loc.items); rebuild(); rerender(); }
+// ── EDIT KIT ────────────────────────────────────────────────────────────────
+// A saved gym changes as it is ticked; anything else can be kept as a new one.
+const editBody = () => { const own = kit(), g = gym();
+  return `${g ? `<label class="eq-name">Name<input class="input" id="eq-name" value="${attr(g.name)}" maxlength="40" onchange="equipRenameProfile(${Number(g.id)}, this.value)"></label>` : ''}
+  <h3 class="brief-h">What you have</h3><div class="eq-kit" role="group" aria-label="What you have">${EQUIP_ITEMS.map((i) => { const on = own.has(i.id); return `<button class="eq-item${on ? ' is-on' : ''}" aria-pressed="${on}" onclick="equipToggle('${i.id}')">${icon(i.icon)}<span>${i.label}</span><i>${on ? '✓' : ''}</i></button>`; }).join('')}</div>
+  ${g ? `<button class="quiet-danger" onclick="equipDeleteProfile(${Number(g.id)})">Delete this gym</button>`
+    : `<form class="eq-save" onsubmit="event.preventDefault();equipSaveProfile(this.elements.n.value)"><label for="eq-new">Keep it as a gym</label><div><input class="input" id="eq-new" name="n" maxlength="40" placeholder="Home, work, travel" enterkeyhint="done"><button class="btn btn-secondary">Save</button></div><p class="dim fs13">The rest of the app then suggests only what you can do there.</p></form>`}`; };
+const redrawEdit = () => { const b = document.querySelector('#eq-edit .modal-body'); if (!b) return; const y = b.scrollTop, at = document.activeElement?.getAttribute?.('onclick'), typed = document.getElementById('eq-new')?.value; b.innerHTML = editBody(); b.scrollTop = y; const i = document.getElementById('eq-new'); if (i && typed) i.value = typed; if (at) [...b.querySelectorAll('button')].find((x) => x.getAttribute('onclick') === at)?.focus({ preventScroll: true }); };
+window.equipEdit = () => sheet({ id: 'eq-edit', title: 'Edit kit', body: editBody(), foot: '<button class="btn btn-fire btn-lg w100" onclick="closeSheet(\'eq-edit\')">Done</button>' });
+window.equipToggle = (id) => {
+  if (!KNOWN.has(id)) return;
+  const own = kit(), g = gym(); if (!own.delete(id)) own.add(id);
+  if (g) { g.items = [...own]; save(); } else _try = [...own];
+  cue('select'); rerender(); redrawEdit();
 };
-window.equipVariant = (i) => { _variant = i; rebuild(); rerender(); };
-window.equipShuffle = () => { rebuild(); rerender(); };
-window.equipSaveProfile = () => {
-  const name = prompt('Name this gym setup (e.g. Home, Commercial Gym, Travel):');
-  if (name == null) return;
-  saveGymProfile(name.trim() || 'My Gym', [..._owned]);
-  rerender();
+window.equipSaveProfile = (name) => {
+  saveGymProfile(String(name || '').trim() || `Gym ${(state.gymProfiles || []).length + 1}`, [...kit()]);
+  _try = null; window.closeSheet('eq-edit'); rerender(); toast('Saved. The app now goes by this gym');
 };
-window.equipLoadProfile = (id) => {
-  const gp = state.gymProfiles.find(p => p.id === id);
-  if (gp) { setActiveGym(id); _owned = new Set(gp.items); rebuild(); rerender(); }
+window.equipRenameProfile = (id, name) => { if (renameGymProfile(id, String(name || '').trim())) rerender(); };
+window.equipDeleteProfile = (id) => {
+  const i = state.gymProfiles.findIndex((g) => g.id === id), g = state.gymProfiles[i], was = state.activeGymId; if (!g) return;
+  window.closeSheet('eq-edit'); deleteGymProfile(id); rerender();
+  toast(`${new DOMParser().parseFromString(g.name, 'text/html').body.textContent} deleted`, { action: { label: 'Undo', fn: () => { state.gymProfiles.splice(i, 0, g); state.activeGymId = was; save(); rerender(); } } });
 };
-window.equipRenameProfile = (id) => {
-  const gp = state.gymProfiles.find(p => p.id === id);
-  if (!gp) return;
-  const name = prompt('Rename this gym setup:', gp.name);
-  if (name == null) return;
-  renameGymProfile(id, name.trim());
-  rerender();
-};
-window.equipDeleteProfile = async (id) => {
-  const gp = state.gymProfiles.find(p => p.id === id);
-  if (!gp || !await sure(`Delete the gym profile "${gp.name}"?`)) return;
-  deleteGymProfile(id);
-  // Fall back to whatever is now active (another profile, or the onboarding kit).
-  _owned = new Set(getOwnedItems()); rebuild(); rerender();
-};
-window.equipStart = (exercises) => {
-  window.startActiveWorkout(`equipment-${_variant}`, `Full Body ${OVERLOAD_VARIANTS[_variant].key}`, exercises, 'strength');
-};
+
+// ── CHOOSING ────────────────────────────────────────────────────────────────
+window.equipPreset = (id) => { const l = LOCATION_PRESETS.find((x) => x.id === id); if (!l) return; _try = l.items.slice(); cue('select'); rerender(); };
+window.equipLoadProfile = (id) => { if (!state.gymProfiles.some((g) => g.id === id)) return; _try = null; setActiveGym(id); cue('select'); rerender(); };
+window.equipVariant = (i) => { _variant = ((i % 3) + 3) % 3; rerender(); document.querySelector('#page-equipment .one-of .active')?.focus({ preventScroll: true }); };
+window.equipShuffle = () => { plan(true); cue('select'); rerender(); };
+window.equipStart = () => window.startActiveWorkout(`equipment-${_variant}`, OVERLOAD_VARIANTS[_variant].label, forLogger(fitToday(plan(), { place: false }).list), 'strength');
