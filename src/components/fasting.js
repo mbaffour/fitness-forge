@@ -1,284 +1,138 @@
 // ═══════════════════════════════════════════
-//   FITNESS FORGE — Fasting Tracker
+//   FITNESS FORGE — Fasting
+//   Log → Fasting: one fast at a time against the clock, a weekly plan of low
+//   days (5:2), and every fast there has been.
 // ═══════════════════════════════════════════
 
-import { state, save, startFast, endFast, cancelFast } from '../store.js';
-import { toast, sure } from './ui.js';
+import { state, save, startFast, endFast, cancelFast, moveFastStart, updateFast, removeFast, nutritionDay, localDateStr } from '../store.js';
+import { pageHeader, sheet, toast, sure, tickMask, dayWord, clockWord, spanWord } from './ui.js';
+import { cue } from './feedback.js';
 
 const PROTOCOLS = [
-  { id: '12:12', label: '12:12', fastHours: 12, eatHours: 12, desc: 'Beginner-friendly. Aligns with natural circadian rhythm.' },
-  { id: '16:8',  label: '16:8',  fastHours: 16, eatHours: 8,  desc: 'Most studied. Best for most people.' },
-  { id: '18:6',  label: '18:6',  fastHours: 18, eatHours: 6,  desc: 'Intermediate. Stronger metabolic benefits.' },
-  { id: '20:4',  label: '20:4',  fastHours: 20, eatHours: 4,  desc: 'Advanced. One large meal + small snack.' },
-  { id: '5:2',   label: '5:2',   fastHours: 0,  eatHours: 0,  weekly: true, desc: 'Fast 2 days/week at 500 cal. Easier long-term.' },
-  { id: 'OMAD',  label: 'OMAD',  fastHours: 23, eatHours: 1,  desc: 'One meal a day. Maximum autophagy.' },
+  { id: '12:12', fastHours: 12 },
+  { id: '16:8',  fastHours: 16 },
+  { id: '18:6',  fastHours: 18 },
+  { id: '20:4',  fastHours: 20 },
+  { id: 'OMAD',  fastHours: 23, name: 'One meal' },
+  { id: '5:2',   fastHours: 0, weekly: true },
 ];
+const R = 108, C = 2 * Math.PI * R, H = 36e5, HOLD = 'fastEndNow';
+let _sel = null, _n = 20;
+const byId = (id) => PROTOCOLS.find((p) => p.id === id);
+const nameOf = (id) => byId(id)?.name || id;
+// The one used last, until another is picked.
+const picked = () => byId(_sel) || (!state.fastingLog.length && state.settings.fasting52Days?.length ? byId('5:2') : byId(state.fastingLog[0]?.protocol)) || byId('16:8');
+const refresh = () => window.refreshCurrentPage?.();
+const small = (w) => w.replace(/^(Today|Yesterday)$/, (x) => x.toLowerCase());
+// "today at 11:00 AM", "tomorrow at …", "Tue, Dec 22 at …"
+const at = (t) => `${localDateStr(new Date(t)) === localDateStr(new Date(Date.now() + 864e5)) ? 'tomorrow' : small(dayWord(t))} at ${clockWord(t)}`;
+const hours = (f) => (Number(f.actualHours) || 0) * 60;
 
-const METABOLIC_PHASES = [
-  { startH: 0,  endH: 4,  label: 'Fed State',          desc: 'Digesting, glucose burning',       color: 'var(--ember)' },
-  { startH: 4,  endH: 8,  label: 'Post-Absorptive',     desc: 'Liver glycogen mobilized',         color: 'var(--steel)' },
-  { startH: 8,  endH: 12, label: 'Glycogen Depleting',  desc: 'Fat oxidation increasing',         color: 'var(--forge-green)' },
-  { startH: 12, endH: 16, label: 'Fat Oxidation',       desc: 'Primary fuel: stored fat',         color: 'var(--fire)' },
-  { startH: 16, endH: 18, label: 'Autophagy Begins',    desc: 'Cellular cleanup initiated',       color: 'var(--fire)' },
-  { startH: 18, endH: 24, label: 'Deep Ketosis',        desc: 'Ketone production elevated',       color: 'var(--fire)' },
-];
-
-let _selectedProtocol = '16:8';
-
-function _getProtocol(id) {
-  return PROTOCOLS.find(p => p.id === id) || PROTOCOLS[1];
-}
-
-function _getElapsedHours() {
-  const fast = state.activeFast;
-  if (!fast) return 0;
-  return (Date.now() - new Date(fast.startTime).getTime()) / 3600000;
-}
-
-function _fmtHMS(hours) {
-  const totalSec = Math.max(Math.round(hours * 3600), 0);
-  const h = Math.floor(totalSec / 3600);
-  const m = Math.floor((totalSec % 3600) / 60);
-  const s = totalSec % 60;
-  return `${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;
-}
-
-function _fmtHM(hours) {
-  const h = Math.floor(Math.max(hours, 0));
-  const m = Math.floor((Math.max(hours, 0) - h) * 60);
-  return `${h}h ${m}m`;
-}
-
-function _renderRing(elapsedHours, totalHours) {
-  const pct = totalHours > 0 ? Math.min(elapsedHours / totalHours, 1) : 0;
-  const r = 90;
-  const circumference = 2 * Math.PI * r;
-  const offset = circumference * (1 - pct);
-  const remaining = Math.max(totalHours - elapsedHours, 0);
-  const remHMS = _fmtHMS(remaining);
-
-  const fast = state.activeFast;
-  const isFasting = !!fast;
-  const isEating  = !isFasting && state.fastingLog.length > 0;
-  const statusLabel = isFasting
-    ? (pct >= 1 ? 'FAST COMPLETE ✓' : 'FASTING 🔥')
-    : 'Eating window';
-  const statusColor = isFasting && pct < 1 ? 'var(--fire)' : isFasting ? 'var(--forge-green)' : 'var(--steel)';
-  const ringColor   = isFasting && pct < 1 ? 'var(--fire)' : isFasting ? 'var(--forge-green)' : 'var(--border)';
-
-  const endTime = fast
-    ? new Date(new Date(fast.startTime).getTime() + totalHours * 3600000).toLocaleTimeString('en-US',{hour:'2-digit',minute:'2-digit'})
-    : '—';
-
-  return `
-<div class="fast-ring-wrap">
-  <div style="display:flex;flex-direction:column;align-items:center;gap:8px">
-    <div class="fast-status" style="color:${statusColor}">${statusLabel}</div>
-    <svg class="fast-ring" viewBox="0 0 200 200" width="220" height="220">
-      <circle cx="100" cy="100" r="${r}" fill="none" stroke="var(--border)" stroke-width="10"/>
-      <circle cx="100" cy="100" r="${r}" fill="none"
-        stroke="${ringColor}" stroke-width="10"
-        stroke-dasharray="${circumference.toFixed(2)}"
-        stroke-dashoffset="${offset.toFixed(2)}"
-        stroke-linecap="round"
-        transform="rotate(-90 100 100)"
-        style="transition:stroke-dashoffset 1s linear"/>
-      <text x="100" y="90" text-anchor="middle" font-family="Archivo, sans-serif" font-size="30" font-weight="700" fill="var(--text)">${remHMS.slice(0,5)}</text>
-      <text x="100" y="112" text-anchor="middle" font-family="Archivo, sans-serif" font-size="13" fill="var(--text-3)">:${remHMS.slice(6)} remaining</text>
-      <text x="100" y="134" text-anchor="middle" font-family="Archivo, sans-serif" font-size="12" fill="var(--text-2)">${Math.round(pct * 100)}% complete</text>
-    </svg>
-    <div style="display:flex;gap:24px;text-align:center;font-family:var(--ff-mono);font-size:13px">
-      <div><div style="color:var(--text-3);margin-bottom:4px">Elapsed</div><div style="color:var(--text)">${_fmtHM(elapsedHours)}</div></div>
-      <div><div style="color:var(--text-3);margin-bottom:4px">Remaining</div><div style="color:var(--text)">${_fmtHM(remaining)}</div></div>
-      <div><div style="color:var(--text-3);margin-bottom:4px">Ends at</div><div style="color:var(--text)">${endTime}</div></div>
-    </div>
-  </div>
-</div>`;
-}
-
-function _renderMetabolicTimeline(elapsedHours) {
-  const totalH = 24;
-  return `
-<div style="margin:20px 0">
-  <div class="label" style="margin-bottom:10px">Metabolic phase</div>
-  <div class="metabolic-timeline">
-    ${METABOLIC_PHASES.map(ph => {
-      const width = ((ph.endH - ph.startH) / totalH * 100).toFixed(1);
-      const isCurrent = elapsedHours >= ph.startH && elapsedHours < ph.endH;
-      return `
-      <div class="met-phase${isCurrent ? ' current' : ''}"
-        style="width:${width}%;background:${isCurrent ? ph.color : 'var(--bg-3)'};opacity:${isCurrent ? 1 : 0.5}"
-        title="${ph.label}: ${ph.desc}">
-        <span style="font-size:12px;color:${isCurrent ? 'var(--bg)' : 'var(--text-3)'};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 2px">${ph.startH}h</span>
-      </div>`;
-    }).join('')}
-  </div>
-  ${(() => {
-    const cur = METABOLIC_PHASES.find(ph => elapsedHours >= ph.startH && elapsedHours < ph.endH);
-    return cur ? `<div style="margin-top:8px;font-size:13px"><span style="color:var(--fire);margin-right:8px">◆</span><strong>${cur.label}</strong><span class="muted" style="margin-left:8px">${cur.desc}</span></div>` : '';
-  })()}
-</div>`;
-}
-
-function _render52View() {
-  const DAYS = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
-  const fast52Days = state.settings.fasting52Days || [];
-  return `
-<div class="card" style="margin-bottom:24px">
-  <div class="label" style="margin-bottom:12px">5:2 — Weekly Fasting Days</div>
-  <div style="display:grid;grid-template-columns:repeat(7,1fr);gap:6px;margin-bottom:16px">
-    ${DAYS.map((d, i) => {
-      const isOn = fast52Days.includes(i);
-      return `
-      <button onclick="toggle52Day(${i})" style="padding:10px 4px;border-radius:var(--r-md);border:1px solid ${isOn ? 'var(--fire)' : 'var(--border)'};background:${isOn ? 'var(--fire-dim)' : 'var(--bg-2)'};color:${isOn ? 'var(--fire)' : 'var(--text-2)'};font-family:var(--ff-mono);font-size:12px;cursor:pointer">
-        <div style="font-weight:700">${d}</div>
-        <div style="font-size:12px;margin-top:4px">${isOn ? 'Fast' : 'Eat'}</div>
-      </button>`;
-    }).join('')}
-  </div>
-  <div class="dim fs12">Tap days to mark as fasting days (500 cal limit)</div>
-</div>`;
-}
-
-function _renderHistory() {
-  const log = state.fastingLog.slice(0, 20);
-  if (!log.length) return '';
-  return `
-<div class="sec-head" style="margin-bottom:12px">Fast history</div>
-<div class="card" style="margin-bottom:24px;overflow-x:auto">
-  <table class="tbl w100">
-    <thead><tr>
-      <th>Date</th><th>Protocol</th><th>Planned</th><th>Actual</th><th>Status</th>
-    </tr></thead>
-    <tbody>
-      ${log.map(f => `
-      <tr>
-        <td class="mono fs11">${f.date}</td>
-        <td><span class="tag t-fire">${f.protocol}</span></td>
-        <td class="mono fs11">${f.plannedHours}h</td>
-        <td class="mono fs11">${f.actualHours}h</td>
-        <td><span class="tag ${f.completed ? 't-green' : 't-dim'}">${f.completed ? '✓ Done' : 'Partial'}</span></td>
-      </tr>`).join('')}
-    </tbody>
-  </table>
-</div>`;
-}
-
-function _renderHeroCard(fast, proto, elapsedHours) {
-  return `
-  <div class="card" style="margin-bottom:24px">
-    ${_renderRing(elapsedHours, proto.fastHours)}
-    <div style="display:flex;justify-content:center;align-items:center;gap:12px;flex-wrap:wrap;margin-top:16px">
-      <button class="btn ${fast ? 'btn-danger' : 'btn-fire'}" style="min-width:180px;padding:14px 24px;font-size:15px" onclick="toggleFast()">
-        ${fast ? '⏹ End Fast' : '▶ Start Fast'}
-      </button>
-      ${fast ? `<button class="btn btn-ghost btn-sm" onclick="cancelActiveFast()" title="Discard without logging it">✕ Cancel</button>` : ''}
-    </div>
-    ${_renderMetabolicTimeline(elapsedHours)}
-  </div>`;
-}
-
+// ── THE PAGE ────────────────────────────────────────────────────────────────
 export function renderFasting() {
-  const fast = state.activeFast;
-  // While a fast runs, its own protocol is what is shown; otherwise the pick.
-  const proto = _getProtocol(fast ? fast.protocol : _selectedProtocol);
-  const elapsedHours = _getElapsedHours();
-  const is52 = proto.weekly;
-
-  return `
-<div class="page-header">
-  <div class="label" style="margin-bottom:6px">Intermittent fasting</div>
-  <h1 class="display page-title">Fasting</h1>
-  <div class="page-sub">Track your fasting window and metabolic state</div>
-</div>
-
-<!-- PROTOCOL SELECTOR -->
-<div class="sec-head" style="margin-bottom:12px">Protocol</div>
-<div class="card" style="margin-bottom:24px">
-  <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px">
-    ${PROTOCOLS.map(p => `
-    <button class="seg-btn ${(fast?.protocol || _selectedProtocol) === p.id ? 'active' : ''}" onclick="setFastProtocol('${p.id}')">
-      ${p.label}
-    </button>`).join('')}
-  </div>
-  <div class="dim fs12">${proto.desc}${!is52 ? ` · Fast: ${proto.fastHours}h · Eat: ${proto.eatHours}h` : ''}</div>
-</div>
-
-${is52 ? _render52View() : `
-<!-- FAST RING HERO -->
-<div id="fast-hero">${_renderHeroCard(fast, proto, elapsedHours)}</div>
-`}
-
-${_renderHistory()}
-`;
+  return `${pageHeader('Fasting')}<div class="dy-cols"><div class="dy-col">${state.activeFast ? runningHTML() : idleHTML()}</div>${historyHTML()}</div>`;
 }
-
-function _updateFastingHero() {
-  const heroEl = document.getElementById('fast-hero');
-  if (!heroEl) return;
-  const fast = state.activeFast;
-  if (!fast) return;
-  heroEl.innerHTML = _renderHeroCard(fast, _getProtocol(fast.protocol), _getElapsedHours());
+function idleHTML() {
+  const p = picked(), last = state.fastingLog[0];
+  return `<section class="card fa-idle">${last ? `<p class="fa-last">Your last fast was <b>${spanWord(hours(last))}</b>${last.endTime ? `, ending ${at(last.endTime)}` : ''}.</p>` : '<p class="fa-last">Start a fast and this counts down to its end, then keeps how long each one was.</p>'}
+  <div class="snd-chips" role="group" aria-label="Protocol">${PROTOCOLS.map((x) => `<button class="seg-btn${x === p ? ' active' : ''}" aria-pressed="${x === p}" onclick="setFastProtocol('${x.id}')">${nameOf(x.id)}</button>`).join('')}</div>
+  ${p.weekly ? weekHTML() : `<p class="fa-about">Fast for ${p.fastHours} hours, eat within ${24 - p.fastHours === 1 ? 'one' : 24 - p.fastHours}. Started now, it ends ${at(Date.now() + p.fastHours * H)}.</p><button class="btn btn-fire btn-lg w100" onclick="toggleFast()">Start fast</button>`}</section>`;
 }
+// 5:2 is a week, not a clock: two days with little food, the rest as usual.
+function weekHTML() {
+  const on = state.settings.fasting52Days || [], D = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'], now = (new Date().getDay() + 6) % 7, ate = Math.round(nutritionDay().calories);
+  return `<p class="fa-about">Two days a week of about 500 kcal, the others as usual. Tap your low days.</p>
+  <div class="fa-week" role="group" aria-label="Low days">${D.map((d, i) => `<button class="${on.includes(i) ? 'is-on' : ''}" aria-pressed="${on.includes(i)}" aria-label="${d}" onclick="toggle52Day(${i})">${d.slice(0, 3)}</button>`).join('')}</div>
+  <p class="fa-today">${on.length ? (on.includes(now) ? `Today is a low day${ate ? `, with ${ate.toLocaleString()} kcal logged so far` : ''}.` : `Your next low day is ${D[[1, 2, 3, 4, 5, 6, 7].map((k) => (now + k) % 7).find((k) => on.includes(k))]}.`) : 'No low days picked yet.'}</p>`;
+}
+function now() {
+  const f = state.activeFast, t0 = Date.parse(f.startTime), plan = f.plannedHours * H, gone = Math.max(0, Date.now() - t0), done = gone >= plan;
+  return { f, t0, end: t0 + plan, done, part: plan ? Math.min(1, gone / plan) : 1, big: spanWord(done ? Math.floor(gone / 6e4) : Math.ceil((plan - gone) / 6e4)) };
+}
+function runningHTML() {
+  const x = now();
+  return `<section class="card fa-run${x.done ? ' is-done' : ''}" data-done="${x.done}"><div class="fa-ring"><svg viewBox="0 0 240 240" aria-hidden="true">${tickMask('fa-ticks')}<g mask="url(#fa-ticks)"><circle cx="120" cy="120" r="${R}" class="it-track"/><circle cx="120" cy="120" r="${R}" class="fa-arc" transform="rotate(-90 120 120)" style="stroke-dasharray:${C.toFixed(1)};stroke-dashoffset:${(C * (1 - x.part)).toFixed(1)}"/></g></svg>
+    <div class="it-center" role="timer"><b class="big-n" id="fa-n">${x.big}</b><span>${x.done ? 'fasted' : 'left'}</span></div></div>
+  <h2>${x.done ? `Reached ${at(x.end)}` : `Ends ${at(x.end)}`}</h2><p>${nameOf(x.f.protocol)}, started ${at(x.t0)}</p>
+  ${x.done ? '<button class="btn btn-fire btn-lg w100" onclick="fastEndNow()">End fast</button>' : `<button class="btn btn-secondary btn-lg w100" data-hold="${HOLD}" data-hold-ask="End the fast early?" data-hold-yes="End it">Hold to end early</button>`}
+  <div class="fa-links"><button class="sec-link" onclick="fastStartEdit()">Change start time</button><button class="sec-link" onclick="cancelActiveFast()">Discard</button></div></section>`;
+}
+function historyHTML() {
+  const log = state.fastingLog; if (!log.length) return '';
+  return `<section class="card list-card dy-list"><div class="card-head"><h2>Your fasts</h2><span>${log.length === 1 ? '1 fast' : `${log.filter((f) => f.completed).length} of ${log.length} reached`}</span></div>${log.slice(0, _n).map((f) => `<button class="ex-row" onclick="fastEdit(${f.id})"><span class="ex-row-main"><span class="ex-row-name">${dayWord(f.startTime || f.date) || 'No date'}</span><span class="ex-row-sub">${[f.startTime && f.endTime ? `${clockWord(f.startTime)} to ${clockWord(f.endTime)}` : '', nameOf(f.protocol)].filter(Boolean).join(' · ')}</span></span>
+    <span class="ex-row-n"><b>${spanWord(hours(f))}</b></span><span class="fa-tick" ${f.completed ? 'role="img" aria-label="Goal reached">✓' : '>'}</span></button>`).join('')}
+  ${log.length > _n ? `<button class="sec-link dy-other" onclick="fastMore()">Show ${Math.min(40, log.length - _n)} more</button>` : ''}</section>`;
+}
+window.fastMore = () => { _n += 40; refresh(); };
 
+// Only the figure and the arc move, so nothing under a finger is replaced.
 export function scheduleFastingTimer() {
   clearInterval(window._fastTimerInterval);
   if (!state.activeFast) return;
   window._fastTimerInterval = setInterval(() => {
-    const el = document.getElementById('page-fasting');
-    if (!el || !el.classList.contains('active')) {
-      clearInterval(window._fastTimerInterval);
-      return;
-    }
-    _updateFastingHero();
+    const el = document.querySelector('#page-fasting.active .fa-run');
+    if (!el || !state.activeFast) return clearInterval(window._fastTimerInterval);
+    const x = now(), n = document.getElementById('fa-n');
+    if (String(x.done) !== el.dataset.done) return refresh();
+    if (n.textContent !== x.big) n.textContent = x.big;
+    el.querySelector('.fa-arc').style.strokeDashoffset = (C * (1 - x.part)).toFixed(1);
   }, 1000);
 }
 
-// ── GLOBAL HANDLERS ──
-
+// ── STARTING AND ENDING ─────────────────────────────────────────────────────
+window.setFastProtocol = (id) => { if (!byId(id) || state.activeFast) return; _sel = id; cue('select'); refresh(); };
+window.fastEndNow = () => {
+  const was = state.activeFast && { ...state.activeFast }, e = endFast(); if (!e) return;
+  cue(e.completed ? 'milestone' : 'select'); refresh();
+  toast(`Fast of ${spanWord(hours(e))} kept`, { type: 'green', action: { label: 'Undo', fn: () => { removeFast(e.id); state.activeFast = was; save(); refresh(); } } });
+};
 window.toggleFast = () => {
-  if (state.activeFast) {
-    endFast();
-  } else {
-    const proto = _getProtocol(_selectedProtocol);
-    startFast(proto.id, proto.fastHours);
-  }
-  window.refreshFastingPage();
+  if (state.activeFast) return window.fastEndNow();
+  const p = picked(); if (p.weekly) return;
+  startFast(p.id, p.fastHours); cue('start'); refresh();
 };
-
-window.setFastProtocol = (id) => {
-  // Mid-fast the pick used to change silently and then apply to the NEXT
-  // fast, while the screen kept showing the running one.
-  if (state.activeFast && id !== state.activeFast.protocol) {
-    toast('End or cancel the current fast to switch protocol.');
-    return;
-  }
-  _selectedProtocol = id;
-  window.refreshFastingPage();
-};
-
 window.cancelActiveFast = async () => {
   if (!state.activeFast) return;
   if (!await sure('Discard this fast? It will not be added to your history.', 'Discard')) return;
-  cancelFast();
-  window.refreshFastingPage();
+  cancelFast(); refresh();
+};
+window.toggle52Day = (i) => {
+  const d = state.settings.fasting52Days || [];
+  state.settings.fasting52Days = d.includes(i) ? d.filter((x) => x !== i) : [...d, i].sort();
+  save(); cue('select'); refresh();
+  document.querySelectorAll('.fa-week button')[i]?.focus({ preventScroll: true });
 };
 
-// The 5:2 plan is a weekly schedule, not a running fast. It used to be stored
-// AS the active fast (plannedHours 0), which replaced the timer for every
-// protocol with the 5:2 grid and left no way to start or end a timed fast.
-window.toggle52Day = (dayIndex) => {
-  const days = Array.isArray(state.settings.fasting52Days) ? state.settings.fasting52Days : [];
-  const idx = days.indexOf(dayIndex);
-  if (idx >= 0) days.splice(idx, 1); else days.push(dayIndex);
-  state.settings.fasting52Days = days;
-  save();
-  window.refreshFastingPage();
+// ── PUTTING ONE RIGHT ───────────────────────────────────────────────────────
+const hm = (d) => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+const when = (id, label, t) => { const d = t ? new Date(t) : null; return `<div class="pa-form dy-pair"><label class="pa-f"><span>${label}</span><input class="input" type="date" id="${id}-d" max="${localDateStr()}" value="${d ? localDateStr(d) : ''}"></label><label class="pa-f"><span>At</span><input class="input" type="time" id="${id}-t" aria-label="${label} at" value="${d ? hm(d) : ''}"></label></div>`; };
+const read = (id) => { const d = document.getElementById(`${id}-d`).value, t = document.getElementById(`${id}-t`).value; return d && t ? new Date(`${d}T${t}`).getTime() : NaN; };
+const bad = (t, id) => { document.getElementById('fa-bad').textContent = t; document.getElementById(id)?.focus(); cue('error'); };
+const BAD = '<p class="pa-bad" id="fa-bad" role="alert"></p>';
+window.fastStartEdit = () => { if (state.activeFast) sheet({ id: 'fast-start', title: 'When did it start?', width: 420, body: when('fs', 'Started', state.activeFast.startTime) + BAD, foot: '<button class="btn btn-fire btn-lg w100" onclick="fastStartSave()">Save</button>' }); };
+window.fastStartSave = () => {
+  const t = read('fs');
+  if (!(t <= Date.now())) return bad('Pick a time that has already been.', 'fs-t');
+  if (t < Date.now() - 10 * 864e5) return bad('That is more than ten days ago.', 'fs-d');
+  moveFastStart(t); window.closeSheet('fast-start'); cue('select'); refresh();
 };
-
-window.refreshFastingPage = () => {
-  const el = document.getElementById('page-fasting');
-  if (!el) return;
-  el.innerHTML = renderFasting();
-  scheduleFastingTimer();
+let _id = null;
+window.fastEdit = (id) => {
+  const f = state.fastingLog.find((x) => x.id === id); if (!f) return; _id = id;
+  sheet({ id: 'fast-one', title: 'Edit this fast', width: 420, body: `<p class="dim fs14">${nameOf(f.protocol)}${f.plannedHours ? `, a goal of ${spanWord(f.plannedHours * 60)}` : ''}</p>${when('fb', 'Started', f.startTime)}${when('fe', 'Ended', f.endTime)}${BAD}<button class="set-link pa-del" onclick="fastDelete()">Delete this fast</button>`,
+    foot: '<button class="btn btn-fire btn-lg w100" onclick="fastSave()">Save</button>' });
+};
+window.fastSave = () => {
+  const start = read('fb'), end = read('fe');
+  if (!Number.isFinite(start)) return bad('Enter when it started.', 'fb-t');
+  if (!(end <= Date.now())) return bad('Enter an end that has already been.', 'fe-t');
+  if (end <= start) return bad('It has to end after it started.', 'fe-t');
+  if (end - start > 10 * 864e5) return bad('That is longer than ten days. Check the dates.', 'fb-d');
+  const undo = updateFast(_id, { start, end }); window.closeSheet('fast-one'); cue('select'); refresh();
+  toast('Fast changed', { type: 'green', action: { label: 'Undo', fn: () => { undo?.(); refresh(); } } });
+};
+window.fastDelete = () => {
+  const undo = removeFast(_id); if (!undo) return;
+  window.closeSheet('fast-one'); cue('select'); refresh();
+  toast('Fast deleted', { action: { label: 'Undo', fn: () => { undo(); refresh(); } } });
 };

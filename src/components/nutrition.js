@@ -1,295 +1,194 @@
 // ═══════════════════════════════════════════
-//   FITNESS FORGE — Nutrition Tracker
+//   FITNESS FORGE — Food
+//   Log → Nutrition: a day's calories, protein, carbs and fat against its goal,
+//   what was eaten meal by meal, water, and the last two weeks. Food is added
+//   from what this person has logged before; there is no food database here.
 // ═══════════════════════════════════════════
 
-import { state, getTodayNutrition, addFoodEntry, removeFoodEntry, logWater, updateProfile } from '../store.js';
-import { calcBMR, calcTDEE, calcMacros, ACTIVITY_MULTIPLIERS } from '../engine/bmr.js';
-import { initMacroDonut, initCalorieChart, initMacroStackedChart } from './charts.js';
-import { toast } from './ui.js';
+import { state, nutritionDay, addFoodEntry, removeFoodEntry, updateFoodEntry, logWater, localDateStr } from '../store.js';
+import { initDailyChart } from './charts.js';
+import { pageHeader, sheet, toast, icon, dayWord } from './ui.js';
+import { cue } from './feedback.js';
 
+const esc = (v) => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const MEALS = ['Breakfast', 'Lunch', 'Dinner', 'Snack', 'Pre-Workout', 'Post-Workout'];
+const mealWord = (m) => ({ 'Pre-Workout': 'Before training', 'Post-Workout': 'After training', Snack: 'Snacks' })[m] || m;
+const KEYS = ['calories', 'protein', 'carbs', 'fat'], GLASSES = 8;
+const num = (v, dp = 0) => (Number(v) || 0).toLocaleString('en-US', { maximumFractionDigits: dp });
+const refresh = () => window.refreshCurrentPage?.();
+const today = () => localDateStr();
+const shift = (d, n) => { const x = new Date(`${d}T12:00`); x.setDate(x.getDate() + n); return localDateStr(x); };
+const small = (w) => w.replace(/^(Today|Yesterday)$/, (x) => x.toLowerCase());
+let _day = null, _show = 'calories';        // a past day being looked at (null: today); what the chart draws
+const day = () => _day || today();
+
+// ── THE PAGE ────────────────────────────────────────────────────────────────
 export function renderNutrition() {
-  const { profile, nutritionLog } = state;
-  const today = getTodayNutrition();
-  const hasBMR = profile?.tdee;
-
-  return `
-<div class="page-header">
-  <div class="label" style="margin-bottom:6px">Daily tracking</div>
-  <h1 class="display page-title">Nutrition</h1>
-  <div class="page-sub">Calories, macros &amp; hydration</div>
-</div>
-
-${!hasBMR ? `
-<div class="alert alert-fire mb24" style="margin-bottom:24px">
-  <span>⚡</span>
-  <div>
-    <div style="font-weight:500;margin-bottom:2px">Complete your profile for personalized targets</div>
-    <div class="fs12">Add height, age &amp; activity level in <span style="cursor:pointer;text-decoration:underline;color:var(--fire)" onclick="navigate('settings')">Settings →</span></div>
-  </div>
-</div>
-` : ''}
-
-<!-- MACRO SUMMARY -->
-<div class="g2 mb24" style="margin-bottom:24px">
-  <div class="card">
-    <div class="label mb16" style="margin-bottom:12px">Today's Macros</div>
-    <div class="macro-ring-wrap">
-      <canvas id="macro-donut" width="160" height="160"></canvas>
-      <div class="macro-ring-center">
-        <div class="display" style="font-size:28px;color:var(--fire)">${today.calories}</div>
-        <div class="label">kcal</div>
-        ${today.target?.calories ? `<div class="muted fs11">of ${today.target.calories}</div>` : ''}
-      </div>
-    </div>
-    <div class="macro-bars" style="margin-top:16px">
-      ${renderMacroBar('Protein', today.protein, today.target?.protein, 'var(--fire)')}
-      ${renderMacroBar('Carbs',   today.carbs,   today.target?.carbs,   'var(--forge-green)')}
-      ${renderMacroBar('Fat',     today.fat,     today.target?.fat,     'var(--steel)')}
-    </div>
-  </div>
-
-  <div class="card">
-    <div class="label mb16" style="margin-bottom:12px">Hydration</div>
-    ${renderWaterTracker(today.water)}
-    <div class="label" style="margin-top:20px;margin-bottom:12px">Macro stats</div>
-    <div style="display:flex;flex-direction:column;gap:6px">
-      ${[
-        ['Calories', today.calories + (today.target?.calories ? ' / ' + today.target.calories : '')],
-        ['Protein',  today.protein + 'g' + (today.target?.protein ? ' / ' + today.target.protein + 'g' : '')],
-        ['Carbs',    today.carbs   + 'g' + (today.target?.carbs   ? ' / ' + today.target.carbs   + 'g' : '')],
-        ['Fat',      today.fat     + 'g' + (today.target?.fat     ? ' / ' + today.target.fat     + 'g' : '')],
-      ].map(([k,v]) => `
-        <div style="display:flex;justify-content:space-between;font-size:13px;padding:5px 0;border-bottom:1px solid var(--border)">
-          <span class="muted">${k}</span><span class="mono">${v}</span>
-        </div>
-      `).join('')}
-    </div>
-  </div>
-</div>
-
-<!-- ADD FOOD FORM -->
-<div class="sec-head" style="margin-bottom:12px">Log food</div>
-<div class="card mb24" style="margin-bottom:24px">
-  <div class="food-form-grid" id="food-form">
-    <div>
-      <label class="label">Food name</label>
-      <input type="text" id="food-name" class="form-input" placeholder="e.g. Chicken breast 4oz" style="width:100%;box-sizing:border-box">
-    </div>
-    <div>
-      <label class="label">Meal</label>
-      <select id="food-meal" class="form-input" style="width:100%;margin-top:0;box-sizing:border-box">
-        <option value="Breakfast">Breakfast</option>
-        <option value="Lunch">Lunch</option>
-        <option value="Dinner">Dinner</option>
-        <option value="Snack">Snack</option>
-        <option value="Pre-Workout">Pre-Workout</option>
-        <option value="Post-Workout">Post-Workout</option>
-      </select>
-    </div>
-    <div>
-      <label class="label">Calories</label>
-      <input type="number" id="food-cal" class="form-input" placeholder="200" min="0" style="width:100%;box-sizing:border-box">
-    </div>
-    <div>
-      <label class="label">Protein (g)</label>
-      <input type="number" id="food-pro" class="form-input" placeholder="25" min="0" style="width:100%;box-sizing:border-box">
-    </div>
-    <div>
-      <label class="label">Carbs (g)</label>
-      <input type="number" id="food-car" class="form-input" placeholder="10" min="0" style="width:100%;box-sizing:border-box">
-    </div>
-    <div>
-      <label class="label">Fat (g)</label>
-      <input type="number" id="food-fat" class="form-input" placeholder="5" min="0" style="width:100%;box-sizing:border-box">
-    </div>
-    <div style="display:flex;align-items:flex-end">
-      <button class="btn btn-fire w100" onclick="addFood()">+ Add</button>
-    </div>
-  </div>
-</div>
-
-<!-- FOOD LOG LIST -->
-<div class="sec-head" style="margin-bottom:12px">Today's Food Log</div>
-${today.entries.length > 0 ? `
-<div class="card mb24" style="margin-bottom:24px">
-  ${today.entries.map(e => `
-    <div class="food-entry-row">
-      <div style="flex:1">
-        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-          <span style="font-weight:500;font-size:14px">${e.name || 'Food item'}</span>
-          ${e.meal ? `<span class="tag t-dim" style="font-size:12px">${e.meal}</span>` : ''}
-        </div>
-        <div class="muted fs11 mt4" style="margin-top:3px">${e.time || ''} · ${e.calories || 0} kcal · ${e.protein || 0}g P · ${e.carbs || 0}g C · ${e.fat || 0}g F</div>
-      </div>
-      <button class="btn-remove" onclick="removeFood(${e.id})" title="Remove">✕</button>
-    </div>
-  `).join('')}
-</div>
-` : `
-<div class="card mb24 tc" style="margin-bottom:24px;padding:32px">
-  <div style="font-size:32px;margin-bottom:8px">🥗</div>
-  <div class="dim fs13">No food logged today. Add your first meal above.</div>
-</div>
-`}
-
-<!-- 14-DAY CALORIE HISTORY -->
-${nutritionLog.length > 1 ? `
-<div class="sec-head" style="margin-bottom:12px">14-Day Calorie History</div>
-<div class="card mb24" style="margin-bottom:24px">
-  <div class="chart-wrap" style="height:180px">
-    <canvas id="calorie-chart"></canvas>
-  </div>
-</div>
-
-<div class="sec-head" style="margin-bottom:12px">7-Day Macro Breakdown</div>
-<div class="card mb24" style="margin-bottom:24px">
-  <div class="chart-wrap" style="height:180px">
-    <canvas id="macro-stacked-chart"></canvas>
-  </div>
-</div>
-` : ''}
-
-<!-- DIET PROGRAM GUIDE -->
-<div class="sec-head" style="margin-bottom:12px">Diet program guide</div>
-<div class="card mb24" style="margin-bottom:24px">
-  ${renderDietAccordion()}
-</div>
-`;
+  if (!document.getElementById('page-nutrition')?.classList.contains('active') && !document.getElementById('food')) _day = null;
+  const d = nutritionDay(day());
+  return `${pageHeader('Nutrition')}
+${dayBar()}
+<div class="dy-cols"><div class="dy-col">${sumHTML(d)}${waterHTML(d)}</div>
+<div class="dy-col">${mealsHTML(d)}${chartHTML()}</div></div>`;
+}
+const dayBar = () => `<div class="nu-day"><button class="nu-step" aria-label="The day before" onclick="nuDay('${shift(day(), -1)}')">${icon('chevron-left')}</button>
+  <label><b>${dayWord(day())}</b><input type="date" id="nu-date" aria-label="Pick a day" max="${today()}" value="${day()}" onclick="this.showPicker?.()" onchange="nuDay(this.value)"></label>
+  <button class="nu-step" aria-label="The day after" onclick="nuDay('${shift(day(), 1)}')" ${day() >= today() ? 'disabled' : ''}>${icon('chevron-right')}</button></div>`;
+const left = (have, goal, unit) => { const n = Math.round(goal) - Math.round(have); return n > 0 ? `${num(n)}${unit} left` : n < 0 ? `${num(-n)}${unit} over` : 'Reached'; };
+const bar = (have, goal, cls = '') => `<i class="nu-bar ${cls}" aria-hidden="true"><i style="width:${Math.min(100, (have / goal) * 100 || 0).toFixed(1)}%"></i></i>`;
+function sumHTML(d) {
+  // Without a profile there is no goal to hold anyone to, only what was eaten.
+  const goal = state.profile?.tdee ? d.target || {} : {}, has = (k) => Number(goal[k]) > 0;
+  return `<section class="card nu-sum"><div class="nu-cal"><span class="big-n">${num(d.calories)}<small>${has('calories') ? `of ${num(goal.calories)} kcal` : 'kcal'}</small></span>${has('calories') ? `<span>${left(d.calories, goal.calories, '')}</span>` : ''}</div>${has('calories') ? bar(d.calories, goal.calories, 'is-cal') : ''}
+  <div class="nu-macros">${[['Protein', 'protein'], ['Carbs', 'carbs'], ['Fat', 'fat']].map(([l, k]) => `<div><span>${l}</span><b>${num(d[k])} g</b>${has(k) ? `${bar(d[k], goal[k], `is-${k}`)}<span>${left(d[k], goal[k], ' g')}</span>` : ''}</div>`).join('')}</div>
+  <button class="btn btn-fire btn-lg w100" id="nu-log" onclick="foodOpen()">Log food</button>
+  ${state.profile?.tdee ? '' : '<p class="dim fs14 nu-goal">Fill in your profile for a daily goal. <button class="sec-link" onclick="navigate(\'settings\')">Go to Settings</button></p>'}</section>`;
+}
+const waterHTML = (d) => `<section class="card nu-water"><div><h2>Water</h2><p>${num(d.water)} of ${GLASSES} glasses</p></div><div class="pl-step"><button aria-label="One glass less" onclick="waterBy(-1)" ${d.water > 0 ? '' : 'disabled'}>−</button><button aria-label="Add a glass" onclick="waterBy(1)" ${d.water < 30 ? '' : 'disabled'}>+</button></div>
+  <div class="nu-glasses" aria-hidden="true">${Array.from({ length: GLASSES }, (_, i) => `<i class="${i < d.water ? 'on' : ''}"></i>`).join('')}</div></section>`;
+const macroText = (e) => [['protein', 'protein'], ['carbs', 'carbs'], ['fat', 'fat']].filter(([k]) => Number(e[k]) > 0).map(([k, l]) => `${num(e[k])} g ${l}`).join(' · ');
+const sum = (l, k) => l.reduce((a, e) => a + (Number(e[k]) || 0), 0);
+function mealsHTML(d) {
+  if (!d.entries.length) return `<section class="card empty-next"><p>${d.calories > 0 ? 'Only the totals were kept for this day.' : `Nothing logged ${day() === today() ? 'yet today' : 'on this day'}. Log a food once and it is one tap the next time.`}</p></section>`;
+  const by = new Map(MEALS.map((m) => [m, []]));
+  for (const e of [...d.entries].reverse()) { const m = e.meal || 'Snack'; if (!by.has(m)) by.set(m, []); by.get(m).push(e); }
+  return [...by].filter(([, l]) => l.length).map(([m, l]) => `<section class="card list-card dy-list nu-meal"><div class="card-head"><h2>${esc(mealWord(m))}</h2><span>${num(sum(l, 'calories'))} kcal</span></div>${l.map((e) => `<button class="ex-row" onclick="foodEdit(${e.id})"><span class="ex-row-main"><span class="ex-row-name">${esc(e.name || 'Food item')}</span>${macroText(e) ? `<span class="ex-row-sub">${macroText(e)}</span>` : ''}</span><span class="ex-row-n"><b>${num(e.calories)}</b></span></button>`).join('')}</section>`).join('');
 }
 
-function renderMacroBar(label, current, target, color) {
-  const pct  = target ? Math.min(Math.round((current / target) * 100), 100) : 0;
-  const over  = target ? (current / target) : 0;
-  const barColor = over > 1.1 ? 'var(--danger)' : over >= 0.9 ? 'var(--forge-green)' : color;
-  const statusText = target
-    ? (over > 1.1 ? '▲ OVER' : over >= 0.9 ? '✓ ON TARGET' : `${Math.round(target - current)}g remaining`)
-    : '';
-  return `
-<div style="margin-bottom:12px">
-  <div style="display:flex;justify-content:space-between;margin-bottom:4px">
-    <span class="label">${label}</span>
-    <span class="mono fs11" style="color:${barColor}">${current}g${target ? ' / ' + target + 'g' : ''}</span>
-  </div>
-  <div class="pbar-wrap">
-    <div class="pbar" style="width:${pct}%;background:${barColor};transition:width 0.4s"></div>
-  </div>
-  ${statusText ? `<div style="font-size:12px;font-family:var(--ff-mono);margin-top:3px;color:${barColor}">${statusText}</div>` : ''}
-</div>
-`;
+// Two weeks up to today, one thing at a time.
+const TREND = { calories: ['Calories', 'kcal', 'fire'], protein: ['Protein', 'g', 'fire'], carbs: ['Carbs', 'g', 'steel'], fat: ['Fat', 'g', 'ember'] };
+function trend() { const by = new Map(state.nutritionLog.map((d) => [d.date, d])); return Array.from({ length: 14 }, (_, i) => { const date = shift(today(), i - 13), d = by.get(date), v = d?.[_show]; return { date, v: v > 0 ? v : null, goal: state.profile?.tdee ? Number((date === today() ? nutritionDay() : d)?.target?.[_show]) || null : null }; }); }
+function chartHTML() {
+  const from = shift(today(), -13);
+  if (state.nutritionLog.filter((d) => d.date >= from && d.date <= today() && d.calories > 0).length < 3) return '';
+  return `<section class="card dy-chart"><div class="card-head"><h2>Two weeks</h2></div><div class="snd-chips" role="group" aria-label="Show">${Object.entries(TREND).map(([k, [l]]) => `<button class="seg-btn${k === _show ? ' active' : ''}" aria-pressed="${k === _show}" onclick="nuShow('${k}')">${l}</button>`).join('')}</div><div class="chart-wrap"><canvas id="food-chart" role="img" aria-label="${TREND[_show][0]} a day, last two weeks"></canvas></div></section>`;
 }
-
-function renderDietAccordion() {
-  const programs = [
-    {
-      id: 'fat_loss', label: 'Fat Loss / Cutting', icon: '🔥',
-      desc: '300–500 kcal deficit. High protein preserves muscle while burning fat.',
-      points: ['Deficit: 300–500 kcal below TDEE','Protein: 0.8–1g per lb bodyweight','Carbs: timed around workouts','Avoid: liquid calories, ultra-processed foods'],
-    },
-    {
-      id: 'lean_bulk', label: 'Lean Bulk', icon: '💪',
-      desc: 'Modest 150–300 kcal surplus for slow, quality muscle gain.',
-      points: ['Surplus: 150–300 kcal above TDEE','Protein: 0.7–0.85g per lb','Aim for 0.5–1 lb/week gain','Carb-forward for training fuel'],
-    },
-    {
-      id: 'aggressive_bulk', label: 'Aggressive Bulk', icon: '⚡',
-      desc: '400–600 kcal surplus. Max mass, some fat gain expected.',
-      points: ['Surplus: 400–600 kcal above TDEE','Protein: 0.7g per lb minimum','Calorie-dense whole foods','Best for hardgainers and off-season athletes'],
-    },
-    {
-      id: 'maintenance', label: 'Maintenance / Recomp', icon: '⊞',
-      desc: 'Eat at TDEE. Body recomposition possible with consistent training.',
-      points: ['Calories = TDEE exactly','Protein: 0.8g per lb bodyweight','Time carbs around workouts','Ideal for intermediate lifters'],
-    },
-  ];
-  return programs.map(p => `
-<details style="border-bottom:1px solid var(--border);padding:12px 0">
-  <summary style="cursor:pointer;display:flex;align-items:center;gap:10px;list-style:none;font-weight:600;font-size:14px;outline:none">
-    <span style="font-size:18px">${p.icon}</span>
-    <span>${p.label}</span>
-    <span class="muted fs11" style="margin-left:auto">▼</span>
-  </summary>
-  <div style="margin-top:12px;padding-left:28px">
-    <div class="dim fs13" style="margin-bottom:10px;line-height:1.6">${p.desc}</div>
-    <ul style="list-style:none;display:flex;flex-direction:column;gap:6px">
-      ${p.points.map(pt => `<li style="font-size:13px;display:flex;gap:8px"><span style="color:var(--fire)">◆</span><span>${pt}</span></li>`).join('')}
-    </ul>
-  </div>
-</details>`).join('');
-}
-
-function renderWaterTracker(current) {
-  const goal = 8;
-  return `
-<div class="water-tracker">
-  <div class="label" style="margin-bottom:8px">Water — ${current} / ${goal} glasses</div>
-  <div class="water-glasses">
-    ${Array.from({ length: goal }, (_, i) => `
-      <button class="water-glass ${i < current ? 'filled' : ''}" onclick="setWater(${i + 1 === current ? i : i + 1})" aria-label="${i + 1} of ${goal} glasses" title="${i + 1 === current ? 'Tap to undo' : `${i + 1} glass${i > 0 ? 'es' : ''}`}">
-      </button>
-    `).join('')}
-  </div>
-  ${current >= goal ? '<div class="muted fs11" style="margin-top:6px;color:var(--forge-green)">✓ Daily goal reached!</div>' : ''}
-</div>
-`;
-}
-
-// ── GLOBAL HANDLERS ──
-
-window.addFood = () => {
-  const name = document.getElementById('food-name')?.value?.trim();
-  const meal = document.getElementById('food-meal')?.value || 'Snack';
-  const cal  = parseFloat(document.getElementById('food-cal')?.value  || 0);
-  const pro  = parseFloat(document.getElementById('food-pro')?.value  || 0);
-  const car  = parseFloat(document.getElementById('food-car')?.value  || 0);
-  const fat  = parseFloat(document.getElementById('food-fat')?.value  || 0);
-
-  if (!name && !cal) {
-    document.getElementById('food-name')?.focus();
-    return;
-  }
-  // `min="0"` does not stop a typed "-500"; it was stored and pulled the
-  // day's totals negative. Re-prompt instead of guessing what was meant.
-  const neg = [['food-cal', cal], ['food-pro', pro], ['food-car', car], ['food-fat', fat]].find(([, v]) => v < 0);
-  if (neg) {
-    const el = document.getElementById(neg[0]);
-    el?.classList.add('input-error');
-    setTimeout(() => el?.classList.remove('input-error'), 400);
-    toast('Values cannot be negative.', { type: 'danger' });
-    return;
-  }
-
-  addFoodEntry({ name: name || 'Food item', meal, calories: cal, protein: pro, carbs: car, fat });
-  refreshNutritionPage();
-};
-
-window.removeFood = (entryId) => {
-  removeFoodEntry(entryId);
-  refreshNutritionPage();
-};
-
-window.setWater = (glasses) => {
-  logWater(glasses);
-  refreshNutritionPage();
-};
-
-function refreshNutritionPage() {
-  const el = document.getElementById('page-nutrition');
-  if (!el) return;
-  el.innerHTML = renderNutrition();
-  scheduleCharts();
-}
-
 export function scheduleNutritionCharts() {
-  scheduleCharts();
-}
-
-function scheduleCharts() {
   setTimeout(() => {
-    const today = getTodayNutrition();
-    initMacroDonut('macro-donut', { protein: today.protein || 0, carbs: today.carbs || 0, fat: today.fat || 0 });
-    if (state.nutritionLog.length > 1) {
-      initCalorieChart('calorie-chart', state.nutritionLog);
-      initMacroStackedChart('macro-stacked-chart', state.nutritionLog);
-    }
+    if (!document.getElementById('food-chart')) return;
+    const days = trend(), at = days.findLast((d) => d.v), [, unit, color] = TREND[_show];
+    initDailyChart('food-chart', days, { color, fmt: (v) => `${num(v)}<span> ${unit}</span>`, tick: (v) => (unit === 'g' ? `${v} g` : num(v)), note: at ? (at.date === today() ? 'Today so far' : dayWord(at.date)) : '' });
   }, 0);
 }
+window.nuShow = (k) => { if (!Object.hasOwn(TREND, k)) return; _show = k; cue('select'); refresh(); };
+window.nuDay = (d) => { if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || d < '1990-01-01') return refresh(); _day = d >= today() ? null : d; cue('select'); refresh(); };
+window.waterBy = (n) => {
+  const d = day(), was = nutritionDay(d).water; logWater(was + n, d); cue('select'); refresh();
+  document.querySelectorAll('.nu-water button')[n < 0 ? 0 : 1]?.focus({ preventScroll: true });
+  if (n > 0) toast('A glass of water added', { action: { label: 'Undo', fn: () => { logWater(Math.max(0, nutritionDay(d).water - n), d); refresh(); } } });
+};
+
+// ── LOGGING FOOD ────────────────────────────────────────────────────────────
+// Everything ever logged, once each, with the amounts it had the last time.
+// `usual` is how often it was in this meal, newer days counting for more.
+const plain = (t) => String(t).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+export function foodsFrom(log, meal, now = Date.now()) {
+  const by = new Map();
+  for (const d of log) for (const e of d.entries || []) {
+    const key = plain(e.name); if (!key || key === 'food item') continue;
+    if (!by.has(key)) by.set(key, { key, name: e.name, ...Object.fromEntries(KEYS.map((k) => [k, Number(e[k]) || 0])), usual: 0, last: d.date });
+    if (e.meal === meal) by.get(key).usual += 0.96 ** Math.max(0, (now - Date.parse(d.date)) / 864e5 || 0);
+  }
+  return [...by.values()];
+}
+const mealNow = () => { const d = new Date(), h = d.getHours() + d.getMinutes() / 60; return h >= 4 && h < 10.5 ? 'Breakfast' : h >= 11 && h < 15 ? 'Lunch' : h >= 17.5 && h < 22 ? 'Dinner' : 'Snack'; };
+let F = null, _list = [];   // the sheet: { meal, x, q, did:{key:n}, form }
+const el = (id) => document.getElementById(id);
+
+window.foodOpen = () => {
+  F = { meal: mealNow(), x: 1, q: '', did: {}, form: false };
+  _list = foodsFrom(state.nutritionLog, F.meal); if (!_list.length) F.form = true;
+  sheet({ id: 'food', title: 'Log food', width: 520, body: '<div id="fd-body"></div>', foot: '<div id="fd-foot"></div>', onClose: () => { F = null; setTimeout(() => el('nu-log')?.focus({ preventScroll: true }), 0); } });
+  drawSheet();
+  if (matchMedia('(hover: hover)').matches) el(F.form ? 'fd-name' : 'fd-q')?.focus();
+};
+const whereHTML = () => `<div class="pa-form dy-pair"><label class="pa-f"><span>Meal</span><select class="input" id="fd-meal" onchange="foodMeal(this.value)">${options(F.meal)}</select></label><label class="pa-f"><span>Day</span><input class="input" type="date" id="fd-day" max="${today()}" value="${day()}" onchange="foodDay(this.value)"></label></div>`;
+const options = (now) => [...MEALS, ...(now && !MEALS.includes(now) ? [now] : [])].map((m) => `<option value="${esc(m)}"${m === now ? ' selected' : ''}>${esc(mealWord(m))}</option>`).join('');
+function drawSheet() {
+  if (!F || !el('fd-body')) return;
+  el('fd-body').innerHTML = F.form ? `${whereHTML()}<div class="fd-new">${formHTML({ name: F.q })}</div>`
+    : `<input type="search" class="lib-search" id="fd-q" placeholder="Search what you have logged" aria-label="Search what you have logged" value="${esc(F.q)}" autocomplete="off" autocapitalize="off" enterkeyhint="search" oninput="foodFind(this.value)">${whereHTML()}
+      <div class="fd-x"><span id="fd-xl">Portion</span><div class="snd-chips" role="group" aria-labelledby="fd-xl">${[[0.5, '×½', 'Half'], [1, '×1', 'Same as last time'], [2, '×2', 'Double']].map(([x, l, say]) => `<button class="seg-btn${x === F.x ? ' active' : ''}" aria-pressed="${x === F.x}" aria-label="${say}" data-x="${x}" onclick="foodX(${x})">${l}</button>`).join('')}</div></div><div id="fd-list"></div>`;
+  el('fd-foot').innerHTML = F.form ? `<div class="sure-acts">${_list.length ? '<button class="btn btn-secondary btn-lg" onclick="foodNew(false)">Back</button>' : '<button class="btn btn-secondary btn-lg" onclick="closeSheet(\'food\')">Done</button>'}<button class="btn btn-fire btn-lg" onclick="foodAddNew()">Add</button></div>`
+    : '<div class="sure-acts"><button class="btn btn-secondary btn-lg" onclick="foodNew(true)">New food</button><button class="btn btn-fire btn-lg" onclick="closeSheet(\'food\')">Done</button></div>';
+  drawList();
+}
+const times = (f, x) => ({ ...f, calories: Math.round(f.calories * x), ...Object.fromEntries(KEYS.slice(1).map((k) => [k, Math.round(f[k] * x * 10) / 10])) });
+const pickHTML = (f) => { const e = times(f, F.x), n = F.did[f.key]; return `<button class="ex-row fd-row" onclick="foodAdd(${_list.indexOf(f)})" aria-label="Add ${esc(f.name)}, ${num(e.calories)} kcal"><span class="ex-row-main"><span class="ex-row-name">${esc(f.name)}</span><span class="ex-row-sub">${num(e.calories)} kcal${e.protein ? ` · ${num(e.protein)} g protein` : ''}</span></span><span class="fd-add${n ? ' is-on' : ''}" aria-hidden="true">${n ? (n > 1 ? `✓ ${n}` : '✓') : '+'}</span></button>`; };
+function before() { return nutritionDay(shift(day(), -1)).entries.filter((e) => (e.meal || 'Snack') === F.meal); }
+function drawList() {
+  const box = el('fd-list'); if (!box || !F) return;
+  const q = plain(F.q);
+  if (q) {
+    const w = q.split(' '), hits = _list.filter((f) => w.every((x) => f.key.includes(x))).sort((a, b) => b.key.startsWith(q) - a.key.startsWith(q) || b.usual - a.usual);
+    box.innerHTML = `${hits.slice(0, 40).map(pickHTML).join('')}<button class="ex-row fd-row" onclick="foodNew(true)"><span class="ex-row-main"><span class="ex-row-name">New food: ${esc(F.q.trim())}</span><span class="ex-row-sub">${hits.length ? 'Not one of these' : 'You have not logged this before'}</span></span><span class="fd-add" aria-hidden="true">+</span></button>`;
+    return;
+  }
+  const usual = _list.filter((f) => f.usual > 0).sort((a, b) => b.usual - a.usual).slice(0, 8), rest = _list.filter((f) => !usual.includes(f)), copy = before(), has = nutritionDay(day()).entries.some((e) => (e.meal || 'Snack') === F.meal);
+  const same = copy.length && !has ? `<button class="ex-row fd-row" onclick="foodSame()"><span class="ex-row-main"><span class="ex-row-name">Same as ${day() === today() ? 'yesterday' : 'the day before'}</span><span class="ex-row-sub">${num(sum(copy, 'calories'))} kcal · ${esc([...copy].reverse().map((e) => e.name).join(', '))}</span></span><span class="fd-add" aria-hidden="true">+</span></button>` : '';
+  const more = rest.slice(0, 40);
+  box.innerHTML = `${same}${usual.length ? `<h3 class="brief-h">${F.meal === 'Snack' ? 'Usual snacks' : ['Breakfast', 'Lunch', 'Dinner'].includes(F.meal) ? `Usual for ${F.meal.toLowerCase()}` : `Usual ${small(mealWord(F.meal)).toLowerCase()}`}</h3>${usual.map(pickHTML).join('')}` : ''}
+    ${more.length ? `<h3 class="brief-h">${usual.length ? 'Everything else, newest first' : 'Logged before'}</h3>${more.map(pickHTML).join('')}` : ''}${rest.length > more.length ? `<p class="dim fs13">Search for the other ${rest.length - more.length}.</p>` : ''}`;
+}
+window.foodFind = (q) => { if (!F) return; F.q = String(q).slice(0, 60); drawList(); };
+window.foodMeal = (m) => { if (!F) return; F.meal = m; _list = foodsFrom(state.nutritionLog, m); drawList(); };
+window.foodDay = (d) => { if (!F || !/^\d{4}-\d{2}-\d{2}$/.test(d) || d < '1990-01-01') return; _day = d >= today() ? null : d; el('fd-day').value = day(); refresh(); drawList(); };
+window.foodX = (x) => { if (!F) return; F.x = x; cue('select'); document.querySelectorAll('.fd-x button').forEach((b) => { const on = Number(b.dataset.x) === x; b.classList.toggle('active', on); b.setAttribute('aria-pressed', on); }); drawList(); };
+window.foodNew = (on) => { if (!F) return; F.form = on; drawSheet(); if (on) el(F.q.trim() ? 'fd-cal' : 'fd-name')?.focus(); };
+
+// Kept, said, and one tap from being taken back. The sheet stays for the next one.
+function kept(ids, words, key = null) {
+  const d = day(); cue('select'); refresh(); drawList();
+  toast(words, { type: 'green', action: { label: 'Undo', fn: () => { ids.forEach((id) => removeFoodEntry(id, d)); if (F && key) F.did[key] = Math.max(0, (F.did[key] || 0) - 1); refresh(); if (F && !F.form) { _list = foodsFrom(state.nutritionLog, F.meal); drawList(); } } } });
+}
+window.foodAdd = (i) => {
+  const f = F && _list[i]; if (!f) return;
+  const e = addFoodEntry({ ...times(f, F.x), meal: F.meal }, day()); F.did[f.key] = (F.did[f.key] || 0) + 1;
+  const at = el('food').querySelector('.modal-body'), y = at.scrollTop, x = F.x; F.x = 1; if (x !== 1) window.foodX(1);
+  kept([e.id], `${f.name} added${small(dayWord(day())) === 'today' ? '' : `, ${small(dayWord(day()))}`}`, f.key);
+  at.scrollTop = y; el('fd-list').querySelector(`[onclick="foodAdd(${i})"]`)?.focus({ preventScroll: true });
+};
+window.foodSame = () => {
+  if (!F) return; const l = before(); if (!l.length) return;
+  kept([...l].reverse().map((e) => addFoodEntry({ ...e, meal: F.meal }, day()).id), `${mealWord(F.meal)} added, ${l.length} ${l.length === 1 ? 'food' : 'foods'}`);
+};
+
+// ── A FOOD, WRITTEN ─────────────────────────────────────────────────────────
+const cell = (id, label, v, max) => `<label class="pa-f"><span>${label}</span><input class="input" id="${id}" type="number" inputmode="decimal" min="0" max="${max}" step="any" value="${v ? Number(v) : ''}"></label>`;
+const formHTML = (e) => `<div class="pa-form" oninput="document.getElementById('fd-bad').textContent = ''"><label class="pa-f"><span>Food</span><input class="input" id="fd-name" maxlength="120" value="${esc(e.name || '')}" placeholder="Oats with milk" autocomplete="off"></label>
+  <label class="pa-f is-wide"><span>Calories</span><input class="input" id="fd-cal" type="number" inputmode="numeric" min="0" max="10000" step="any" value="${e.calories ? Number(e.calories) : ''}"></label></div><div class="fd-macros">${cell('fd-pro', 'Protein (g)', e.protein, 1000)}${cell('fd-car', 'Carbs (g)', e.carbs, 1000)}${cell('fd-fat', 'Fat (g)', e.fat, 1000)}</div><p class="dim fs13 fd-hint">Protein, carbs and fat are optional.</p><p class="pa-bad" id="fd-bad" role="alert"></p>`;
+function readForm() {
+  const bad = (t, id) => { el('fd-bad').textContent = t; el(id)?.focus(); cue('error'); return null; };
+  const v = (id) => Number(el(id).value) || 0, name = el('fd-name').value.trim(), wrong = [['fd-cal', 10000], ['fd-pro', 1000], ['fd-car', 1000], ['fd-fat', 1000]];
+  for (const [id, max] of wrong) { if (el(id).validity?.badInput || v(id) < 0) return bad('Numbers from zero up, please.', id); if (v(id) > max) return bad('That is too much for one food. Check the number.', id); }
+  const e = { name, calories: v('fd-cal'), protein: v('fd-pro'), carbs: v('fd-car'), fat: v('fd-fat') };
+  if (!el('fd-cal').value.trim()) e.calories = Math.round(e.protein * 4 + e.carbs * 4 + e.fat * 9);     // worked out from the rest
+  if (!plain(name)) return bad('Give it a name, so you can find it next time.', 'fd-name');
+  if (!el('fd-cal').value.trim() && !e.calories) return bad('Enter the calories.', 'fd-cal');
+  return e;
+}
+window.foodAddNew = () => {
+  const f = F && readForm(); if (!f) return;
+  const e = addFoodEntry({ ...f, meal: F.meal }, day()); F.form = false; F.q = ''; _list = foodsFrom(state.nutritionLog, F.meal);
+  const key = plain(e.name); F.did[key] = (F.did[key] || 0) + 1; drawSheet(); el('food').querySelector('.modal-body').scrollTop = 0;
+  kept([e.id], `${e.name} added`, key);
+};
+
+// ── ONE ALREADY LOGGED ──────────────────────────────────────────────────────
+let E = null;   // { id, date }
+window.foodEdit = (id) => {
+  const date = day(), e = nutritionDay(date).entries.find((x) => x.id === id); if (!e) return; E = { id, date };
+  sheet({ id: 'food-one', title: 'Edit food', width: 520, body: `${formHTML(e)}<div class="pa-form dy-pair fd-where"><label class="pa-f"><span>Meal</span><select class="input" id="fe-meal">${options(e.meal || 'Snack')}</select></label><label class="pa-f"><span>Day</span><input class="input" type="date" id="fe-day" max="${today()}" value="${date}"></label></div><button class="set-link pa-del" onclick="foodDelete()">Delete this food</button>`,
+    foot: '<button class="btn btn-fire btn-lg w100" onclick="foodSave()">Save</button>', onClose: () => { E = null; } });
+};
+window.foodSave = () => {
+  const f = E && readForm(), to = el('fe-day')?.value; if (!f) return;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(to) || to > today() || to < '1990-01-01') { el('fd-bad').textContent = 'Pick a day up to today.'; return el('fe-day').focus(); }
+  const from = E.date, undo = updateFoodEntry(E.id, from, { ...f, meal: el('fe-meal').value }, to); window.closeSheet('food-one'); cue('select'); refresh();
+  toast(to === from ? 'Food changed' : `Moved to ${small(dayWord(to))}`, { type: 'green', action: { label: 'Undo', fn: () => { undo?.(); refresh(); } } });
+};
+window.foodDelete = () => {
+  const undo = E && removeFoodEntry(E.id, E.date); if (!undo) return;
+  window.closeSheet('food-one'); cue('select'); refresh();
+  toast('Food deleted', { action: { label: 'Undo', fn: () => { undo(); refresh(); } } });
+};

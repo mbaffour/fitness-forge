@@ -1350,35 +1350,6 @@ select.form-input option { background: var(--bg-3); }
 
 /* ── SESSION SUMMARY TOAST ── */
 
-/* ── NUTRITION PAGE ── */
-.macro-ring-wrap {
-  position: relative; display: flex; justify-content: center;
-  align-items: center; height: 180px;
-}
-.macro-ring-center {
-  position: absolute; top: 50%; left: 50%;
-  transform: translate(-50%, -50%); text-align: center;
-  pointer-events: none;
-}
-.macro-bars { }
-.food-form-grid {
-  display: grid; grid-template-columns: repeat(auto-fill, minmax(140px,1fr)); gap: 10px;
-}
-.food-entry-row {
-  display: flex; align-items: center; gap: 12px;
-  padding: 10px 0; border-bottom: 1px solid var(--border);
-}
-.food-entry-row:last-child { border-bottom: none; }
-.water-tracker { }
-.water-glasses { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 4px; }
-.water-glass {
-  background: none; border: 1px solid var(--border); border-radius: var(--r);
-  font-size: 20px; padding: 4px 6px; cursor: pointer; transition: all 0.12s;
-  line-height: 1;
-}
-@media (hover: hover) { .water-glass:hover { border-color: var(--steel); } }
-.water-glass.filled { border-color: var(--steel); background: rgba(122,179,200,0.1); }
-
 /* ── BODY STATS PAGE ── */
 .checkin-form { }
 .measurement-grid {
@@ -1573,45 +1544,6 @@ details[open] .ex-cues summary::before { transform: rotate(90deg); }
      mobile #hub-subtabs rule with the focus-visible styles below). */
 }
 
-/* ── FASTING RING ── */
-.fast-ring-wrap {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  padding: 16px 0 8px;
-}
-.fast-ring { display: block; }
-.fast-status {
-  font-family: var(--ff-mono);
-  font-weight: 700;
-  font-size: 12px;
-  text-align: center;
-}
-.metabolic-timeline {
-  display: flex;
-  width: 100%;
-  height: 36px;
-  border-radius: var(--r-sm);
-  overflow: hidden;
-  margin: 12px 0 4px;
-  border: 1px solid var(--border);
-}
-.met-phase {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-family: var(--ff-mono);
-  font-size: 12px;
-  border-right: 1px solid var(--bg);
-  transition: opacity 0.3s;
-  overflow: hidden;
-}
-.met-phase.current {
-  outline: 2px solid var(--fire);
-  outline-offset: -2px;
-  opacity: 1 !important;
-}
-
 /* ── SLEEP & ACTIVITY HEATMAP ── */
 .sleep-heatmap {
   display: grid;
@@ -1629,7 +1561,6 @@ details[open] .ex-cues summary::before { transform: rotate(90deg); }
 
 /* ── DIET PROGRAM ACCORDION ── */
 details summary::-webkit-details-marker { display: none; }
-#page-nutrition details[open] summary span:last-child { transform: rotate(180deg); display: inline-block; }
 
 /* ── FOOD FORM GRID (wider with meal tag) ── */
 .food-form-grid {
@@ -3565,7 +3496,6 @@ body.session-active .mobile-topbar, body.session-active .stats-strip { display: 
 .tut { padding: 0; background: none; } .tut-frame { border: 0; border-radius: 10px; } .tut-frame.is-on { box-shadow: inset 0 0 0 2px var(--fire); } .tut-step { border: 0; border-radius: 12px; background: var(--bg-3); } .tut-frame span { font-size: 12px; }
 .error-item { background: none; border: 0; padding: 8px 0; margin: 0; font-size: 14px; border-radius: 0; } .error-item + .error-item { border-top: 1px solid var(--border); }
 .p5-note { border: 0; border-radius: 12px; background: var(--bg-3); } .bs-metric { border: 0; border-radius: 14px; background: var(--bg-2); padding: 14px; } .bs-metric.is-on { box-shadow: inset 0 0 0 2px var(--text); padding: 14px; } .bs-metric-val b { font-weight: 650; font-size: 1.35rem; }
-.water-glass { border: 0; border-radius: 10px; background: var(--bg-3); color: var(--text-3); } .water-glass.filled { background: color-mix(in srgb, var(--steel) 22%, var(--bg-2)); color: var(--steel); }
 .hiit-stat-v, .hiit-stat-k { display: block; } .btn-backup { border: 0; border-radius: 14px; background: var(--bg-3); } .label.is-strong { color: var(--text); }
 .gm-quest-ic { border: 0; background: var(--bg-3); border-radius: 10px; } .gm-quest.is-done .gm-quest-ic { background: color-mix(in srgb, var(--green) 16%, transparent); } .gm-week-dots i { border: 0; background: var(--bg-4); } .gm-week-dots i.on { background: var(--fire); } .gm-bar-anim i::after { display: none; }
 @media (min-width: 769px) {
@@ -3578,7 +3508,6 @@ body.session-active .mobile-topbar, body.session-active .stats-strip { display: 
 .p5-recs li { position: relative; padding-left: 18px; list-style: none; } .p5-recs li::before { content: ''; position: absolute; left: 0; top: .55em; width: 8px; height: 8px; border-radius: 50%; background: var(--steel); }
 .p5-recs li.is-green::before { background: var(--green); } .p5-recs li.is-amber::before { background: var(--ember); } .p5-recs li.is-red::before { background: var(--danger); }
 .p5-cal-row.ph-1 .p5-cal-wk b, .p5-cal-row.ph-1 .p5-cal-wk > :first-child { color: var(--steel); } .p5-cal-row.ph-2 .p5-cal-wk > :first-child { color: var(--ember); } .p5-cal-row.ph-3 .p5-cal-wk > :first-child { color: var(--fire); } .p5-cal-row.ph-4 .p5-cal-wk > :first-child { color: var(--green); }
-.water-glasses { gap: 4px; } .water-glass { flex: 1 1 0; height: 44px; } .water-glass.filled { background: var(--steel); }
 
 /* A second photo or frame fades in over the first */
 .ex-thumb img.f2 { position: absolute; inset: 0; opacity: 0; } .ex-thumb.is-cycling img.f2 { animation: fx-fade 760ms ease-in-out infinite alternate; }
@@ -4066,3 +3995,28 @@ body.session-on:not(.session-active) .rest-timer-bar { display: none; }
 .la-pace { min-height: 20px; margin: 10px 0 0; font-variant-numeric: tabular-nums; }
 .la-hard { display: grid; grid-template-columns: repeat(4, 1fr); } .la-hard .seg-btn { min-height: 44px; padding-inline: 4px; }
 .la-more { margin-top: 18px; border-top: 1px solid var(--border); } .la-more > summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; padding: 14px 0; min-height: 44px; cursor: pointer; font-weight: 600; } .la-more > summary small { font-size: 13px; font-weight: 400; color: var(--text-2); } .la-more .pa-f:first-child { grid-column: auto; }
+
+/* v3.71 daily: sleep, fasting, food */
+.dy-cols, .dy-col { display: grid; gap: 12px; align-content: start; min-width: 0; } .dy-cols { margin-bottom: 12px; } .dy-cols .card, .dy-list { margin: 0; } .dy-list + .dy-list { margin-top: 12px; }
+@media (min-width: 1100px) { .dy-cols:has(> :nth-child(2)) { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .dy-cols:not(:has(> :nth-child(2))) { max-width: 560px; } }
+.dy-when { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; } .dy-when h2, .nu-water h2, .fa-run h2 { font-size: 1.05rem; font-weight: 650; } .dy-hero p { margin: 4px 0 16px; font-size: 14px; color: var(--text-2); }
+.sec-link.dy-other { display: block; margin: 6px auto 0; min-height: 44px; color: var(--text-2); } .dy-chart .chart-wrap { height: 220px; } .dy-chart .sec-link { min-height: 36px; } .dy-chart .snd-chips { margin-bottom: 14px; }
+.dy-facts { display: flex; gap: 14px; } .dy-facts > div { flex: 1 1 0; min-width: 0; } .dy-facts b { display: block; font-size: 1.1rem; font-weight: 650; font-variant-numeric: tabular-nums; } .dy-facts span { display: block; margin-top: 2px; font-size: 13px; line-height: 1.35; color: var(--text-2); }
+.dy-list .ex-row { min-height: 56px; } .dy-list .ex-row-n, .dy-list .ex-row-sub { font-variant-numeric: tabular-nums; } .dy-list .ex-row-n b { font-size: 15px; font-weight: 600; color: var(--text); } .dy-list .card-head { margin: 10px 0 4px; }
+.dy-pair .pa-f:first-child { grid-column: auto; } .dy-pair + .dy-pair { margin-top: 14px; } .dy-long { margin: 14px 0 0; font-size: 14px; color: var(--text-2); } .dy-long b { margin-right: 4px; font-size: 1.35rem; font-weight: 650; color: var(--text); font-variant-numeric: tabular-nums; }
+.dy-more { margin-top: 20px; } .dy-more summary { min-height: 44px; display: flex; align-items: center; font-size: 14px; font-weight: 600; color: var(--text-2); cursor: pointer; list-style: none; } .dy-more summary::after { content: ''; width: 7px; height: 7px; margin: -4px 0 0 10px; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(45deg); } .dy-more[open] summary::after { margin-top: 4px; transform: rotate(225deg); } .dy-more .snd-chips + .pa-f { margin: 20px 0 12px; }
+.dy-goal { display: flex; justify-content: center; margin: 20px 0 8px; } .dy-goal .pl-step b { min-width: 96px; font-size: 1.35rem; }
+.fa-last { margin: 0 0 16px; font-size: 15px; line-height: 1.5; color: var(--text-2); } .fa-last b { color: var(--text); font-weight: 600; } .fa-about { margin: 14px 0 16px; font-size: 14px; line-height: 1.5; color: var(--text-2); } .fa-today { margin: 14px 0 0; font-size: 15px; }
+.fa-week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; } .fa-week button { min-height: 48px; padding: 0; border: 0; border-radius: 10px; background: var(--bg-3); color: var(--text-2); font: 500 14px var(--ff-body); cursor: pointer; } .fa-week .is-on { background: var(--text); color: var(--bg); font-weight: 600; }
+.fa-run { display: flex; flex-direction: column; align-items: center; text-align: center; } .fa-ring { position: relative; width: min(260px, 70vw); aspect-ratio: 1; margin: 8px 0 18px; } .fa-ring .big-n { font-size: 2.1rem; } .fa-ring span, .fa-run > p { font-size: 14px; color: var(--text-2); } .fa-run > p { margin: 4px 0 18px; }
+.fa-arc { fill: none; stroke: var(--fire); stroke-width: 18; } .fa-run.is-done .fa-arc { stroke: var(--green); } .fa-links { display: flex; justify-content: center; gap: 24px; margin-top: 6px; } .fa-links .sec-link { min-height: 44px; margin: 0; color: var(--text-2); }
+.fa-tick { flex: 0 0 16px; color: var(--green); font-weight: 600; text-align: right; }
+.nu-day { display: flex; align-items: center; justify-content: space-between; margin: -6px 0 10px; } .nu-day label { position: relative; display: grid; place-items: center; min-height: 44px; padding: 0 16px; cursor: pointer; } .nu-day b { font-size: 15px; font-weight: 600; } .nu-day input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; } .nu-day label:focus-within { outline: 2px solid var(--fire); border-radius: 10px; }
+.nu-step { width: 44px; height: 44px; border: 0; border-radius: 10px; background: var(--bg-2); color: var(--text); font-size: 20px; cursor: pointer; } .nu-step:disabled { opacity: .35; cursor: default; } @media (min-width: 769px) { .nu-day { justify-content: flex-start; gap: 8px; } }
+.nu-cal { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; font-size: 14px; font-variant-numeric: tabular-nums; } .nu-cal > span:last-child:not(.big-n) { color: var(--text-2); }
+.nu-bar { display: block; height: 6px; margin: 8px 0; border-radius: 3px; background: var(--bg-3); overflow: hidden; } .nu-bar i { display: block; height: 100%; border-radius: 3px; background: var(--fire); } .nu-bar.is-cal { height: 8px; border-radius: 4px; margin: 12px 0 18px; } .nu-bar.is-carbs i { background: var(--steel); } .nu-bar.is-fat i { background: var(--ember); }
+.nu-macros { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin: 16px 0 20px; } .nu-macros span { display: block; font-size: 13px; color: var(--text-2); font-variant-numeric: tabular-nums; } .nu-macros b { font-size: 1.1rem; font-weight: 650; font-variant-numeric: tabular-nums; } .nu-goal { margin: 14px 0 0; } .nu-goal .sec-link { margin: 0; }
+.nu-water { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 12px; } .nu-water p { margin: 2px 0 0; font-size: 14px; color: var(--text-2); font-variant-numeric: tabular-nums; } .nu-glasses { grid-column: 1 / -1; display: flex; gap: 4px; } .nu-glasses i { flex: 1; height: 6px; border-radius: 3px; background: var(--bg-3); } .nu-glasses i.on { background: var(--steel); }
+#food .modal.sheet { height: 88dvh; } @media (min-width: 769px) { #food .modal.sheet { height: min(720px, 88dvh); } } #food .lib-search { width: 100%; margin: 0 0 12px; } .fd-x { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 14px 0 8px; font-size: 14px; color: var(--text-2); } #fd-list > .ex-row:first-child { border: 0; }
+.fd-row { min-height: 60px; } .fd-row .ex-row-sub { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; } .fd-add { flex: none; display: grid; place-items: center; min-width: 40px; height: 40px; padding: 0 8px; border-radius: 10px; background: var(--bg-3); font-size: 18px; font-weight: 500; } .fd-add.is-on { background: color-mix(in srgb, var(--green) 16%, var(--bg-2)); color: var(--green); font-size: 15px; }
+.fd-new { margin-top: 18px; } .fd-macros { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 14px; } .fd-macros .pa-f:first-child { grid-column: auto; } .fd-hint { margin: 10px 0 0; } .fd-where { margin-top: 18px; }
