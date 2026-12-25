@@ -2676,6 +2676,7 @@ body.session-active .tabbar, body.session-active .sidebar-backdrop, body.session
 .rt-heat { display: flex; flex-direction: column; gap: 10px; margin-bottom: 16px; }
 .rt-heat-foot { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; }
 .rt-heat-line { stroke-width: 2.5; stroke-opacity: 0.45; mix-blend-mode: screen; }
+html:is([data-theme="day"], [data-theme="vivid"], [data-theme="sherbet"], [data-theme="varsity"]) .rt-heat-line { mix-blend-mode: multiply; stroke-opacity: .6; }
 .rt-map .rt-heat-line { stroke-width: 3.5; }
 .rt-heat-case { stroke-width: 5; stroke-opacity: 0.35; }
 .rt-heat-g { isolation: isolate; }
