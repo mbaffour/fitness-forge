@@ -305,10 +305,11 @@ try { history.scrollRestoration = 'manual'; } catch { /* it stays the browser's 
 const _put = (how, e) => { _at = e; try { history[how](e, '', `#${e.page}`); } catch { /* a browser that has had enough of them */ } };
 const OVER = '.modal-overlay:not(.is-leaving), #hiit-on, .gm-lu:not(.is-shut), #play-on, .session-summary-toast, #rt-lock, .sidebar.open, body.session-active #active-session-overlay';
 // What is open over the page, the one on top last. An activity opened from the
-// list on Activities counts too: it is a screen of its own.
+// list on Activities, or a station, counts too: it is a screen of its own.
 function layers() {
   const l = [...document.querySelectorAll(OVER)].map((el) => [+getComputedStyle(el).zIndex || 0, el]).sort((x, y) => x[0] - y[0]).map(([, el]) => el);
-  return currentPage === 'past' && window.pastInside?.() ? ['past', ...l] : l;
+  const on = (currentPage === 'past' && window.pastInside?.()) || (currentPage === 'stations' && window.stationInside?.());
+  return on ? [currentPage, ...l] : l;
 }
 let _open = 0;                       // how many of them already have an entry
 function syncLayers() {
@@ -320,6 +321,7 @@ window.syncLayers = syncLayers;
 function closeTop() {
   const el = layers().at(-1);
   if (el === 'past') window.pastBack(true);
+  else if (el === 'stations') window.stationOpen(null);
   else if (el.id === 'sidebar') closeSidebar();
   else if (el.id === 'active-session-overlay') window.leaveWorkout();      // it keeps running, a bar brings it back
   else if (el.id === 'rt-lock') return false;                 // in a pocket: only the hold opens it

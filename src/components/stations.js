@@ -245,12 +245,16 @@ function rerender(toTop = false) {
 }
 
 // ── HANDLERS ────────────────────────────────────────────────────────────────
+let _y = 0;
 window.stationOpen = (id) => {
+  if (id) _y = window.scrollY;
   _tool = id || null;
   _muscle = 'all';
   if (id) cue('select');
-  rerender(true);
+  rerender(true); window.syncLayers?.();
+  if (!id) window.scrollTo(0, _y);          // the list where it was left
 };
+window.stationInside = () => !!_tool;
 
 window.stationMuscle = (m) => { _muscle = m; cue('select'); rerender(); };
 
