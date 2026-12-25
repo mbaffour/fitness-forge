@@ -71,7 +71,7 @@ function listHTML() {
       ${on ? '<button class="btn btn-secondary" onclick="navigate(\'programs\')">Open</button>' : `<button class="btn btn-secondary" onclick="planStart('${p.id}')" ${all.length ? '' : 'disabled'}>Start</button>`}</div>
       ${on ? '<div class="pl-on">✓ You are on this plan</div>' : ''}${all.length ? sessionFactsHTML(all) : '<p class="dim fs14">No exercises yet.</p>'}
       <div class="saved-acts"><button class="sec-link" onclick="planEdit('${p.id}')">Edit</button>${all.length ? `<button class="sec-link" onclick="planSend('${p.id}')">Send link</button>` : ''}<button class="sec-link" onclick="planCopy('${p.id}')">Copy</button><button class="sec-link" onclick="planDelete('${p.id}')">Delete</button></div></section>`;
-  }).join('')}</div>` : `<section class="card"><h2 class="ex-row-name" style="font-size:16px">How it works</h2><ul class="pl-how"><li>Name your days and pick the exercises, sets and reps.</li><li>The app works out the weights, tells you when to add more, and shows the next session on Today.</li><li>Or open any plan under Programs and make it yours.</li></ul></section>`}`;
+  }).join('')}</div>` : `<section class="card"><h2 class="ex-row-name" style="font-size:1rem">How it works</h2><ul class="pl-how"><li>Name your days and pick the exercises, sets and reps.</li><li>The app works out the weights, tells you when to add more, and shows the next session on Today.</li><li>Or open any plan under Programs and make it yours.</li></ul></section>`}`;
 }
 
 window.planNew = () => {

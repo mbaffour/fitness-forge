@@ -3,7 +3,7 @@
 //   Builds a personalized plan from user profile
 // ═══════════════════════════════════════════
 
-import { EXERCISES, CARDIO_STRUCTURES, getExercisesForGroup, rankedForGroup, stapleRank, prefOf, goalsOf, exerciseAvailable, toItemSet } from '../data/exercises.js';
+import { EXERCISES, CARDIO_STRUCTURES, getExercisesForGroup, rankedForGroup, stapleRank, prefOf, calmly, goalsOf, exerciseAvailable, toItemSet } from '../data/exercises.js';
 import { calorieAdjust, whyNoDeficit } from './bmr.js';
 
 // ── PROGRESSIVE-OVERLOAD FULL-BODY VARIANTS ──
@@ -436,7 +436,8 @@ export function buildPhaseWorkouts(equip, level, goal, splitDays) {
 
 // ── MAIN GENERATOR ──
 
-export function generateProgram(profile) {
+export const generateProgram = (profile) => calmly(() => _program(profile));
+function _program(profile) {
   const { name, level, equipment, daysPerWeek, cardioLevel, weeks = 16 } = profile;
 
   const goal = goalsOf(profile);

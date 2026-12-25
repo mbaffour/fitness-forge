@@ -82,7 +82,7 @@ ${!hasProfile ? `
 <div class="intensity-btns mb24" style="margin-bottom:24px">
   ${Object.entries(SCHEMES).map(([key, s]) => `
     <button class="int-btn ${selectedIntensity === key ? 'active' : ''}" onclick="setIntensity('${key}')">
-      ${key[0].toUpperCase() + key.slice(1)} <span style="opacity:0.6;font-size:12px">(${s.repRange} reps)</span>
+      ${key[0].toUpperCase() + key.slice(1)} <span style="opacity:0.6;font-size:0.75rem">(${s.repRange} reps)</span>
     </button>
   `).join('')}
 </div>

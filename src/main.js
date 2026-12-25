@@ -70,6 +70,14 @@ function applyTheme(name) {
 // Apply immediately on load to avoid flash
 applyTheme(state.settings?.theme || 'heat');
 
+// Text size: 100, 112, 125 or 137% of the phone's own. All type is in rem.
+window.applyText = () => {
+  const n = [112, 125, 137].includes(state.settings?.textSize) ? state.settings.textSize : 100;
+  document.documentElement.style.fontSize = n === 100 ? '' : `${n}%`; document.documentElement.classList.toggle('big-text', n > 100);
+  try { localStorage.setItem('forge_text', n); } catch { /* it changes a moment after opening */ }
+};
+window.applyText();
+
 window.setTheme = (name) => {
   state.settings.theme = name;
   save();
@@ -504,6 +512,7 @@ function buildShell() {
 <div class="mobile-topbar" id="mobile-topbar">
   <button class="topbar-back" id="topbar-back" onclick="goBack()" aria-label="Back">${icon('chevron-left')}</button>
   <span class="topbar-title" id="topbar-title">${(hubOf(currentPage)?.pages.length > 1 ? hubOf(currentPage).label : PAGE_LABELS[currentPage]) || 'Fitness Forge'}</span>
+  <button class="topbar-add" onclick="addOpen()" aria-label="Add">${icon('plus')}</button>
   <button class="topbar-hamburger" onclick="toggleSidebar()" aria-label="Open menu">${icon('menu')}</button>
 </div>
 <!-- drawer backdrop -->
@@ -527,6 +536,7 @@ function buildShell() {
     </div>
 
     <div class="sidebar-body">
+      <button class="btn btn-secondary side-add" onclick="addOpen()">${icon('plus')} Add</button>
       ${NAV_GROUPS.map(group => {
         const btn = (p) => `
             <button class="nav-btn ${p.id === currentPage ? 'active' : ''}" data-page="${p.id}" onclick="navigate('${p.id}')">

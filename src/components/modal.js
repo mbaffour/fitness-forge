@@ -367,7 +367,7 @@ export function showExerciseModal(ex) {
     <div style="margin-bottom:20px">
       ${ex.commonErrors.map(err => `
         <div class="error-item">
-          <span style="color:var(--danger);font-size:15px;margin-top:1px;flex-shrink:0">✗</span>
+          <span style="color:var(--danger);font-size:0.9375rem;margin-top:1px;flex-shrink:0">✗</span>
           <span>${err}</span>
         </div>
       `).join('')}

@@ -10,7 +10,7 @@
 //                   step, stepAt (5K runs), paused: ms of the last "welcome back" }
 // ═══════════════════════════════════════════
 
-import { EXERCISES, exerciseAvailable, prefOf, isTimedMove } from '../data/exercises.js';
+import { EXERCISES, exerciseAvailable, prefOf, calmly, isTimedMove } from '../data/exercises.js';
 import { SLOTS, BASE, coachGoal, RUN_STEPS } from '../data/coach-goals.js';
 import { estMinutes } from './session-fit.js';
 import { estimateOneRepMax } from './overload.js';
@@ -92,7 +92,8 @@ const TOUGH = new Set(['pushup', 'pike_pu', 'diamond_pu', 'bss', 'fx_Bench_Dips'
 const SPLIT = { 2: ['full', 'full'], 3: ['full', 'full', 'full'], 4: ['upper', 'lower', 'upper', 'lower'], 5: ['upper', 'lower', 'focus', 'upper', 'lower'] };
 const NAMES = { full: 'Whole body', upper: 'Upper body', lower: 'Lower body' };
 
-export function buildPlan(goal, { days = 3, minutes = 45, owned = new Set(), level = 'intermediate', test = null, logged = {} } = {}) {
+export const buildPlan = (goal, opts) => calmly(() => _plan(goal, opts));
+function _plan(goal, { days = 3, minutes = 45, owned = new Set(), level = 'intermediate', test = null, logged = {} } = {}) {
   const own = owned instanceof Set ? owned : new Set(owned), stage = stageOf(goal, test), lead = stage?.lead || goal.lead;
   if (goal.stretch) return stretchPlan(goal, lead[0], { days, own, level });
   days = clamp(days, 2, 5);

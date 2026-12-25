@@ -14,6 +14,7 @@ import { photoLayer, pageHeader, toast, sheet, sure, icon } from './ui.js';
 import { keepCopy, backupNudgeHTML, putRoutes } from './vault.js';
 import { cleanRoute } from '../engine/past.js';
 import { nextSession } from './programs.js';
+import { hurtTodayHTML, hurtWords } from './hurts.js';
 import { coachTodayHTML } from './coach.js';
 import { gamesRowHTML } from './games.js';
 import { reviewNudgeHTML } from './review.js';
@@ -102,7 +103,7 @@ export function renderDashboard() {
 <div class="dash">
   <div class="dash-main">
     ${easyOfferHTML()}${nextSession() ? '' : planNoteHTML()}${_todayCardHTML()}
-    ${coachTodayHTML()}
+    ${hurtTodayHTML()}${coachTodayHTML()}
     ${backupNudgeHTML() || reviewNudgeHTML()}
     ${p500DashCardHTML()}
     ${begun ? rankWidgetHTML() : ''}
@@ -153,6 +154,9 @@ function _todayCardHTML() {
   } else {
     cta = '<button class="btn btn-secondary btn-lg w100" onclick="navigate(\'workout\')">Recovery plan</button>';
   }
+  // Everything in it leans on what hurts.
+  const none = !done && !has && fit?.dropped.some((x) => x.why === 'hurt');
+  if (none) cta = `${fitNoteHTML(fit)}<button class="btn btn-fire btn-lg w100" onclick="navigate('bodymap')">Train something else</button>`;
   // One already running comes first: the button goes back to it.
   if (has && !done && document.body.classList.contains('session-on')) cta = '<button class="btn btn-fire btn-lg w100" onclick="openWorkout()">Back to your workout</button>';
   return `
@@ -162,7 +166,7 @@ function _todayCardHTML() {
     <div class="today-id"><div class="today-when">${done ? '<span class="today-done">✓ Completed</span>' : when}</div><h1 class="hero-title">${title}</h1></div>
   </div>
   <div class="today-body">
-    ${has && !done ? sessionStatsHTML(w.exercises) : stats ? `<div class="today-stats">${stats}</div>` : `<p class="dim today-note">${sched?.type === 'cardio' ? 'Easy to moderate effort. Track it live or log it afterwards.' : 'Easy movement, sleep and food. The next session is stronger for it.'}</p>`}
+    ${has && !done ? sessionStatsHTML(w.exercises) : stats ? `<div class="today-stats">${stats}</div>` : `<p class="dim today-note">${none ? `Everything in this workout leans on your ${hurtWords()}.` : sched?.type === 'cardio' ? 'Easy to moderate effort. Track it live or log it afterwards.' : 'Easy movement, sleep and food. The next session is stronger for it.'}</p>`}
     ${cta}
     ${next ? '' : done ? (t.next ? `<div class="today-alt"><p>Next is ${t.next.label} on ${t.next.day}.</p></div>` : '') : otherSessionHTML(t)}
     ${list}
@@ -359,9 +363,9 @@ function renderNonStrengthDay(sched, program) {
     return `
 <div class="card">
   <div style="display:flex;align-items:center;gap:16px;margin-bottom:20px">
-    <div style="font-size:44px">🧘</div>
+    <div style="font-size:2.75rem">🧘</div>
     <div>
-      <div class="display" style="font-size:28px">Active recovery</div>
+      <div class="display" style="font-size:1.75rem">Active recovery</div>
       <div class="dim fs13 mt8">Light movement accelerates recovery.</div>
     </div>
   </div>
@@ -374,8 +378,8 @@ function renderNonStrengthDay(sched, program) {
       ['💧','Hydration','All day','Bodyweight (lbs) ÷ 2 = oz of water'],
     ].map(([ic,act,dur,purp]) => `
       <div style="display:flex;align-items:center;gap:14px;padding:13px 0;border-bottom:1px solid var(--border)">
-        <span style="font-size:20px;width:26px;text-align:center">${ic}</span>
-        <div style="flex:1"><div style="font-weight:500;font-size:14px">${act}</div><div class="muted fs11 mt8">${purp}</div></div>
+        <span style="font-size:1.25rem;width:26px;text-align:center">${ic}</span>
+        <div style="flex:1"><div style="font-weight:500;font-size:0.875rem">${act}</div><div class="muted fs11 mt8">${purp}</div></div>
         <span class="mono muted fs11">${dur}</span>
       </div>
     `).join('')}
@@ -384,8 +388,8 @@ function renderNonStrengthDay(sched, program) {
   }
   return `
 <div class="card tc" style="padding:48px">
-  <div style="font-size:44px;margin-bottom:16px">${sched.type === 'cardio' ? '🏃' : '⚽'}</div>
-  <div class="display" style="font-size:30px;margin-bottom:8px">${sched.label}</div>
+  <div style="font-size:2.75rem;margin-bottom:16px">${sched.type === 'cardio' ? '🏃' : '⚽'}</div>
+  <div class="display" style="font-size:1.875rem;margin-bottom:8px">${sched.label}</div>
   <div class="dim fs13">${sched.type === 'cardio' && program?.cardioPrescriptions?.length
     ? 'See your cardio prescription below ↓'
     : 'Easy movement or full rest — log any cardio you do.'}</div>
@@ -401,7 +405,7 @@ function renderCardioCard(prescriptions, level) {
     ${prescriptions.map(p => `
       <div class="card">
         <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px">
-          <div class="display" style="font-size:20px">${p.type || p.label}</div>
+          <div class="display" style="font-size:1.25rem">${p.type || p.label}</div>
           <span class="tag t-green">${p.frequency || ''}</span>
         </div>
         <div class="dim fs13 mb16" style="margin-bottom:12px">${p.desc}</div>
@@ -496,7 +500,7 @@ const BACKUP_KEYS = [
   // writes — so restoring a backup silently dropped the whole fasting history,
   // any fast in progress, HIIT progress and the Overload rotation.
   'fastingLog', 'activeFast', 'hiitState', 'overloadState',
-  'exPrefs', 'exNotes', 'exRest', 'savedWorkouts', 'recoveryAdj', 'eased', 'myPlans', 'easyWeek', 'gear', 'coach', 'play',
+  'exPrefs', 'exNotes', 'exRest', 'savedWorkouts', 'recoveryAdj', 'eased', 'hurts', 'myPlans', 'easyWeek', 'gear', 'coach', 'play',
 ];
 function sanitizeBackup(parsed) {
   const out = {};

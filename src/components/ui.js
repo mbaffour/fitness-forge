@@ -162,7 +162,7 @@ export function statTile(value, label, { tone = 'fire', onClick = '' } = {}) {
   return `
 <div class="stat s-${tone}" ${onClick ? `style="cursor:pointer" onclick="${onClick}"` : ''}>
   <div class="label">${esc(label)}</div>
-  <div class="stat-val" style="font-size:28px">${value}</div>
+  <div class="stat-val" style="font-size:1.75rem">${value}</div>
 </div>`;
 }
 
@@ -204,7 +204,7 @@ export function chipRow(groupIds = []) {
 
 // Empty / zero-state block.
 export function emptyState(icon, msg, cta = '') {
-  return `<div class="card tc p-6"><div style="font-size:40px;margin-bottom:12px">${icon}</div><div class="dim fs13">${msg}</div>${cta ? `<div class="mt-4">${cta}</div>` : ''}</div>`;
+  return `<div class="card tc p-6"><div style="font-size:2.5rem;margin-bottom:12px">${icon}</div><div class="dim fs13">${msg}</div>${cta ? `<div class="mt-4">${cta}</div>` : ''}</div>`;
 }
 
 // ── SHARED TOAST ──

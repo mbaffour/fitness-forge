@@ -4,7 +4,8 @@
 //   or manual builder. Zero hardcoded values.
 // ═══════════════════════════════════════════
 
-import { EXERCISES, upsertExercise, removeExercise, EQUIP_ITEMS, goalsOf, setExercisePrefs, regionOf } from './data/exercises.js';
+import { EXERCISES, upsertExercise, removeExercise, EQUIP_ITEMS, goalsOf, setExercisePrefs, setHurtTest, regionOf } from './data/exercises.js';
+import { cleanHurts, hurtTest } from './engine/hurts.js';
 import { calcMacros } from './engine/bmr.js';
 import { sanitizeP500 } from './engine/project500.js';
 import { setOwnPlans } from './data/programs.js';
@@ -83,6 +84,7 @@ const defaultState = {
   exRest:      {},    // { exId: seconds to rest after it }, when not the usual
   exNotes:     {},    // { exId: text }, shown every time that exercise comes up
   savedWorkouts: [],  // [{ id, name, exercises:[{ id, sets, reps }] }]
+  hurts:       {},    // { knee: { t, level: 1|2, ok: [exId] } }: what is sore, and what is left out for it (engine/hurts.js)
   eased:       {},    // { exId: ms }: a stuck lift started again 10% lighter, until it has been done since
   recoveryAdj: {},    // { muscle: { t: ms, to: 'sore'|'fresh' } }, the person's own word
   todayMods:   null,  // { date, minutes, place, items, supersets }, for one day only
@@ -118,7 +120,7 @@ export const state = (() => {
                        'gymProfiles', 'bodyMapTray', 'bodyMapSel', 'metricLog', 'savedWorkouts', 'myPlans', 'gear']) {
         parsed[k] = arr(parsed[k]);
       }
-      for (const k of ['prs', 'customExercises', 'metricDefs', 'gamify', 'exPrefs', 'exNotes', 'exRest', 'recoveryAdj', 'eased']) parsed[k] = obj(parsed[k]);
+      for (const k of ['prs', 'customExercises', 'metricDefs', 'gamify', 'exPrefs', 'exNotes', 'exRest', 'recoveryAdj', 'eased', 'hurts']) parsed[k] = obj(parsed[k]);
 
       return {
         ...defaultState,
@@ -362,6 +364,7 @@ function _deepClean(v, depth) {
 // they show up everywhere (library, generator, active workout) like built-ins.
 for (const [id, ex] of Object.entries(state.customExercises || {})) upsertExercise(id, ex);
 setExercisePrefs(state.exPrefs);
+state.hurts = cleanHurts(state.hurts); setHurtTest(hurtTest(state.hurts));
 setOwnPlans(state.myPlans);
 setLoadUnit(state.settings?.weightUnit);
 setEased(() => state.eased);
@@ -374,6 +377,13 @@ export function setExPref(id, pref) {
   setExercisePrefs(state.exPrefs);
   return save();
 }
+/** Sore from now on, or (level 0) better. `ok` is one exercise that is fine after all. */
+export function setHurt(area, level, { ok = null } = {}) {
+  const next = { ...state.hurts }, h = next[area];
+  if (!level && !ok) delete next[area]; else if (ok && h) next[area] = { ...h, ok: h.ok.includes(ok) ? h.ok.filter((x) => x !== ok) : [...h.ok, ok] }; else next[area] = { t: h?.t || Date.now(), level, ok: h?.ok || [] };
+  return putHurts(next);
+}
+export function putHurts(v) { state.hurts = cleanHurts(v); setHurtTest(hurtTest(state.hurts)); return save(); }
 export function setExNote(id, text) {
   if (!isValidId(id)) return;
   const t = cleanText(text, 300);

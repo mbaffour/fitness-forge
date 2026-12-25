@@ -72,7 +72,7 @@ const _CAP = 60;  // cap rendered cards so the ~900-exercise DB stays fast on mo
 function _resultsHTML() {
   const list = _filtered();
   if (!list.length) {
-    return `<div class="card tc p-6"><div style="font-size:40px;margin-bottom:12px">🔍</div>
+    return `<div class="card tc p-6"><div style="font-size:2.5rem;margin-bottom:12px">🔍</div>
       <div class="dim fs13" style="margin-bottom:16px">No exercises match.</div>
       ${_active().length || _q ? '<button class="btn btn-secondary" onclick="libClear()">Clear search and filters</button>' : ''}</div>`;
   }

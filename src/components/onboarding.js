@@ -134,7 +134,7 @@ export function renderOnboarding(onComplete, onCancel) {
         <input class="input" id="text-input" type="text"
                placeholder="${step.placeholder}"
                value="${attr(answers[step.id])}"
-               style="font-size:18px;padding:14px 16px"
+               style="font-size:1.125rem;padding:14px 16px"
                onkeydown="if(event.key==='Enter') quizNext()"
                oninput="answers_temp_name = this.value"/>
       ` : ''}
@@ -144,7 +144,7 @@ export function renderOnboarding(onComplete, onCancel) {
           <input class="input" id="num-input" type="number"
                  placeholder="${state.settings.weightUnit === 'kg' ? '80' : '180'}" inputmode="decimal" aria-label="${step.q}"
                  value="${attr(answers[step.id])}"
-                 style="font-size:18px;padding:14px 16px;max-width:180px"
+                 style="font-size:1.125rem;padding:14px 16px;max-width:180px"
                  onkeydown="if(event.key==='Enter') quizNext()"/>
           <div class="snd-chips" role="group" aria-label="Unit">${[['lbs', 'lbs'], ['kg', 'kg']].map(([v, l]) => `<button class="seg-btn${state.settings.weightUnit === v ? ' active' : ''}" aria-pressed="${state.settings.weightUnit === v}" onclick="quizUnit('${v}')">${l}</button>`).join('')}</div>
         </div>
@@ -352,9 +352,9 @@ export function renderBuilder(onSave, onCancel) {
 <div class="onboard-wrap" style="align-items:flex-start;padding-top:60px">
   <div style="width:100%;max-width:700px">
     <div style="display:flex;align-items:center;gap:16px;margin-bottom:32px">
-      <div class="onboard-logo" style="width:44px;height:44px;font-size:22px">🔥</div>
+      <div class="onboard-logo" style="width:44px;height:44px;font-size:1.375rem">🔥</div>
       <div>
-        <div class="display" style="font-size:28px;">Manual builder</div>
+        <div class="display" style="font-size:1.75rem;">Manual builder</div>
         <div class="label" style="margin-top:4px">Design your own weekly program</div>
       </div>
     </div>
@@ -374,8 +374,8 @@ export function renderBuilder(onSave, onCancel) {
       <div style="display:flex;flex-direction:column;gap:12px">
         ${DAYS.map(day => `
           <div style="display:grid;grid-template-columns:110px 1fr;gap:12px;align-items:center">
-            <div style="font-family:var(--ff-display);font-size:18px;font-weight:800">${day.slice(0,3)}</div>
-            <select class="input" style="font-size:14px" onchange="builderSetDay('${day}', this.value)">
+            <div style="font-family:var(--ff-display);font-size:1.125rem;font-weight:800">${day.slice(0,3)}</div>
+            <select class="input" style="font-size:0.875rem" onchange="builderSetDay('${day}', this.value)">
               <option value="rest">Rest / Active Recovery</option>
               <option value="lower">Lower Body Strength</option>
               <option value="upper_push">Upper Push</option>
