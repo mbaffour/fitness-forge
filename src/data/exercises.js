@@ -86,7 +86,7 @@ export const MUSCLE_GROUPS = [
 export const SUB_REGIONS = [
   { id: 'lower_back', parent: 'back',  slug: 'lower-back', label: 'Lower Back', icon: '🧱' },
   { id: 'obliques',   parent: 'core',  slug: 'obliques',   label: 'Obliques',   icon: '🌀' },
-  { id: 'adductors',  parent: 'quads', slug: 'adductors',  label: 'Adductors',  icon: '↔️' },
+  { id: 'adductors',  parent: 'quads', slug: 'adductors',  label: 'Adductors',  icon: '🦵' },
   { id: 'neck',       parent: 'traps', slug: 'neck',       label: 'Neck',       icon: '🦒' },
 ].map((r) => ({ ...r, color: MUSCLE_GROUPS.find((g) => g.id === r.parent).color }));
 

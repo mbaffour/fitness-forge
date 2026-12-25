@@ -338,6 +338,7 @@ export function showExerciseModal(ex) {
 
     <!-- ── ANIMATED EXERCISE PREVIEW ─────── -->
     ${exPreviewHTML(ex)}
+    ${document.body.classList.contains('session-on') && !document.body.classList.contains('session-active') ? `<button class="btn btn-secondary btn-lg w100 ex-toworkout" onclick="addToWorkout('${ex.id}')">Add to your workout</button>` : ''}
 
     <!-- ── MUSCLES TRAINED ─────────────── -->
     ${exerciseBriefHTML(ex, [['Primary', primary], ['Secondary', secondary], ['Stabilizers', stabilizers]])}
@@ -470,7 +471,6 @@ document.addEventListener('keydown', e => {
   for (const [id, close] of ESC_CLOSERS) {
     if (document.getElementById(id)) { e.preventDefault(); close(); return; }
   }
-  if (document.querySelector('#hiit-modal-overlay.open')) { e.preventDefault(); window.hiitModalClose?.(); }
 });
 
 // Playback controls affect only their own exercise illustration.

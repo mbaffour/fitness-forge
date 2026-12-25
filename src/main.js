@@ -2,7 +2,6 @@ import { renderOnboarding, renderBuilder } from './components/onboarding.js';
 import { startIconizer, startHolds, startSliders, icon, toast } from './components/ui.js';
 import {
   renderDashboard, renderWorkout, renderSchedule,
-  renderCardio, renderSettings,
 } from './components/pages.js';
 import { renderHistory } from './components/history.js';
 import { renderProgress } from './components/progress.js';
@@ -15,8 +14,7 @@ import { summary as gamifySummary, enabled as gamifyEnabled } from './engine/gam
 import { showExerciseModal, closeExModal, loadVideo } from './components/modal.js';
 import { renderFasting, scheduleFastingTimer } from './components/fasting.js';
 import { renderSleep, scheduleSleepCharts } from './components/sleep.js';
-import { renderActivity, scheduleActivityCharts } from './components/activity.js';
-import { scheduleCardioCharts } from './components/cardio-log.js';
+import './components/activity.js';
 import { renderPast, schedulePast } from './components/past.js';
 import { renderAnalytics, scheduleAnalyticsCharts } from './components/analytics.js';
 import { renderHIIT, scheduleHIITCharts } from './components/hiit.js';
@@ -46,6 +44,7 @@ import { guard, emptyVault } from './components/vault.js';
 import { renderShare, scheduleShare } from './components/share-center.js';
 import { renderCoach } from './components/coach.js';
 import { renderMyPlans, openShared } from './components/my-plans.js';
+import { renderSettings } from './components/settings.js';
 import { renderReview } from './components/review.js';
 import { codeIn } from './engine/share-link.js';
 import { renderGames, takeDare } from './components/games.js';
@@ -77,8 +76,7 @@ window.setTheme = (name) => {
   document.documentElement.classList.add('theming'); setTimeout(() => document.documentElement.classList.remove('theming'), 400);
   applyTheme(name);
   // Refresh settings page swatches to show new active state
-  const el = document.getElementById('page-settings');
-  if (el && el.innerHTML.trim()) { el.innerHTML = PAGES.settings.render(); el.querySelector('.theme-swatch.active')?.focus({ preventScroll: true }); }
+  window.themesDrawn?.();
 };
 
 // expose to sub-components
@@ -154,11 +152,9 @@ const PAGE_META = {
   nutrition:    { label: 'Nutrition',    icon: '⊕' },
   fasting:      { label: 'Fasting',      icon: '⏱' },
   sleep:        { label: 'Sleep',        icon: '🌙' },
-  activity:     { label: 'Activity',     icon: '⚑' },
   body:         { label: 'Body & Metrics', icon: '◉' },
   history:      { label: 'Workouts',     icon: '≡' },
-  past:         { label: 'Past activities', icon: '📍' },
-  cardio:       { label: 'Cardio',       icon: '≡' },
+  past:         { label: 'Activities',   icon: '📍' },
   achievements: { label: 'Rank & Awards', icon: '★' },
   review:       { label: 'In review',    icon: '◷' },
   share:        { label: 'Share',        icon: '↗' },
@@ -181,7 +177,7 @@ const HUBS = [
       { id: 'build', label: 'Build', pages: ['bodymap','games','stations','equipment','freestyle','calisthenics','hiit'] },
       { id: 'tools', label: 'Tools', pages: ['run','timer','library'] },
     ] },
-  { id: 'log',      label: 'Log',      icon: 'clipboard-list', pages: ['history','past','cardio','activity','body','nutrition','sleep','fasting'] },
+  { id: 'log',      label: 'Log',      icon: 'clipboard-list', pages: ['history','past','body','nutrition','sleep','fasting'] },
   { id: 'progress', label: 'Progress', icon: 'trending-up', pages: ['progress','analytics','review','share','achievements'] },
   { id: 'profile',  label: 'Profile',  icon: 'settings', pages: ['settings'] },
 ];
@@ -220,11 +216,9 @@ const PAGES = {
   nutrition:    { render: renderNutrition    },
   fasting:      { render: renderFasting      },
   sleep:        { render: renderSleep        },
-  activity:     { render: renderActivity     },
   body:         { render: renderBodyStats    },
   history:      { render: renderHistory      },
   past:         { render: renderPast         },
-  cardio:       { render: renderCardio       },
   achievements: { render: renderAchievements },
   analytics:    { render: renderAnalytics    },
   progress:     { render: renderProgress     },
@@ -283,10 +277,8 @@ const CHART_PAGES = {
   body:       scheduleBodyCharts,
   sleep:      scheduleSleepCharts,
   fasting:    scheduleFastingTimer,
-  activity:   scheduleActivityCharts,
   past:       schedulePast,
   share:      scheduleShare,
-  cardio:     scheduleCardioCharts,
   analytics:  scheduleAnalyticsCharts,
   hiit:       scheduleHIITCharts,
   timer:      scheduleTimerPage,
@@ -311,12 +303,13 @@ let _at = { i: 0, page: 'dashboard' };
 const _ys = {};                      // how far down each entry was
 try { history.scrollRestoration = 'manual'; } catch { /* it stays the browser's */ }
 const _put = (how, e) => { _at = e; try { history[how](e, '', `#${e.page}`); } catch { /* a browser that has had enough of them */ } };
-const OVER = '.modal-overlay:not(.is-leaving):not(.hiit-modal-overlay), #hiit-modal-overlay.open, .gm-lu:not(.is-shut), #play-on, .session-summary-toast, #rt-lock, .sidebar.open';
+const OVER = '.modal-overlay:not(.is-leaving), #hiit-on, .gm-lu:not(.is-shut), #play-on, .session-summary-toast, #rt-lock, .sidebar.open, body.session-active #active-session-overlay';
 // What is open over the page, the one on top last. An activity opened from the
-// list on Past activities counts too: it is a screen of its own.
+// list on Activities, or a station, counts too: it is a screen of its own.
 function layers() {
   const l = [...document.querySelectorAll(OVER)].map((el) => [+getComputedStyle(el).zIndex || 0, el]).sort((x, y) => x[0] - y[0]).map(([, el]) => el);
-  return currentPage === 'past' && window.pastInside?.() ? ['past', ...l] : l;
+  const on = (currentPage === 'past' && window.pastInside?.()) || (currentPage === 'stations' && window.stationInside?.());
+  return on ? [currentPage, ...l] : l;
 }
 let _open = 0;                       // how many of them already have an entry
 function syncLayers() {
@@ -328,7 +321,9 @@ window.syncLayers = syncLayers;
 function closeTop() {
   const el = layers().at(-1);
   if (el === 'past') window.pastBack(true);
+  else if (el === 'stations') window.stationOpen(null);
   else if (el.id === 'sidebar') closeSidebar();
+  else if (el.id === 'active-session-overlay') window.leaveWorkout();      // it keeps running, a bar brings it back
   else if (el.id === 'rt-lock') return false;                 // in a pocket: only the hold opens it
   else if (el.matches('.session-summary-toast')) el.querySelector('.sum-acts .btn-fire')?.click();
   else (el.contains(document.activeElement) ? document.activeElement : el).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
@@ -336,12 +331,12 @@ function closeTop() {
 }
 const _stay = () => _put('pushState', { i: _at.i + 1, page: currentPage, over: true });
 window.addEventListener('popstate', (e) => {
-  const to = e.state; if (!to || !isPage(to.page)) return;    // typed into the address: hashchange has it
+  const to = e.state && { ...e.state, page: nowAt(e.state.page) }; if (!to || !isPage(to.page)) return;    // typed into the address: hashchange has it
   const from = _at, back = to.i < from.i;
   _ys[from.i] = window.scrollY; _at = to;
   if (back && layers().length) { const shut = closeTop(); _open = layers().length; if (!shut || to.page !== currentPage) _stay(); return; }
   if (document.body.classList.contains('session-active')) {   // never swap the page under a workout
-    if (back) { _stay(); toast('Finish or discard the workout to leave it'); }
+    if (back) _stay();
     return;
   }
   if (to.page === currentPage) { if (back && to.i > 0) history.back(); return; }
@@ -371,6 +366,9 @@ function maybeFlareStreak() {
 }
 
 const isPage = (id) => Object.prototype.hasOwnProperty.call(PAGES, id);
+// Pages that became part of another. Every way in goes through this first, so
+// an old link, bookmark or history entry lands there and leaves nothing behind.
+const MOVED = new Map([['cardio', 'past'], ['activity', 'past']]), nowAt = (id) => MOVED.get(id) || id;
 const chartFor = (id) => (Object.prototype.hasOwnProperty.call(CHART_PAGES, id) ? CHART_PAGES[id] : null);
 
 // A fresh start: whatever was before is not somewhere to go back to.
@@ -378,7 +376,7 @@ const startAt = (pageId) => _put('replaceState', { i: 0, page: pageId });
 
 window.addEventListener('hashchange', () => {
   if (takeLink()) { showLink(); return; }
-  const p = location.hash.slice(1);
+  const p = nowAt(location.hash.slice(1));
   if (p === currentPage) { if (!history.state) _put('replaceState', { i: _at.i + 1, page: p }); return; }
   if (!isPage(p)) return;
   if (document.body.classList.contains('session-active')) { _put('replaceState', { i: _at.i + 1, page: currentPage, over: true }); return; }
@@ -399,14 +397,14 @@ function takeLink() {
 function showLink() {
   if (!_link || !state.onboarded || !state.program) return;
   const code = _link; _link = null;
-  if (document.body.classList.contains('session-active')) { toast('Finish your workout, then open that link again'); return; }
+  if (document.body.classList.contains('session-on')) { toast('Finish your workout, then open that link again'); return; }
   if (code[0] === '#') { if (!takeDare(code)) toast('That link is damaged or incomplete. Ask for it again.', { type: 'danger' }); return; }
   openShared(code).then((ok) => { if (!ok) toast('That link is damaged or incomplete. Ask for it again.', { type: 'danger' }); });
 }
 
 // Initial page from the URL (only honored once onboarded, in boot()).
 function pageFromHash() {
-  const p = location.hash.slice(1);
+  const p = nowAt(location.hash.slice(1));
   return isPage(p) ? p : 'dashboard';
 }
 
@@ -423,9 +421,9 @@ const PAGE_LABELS = {
   library:      'Exercise Library',
   schedule:     'Schedule',
   nutrition:    'Nutrition',    fasting:      'Fasting',
-  sleep:        'Sleep',        activity:     'Activity',
-  body:         'Body & Metrics', cardio:       'Cardio',
-  history:      'Workouts',     past:         'Past activities',
+  sleep:        'Sleep',
+  body:         'Body & Metrics',
+  history:      'Workouts',     past:         'Activities',
   achievements: 'Rank & Awards', analytics:    'Analytics',
   progress:     'Progress',     settings:     'Settings',
   myplans:      'My plans',     review:       'In review',
@@ -460,7 +458,10 @@ function _buildStatsStrip() {
   const calories = Math.round(state.nutritionLog.find(d => d?.date === today)?.calories || 0);
   // Latest night by date, and only an entry that actually has a score — a
   // sleep entry without one used to render "Sleep: undefined/100".
-  const lastSleep = state.sleepLog.find(e => Number.isFinite(e?.score));
+  // What someone does not log is not held up to them on every page: food shows
+  // in a week that has some, a night for two days.
+  const since = (n) => localDateStr(new Date(Date.now() - n * 864e5)), eats = state.nutritionLog.some((d) => d?.date >= since(6) && (d.calories > 0 || d.entries?.length));
+  const lastSleep = state.sleepLog.find(e => Number.isFinite(e?.score) && e.date >= since(1));
   const fast = state.activeFast;
   let fastLabel = 'Not fasting';
   if (fast) {
@@ -473,7 +474,7 @@ function _buildStatsStrip() {
   return `
   <span class="strip-item" title="Days in a row with any workout, stretch, walk or log">🔥 <strong>${gamifySummary().daily.current}</strong><span class="strip-long"> day streak</span></span>
   ${gamifyEnabled() ? `<span class="strip-item gm-strip-lv" id="gm-strip-lv" title="Forge Rank: ${gamifySummary().xp.toLocaleString()} XP" onclick="navigate('achievements')"><strong>Lv ${gamifySummary().level}</strong><span class="strip-long"> ${gamifySummary().rank.name}</span></span>` : ''}
-  <span class="strip-item"><strong>${calories}</strong> kcal today</span>
+  ${eats ? `<span class="strip-item"><strong>${calories.toLocaleString()}</strong> kcal today</span>` : ''}
   ${fast ? `<span class="strip-item">${fastLabel}</span>` : ''}
   ${lastSleep ? `<span class="strip-item">Sleep <strong>${Math.round(lastSleep.score)}/100</strong></span>` : ''}`;
 }
@@ -571,13 +572,10 @@ ${tabbarHTML(currentPage)}
 
 // ── NAVIGATE ──
 function navigate(pageId, pushHistory = true) {
+  pageId = nowAt(pageId);
   // Clean up page-specific intervals/modals on navigate away
   if (currentPage === 'fasting') clearInterval(window._fastTimerInterval);
-  if (currentPage === 'hiit') {
-    clearInterval(window._hiitTimerInterval);
-    const mo = document.getElementById('hiit-modal-overlay');
-    if (mo) { mo.classList.remove('open'); const mb = document.getElementById('hiit-media-box'); if (mb) mb.innerHTML = ''; }
-  }
+  if (document.getElementById('hiit-on')) window.hiitPause();      // a session left running waits where it was
 
   // Both flows replace the whole shell. Done → a fresh dashboard (with the
   // URL to match, or a refresh reopened the page you started from); Cancel →
@@ -586,7 +584,9 @@ function navigate(pageId, pushHistory = true) {
   const cancel = () => buildShell();
   if (pageId === 'onboard') { renderOnboarding(done, cancel); return; }
   if (pageId === 'builder') { renderBuilder(done, cancel); return; }
-  if (!isPage(pageId) || pageId === currentPage) return;
+  if (!isPage(pageId)) return;
+  if (document.body.classList.contains('session-active')) window.leaveWorkout(false);   // a link followed from inside a workout
+  if (pageId === currentPage) return;
 
   if (pushHistory) {
     // An entry left by something opened over this page is used for the next one.
@@ -753,6 +753,7 @@ window.clearWorkoutLog = () => {
 };
 
 window.resetProgram = async () => {
+  window.discardActiveWorkout();
   resetAll();
   await emptyVault();
   boot();
@@ -972,7 +973,7 @@ function boot() {
     startAt(currentPage);
     resumeTimer();
     buildShell();
-    if (_wasAt[0] === currentPage && _wasAt[1] > 0) requestAnimationFrame(() => window.scrollTo(0, _wasAt[1]));
+    if (nowAt(_wasAt[0]) === currentPage && _wasAt[1] > 0) requestAnimationFrame(() => window.scrollTo(0, _wasAt[1]));
     _startStripTimer();
     resumeActiveWorkout();           // a reload mid-session picks the workout back up
     showLink();
@@ -995,7 +996,7 @@ setInterval(newDay, 60000);
 // It used to reload whatever was on screen, half-typed or not. Now it waits: at
 // once if nothing has been touched, by itself after a while away, or when asked.
 let _newer = false, _touched = false, _left = 0;
-const busy = () => document.body.classList.contains('session-active') || layers().length || document.querySelector('#it-mini, .it-mini, #rt-mini, .rt-mini, #rt-run, .it-runcard')
+const busy = () => document.body.classList.contains('session-on') || layers().length || document.querySelector('#it-mini, .it-mini, #rt-mini, .rt-mini, #rt-run, .it-runcard')
   || [...document.querySelectorAll('input:not([type=checkbox]):not([type=radio]), textarea')].some((x) => x.offsetParent && x.value !== x.defaultValue && x.type !== 'range');
 addEventListener('pointerdown', () => { _touched = true; }, { capture: true, passive: true });
 addEventListener('keydown', () => { _touched = true; }, { capture: true });

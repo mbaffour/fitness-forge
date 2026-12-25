@@ -255,6 +255,7 @@ function _deepClean(v, depth) {
     // load of the Nutrition page.
     (state.nutritionLog || []).forEach((d) => {
       for (const list of ['entries', 'meals']) {
+        if (d?.[list] && !Array.isArray(d[list])) d[list] = [];
         (d?.[list] || []).forEach((m) => {
           if (m?.name != null) m.name = cleanText(m.name, 120);
           if (m?.meal != null) m.meal = cleanText(m.meal, 30);
@@ -267,6 +268,38 @@ function _deepClean(v, depth) {
       state.settings.fasting52Days = Array.isArray(state.activeFast.fasting52Days) ? state.activeFast.fasting52Days : [];
       state.activeFast = null;
     }
+    // v3.71: every entry of these logs can be edited and deleted, so its id
+    // reaches an inline handler, and its numbers and times are drawn as they are.
+    const things = (l) => (Array.isArray(l) ? l.filter((e) => e && typeof e === 'object' && !Array.isArray(e)) : []);
+    const ownIds = (l) => { const had = new Set(); for (const e of l) { if (!Number.isFinite(e.id) || had.has(e.id)) { e.id = _uid(); while (had.has(e.id)) e.id++; } had.add(e.id); } return l; };
+    const isDay = (v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && Number.isFinite(Date.parse(v));
+    const dayOf = (v) => (isDay(v) ? v : typeof v === 'string' && /^\d{4}-\d{2}-\d{2}T/.test(v) && Number.isFinite(Date.parse(v)) ? localDateStr(new Date(v)) : '');
+    const amount = (v, max) => { const n = Number(v); return Number.isFinite(n) && n > 0 ? Math.min(n, max) : 0; };
+    state.sleepLog = ownIds(things(state.sleepLog));
+    state.sleepLog.forEach((e) => {
+      e.date = dayOf(e.date); if (Number.isFinite(e.score)) e.score = Math.min(100, Math.max(0, e.score));
+      for (const k of ['bedtime', 'wakeTime']) if (k in e && !/^([01]?\d|2[0-3]):[0-5]\d$/.test(e[k])) delete e[k];
+      if ('durationHours' in e) { const n = Number(e.durationHours); if (n >= 0 && n <= 24) e.durationHours = n; else delete e.durationHours; }
+      for (const k of ['quality', 'feeling']) if (e[k] != null && !(e[k] >= 1 && e[k] <= 5)) delete e[k];
+    });
+    const FAST_H = { '12:12': 12, '16:8': 16, '18:6': 18, '20:4': 20, OMAD: 23 };
+    state.fastingLog = ownIds(things(state.fastingLog));
+    state.fastingLog.forEach((f) => {
+      f.protocol = cleanText(String(f.protocol ?? ''), 12); f.plannedHours = amount(f.plannedHours, 240); f.actualHours = amount(f.actualHours, 2400); f.completed = !!f.completed;
+      f.date = dayOf(f.date);
+      for (const k of ['startTime', 'endTime']) if (!Number.isFinite(Date.parse(f[k]))) f[k] = null;
+    });
+    if (state.activeFast && state.activeFast.protocol !== '5:2') {
+      const f = state.activeFast, t = new Date(f.startTime).getTime(), protocol = Object.hasOwn(FAST_H, String(f.protocol)) ? f.protocol : '16:8';
+      state.activeFast = f.startTime != null && Number.isFinite(t) && t > 0 && t < Date.now() + 6e4 ? { startTime: new Date(t).toISOString(), protocol, plannedHours: amount(f.plannedHours, 240) || FAST_H[protocol] } : null;
+    }
+    if (state.settings.fasting52Days != null) state.settings.fasting52Days = [].concat(state.settings.fasting52Days).filter((d) => Number.isInteger(d) && d >= 0 && d < 7);
+    state.nutritionLog = things(state.nutritionLog);
+    state.nutritionLog.forEach((d) => {
+      d.entries = ownIds(things(d.entries));
+      for (const [k, max] of [['calories', 1e5], ['protein', 1e4], ['carbs', 1e4], ['fat', 1e4], ['water', 30]]) d[k] = amount(d[k], max);
+      for (const e of d.entries) { e.name = cleanText(String(e.name ?? 'Food item'), 120); if (e.meal != null) e.meal = cleanText(String(e.meal), 30); for (const k of ['calories', 'protein', 'carbs', 'fat']) e[k] = amount(e[k], 10000); }
+    });
     // A sleep entry from an import, an older build or a hand-edited backup can
     // lack its derived fields; the status bar then read "Sleep: undefined/100"
     // and the Sleep page printed "undefined" / "NaN". Re-derive what is missing.
@@ -282,6 +315,7 @@ function _deepClean(v, depth) {
     const byDateDesc = (x, y) => String(y?.date || '').localeCompare(String(x?.date || ''));
     state.sleepLog?.sort(byDateDesc);
     state.activityLog?.sort(byDateDesc);
+    state.nutritionLog.sort(byDateDesc);
     // Check-ins are edited and deleted by id, and the id reaches an inline
     // handler — a restored entry without a numeric one could not be touched.
     const seen = new Set();
@@ -873,7 +907,7 @@ export function deleteGymProfile(id) {
 // ── OVERLOAD MODE (rotating A/B/C variant) ──
 
 export function getOverloadVariant() {
-  return ((state.overloadState?.nextVariant || 0) % 3 + 3) % 3;
+  const n = Math.trunc(Number(state.overloadState?.nextVariant)); return Number.isFinite(n) ? ((n % 3) + 3) % 3 : 0;
 }
 
 export function advanceOverloadVariant() {
@@ -1039,10 +1073,20 @@ function todayStr() {
   return localDateStr();
 }
 
-export function getTodayNutrition() {
-  const today = localDateStr();
+const NUTRITION_MAX = 400;   // days; what someone usually eats is read from these
+const _emptyFoodDay = (date) => ({ date, calories: 0, protein: 0, carbs: 0, fat: 0, entries: [], water: 0, target: _calcNutritionTarget() });
+
+/** One day as it stands, to look at. Never makes one: a page that is only read writes nothing. */
+export function nutritionDay(date = localDateStr()) {
+  const day = state.nutritionLog.find((d) => d?.date === date) || _emptyFoodDay(date);
+  // Today's goal follows the profile, which may have been filled in since breakfast.
+  return date === localDateStr() && state.profile?.tdee ? { ...day, target: _calcNutritionTarget() } : day;
+}
+
+// The same day, to write to: made, in its place by date, when there is none.
+function _foodDay(date = localDateStr()) {
   if (!Array.isArray(state.nutritionLog)) state.nutritionLog = [];
-  let day = state.nutritionLog.find(d => d?.date === today);
+  let day = state.nutritionLog.find((d) => d?.date === date);
   // A day that came from an older save or a restored backup may be missing
   // fields the page reads unguarded — `today.entries.length` threw and blanked
   // the whole Nutrition page. Normalise whatever we found, not just new days.
@@ -1052,24 +1096,16 @@ export function getTodayNutrition() {
       if (!Number.isFinite(day[k])) day[k] = 0;
     }
     if (!day.target) day.target = _calcNutritionTarget();
+  } else {
+    day = _emptyFoodDay(date);
+    const at = state.nutritionLog.findIndex((d) => !(String(d?.date || '') > date));
+    state.nutritionLog.splice(at < 0 ? state.nutritionLog.length : at, 0, day);
+    if (state.nutritionLog.length > NUTRITION_MAX) state.nutritionLog.length = NUTRITION_MAX;
   }
-  if (!day) {
-    day = {
-      date: today,
-      calories: 0,
-      protein: 0,
-      carbs: 0,
-      fat: 0,
-      entries: [],
-      water: 0,
-      target: _calcNutritionTarget(),
-    };
-    state.nutritionLog.unshift(day);
-    if (state.nutritionLog.length > 90) state.nutritionLog.length = 90;
-    save();
-  }
+  if (date === localDateStr() && state.profile?.tdee) day.target = _calcNutritionTarget();
   return day;
 }
+export function getTodayNutrition() { return _foodDay(); }
 
 function _calcNutritionTarget() {
   const tdee = state.profile?.tdee;
@@ -1088,33 +1124,50 @@ function _addMacros(day, item, sign) {
   }
 }
 
-export function addFoodEntry(entry) {
-  const day = getTodayNutrition();
-  const item = {
-    id: _uniqueId(day.entries),
-    time: new Date().toLocaleTimeString('en-US',{hour:'2-digit',minute:'2-digit'}),
-    name: cleanText(entry.name || 'Food item', 120),
-    meal: cleanText(entry.meal || 'Snack', 30),
-  };
+const _foodItem = (entry) => {
+  const item = { name: cleanText(entry.name || 'Food item', 120), meal: cleanText(entry.meal || 'Snack', 30) };
   for (const [k, max] of Object.entries(_MACRO_MAX)) item[k] = clampAmount(entry[k], max, k === 'calories' ? 0 : 1);
-  day.entries.unshift(item);
-  _addMacros(day, item, 1);
+  return item;
+};
+const _insertFood = (date, item, at = 0) => {
+  const day = _foodDay(date);
+  if (day.entries.some((e) => e.id === item.id)) item.id = _uniqueId(day.entries);
+  day.entries.splice(at, 0, item); _addMacros(day, item, 1);
+};
+const _takeFood = (date, id) => {
+  const day = state.nutritionLog.find((d) => d?.date === date), at = day ? day.entries.findIndex((e) => e.id === id) : -1;
+  if (at < 0) return null;
+  const [item] = day.entries.splice(at, 1); _addMacros(day, item, -1);
+  return { item, at };
+};
+
+/** Food on a day, today unless told otherwise. → the entry */
+export function addFoodEntry(entry, date = localDateStr()) {
+  const day = _foodDay(date);
+  const item = { id: _uniqueId(day.entries), time: date === localDateStr() ? new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' }) : '', ..._foodItem(entry) };
+  _insertFood(date, item);
   save();
-  return day;
+  return item;
 }
 
-export function removeFoodEntry(entryId) {
-  const day = getTodayNutrition();
-  const idx = day.entries.findIndex(e => e.id === entryId);
-  if (idx < 0) return;
-  const item = day.entries[idx];
-  _addMacros(day, item, -1);
-  day.entries.splice(idx, 1);
+/** → a function that puts it back where it was, or null when there was nothing. */
+export function removeFoodEntry(entryId, date = localDateStr()) {
+  const was = _takeFood(date, entryId); if (!was) return null;
   save();
+  return () => { _insertFood(date, was.item, was.at); save(); };
 }
 
-export function logWater(glasses) {
-  const day = getTodayNutrition();
+/** Changes one entry, and moves it when `to` is another day. → undo, or null. */
+export function updateFoodEntry(entryId, date, entry, to = date) {
+  const was = _takeFood(date, entryId); if (!was) return null;
+  const now = { ...was.item, ..._foodItem(entry) };
+  _insertFood(to, now, to === date ? was.at : 0);
+  save();
+  return () => { _takeFood(to, now.id); _insertFood(date, was.item, was.at); save(); };
+}
+
+export function logWater(glasses, date = localDateStr()) {
+  const day = _foodDay(date);
   day.water = Math.max(0, Math.min(Math.round(Number(glasses) || 0), 30));
   save();
 }
@@ -1327,9 +1380,9 @@ export function endFast() {
   if (!state.activeFast) return null;
   const start  = new Date(state.activeFast.startTime);
   const end    = new Date();
-  const actual = parseFloat(((end - start) / 3600000).toFixed(2));
+  const actual = Math.max(0, parseFloat(((end - start) / 3600000).toFixed(2)));
   const entry  = {
-    id: Date.now(),
+    id: _uniqueId(state.fastingLog),
     date: localDateStr(start),
     protocol: state.activeFast.protocol,
     plannedHours: state.activeFast.plannedHours,
@@ -1352,6 +1405,32 @@ export function cancelFast() {
   save();
 }
 
+/** The running fast began at another time than the button was pressed. */
+export function moveFastStart(ms) {
+  if (!state.activeFast || !(ms > 0) || ms > Date.now()) return false;
+  state.activeFast.startTime = new Date(ms).toISOString();
+  return save();
+}
+
+/** Puts a finished fast right. → undo, or null. */
+export function updateFast(id, { start, end }) {
+  const i = state.fastingLog.findIndex((f) => f.id === id), was = state.fastingLog[i];
+  if (!was || !(end > start)) return null;
+  const actual = parseFloat(((end - start) / 3600000).toFixed(2));
+  state.fastingLog[i] = { ...was, date: localDateStr(new Date(start)), startTime: new Date(start).toISOString(), endTime: new Date(end).toISOString(), actualHours: actual, completed: actual >= was.plannedHours * 0.9 };
+  _sortFasts(); save();
+  return () => { state.fastingLog = state.fastingLog.map((f) => (f.id === id ? was : f)); _sortFasts(); save(); };
+}
+const _sortFasts = () => state.fastingLog.sort((a, b) => (Date.parse(b.startTime || b.date) || 0) - (Date.parse(a.startTime || a.date) || 0));
+
+/** → undo, or null. */
+export function removeFast(id) {
+  const i = state.fastingLog.findIndex((f) => f.id === id), was = state.fastingLog[i];
+  if (!was) return null;
+  state.fastingLog.splice(i, 1); save();
+  return () => { state.fastingLog.splice(i, 0, was); save(); };
+}
+
 export function getActiveFast() {
   return state.activeFast;
 }
@@ -1365,7 +1444,7 @@ export function addSleepEntry(entry) {
     if (entry.type  != null) entry.type  = cleanText(entry.type, 60);
   }
   const dur   = _calcSleepDuration(entry.bedtime, entry.wakeTime);
-  const score = _calcSleepScore(dur, entry.quality);
+  const score = _calcSleepScore(dur, _sleptWell(entry));
   const full  = { id: _uniqueId(state.sleepLog), ...entry, durationHours: dur, score };
   // Keep newest night first. A back-dated entry used to be unshifted to the
   // front, so the chart ran out of order and the status bar's "last sleep"
@@ -1377,9 +1456,30 @@ export function addSleepEntry(entry) {
   return full;
 }
 
+// How well they say they slept; how they felt on waking stands in when they do not.
+const _sleptWell = (e) => e.quality || e.feeling || 3;
+const _sortSleep = () => state.sleepLog.sort((a, b) => String(b?.date || '').localeCompare(String(a?.date || '')));
+
+/** → undo, or null. */
 export function removeSleepEntry(id) {
-  state.sleepLog = state.sleepLog.filter(e => e.id !== id);
+  const i = state.sleepLog.findIndex((e) => e.id === id), was = state.sleepLog[i];
+  if (!was) return null;
+  state.sleepLog = state.sleepLog.filter((e) => e !== was);
   save();
+  return () => { state.sleepLog.splice(i, 0, was); save(); };
+}
+
+/** Changes one night. A length that was measured (an import) stays while its times do. → undo, or null. */
+export function updateSleepEntry(id, patch) {
+  const was = state.sleepLog.find((e) => e.id === id); if (!was) return null;
+  const now = { ...was, ...patch };
+  if (now.notes != null) now.notes = cleanText(now.notes, 2000);
+  const moved = (now.bedtime || '') !== (was.bedtime || '') || (now.wakeTime || '') !== (was.wakeTime || '');
+  const rest = state.sleepLog.filter((e) => e !== was);
+  if (moved && now.bedtime && now.wakeTime) now.durationHours = _calcSleepDuration(now.bedtime, now.wakeTime);
+  if (moved || _sleptWell(now) !== _sleptWell(was)) { state.sleepLog = rest; now.score = _calcSleepScore(now.durationHours, _sleptWell(now)); }
+  state.sleepLog = [...rest, now]; _sortSleep(); save();
+  return () => { state.sleepLog = state.sleepLog.map((e) => (e.id === id ? was : e)); _sortSleep(); save(); };
 }
 
 function _calcSleepDuration(bedtime, wakeTime) {
@@ -1445,7 +1545,7 @@ export function removeActivityEntry(id) {
   save();
 }
 
-function _calcActivityCalories(entry) {
+export function _calcActivityCalories(entry) {
   const met    = _MET_VALUES[entry.type] || 5.0;
   const intMul = _INTENSITY_MUL[entry.intensity] || 1.0;
   const weightLbs = state.profile?.weight || 154;

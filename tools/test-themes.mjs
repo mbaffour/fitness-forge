@@ -4,7 +4,7 @@
 // installed, that text holds up over each scene as it is actually drawn.
 import fs from 'fs'; import { createRequire } from 'module';
 const R = new URL('../', import.meta.url), read = (f) => fs.readFileSync(new URL(f, R), 'utf8');
-const css = read('src/style.css'), pages = read('src/components/pages.js'), main = read('src/main.js'), sw = read('sw.js');
+const css = read('src/style.css'), pages = read('src/components/settings.js'), main = read('src/main.js'), sw = read('sw.js');
 let n = 0, bad = 0; const ok = (c, m) => { n++; if (!c) { bad++; console.log('FAIL', m); } };
 const vars = (body) => Object.fromEntries([...body.matchAll(/(--[\w-]+)\s*:\s*([^;]+);/g)].map((m) => [m[1], m[2].trim()]));
 const base = vars(css.slice(css.indexOf(':root {'), css.indexOf('}', css.indexOf(':root {'))));

@@ -106,7 +106,7 @@ function start(g) { NOW = G.cleanGame({ ...g, turn: 0, spent: 0 }); _over = null
 window.playDrop = async () => { if (NOW?.turn && !await sure('Throw this game away? Nothing from it is kept.', 'Throw away')) return; NOW = null; keep(); redraw(); };
 window.playOn = () => {
   if (!NOW || document.getElementById('play-on')) return;
-  if (document.body.classList.contains('session-active')) { toast('Finish your workout first'); return; }
+  if (document.body.classList.contains('session-on')) { toast('Finish your workout first'); return; }
   NOW.from = Date.now(); keep();
   const back = document.activeElement, el = document.createElement('div'); el.id = 'play-on'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', titleOf(NOW)); el._back = back;
   document.body.append(el); document.body.style.overflow = 'hidden'; acquireWakeLock(); draw(true);
@@ -133,7 +133,7 @@ function tick() {
   if (NOW.k === 'dice' && !_rang && G.spentMs(NOW) >= NOW.n * 60000) { _rang = true; ring(); draw(false); }
   if (Date.now() - (tick._at || 0) > 5000) { tick._at = Date.now(); keep(); }
 }
-const loopHTML = (id) => { const f = Object.hasOwn(EXERCISE_LOOPS, id) && EXERCISE_LOOPS[id]; return f && !reducedMotion() ? `<video src="${LOOP_BASE}${f}.mp4" autoplay muted loop playsinline disablepictureinpicture aria-hidden="true"></video>` : exThumbHTML({ ...EXERCISES[id], id }); };
+export const loopHTML = (id) => { const f = Object.hasOwn(EXERCISE_LOOPS, id) && EXERCISE_LOOPS[id]; return f && !reducedMotion() ? `<video src="${LOOP_BASE}${f}.mp4" autoplay muted loop playsinline disablepictureinpicture aria-hidden="true"></video>` : exThumbHTML({ ...EXERCISES[id], id }); };
 function draw(fresh = true) {
   const el = document.getElementById('play-on'); if (!el || !NOW) return;
   const deck = NOW.k === 'deck', t = G.turnAt(NOW, NOW.turn), up = !deck && G.spentMs(NOW) >= NOW.n * 60000, last = deck && NOW.turn === NOW.n - 1;

@@ -1,11 +1,11 @@
 {
   "name": "Fitness Forge",
   "short_name": "Forge",
-  "description": "Build. Track. Progress. — Personalized training programs with active workout logging, nutrition tracking, and progressive overload.",
+  "description": "Workouts, plans and runs, logged and progressed. Works offline, with no account.",
   "start_url": "./",
   "display": "standalone",
   "orientation": "portrait-primary",
-  "background_color": "#0d0d0b",
+  "background_color": "#0b0b0d",
   "theme_color": "#0b0a0d",
   "icons": [
     {
