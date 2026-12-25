@@ -303,7 +303,7 @@ let _at = { i: 0, page: 'dashboard' };
 const _ys = {};                      // how far down each entry was
 try { history.scrollRestoration = 'manual'; } catch { /* it stays the browser's */ }
 const _put = (how, e) => { _at = e; try { history[how](e, '', `#${e.page}`); } catch { /* a browser that has had enough of them */ } };
-const OVER = '.modal-overlay:not(.is-leaving):not(.hiit-modal-overlay), #hiit-modal-overlay.open, .gm-lu:not(.is-shut), #play-on, .session-summary-toast, #rt-lock, .sidebar.open, body.session-active #active-session-overlay';
+const OVER = '.modal-overlay:not(.is-leaving), #hiit-on, .gm-lu:not(.is-shut), #play-on, .session-summary-toast, #rt-lock, .sidebar.open, body.session-active #active-session-overlay';
 // What is open over the page, the one on top last. An activity opened from the
 // list on Activities counts too: it is a screen of its own.
 function layers() {
@@ -573,11 +573,7 @@ function navigate(pageId, pushHistory = true) {
   pageId = nowAt(pageId);
   // Clean up page-specific intervals/modals on navigate away
   if (currentPage === 'fasting') clearInterval(window._fastTimerInterval);
-  if (currentPage === 'hiit') {
-    clearInterval(window._hiitTimerInterval);
-    const mo = document.getElementById('hiit-modal-overlay');
-    if (mo) { mo.classList.remove('open'); const mb = document.getElementById('hiit-media-box'); if (mb) mb.innerHTML = ''; }
-  }
+  if (document.getElementById('hiit-on')) window.hiitPause();      // a session left running waits where it was
 
   // Both flows replace the whole shell. Done → a fresh dashboard (with the
   // URL to match, or a refresh reopened the page you started from); Cancel →

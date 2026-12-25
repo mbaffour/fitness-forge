@@ -133,7 +133,7 @@ function tick() {
   if (NOW.k === 'dice' && !_rang && G.spentMs(NOW) >= NOW.n * 60000) { _rang = true; ring(); draw(false); }
   if (Date.now() - (tick._at || 0) > 5000) { tick._at = Date.now(); keep(); }
 }
-const loopHTML = (id) => { const f = Object.hasOwn(EXERCISE_LOOPS, id) && EXERCISE_LOOPS[id]; return f && !reducedMotion() ? `<video src="${LOOP_BASE}${f}.mp4" autoplay muted loop playsinline disablepictureinpicture aria-hidden="true"></video>` : exThumbHTML({ ...EXERCISES[id], id }); };
+export const loopHTML = (id) => { const f = Object.hasOwn(EXERCISE_LOOPS, id) && EXERCISE_LOOPS[id]; return f && !reducedMotion() ? `<video src="${LOOP_BASE}${f}.mp4" autoplay muted loop playsinline disablepictureinpicture aria-hidden="true"></video>` : exThumbHTML({ ...EXERCISES[id], id }); };
 function draw(fresh = true) {
   const el = document.getElementById('play-on'); if (!el || !NOW) return;
   const deck = NOW.k === 'deck', t = G.turnAt(NOW, NOW.turn), up = !deck && G.spentMs(NOW) >= NOW.n * 60000, last = deck && NOW.turn === NOW.n - 1;

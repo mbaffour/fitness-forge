@@ -1,1037 +1,436 @@
 // ═══════════════════════════════════════════
-//   FITNESS FORGE — HIIT Tracker
+//   FITNESS FORGE — Train → HIIT
+//   Four weeks of short, hard sessions with nothing but a floor, and circuits
+//   of your own. Today's is at the top, the week under it, and a session runs
+//   on one full screen read from the clock, like the interval timer.
 // ═══════════════════════════════════════════
 
-import { exThumbHTML, exPreviewHTML, startDemos } from './modal.js';
-import { state, save } from '../store.js';
-import { cue, ring, speak, acquireWakeLock, releaseWakeLock } from './feedback.js';
-import { toast, sure } from './ui.js';
+import { state, save, cleanText, localDateStr, getOwnedItems } from '../store.js';
+import { EXERCISES, prefOf } from '../data/exercises.js';
+import { weekOf } from '../engine/gamify.js';
+import { cue, ring, hush, queueCues, clearQueue, speak, acquireWakeLock, releaseWakeLock } from './feedback.js';
+import { exThumbHTML, exPhotoURL } from './modal.js';
+import { exRowHTML } from './session-view.js';
+import { openPicker } from './picker.js';
+import { loopHTML } from './games.js';
+import { icon, toast, sure, sheet, photoLayer, tickMask, dayWord } from './ui.js';
 
-// ── EXERCISE DATABASE ──────────────────────
-import { EXERCISES } from '../data/exercises.js';
-
-// The move's own verified video, else the mapped exercise's, else none.
-function hiitVideoId(ex) {
-  return (ex.ytId || '').trim()
-      || (ex.exId ? (EXERCISES[ex.exId]?.youtubeId || '').trim() : '')
-      || '';
-}
-
-const HIIT_EX = {
-  burpees:         { name:'Burpees', exId:'burpee',           workSecs:40, restSecs:20, icon:'💥', ytId:'dZgVxmf6jkA', cues:'Squat → plank → push-up → jump. Keep core tight throughout.' },
-  mountainClimbers:{ name:'Mountain Climbers', exId:'mtn_climber', workSecs:40, restSecs:20, icon:'🧗', ytId:'nmwgirgXLYM', cues:'Plank. Drive knees to chest alternately. Hips stay low and level.' },
-  jumpingJacks:    { name:'Jumping Jacks', exId:'wg_jumping_jack',     workSecs:45, restSecs:15, icon:'⭐', ytId:'c4DAnQ6DtF8', cues:'Full arm range. Arms over head each rep. Land softly on balls of feet.' },
-  highKnees:       { name:'High Knees', exId:'wg_high_knees',        workSecs:40, restSecs:20, icon:'🏃', ytId:'oDdkytliOqE', cues:'Drive knees above hip height. Pump arms. Stay light and quick.' },
-  squat:           { name:'Squat Jumps', exId:'jump_sq',       workSecs:35, restSecs:25, icon:'🦵', ytId:'Azl5tkCzDcc', cues:'Squat deep, explode up. Land soft with knees tracking toes.' },
-  pushUps:         { name:'Push-Ups', exId:'pushup',          workSecs:40, restSecs:20, icon:'💪', ytId:'IODxDxX7oi4', cues:'Elbows 45°. Full range. Core braced. Control the descent.' },
-  plank:           { name:'Plank Hold', exId:'plank',        workSecs:45, restSecs:15, icon:'🏋️', ytId:'pSHjTRCQxIw', cues:"Neutral spine. Squeeze glutes. Breathe steadily. Don't let hips sag." },
-  jumpingLunges:   { name:'Jump Lunges', exId:'fx_Scissors_Jump',       workSecs:35, restSecs:25, icon:'⚡', ytId:'', cues:'Switch legs mid-air. Land with 90° knee angles. Use arms for balance.' },
-  bicycleCrunches: { name:'Bicycle Crunches', exId:'wg_bicycle_crunch',  workSecs:40, restSecs:20, icon:'🔄', ytId:'9FGilxCbdz8', cues:"Slow and controlled. Elbow to opposite knee. Don't pull your neck." },
-  legRaises:       { name:'Leg Raises', exId:'fx_Flat_Bench_Lying_Leg_Raise',        workSecs:40, restSecs:20, icon:'🦵', ytId:'l4kQd9eWclE', cues:'Lower back pressed flat. Control the descent. Legs stay straight.' },
-  supermanHold:    { name:'Superman Hold', exId:'wg_superman_hold',     workSecs:30, restSecs:10, icon:'🦸', ytId:'z6PJMT2y8GQ', cues:'Lift arms and legs simultaneously. Squeeze glutes and back. Breathe.' },
-  inchWorms:       { name:'Inchworms', exId:'fx_Inchworm',         workSecs:40, restSecs:20, icon:'🐛', ytId:'', cues:'Walk hands out to plank. Walk feet to hands. Repeat. Keep legs straight.' },
-  sprintInPlace:   { name:'Sprint in Place', exId:'wg_high_knees',   workSecs:30, restSecs:30, icon:'🚀', ytId:'', cues:'Max effort. Pump arms hard. Stay on balls of feet. Full speed.' },
-  lateralJumps:    { name:'Lateral Jumps', exId:'wg_skater_hop',     workSecs:40, restSecs:20, icon:'↔️', ytId:'', cues:'Jump side to side over imaginary line. Stay light and quick. Land soft.' },
-  deadBugs:        { name:'Dead Bugs', exId:'deadbug',         workSecs:40, restSecs:20, icon:'🐞', ytId:'4XLEnwUr1d8', cues:'Opposite arm and leg extend slowly. Keep lower back flush to floor.' },
-  starJumps:       { name:'Star Jumps', exId:'fx_Star_Jump',        workSecs:40, restSecs:20, icon:'✨', ytId:'', cues:'Explode from squat. Arms and legs out in star shape. Land softly and repeat.' },
+// ── THE PROGRAM ─────────────────────────────────────────────────────────────
+// Every move is an exercise from the library: name, its id, seconds on and off.
+const MOVES = {
+  burpees:          ['Burpees', 'burpee', 40, 20],
+  mountainClimbers: ['Mountain climbers', 'mtn_climber', 40, 20],
+  jumpingJacks:     ['Jumping jacks', 'wg_jumping_jack', 45, 15],
+  highKnees:        ['High knees', 'wg_high_knees', 40, 20],
+  squat:            ['Squat jumps', 'jump_sq', 35, 25],
+  pushUps:          ['Push-ups', 'pushup', 40, 20],
+  plank:            ['Plank', 'plank', 45, 15],
+  jumpingLunges:    ['Jump lunges', 'fx_Scissors_Jump', 35, 25],
+  bicycleCrunches:  ['Bicycle crunches', 'wg_bicycle_crunch', 40, 20],
+  legRaises:        ['Leg raises', 'fx_Flat_Bench_Lying_Leg_Raise', 40, 20],
+  supermanHold:     ['Superman hold', 'wg_superman_hold', 30, 10],
+  inchWorms:        ['Inchworms', 'fx_Inchworm', 40, 20],
+  sprintInPlace:    ['Sprint in place', 'wg_high_knees', 30, 30],
+  lateralJumps:     ['Lateral jumps', 'wg_skater_hop', 40, 20],
+  deadBugs:         ['Dead bugs', 'deadbug', 40, 20],
+  starJumps:        ['Star jumps', 'fx_Star_Jump', 40, 20],
 };
-
-// ── 4-WEEK PROGRAM ─────────────────────────
-const HIIT_PROGRAM = [
-  { week:1, theme:'Foundation Burn', days:[
-    { day:'Monday',    type:'burn',   label:'Full burn',     duration:22, exercises:['burpees','mountainClimbers','jumpingJacks','highKnees','squat','pushUps'] },
-    { day:'Tuesday',   type:'core',   label:'Core blast',    duration:20, exercises:['plank','bicycleCrunches','legRaises','deadBugs','supermanHold','mountainClimbers'] },
-    { day:'Wednesday', type:'rest',   label:'Rest',          duration:0,  exercises:[] },
-    { day:'Thursday',  type:'cardio', label:'Cardio',        duration:25, exercises:['highKnees','jumpingJacks','sprintInPlace','lateralJumps','inchWorms','jumpingJacks'] },
-    { day:'Friday',    type:'power',  label:'Power',         duration:22, exercises:['squat','jumpingLunges','burpees','pushUps','starJumps','mountainClimbers'] },
-    { day:'Saturday',  type:'core',   label:'Core & flex',   duration:18, exercises:['deadBugs','plank','legRaises','bicycleCrunches','supermanHold'] },
-    { day:'Sunday',    type:'rest',   label:'Rest',          duration:0,  exercises:[] },
-  ]},
-  { week:2, theme:'Intensity Up', days:[
-    { day:'Monday',    type:'burn',   label:'Hiit blast',    duration:25, exercises:['burpees','sprintInPlace','jumpingLunges','highKnees','starJumps','pushUps'] },
-    { day:'Tuesday',   type:'core',   label:'Abs fire',      duration:20, exercises:['bicycleCrunches','legRaises','deadBugs','mountainClimbers','plank','supermanHold'] },
-    { day:'Wednesday', type:'cardio', label:'Speed day',     duration:25, exercises:['sprintInPlace','lateralJumps','highKnees','jumpingJacks','inchWorms','starJumps'] },
-    { day:'Thursday',  type:'rest',   label:'Rest',          duration:0,  exercises:[] },
-    { day:'Friday',    type:'power',  label:'Lower power',   duration:22, exercises:['squat','jumpingLunges','lateralJumps','highKnees','starJumps','squat'] },
-    { day:'Saturday',  type:'burn',   label:'Full burn',     duration:28, exercises:['burpees','mountainClimbers','pushUps','squat','jumpingJacks','highKnees','legRaises'] },
-    { day:'Sunday',    type:'rest',   label:'Rest',          duration:0,  exercises:[] },
-  ]},
-  { week:3, theme:'Pyramid Surge', days:[
-    { day:'Monday',    type:'burn',   label:'Pyramid',       duration:26, exercises:['jumpingJacks','burpees','mountainClimbers','squat','jumpingLunges','starJumps','highKnees'] },
-    { day:'Tuesday',   type:'core',   label:'Deep core',     duration:20, exercises:['plank','deadBugs','legRaises','bicycleCrunches','supermanHold'] },
-    { day:'Wednesday', type:'cardio', label:'Intervals',     duration:25, exercises:['sprintInPlace','inchWorms','lateralJumps','highKnees','jumpingJacks','starJumps'] },
-    { day:'Thursday',  type:'power',  label:'Power',         duration:22, exercises:['squat','pushUps','jumpingLunges','burpees','mountainClimbers'] },
-    { day:'Friday',    type:'rest',   label:'Rest',          duration:0,  exercises:[] },
-    { day:'Saturday',  type:'burn',   label:'Weekend burn',  duration:30, exercises:['burpees','highKnees','pushUps','squat','starJumps','jumpingLunges','mountainClimbers','jumpingJacks'] },
-    { day:'Sunday',    type:'core',   label:'Recovery core', duration:15, exercises:['deadBugs','plank','supermanHold','legRaises'] },
-  ]},
-  { week:4, theme:'Peak Performance', days:[
-    { day:'Monday',    type:'burn',   label:'Peak burn',     duration:28, exercises:['burpees','sprintInPlace','jumpingLunges','mountainClimbers','highKnees','starJumps','pushUps'] },
-    { day:'Tuesday',   type:'core',   label:'Abs peak',      duration:22, exercises:['bicycleCrunches','legRaises','plank','deadBugs','mountainClimbers','supermanHold'] },
-    { day:'Wednesday', type:'power',  label:'Power day',     duration:25, exercises:['squat','jumpingLunges','burpees','lateralJumps','starJumps','pushUps'] },
-    { day:'Thursday',  type:'rest',   label:'Rest',          duration:0,  exercises:[] },
-    { day:'Friday',    type:'cardio', label:'Sprint day',    duration:25, exercises:['sprintInPlace','highKnees','lateralJumps','jumpingJacks','inchWorms','starJumps','sprintInPlace'] },
-    { day:'Saturday',  type:'burn',   label:'Final boss',    duration:30, exercises:['burpees','mountainClimbers','squat','jumpingLunges','pushUps','highKnees','bicycleCrunches','starJumps'] },
-    { day:'Sunday',    type:'rest',   label:'WELL DONE 🎉',  duration:0,  exercises:[] },
-  ]},
+const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'], REST = null;
+// Name, how many minutes it is meant to take, and the moves of one round.
+const PROGRAM = [
+  { theme: 'Foundation', days: [
+    ['Full burn', 22, 'burpees mountainClimbers jumpingJacks highKnees squat pushUps'],
+    ['Core blast', 20, 'plank bicycleCrunches legRaises deadBugs supermanHold mountainClimbers'],
+    REST,
+    ['Cardio', 25, 'highKnees jumpingJacks sprintInPlace lateralJumps inchWorms'],
+    ['Power', 22, 'squat jumpingLunges burpees pushUps starJumps mountainClimbers'],
+    ['Core and control', 18, 'deadBugs plank legRaises bicycleCrunches supermanHold'],
+    REST] },
+  { theme: 'Harder', days: [
+    ['HIIT blast', 25, 'burpees sprintInPlace jumpingLunges highKnees starJumps pushUps'],
+    ['Abs', 20, 'bicycleCrunches legRaises deadBugs mountainClimbers plank supermanHold'],
+    ['Speed', 25, 'sprintInPlace lateralJumps highKnees jumpingJacks inchWorms starJumps'],
+    REST,
+    ['Lower power', 22, 'squat jumpingLunges lateralJumps highKnees starJumps'],
+    ['Full burn', 28, 'burpees mountainClimbers pushUps squat jumpingJacks highKnees legRaises'],
+    REST] },
+  { theme: 'Longer', days: [
+    ['Long burn', 26, 'jumpingJacks burpees mountainClimbers squat jumpingLunges starJumps highKnees'],
+    ['Deep core', 20, 'plank deadBugs legRaises bicycleCrunches supermanHold'],
+    ['Intervals', 25, 'sprintInPlace inchWorms lateralJumps highKnees jumpingJacks starJumps'],
+    ['Power', 22, 'squat pushUps jumpingLunges burpees mountainClimbers'],
+    REST,
+    ['Weekend burn', 30, 'burpees highKnees pushUps squat starJumps jumpingLunges mountainClimbers jumpingJacks'],
+    ['Easy core', 15, 'deadBugs plank supermanHold legRaises']] },
+  { theme: 'Peak', days: [
+    ['Peak burn', 28, 'burpees sprintInPlace jumpingLunges mountainClimbers highKnees starJumps pushUps'],
+    ['Abs', 22, 'bicycleCrunches legRaises plank deadBugs mountainClimbers supermanHold'],
+    ['Power', 25, 'squat jumpingLunges burpees lateralJumps starJumps pushUps'],
+    REST,
+    ['Sprints', 25, 'sprintInPlace highKnees lateralJumps jumpingJacks inchWorms starJumps'],
+    ['The big one', 30, 'burpees mountainClimbers squat jumpingLunges pushUps highKnees bicycleCrunches starJumps'],
+    REST] },
 ];
+const PREP = 10, GAP = 60;      // seconds to get ready, and between rounds
 
-
-// ── MODULE STATE ──────────────────────────
-let _view = 'program';
-let _timerInterval = null;
-let _timerLeft = 0, _timerTotal = 0, _isResting = false;
-let _curExList = [], _curExIdx = 0, _curWk = 0, _curDi = 0;
-let _ratings = { energy: 0, effort: 0 };
-// Custom workout builder
-let _customSel      = {};   // { exId: true }
-let _customOrder    = [];   // [exId, ...] in pick order
-let _customWorkSecs = 40;
-let _customRestSecs = 20;
-let _customRounds   = 1;
-let _inCustom       = false;
-// Library inline video
-let _openVideoId    = null;
-
-const wKey = (w, d) => `w${w}d${d}`;
-const eKey = (w, d, e) => `w${w}d${d}_${e}`;
-const H    = () => state.hiitState;
-const cssV = v  => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
-
-// ── MIGRATION ────────────────────────────
-function _migrate() {
+// ── WHAT IS KEPT ────────────────────────────────────────────────────────────
+// hiitState: currentWeek 0–3, completedWorkouts { w0d1: true }, doneOn { w0d1:
+// the day }, weekOf (the Monday the week number is for), logs [{ date, type,
+// mins, cals, weight, energy, effort, notes, ts, moves? }], mine [own circuits].
+// Older saves have no doneOn, weekOf, moves or mine; a backup can hold anything.
+const isId = (id) => typeof id === 'string' && Object.hasOwn(EXERCISES, id);
+const num = (v, lo, hi, d = lo) => { const n = Number(v); return v != null && v !== '' && Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d; };
+const int = (...a) => Math.round(num(...a));
+const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
+const KEY_RE = /^w[0-3]d[0-6]$/, DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
+const cleanMoves = (l) => (Array.isArray(l) ? l.filter(isId).slice(0, 20) : []);
+const cleanOwn = (o) => { const moves = cleanMoves(o?.moves); return moves.length ? { id: int(o.id, 1, 1e15, 0), name: cleanText(String(o.name ?? ''), 40) || 'My circuit', moves: [...new Set(moves)], work: int(o.work, 10, 120, 40), rest: int(o.rest, 0, 120, 20), rounds: int(o.rounds, 1, 10, 3) } : null; };
+let _ts = 0;
+const stamp = () => (_ts = Math.max(Date.now(), _ts + 1));
+function clean() {
+  const h = state.hiitState = obj(state.hiitState), seen = new Set();
+  h.currentWeek = int(h.currentWeek, 0, 3, 0);
+  for (const k of ['completedWorkouts', 'doneOn', 'completedExercises']) h[k] = obj(h[k]);
+  h.completedWorkouts = Object.fromEntries(Object.entries(h.completedWorkouts).filter(([k, v]) => KEY_RE.test(k) && v).map(([k]) => [k, true]));
+  h.doneOn = Object.fromEntries(Object.entries(h.doneOn).filter(([k, v]) => KEY_RE.test(k) && DAY_RE.test(v)));
+  h.totalMins = num(h.totalMins, 0, 1e6);
+  h.logs = (Array.isArray(h.logs) ? h.logs : []).filter((l) => l && typeof l === 'object');
+  for (const l of h.logs) {
+    l.date = typeof l.date === 'string' ? l.date.slice(0, 10) : ''; l.type = cleanText(String(l.type ?? ''), 60) || 'HIIT'; l.notes = cleanText(String(l.notes ?? ''), 500);
+    l.mins = int(l.mins, 0, 600); l.cals = int(l.cals, 0, 20000); l.energy = int(l.energy, 0, 5); l.effort = int(l.effort, 0, 5); l.weight = num(l.weight, 0, 2000, 0) || null;
+    if (l.moves) { l.moves = cleanMoves(l.moves); if (!l.moves.length) delete l.moves; }
+    l.ts = int(l.ts, 1, 1e14, 1); while (seen.has(l.ts)) l.ts++; seen.add(l.ts);     // edited and deleted by it
+  }
+  const own = new Set(); h.mine = (Array.isArray(h.mine) ? h.mine : []).map(cleanOwn).filter((o) => o && o.id && !own.has(o.id) && own.add(o.id)).slice(0, 20);
+  // Ticks from before days were kept belong to the week they were shown under.
+  const mon = weekOf(localDateStr()); if (!DAY_RE.test(h.weekOf)) h.weekOf = mon;
+  for (const k of Object.keys(h.completedWorkouts)) h.doneOn[k] ||= h.weekOf;
+  return h;
+}
+const H = () => state.hiitState;
+// The older tracker this page grew from kept its own store.
+function migrate() {
   try {
-    const raw = localStorage.getItem('hiit_v3');
-    if (raw && !H().migrated) {
-      const d = JSON.parse(raw);
-      Object.assign(H(), { currentWeek:d.currentWeek||0, completedWorkouts:d.completedWorkouts||{}, completedExercises:d.completedExercises||{}, totalMins:d.totalMins||0, streak:d.streak||0, lastWorkoutDate:d.lastWorkoutDate||null, logs:d.logs||[], migrated:true });
-      save();
-    }
-  } catch {}
+    const raw = localStorage.getItem('hiit_v3'); if (!raw || state.hiitState?.migrated) return;
+    const d = JSON.parse(raw); state.hiitState = { ...obj(state.hiitState), currentWeek: d.currentWeek, completedWorkouts: d.completedWorkouts, completedExercises: d.completedExercises, totalMins: d.totalMins, streak: d.streak || 0, lastWorkoutDate: d.lastWorkoutDate || null, logs: d.logs, migrated: true };
+    clean(); save();
+  } catch { /* nothing to bring over */ }
 }
+migrate(); clean();
 
-// ── EXPORTS ──────────────────────────────
-export function renderHIIT() {
-  _migrate();
-  _ensureModal();
-  if (_view === 'progress') return _renderProgress();
-  if (_view === 'build')    return _renderBuildWorkout();
-  if (_view === 'library')  return _renderLibrary();
-  return _renderProgram();
+// ── THE WEEK ────────────────────────────────────────────────────────────────
+const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+const wk = (w, d) => `w${w}d${d}`;
+const isDone = (k) => H().doneOn[k] >= weekOf(localDateStr());
+const attr = (x) => String(x ?? '').replace(/&/g, '&amp;').replace(/[<>]/g, '').replace(/"/g, '&quot;');
+// A week that is over moves on once half its sessions were done, else it is
+// offered again. Weeks off are not counted.
+function roll() {
+  const h = H(), mon = weekOf(localDateStr()); if (h.weekOf >= mon) { h.weekOf = mon; return; }
+  const all = PROGRAM[h.currentWeek].days.map((d, i) => (d ? wk(h.currentWeek, i) : null)).filter(Boolean);
+  if (all.filter((k) => h.doneOn[k] && weekOf(h.doneOn[k]) === h.weekOf).length * 2 >= all.length) h.currentWeek = (h.currentWeek + 1) % PROGRAM.length;
+  h.weekOf = mon; save();
 }
-
-export function scheduleHIITCharts() {
-  setTimeout(() => { if (_view === 'progress') _drawSparklines(); }, 0);
+const _rounds = {};      // rounds changed for one session, for as long as the app is open
+function sessionOf(w, d) {
+  const day = PROGRAM[w]?.days[d]; if (!day) return null;
+  const all = day[2].split(' ').map((k) => ({ name: MOVES[k][0], id: MOVES[k][1], work: MOVES[k][2], rest: MOVES[k][3] }));
+  const moves = all.filter((m) => prefOf(m.id) !== 'never'), list = moves.length ? moves : all, k = wk(w, d);
+  const one = all.reduce((a, m) => a + m.work + m.rest, 0) + GAP;
+  return { key: k, name: day[0], moves: list, out: moves.length ? all.filter((m) => !moves.includes(m)) : [], gap: GAP, rounds: _rounds[k] || Math.max(1, Math.round((day[1] * 60) / one)) };
 }
-
-// ── SHARED TAB BAR ────────────────────────
-function _tabs(active) {
-  const tabs = [
-    { id:'program', label:'Program' },
-    { id:'build',   label:'Build Workout' },
-    { id:'library', label:'Exercise Library' },
-    { id:'progress',label:'Progress' },
-  ];
-  return `<div class="hiit-tabs">
-    ${tabs.map(t => `<button class="hiit-tab${active===t.id?' active':''}" onclick="hiitSwitchView('${t.id}')">${t.label}</button>`).join('')}
-  </div>`;
-}
-
-function _pageHead(sub) {
-  return `<div class="page-header">
-    <div class="label" style="margin-bottom:6px">No equipment · Home · Fat Burn</div>
-    <h1 class="display page-title">HIIT</h1>
-    <div class="page-sub">${sub}</div>
-  </div>`;
-}
-
-// ── PROGRAM VIEW ──────────────────────────
-function _renderProgram() {
-  const h = H();
-  const wk = HIIT_PROGRAM[h.currentWeek];
-  const todayDow = new Date().getDay();
-  const dowMap   = { Monday:1,Tuesday:2,Wednesday:3,Thursday:4,Friday:5,Saturday:6,Sunday:0 };
-  const totalDone = Object.values(h.completedWorkouts).filter(Boolean).length;
-  const totalEx   = Object.values(h.completedExercises).filter(Boolean).length;
-
-  return `
-${_pageHead('4-week rotating program · 20–30 min/day')}
-${_tabs('program')}
-
-<div class="hiit-stats-row" style="margin-bottom:16px">
-  <div class="hiit-stat"><span class="hiit-stat-v">${h.streak}</span><span class="hiit-stat-k">Streak</span></div>
-  <div class="hiit-stat"><span class="hiit-stat-v">${totalDone}</span><span class="hiit-stat-k">Workouts</span></div>
-  <div class="hiit-stat"><span class="hiit-stat-v">${h.totalMins}</span><span class="hiit-stat-k">Mins</span></div>
-  <div class="hiit-stat"><span class="hiit-stat-v">${Math.round(h.totalMins*8.5)}</span><span class="hiit-stat-k">~Cals</span></div>
-  <div class="hiit-stat"><span class="hiit-stat-v">${totalEx}</span><span class="hiit-stat-k">Done</span></div>
-</div>
-
-<div class="hiit-week-switcher" style="margin-bottom:16px">
-  ${HIIT_PROGRAM.map((w,i) => `<button class="hiit-wk-btn${h.currentWeek===i?' active':''}" onclick="hiitSwitchWeek(${i})">Week ${w.week}: ${w.theme}</button>`).join('')}
-</div>
-
-<div class="hiit-day-grid" style="margin-bottom:24px">
-  ${wk.days.map((day, di) => {
-    const key    = wKey(h.currentWeek, di);
-    const isDone = !!h.completedWorkouts[key];
-    const isToday = dowMap[day.day] === todayDow;
-    const isRest  = day.type === 'rest';
-
-    const exRows = isRest ? '' : `<div class="hiit-ex-list">
-      ${day.exercises.map(id => {
-        const ex = HIIT_EX[id]; if (!ex) return '';
-        const ek   = eKey(h.currentWeek, di, id);
-        const done = !!h.completedExercises[ek];
-        return `<div class="hiit-ex-item">
-          <div class="hiit-ex-chk${done?' on':''}" role="checkbox" tabindex="0" aria-checked="${done}" aria-label="${ex.name} done" onclick="hiitToggleEx('${ek}',this)"></div>
-          ${exThumbHTML({ ...(EXERCISES[ex.exId] || {}), id: ex.exId })}
-          <div class="hiit-ex-info">
-            <div class="hiit-ex-name">${ex.name}</div>
-            <div class="hiit-ex-meta">${ex.workSecs}s work · ${ex.restSecs}s rest</div>
-          </div>
-          <button class="hiit-demo-btn" onclick="hiitOpenDemo('${id}')">Demo</button>
-        </div>`;
-      }).join('')}
-    </div>`;
-
-    const restBody = isRest
-      ? `<div class="hiit-rest-body">Recovery day<br><span class="muted fs11">Stretch, hydrate, sleep well.</span></div>`
-      : '';
-
-    const footer = isRest ? '' : `<div class="hiit-day-foot">
-      <span class="muted fs11">⏱ ${day.duration} min · ${day.exercises.length} exercises</span>
-      ${isDone
-        ? `<button class="hiit-done-btn" onclick="hiitStartWorkout(${h.currentWeek},${di})">✓ Done, redo</button>`
-        : `<button class="btn btn-fire hiit-start-btn" onclick="hiitStartWorkout(${h.currentWeek},${di})">Start</button>`
-      }
-    </div>`;
-
-    return `<div class="hiit-day-card${isToday?' is-today':''}${isDone?' is-done':''}">
-      <div class="hiit-day-hdr">
-        <span class="hiit-day-name">${day.day}</span>
-        <span class="hiit-type-tag" >${day.label}</span>
-      </div>
-      ${exRows}${restBody}${footer}
-    </div>`;
-  }).join('')}
-</div>
-
-<div class="card" style="margin-bottom:24px">
-  <div class="sec-head" style="margin-bottom:12px">Week ${wk.week} — ${wk.theme}</div>
-  <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px">
-    ${[[wk.days.filter(d=>d.type!=='rest').length,'Workout Days'],[wk.days.filter(d=>d.type==='rest').length,'Rest Days'],[wk.days.filter((_,i)=>h.completedWorkouts[wKey(h.currentWeek,i)]).length,'Done'],[wk.days.reduce((s,d)=>s+(d.duration||0),0),'Total Min']]
-    .map(([v,k])=>`<div class="card" style="text-align:center;padding:10px 8px"><div style="font-size:22px;font-weight:700;color:var(--fire);font-family:var(--ff-mono)">${v}</div><div class="label" style="font-size:12px;margin-top:2px">${k}</div></div>`).join('')}
-  </div>
-</div>`;
-}
-
-// ── BUILD WORKOUT VIEW ────────────────────
-function _renderBuildWorkout() {
-  const allIds = Object.keys(HIIT_EX);
-  const selCount = _customOrder.length;
-  const estMins = selCount ? Math.round(selCount * _customRounds * (_customWorkSecs + _customRestSecs) / 60) : 0;
-
-  return `
-${_pageHead('Pick exercises · set timing · go')}
-${_tabs('build')}
-
-<div class="alert alert-fire" style="margin-bottom:16px">
-  <div>Select exercises below, set your work/rest timing, then hit <strong>Start</strong>. Mix and match any combination.</div>
-</div>
-
-<div class="sec-head" style="margin-bottom:10px">Choose exercises</div>
-<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin-bottom:20px">
-  ${allIds.map(id => {
-    const ex  = HIIT_EX[id];
-    const sel = !!_customSel[id];
-    const ord = _customOrder.indexOf(id);
-    return `<div class="hiit-pick-card${sel?' selected':''}" onclick="hiitTogglePick('${id}')">
-      <div class="hiit-pick-icon">${exThumbHTML({ ...(EXERCISES[ex.exId] || {}), id: ex.exId })}</div>
-      <div class="hiit-pick-name">${ex.name}</div>
-      <div class="hiit-pick-meta">${ex.workSecs}s / ${ex.restSecs}s</div>
-      ${sel ? `<div class="hiit-pick-badge">${ord+1}</div>` : ''}
-    </div>`;
-  }).join('')}
-</div>
-
-<div class="sec-head" style="margin-bottom:10px">Timing &amp; Rounds</div>
-<div class="card" style="margin-bottom:16px">
-  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(132px,1fr));gap:16px;align-items:center">
-    <div>
-      <label class="label" style="display:block;margin-bottom:6px">Work time</label>
-      <div style="display:flex;align-items:center;gap:8px">
-        <button class="btn" aria-label="Less work time" style="padding:4px 10px;font-size:16px" onclick="hiitAdjust('work',-5)">−</button>
-        <span id="hiit-work-disp" style="font-size:22px;font-weight:700;color:var(--fire);font-family:var(--ff-mono);min-width:44px;text-align:center">${_customWorkSecs}s</span>
-        <button class="btn" aria-label="More work time" style="padding:4px 10px;font-size:16px" onclick="hiitAdjust('work',5)">+</button>
-      </div>
-    </div>
-    <div>
-      <label class="label" style="display:block;margin-bottom:6px">Rest time</label>
-      <div style="display:flex;align-items:center;gap:8px">
-        <button class="btn" aria-label="Less rest time" style="padding:4px 10px;font-size:16px" onclick="hiitAdjust('rest',-5)">−</button>
-        <span id="hiit-rest-disp" style="font-size:22px;font-weight:700;color:var(--steel);font-family:var(--ff-mono);min-width:44px;text-align:center">${_customRestSecs}s</span>
-        <button class="btn" aria-label="More rest time" style="padding:4px 10px;font-size:16px" onclick="hiitAdjust('rest',5)">+</button>
-      </div>
-    </div>
-    <div>
-      <label class="label" style="display:block;margin-bottom:6px">Rounds</label>
-      <div style="display:flex;align-items:center;gap:8px">
-        <button class="btn" aria-label="Fewer rounds" style="padding:4px 10px;font-size:16px" onclick="hiitAdjust('rounds',-1)">−</button>
-        <span id="hiit-rounds-disp" style="font-size:22px;font-weight:700;color:var(--ember);font-family:var(--ff-mono);min-width:32px;text-align:center">${_customRounds}</span>
-        <button class="btn" aria-label="More rounds" style="padding:4px 10px;font-size:16px" onclick="hiitAdjust('rounds',1)">+</button>
-      </div>
-    </div>
-  </div>
-</div>
-
-<div class="sec-head" style="margin-bottom:10px">Workout preview ${selCount ? `<span class="muted" style="font-weight:400;text-transform:none">— ${selCount} exercises × ${_customRounds} round${_customRounds!==1?'s':''} · ~${estMins} min</span>` : ''}</div>
-<div class="card" style="margin-bottom:20px;min-height:60px">
-  ${selCount === 0
-    ? `<div style="text-align:center;padding:20px;color:var(--text-3);font-size:14px">No exercises selected yet. Tap cards above to add them.</div>`
-    : `<div style="display:flex;flex-direction:column;gap:6px">
-        ${_customOrder.map((id, i) => {
-          const ex = HIIT_EX[id];
-          return `<div style="display:flex;align-items:center;gap:10px;padding:8px 10px;background:var(--bg-2);border-radius:var(--r-md)">
-            <span style="font-size:12px;font-family:var(--ff-mono);color:var(--text-3);min-width:16px">${i+1}</span>
-            <span style="font-size:18px">${ex.icon}</span>
-            <span style="flex:1;font-size:14px;font-weight:500">${ex.name}</span>
-            <span style="font-size:13px;color:var(--fire);font-family:var(--ff-mono)">${_customWorkSecs}s</span>
-            <span style="font-size:13px;color:var(--text-3)">+</span>
-            <span style="font-size:13px;color:var(--steel);font-family:var(--ff-mono)">${_customRestSecs}s</span>
-            <button style="border:none;background:none;color:var(--text-3);cursor:pointer;padding:2px 6px;font-size:15px" onclick="hiitRemovePick('${id}')">✕</button>
-          </div>`;
-        }).join('')}
-      </div>
-      ${_customRounds > 1 ? `<div style="margin-top:8px;font-size:13px;color:var(--text-2);text-align:center">↑ Repeats ${_customRounds}× = ${selCount*_customRounds} total exercises</div>` : ''}`
-  }
-</div>
-
-<div style="display:flex;gap:10px;margin-bottom:32px">
-  <button class="btn btn-fire" style="flex:1;padding:14px;font-size:15px;" onclick="hiitStartCustom()" ${selCount===0?'disabled':''}>
-    Start custom workout ${selCount?`(${selCount*_customRounds} exercises)`:''}
-  </button>
-  ${selCount ? `<button class="btn" style="padding:14px 18px" onclick="hiitClearPicks()">Clear</button>` : ''}
-</div>`;
-}
-
-// ── EXERCISE LIBRARY VIEW ─────────────────
-function _renderLibrary() {
-  const freq   = _exFrequency();
-  const allIds = Object.keys(HIIT_EX);
-  return `
-${_pageHead('All exercises with video demos')}
-${_tabs('library')}
-
-<div class="alert" style="background:color-mix(in srgb, var(--steel) 8%, transparent);border:1px solid color-mix(in srgb, var(--steel) 20%, transparent);margin-bottom:16px;display:flex;gap:10px;align-items:flex-start;padding:12px 14px;border-radius:var(--r-md)">
-  <span style="color:var(--steel)">▶</span>
-  <div style="font-size:13px;color:var(--text-2)">Tap <strong style="color:var(--text)">▶ Play Video</strong> on any exercise to watch the demo inline. Tap <strong style="color:var(--text)">Add to Workout</strong> to queue it in the Build tab.</div>
-</div>
-
-<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:12px;margin-bottom:32px">
-  ${allIds.map(id => {
-    const ex    = HIIT_EX[id];
-    const count = freq[id] || 0;
-    const isOpen = _openVideoId === id;
-    return `<div class="card hiit-ex-card" id="hiit-lib-${id}" style="padding:0;overflow:hidden">
-      <div style="padding:14px 14px 10px;cursor:pointer" onclick="hiitLibExpand('${id}')">
-        <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px">
-          <div style="font-size:30px;line-height:1;flex-shrink:0">${ex.icon}</div>
-          <div style="flex:1;min-width:0">
-            <div style="font-weight:700;font-size:14px;">${ex.name}</div>
-            <div style="font-size:12px;color:var(--text-2);margin-top:2px;display:flex;gap:10px">
-              <span style="color:var(--fire)">${ex.workSecs}s work</span>
-              <span style="color:var(--steel)">${ex.restSecs}s rest</span>
-            </div>
-          </div>
-          ${count ? `<span class="hiit-freq-badge">${count}×</span>` : ''}
-        </div>
-        <div style="font-size:13px;color:var(--text-2);line-height:1.6">${ex.cues}</div>
-      </div>
-
-      ${isOpen ? `
-        <div style="background:var(--bg);border-top:1px solid var(--border)">
-          <div id="hiit-vid-${id}" style="width:100%;background:#000;min-height:200px;display:flex;align-items:center;justify-content:center">
-            <iframe
-              src="https://www.youtube-nocookie.com/embed/${hiitVideoId(ex)}?rel=0&autoplay=1&playsinline=1&modestbranding=1"
-              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-              allowfullscreen title="${ex.name} tutorial"
-              style="width:100%;height:220px;border:none;display:block"
-            ></iframe>
-          </div>
-        </div>` : ''}
-
-      <div style="padding:8px 14px 12px;display:flex;gap:6px;border-top:1px solid var(--border)">
-        <button class="btn${isOpen?' btn-fire':''}" style="flex:1;font-size:13px;padding:6px 8px" onclick="hiitLibExpand('${id}')">
-          ${isOpen ? '⏹ Hide Video' : '▶ Play Video'}
-        </button>
-        <button class="btn" style="font-size:13px;padding:6px 10px" onclick="hiitOpenDemo('${id}')">Demo</button>
-        ${ex.exId ? `<button class="btn" style="font-size:13px;padding:6px 10px" title="Full guide — step-by-step walkthrough, muscles and video" onclick="openExDetail('${ex.exId}')">Guide</button>` : ''}
-        <button class="btn" style="font-size:13px;padding:6px 10px;${_customSel[id]?'color:var(--fire);border-color:var(--fire)':''}" onclick="hiitLibAdd('${id}')">
-          ${_customSel[id]?'✓ Added':'+ Add'}
-        </button>
-      </div>
-    </div>`;
-  }).join('')}
-</div>`;
-}
-
-// ── EXERCISE FREQUENCY ────────────────────
-function _exFrequency() {
-  const freq = {};
-  Object.entries(H().completedExercises).forEach(([key, done]) => {
-    if (!done) return;
-    const m = key.match(/_(.+)$/);
-    if (m) freq[m[1]] = (freq[m[1]] || 0) + 1;
+const ownSession = (o) => ({ key: null, own: o.id, name: o.name, moves: o.moves.map((id) => ({ id, name: EXERCISES[id].name, work: o.work, rest: o.rest })), out: [], gap: o.rest, rounds: o.rounds });
+const phasesOf = (s) => {
+  const P = [{ kind: 'prep', dur: PREP, move: 0, round: 1 }], n = s.moves.length;
+  for (let r = 1; r <= s.rounds; r++) s.moves.forEach((m, i) => {
+    P.push({ kind: 'work', dur: m.work, move: i, round: r });
+    const last = i === n - 1, dur = last ? s.gap : m.rest;
+    if (dur > 0 && !(last && r === s.rounds)) P.push({ kind: last && s.gap > m.rest ? 'setrest' : 'rest', dur, move: (i + 1) % n, round: last ? r + 1 : r });
   });
-  return freq;
+  let t = 0; for (const p of P) { p.start = t; t += p.dur; }
+  return P;
+};
+const totalOf = (P) => P.at(-1).start + P.at(-1).dur;
+const minsOf = (s) => Math.max(1, Math.round((totalOf(phasesOf(s)) - PREP) / 60));
+const factsOf = (s) => `${minsOf(s)} min, ${plural(s.moves.length, 'move')}`;
+const photoOf = (s) => s.moves.map((m) => EXERCISES[m.id]).find((e) => e?.imgKey) || null;
+
+// ── THE PAGE ────────────────────────────────────────────────────────────────
+export function renderHIIT() { clean(); roll(); return `<div id="hiit-root" class="hiit">${pageHTML()}</div>`; }
+// main.js calls this after a page is drawn; there is nothing left to draw late.
+export function scheduleHIITCharts() {}
+const redraw = () => { const el = document.getElementById('hiit-root'); if (el) el.innerHTML = pageHTML(); };
+const today = () => (new Date().getDay() + 6) % 7;
+
+function pageHTML() {
+  const h = H(), w = h.currentWeek, t = today(), week = PROGRAM[w];
+  const logs = h.logs.length, mine = h.mine;
+  return `${waitingHTML()}${heroHTML(w, t)}
+  <section class="card list-card"><div class="card-head hiit-h"><h2>This week</h2><button class="sec-link hiit-wk" onclick="hiitWeeks()">Week ${w + 1} of ${PROGRAM.length}, ${week.theme}</button></div>
+    ${week.days.map((d, i) => dayRow(w, i, i === t)).join('')}</section>
+  ${mine.length ? `<section class="card list-card"><div class="card-head hiit-h"><h2>Your own</h2></div>${mine.map((o) => { const s = ownSession(o); return `<button class="ex-row" onclick="hiitOwn(${o.id})">${exThumbHTML({ ...EXERCISES[o.moves[0]], id: o.moves[0] })}<span class="ex-row-main"><span class="ex-row-name">${o.name}</span><span class="ex-row-sub">${factsOf(s)}, ${o.work}s on, ${o.rest}s off</span></span>${icon('chevron-right')}</button>`; }).join('')}</section>` : ''}
+  <section class="card list-card"><button class="pl-from" onclick="hiitOwn()"><span><b>Build your own</b><small>Any exercises, your own work, rest and rounds</small></span>${icon('chevron-right')}</button>
+    <button class="pl-from" onclick="hiitPast()"><span><b>Past sessions</b><small>${logs ? `${plural(logs, 'session')}, ${last()}` : 'Each one you finish is kept here'}</small></span>${icon('chevron-right')}</button></section>`;
+}
+const sorted = () => [...H().logs].sort((a, b) => b.date.localeCompare(a.date) || b.ts - a.ts);
+const last = () => { const d = dayWord(sorted()[0]?.date); return d ? `last ${/^(Today|Yesterday)$/.test(d) ? d.toLowerCase() : `on ${d}`}` : 'no date'; };
+
+function heroHTML(w, t) {
+  const h = H(), s = sessionOf(w, t), done = s && isDone(s.key), days = PROGRAM[w].days;
+  // Rested or done: the next one still to do, or one from earlier this week.
+  const left = days.map((d, i) => i).filter((i) => days[i] && !isDone(wk(w, i))), other = left.find((i) => i > t) ?? left.find((i) => i < t);
+  const show = s && !done ? s : null, pic = s ? photoOf(s) : null, start = NOW ? 'btn-secondary' : 'btn-fire';
+  const stat = (v, l) => `<div><b>${v}</b><span>${l}</span></div>`;
+  const alt = other == null ? '' : sessionOf(w, other);
+  const l = done ? h.logs.find((x) => x.date === localDateStr() && x.type === s.name) : null;
+  return `<section class="card today-card${pic ? ' has-photo' : ''}"><div class="today-top">${pic ? photoLayer(exPhotoURL(pic, 0), pic.name) : ''}
+    <div class="today-id"><div class="today-when">${done ? '<span class="today-done">✓ Completed</span>' : `HIIT, ${DAYS[t]}`}</div><h1 class="hero-title">${s ? s.name : 'Rest day'}</h1></div></div>
+  <div class="today-body">${show ? `<div class="today-stats">${stat(minsOf(show), 'min')}${stat(show.moves.length, 'moves')}${stat(show.rounds, show.rounds === 1 ? 'round' : 'rounds')}</div>
+    <button class="btn ${start} btn-lg w100" onclick="hiitStart(${w}, ${t})">Start</button><div class="hiit-under"><button class="sec-link" onclick="hiitDay(${w}, ${t})">See the moves</button></div>`
+    : `<p class="dim today-note">${done ? `${l ? `${l.mins} min done. ` : ''}${alt ? '' : 'That was the last one this week.'}` : `Easy movement and sleep today.${alt ? '' : ' Every session this week is done.'}`}</p>
+    ${alt ? `<div class="today-alt"><p>${other > t ? `Next is ${alt.name} on ${DAYS[other]}.` : `${alt.name} from ${DAYS[other]} is still to do.`}</p><button class="btn btn-secondary" onclick="hiitDay(${w}, ${other})">${other > t ? 'Do it now' : 'Do it today'}</button></div>` : ''}`}</div></section>`;
+}
+function dayRow(w, i, now) {
+  const s = sessionOf(w, i), day = `<span class="hiit-dn${now ? ' is-now' : ''}">${DAYS[i].slice(0, 3)}</span>`;
+  if (!s) return `<div class="hiit-day is-rest">${day}<span class="ex-row-main"><span class="ex-row-name">Rest</span></span></div>`;
+  const done = isDone(s.key);
+  return `<button class="hiit-day" onclick="hiitDay(${w}, ${i})">${day}<span class="ex-row-main"><span class="ex-row-name">${s.name}</span><span class="ex-row-sub">${factsOf(s)}</span></span>${done ? `<span class="hiit-tick" role="img" aria-label="Done">✓</span>` : icon('chevron-right')}</button>`;
 }
 
-// ── PROGRESS VIEW ─────────────────────────
-function _renderProgress() {
-  const h     = H();
-  const today = new Date().toISOString().split('T')[0];
-  const freq  = _exFrequency();
-  const topEx = Object.entries(freq).sort((a,b) => b[1]-a[1]).slice(0,5);
-  return `
-${_pageHead('Session logs & performance insights')}
-${_tabs('progress')}
-
-<div id="hiit-insight-box" style="margin-bottom:16px">${_buildAIInsight()}</div>
-
-<div class="g2" style="margin-bottom:24px">
-  <div class="card">
-    <div class="label" style="margin-bottom:12px">This week</div>
-    ${_buildWeekBarsHTML()}
-  </div>
-  <div class="card">
-    <div class="label" style="margin-bottom:12px">Overall stats</div>
-    ${_buildOverallStats()}
-  </div>
-  <div class="card">
-    <div class="label" style="margin-bottom:12px">Weight trend</div>
-    <div style="height:90px"><canvas id="hiit-weight-chart" style="width:100%;height:90px"></canvas></div>
-    <div id="hiit-weight-delta" style="margin-top:6px;font-size:13px;color:var(--text-2)"></div>
-  </div>
-  <div class="card">
-    <div class="label" style="margin-bottom:12px">Energy &amp; Effort</div>
-    <div style="height:90px"><canvas id="hiit-energy-chart" style="width:100%;height:90px"></canvas></div>
-    <div id="hiit-energy-insight" style="margin-top:6px;font-size:13px;color:var(--text-2)"></div>
-  </div>
-</div>
-
-${topEx.length ? `
-<div class="sec-head" style="margin-bottom:12px">Top exercises</div>
-<div class="card" style="margin-bottom:24px">
-  <div style="display:flex;flex-direction:column;gap:8px">
-    ${topEx.map(([id, count]) => {
-      const ex = HIIT_EX[id]; if (!ex) return '';
-      const max = topEx[0][1];
-      return `<div style="display:flex;align-items:center;gap:10px">
-        <span style="font-size:16px;width:22px">${ex.icon}</span>
-        <div style="flex:1">
-          <div style="display:flex;justify-content:space-between;font-size:13px;margin-bottom:3px">
-            <span>${ex.name}</span><span class="mono" style="color:var(--fire)">${count}×</span>
-          </div>
-          <div style="height:4px;background:var(--border);border-radius:2px;overflow:hidden">
-            <div style="height:100%;width:${Math.round((count/max)*100)}%;background:var(--fire);border-radius:2px"></div>
-          </div>
-        </div>
-      </div>`;
-    }).join('')}
-  </div>
-</div>
-` : ''}
-
-<div class="sec-head" style="margin-bottom:12px">30-Day Activity</div>
-<div class="card" style="margin-bottom:24px">${_buildHeatmap()}</div>
-
-<div class="sec-head" style="margin-bottom:12px">Log session</div>
-<div class="card" style="margin-bottom:24px">
-  <div class="food-form-grid">
-    <div>
-      <label class="label">Date</label>
-      <input type="date" id="hiit-log-date" class="form-input" value="${today}" style="width:100%;box-sizing:border-box">
-    </div>
-    <div>
-      <label class="label">Type</label>
-      <select id="hiit-log-type" class="form-input" style="width:100%;box-sizing:border-box">
-        <option>Full Burn</option><option>Core Blast</option><option>Cardio</option>
-        <option>Power</option><option>Custom</option>
-      </select>
-    </div>
-    <div>
-      <label class="label">Duration (min)</label>
-      <input type="number" id="hiit-log-mins" class="form-input" placeholder="25" min="1" style="width:100%;box-sizing:border-box">
-    </div>
-    <div>
-      <label class="label">Est. Calories</label>
-      <input type="number" id="hiit-log-cals" class="form-input" placeholder="auto" style="width:100%;box-sizing:border-box">
-    </div>
-    <div>
-      <label class="label">Weight (lbs/kg)</label>
-      <input type="number" id="hiit-log-weight" class="form-input" placeholder="175" step="0.1" style="width:100%;box-sizing:border-box">
-    </div>
-    <div>
-      <label class="label">Energy 1–5</label>
-      <div style="display:flex;gap:6px;margin-top:6px" id="hiit-energy-row">
-        ${[1,2,3,4,5].map(n=>`<button class="hiit-rating-btn" data-type="energy" data-v="${n}" onclick="hiitSetRating('energy',${n})">${n}</button>`).join('')}
-      </div>
-    </div>
-    <div>
-      <label class="label">Effort 1–5</label>
-      <div style="display:flex;gap:6px;margin-top:6px" id="hiit-effort-row">
-        ${[1,2,3,4,5].map(n=>`<button class="hiit-rating-btn" data-type="effort" data-v="${n}" onclick="hiitSetRating('effort',${n})">${n}</button>`).join('')}
-      </div>
-    </div>
-    <div style="grid-column:1/-1">
-      <label class="label">Notes</label>
-      <textarea id="hiit-log-notes" class="form-input" rows="2" placeholder="How did it feel? Any PRs?" style="width:100%;box-sizing:border-box;resize:vertical"></textarea>
-    </div>
-  </div>
-  <button class="btn btn-fire w100" style="margin-top:12px" onclick="hiitSubmitLog()">💾 Save Session</button>
-</div>
-
-<div class="sec-head" style="margin-bottom:12px">Session history</div>
-<div class="card" style="margin-bottom:24px">
-  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
-    <span class="muted fs11">${h.logs.length} sessions logged</span>
-    ${h.logs.length ? `<button class="btn" style="font-size:13px;padding:4px 10px;color:var(--danger)" onclick="hiitClearLogs()">Clear All</button>` : ''}
-  </div>
-  ${_buildLogList()}
-</div>`;
+// ── ONE DAY, AND WHICH WEEK ─────────────────────────────────────────────────
+const step = (v, lo, hi, call, name, unit = '') => `<span class="pl-step"><button aria-label="Less ${name}" onclick="${call}(-1)" ${v <= lo ? 'disabled' : ''}>−</button><b>${v}${unit}</b><button aria-label="More ${name}" onclick="${call}(1)" ${v >= hi ? 'disabled' : ''}>+</button></span>`;
+let D = null;       // the day that is open
+function dayBody() {
+  const s = sessionOf(...D);
+  return `<p class="dim hiit-lead">${minsOf(s)} minutes. Each move for its seconds, a short rest, and a minute between rounds.</p>
+  <div class="pl-row"><span>Rounds</span>${step(s.rounds, 1, 8, 'hiitRounds', 'rounds')}</div>
+  ${s.out.length ? `<p class="dim fs13">Left out: ${s.out.map((m) => m.name.toLowerCase()).join(', ')}, which you never want.</p>` : ''}
+  <div class="ex-list">${s.moves.map((m) => exRowHTML({ id: m.id, name: m.name }, { right: `${m.work}s`, below: `rest ${m.rest}s` })).join('')}</div>`;
 }
+window.hiitDay = (w, d) => {
+  const s = sessionOf(w, d); if (!s) return; D = [w, d];
+  sheet({ id: 'hiit-day', title: `${s.name}, ${DAYS[d]}`, width: 560, body: dayBody(), onClose: () => { D = null; },
+    foot: `<button class="btn btn-fire btn-lg w100" onclick="hiitStart(${w}, ${d})">${isDone(s.key) ? 'Do it again' : 'Start'}</button>` });
+};
+const redrawBody = (id, html) => { const b = document.querySelector(`#${id} .modal-body`); if (b) { const f = document.activeElement?.getAttribute?.('aria-label'); b.innerHTML = html; if (f) b.querySelector(`[aria-label="${CSS.escape(f)}"]:not(:disabled)`)?.focus({ preventScroll: true }); } };
+window.hiitRounds = (by) => { if (!D) return; const s = sessionOf(...D); _rounds[s.key] = int(s.rounds + by, 1, 8); cue('select'); redrawBody('hiit-day', dayBody()); redraw(); };
+window.hiitWeeks = () => sheet({ id: 'hiit-weeks', title: 'Which week', body: `<p class="dim hiit-lead">It moves on by itself once you have done half of a week.</p><div>${PROGRAM.map((p, i) => { const on = H().currentWeek === i, l = p.days.filter(Boolean); return `<button class="pl-from" aria-pressed="${on}" onclick="hiitWeek(${i})"><span><b>Week ${i + 1}, ${p.theme}</b><small>${l.length} sessions: ${l.map((d) => d[0].toLowerCase()).join(', ')}</small></span>${on ? `<span class="hiit-on-wk">✓</span>` : ''}</button>`; }).join('')}</div>` });
+window.hiitWeek = (i) => { H().currentWeek = int(i, 0, 3); save(); cue('select'); window.closeSheet('hiit-weeks'); redraw(); };
 
-// ── HELPER RENDERERS ──────────────────────
-function _buildWeekBarsHTML() {
-  const h    = H();
-  const days = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
-  const today = new Date();
-  const data  = Array.from({length:7}, (_,i) => {
-    const d  = new Date(today); d.setDate(today.getDate()-6+i);
-    const ds = d.toISOString().split('T')[0];
-    const log = h.logs.find(l => l.date===ds);
-    return { day:days[d.getDay()], mins:log?log.mins:0 };
-  });
-  const maxMins = Math.max(...data.map(d=>d.mins), 1);
-  return `<div style="display:flex;align-items:flex-end;gap:4px;height:60px">
-    ${data.map(d=>`<div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:2px">
-      <div style="font-size:12px;color:var(--text-2);font-family:var(--ff-mono)">${d.mins||''}</div>
-      <div style="width:100%;background:${d.mins?'var(--fire)':'var(--border)'};height:${Math.max((d.mins/maxMins)*40,d.mins?3:1)}px;border-radius:2px 2px 0 0;opacity:${d.mins?1:0.3}"></div>
-      <div style="font-size:12px;color:var(--text-3)">${d.day}</div>
-    </div>`).join('')}
-  </div>`;
+// ── YOUR OWN ────────────────────────────────────────────────────────────────
+let B = null;       // the circuit being built
+function ownBody() {
+  const s = B.moves.length ? ownSession(B) : null;
+  return `<label class="hiit-f">Name<input class="input" id="hiit-name" maxlength="40" value="${attr(B.name)}" placeholder="My circuit" oninput="hiitName(this.value)"></label>
+  <div class="hiit-steps"><div class="pl-row"><span>Work</span>${step(B.work, 10, 120, 'hiitWork', 'work', 's')}</div><div class="pl-row"><span>Rest</span>${step(B.rest, 0, 120, 'hiitOff', 'rest', 's')}</div><div class="pl-row"><span>Rounds</span>${step(B.rounds, 1, 10, 'hiitTimes', 'rounds')}</div></div>
+  ${s ? `<h3 class="brief-h">${factsOf(s)}</h3><div>${s.moves.map((m) => `<div class="hiit-own-row">${exRowHTML({ id: m.id, name: m.name }, { right: '' })}<button class="bs-x" aria-label="Take out ${attr(m.name)}" onclick="hiitTake('${m.id}')">✕</button></div>`).join('')}</div>` : '<p class="dim hiit-lead">Pick a few moves. They run in this order, once a round.</p>'}
+  <button class="btn btn-secondary w100 hiit-add" onclick="hiitPick()">${icon('plus')} Add moves</button>
+  ${B.id ? '<button class="quiet-danger" onclick="hiitDrop()">Delete this circuit</button>' : ''}`;
 }
-
-function _buildOverallStats() {
-  const h    = H();
-  const total = Object.values(h.completedWorkouts).filter(Boolean).length + h.logs.length;
-  const mins  = h.totalMins + h.logs.reduce((s,l)=>s+l.mins,0);
-  const cals  = h.logs.reduce((s,l)=>s+l.cals,0) + Math.round(h.totalMins*8.5);
-  const eff   = h.logs.filter(l=>l.effort);
-  const avg   = eff.length?(eff.reduce((s,l)=>s+l.effort,0)/eff.length).toFixed(1):'—';
-  const exDone = Object.values(h.completedExercises).filter(Boolean).length;
-  return `<div style="display:flex;flex-direction:column;gap:6px">
-    ${[['Sessions',total],['Total Mins',mins],['~Cals Burned',cals.toLocaleString()],['Exercises Done',exDone],['Avg Effort',avg+'/5'],['Streak 🔥',h.streak+' days']]
-      .map(([k,v])=>`<div style="display:flex;justify-content:space-between;font-size:13px;padding:4px 0;border-bottom:1px solid var(--border)">
-        <span class="muted">${k}</span><span class="mono">${v}</span>
-      </div>`).join('')}
-  </div>`;
+const ownDraw = () => { redrawBody('hiit-own', ownBody()); document.querySelectorAll('#hiit-own .sheet-foot .btn').forEach((b) => { b.disabled = !B?.moves.length; }); };
+window.hiitOwn = (id = null) => {
+  const o = H().mine.find((x) => x.id === id); B = o ? { ...o, moves: [...o.moves] } : { id: null, name: '', moves: [], work: 40, rest: 20, rounds: 3 };
+  const off = B.moves.length ? '' : 'disabled';
+  sheet({ id: 'hiit-own', title: o ? 'Your circuit' : 'Build your own', width: 560, body: ownBody(), onClose: () => { B = null; }, foot: `<div class="sure-acts"><button class="btn btn-secondary btn-lg" onclick="hiitKeep()" ${off}>Save</button><button class="btn btn-fire btn-lg" onclick="hiitGo()" ${off}>Start</button></div>` });
+};
+window.hiitName = (v) => { if (B) B.name = v; };
+const bump = (k, by, lo, hi) => { if (!B) return; B[k] = int(B[k] + by, lo, hi); cue('select'); ownDraw(); };
+window.hiitWork = (d) => bump('work', d * 5, 10, 120);
+window.hiitOff = (d) => bump('rest', d * 5, 0, 120);
+window.hiitTimes = (d) => bump('rounds', d, 1, 10);
+window.hiitTake = (id) => { if (!B) return; const was = B.moves, c = B; B.moves = was.filter((x) => x !== id); ownDraw(); toast(`${EXERCISES[id].name} taken out`, { action: { label: 'Undo', fn: () => { if (B === c) { B.moves = was; ownDraw(); } } } }); };
+window.hiitPick = () => {
+  if (!B) return;
+  openPicker({ title: 'Add moves', owned: getOwnedItems(), on: () => new Set(B?.moves), onClose: ownDraw, done: () => (B?.moves.length ? `Done, ${plural(B.moves.length, 'move')}` : 'Done'),
+    pick: (id) => { if (!B || !isId(id)) return; if (B.moves.includes(id)) B.moves = B.moves.filter((x) => x !== id); else if (B.moves.length < 20) B.moves.push(id); else toast('Twenty moves is the most'); } });
+};
+function keepOwn() {
+  const o = cleanOwn({ ...B, id: B.id || stamp() }), l = H().mine, at = l.findIndex((x) => x.id === o.id);
+  if (at >= 0) l[at] = o; else if (l.length >= 20) { toast('Twenty circuits is the most. Delete one first.', { type: 'danger' }); return null; } else l.unshift(o);
+  B.id = o.id; if (!save()) toast('Not saved: storage is full', { type: 'danger' });
+  redraw(); return o;
 }
+window.hiitKeep = () => { if (!B?.moves.length) return; const o = keepOwn(); if (!o) return; window.closeSheet('hiit-own'); toast(`${o.name} saved`); };
+window.hiitGo = () => { if (!B?.moves.length) return; const o = keepOwn(); if (o) begin(ownSession(o)); };
+window.hiitDrop = () => { const was = H().mine; H().mine = was.filter((x) => x.id !== B?.id); save(); window.closeSheet('hiit-own'); redraw(); toast('Circuit deleted', { action: { label: 'Undo', fn: () => { H().mine = was; save(); redraw(); } } }); };
 
-function _buildHeatmap() {
-  const h    = H();
-  const today = new Date();
-  const start = new Date(today); start.setDate(today.getDate()-28-today.getDay());
-  const cells = Array.from({length:35},(_,i)=>{
-    const d  = new Date(start); d.setDate(start.getDate()+i);
-    const ds = d.toISOString().split('T')[0];
-    const log = h.logs.find(l=>l.date===ds);
-    const w  = log?(log.mins>=30?'w4':log.mins>=20?'w3':log.mins>=10?'w2':'w1'):'w0';
-    return `<div class="hiit-hm-cell ${w}" title="${ds}${log?': '+log.mins+'min':''}"></div>`;
-  });
-  return `<div style="display:grid;grid-template-columns:repeat(7,1fr);gap:2px;margin-bottom:4px">
-    ${['S','M','T','W','T','F','S'].map(l=>`<div style="font-size:12px;color:var(--text-3);text-align:center;font-family:var(--ff-mono)">${l}</div>`).join('')}
-  </div>
-  <div style="display:grid;grid-template-columns:repeat(7,1fr);gap:3px">${cells.join('')}</div>
-  <div style="display:flex;gap:6px;align-items:center;margin-top:8px">
-    <span style="font-size:12px;color:var(--text-3)">Less</span>
-    ${['w0','w1','w2','w3','w4'].map(c=>`<div class="hiit-hm-cell ${c}" style="width:12px;height:12px;border-radius:2px;flex-shrink:0"></div>`).join('')}
-    <span style="font-size:12px;color:var(--text-3)">More</span>
-  </div>`;
+// ── PAST SESSIONS ───────────────────────────────────────────────────────────
+let _n = 40, L = null;       // how many are listed, and the one being written
+const EFFORT = ['', 'Easy', 'Fine', 'Hard', 'Very hard', 'All out'];
+function pastBody() {
+  const l = sorted();
+  if (!l.length) return '<p class="dim hiit-lead">Finish a session and it is kept here, and counts for your week and your streak.</p>';
+  return `<div>${l.slice(0, _n).map((x) => `<button class="log-row" onclick="hiitLog(${x.ts})">${x.moves?.[0] ? exThumbHTML({ ...EXERCISES[x.moves[0]], id: x.moves[0] }) : `<span class="ex-thumb log-ic">${icon('timer')}</span>`}<span class="ex-row-main"><span class="ex-row-name">${x.type}</span><span class="ex-row-sub">${[`${x.mins} min`, x.effort ? EFFORT[x.effort].toLowerCase() : ''].filter(Boolean).join(' · ')}</span>${x.notes ? `<span class="ex-row-sub log-note">${x.notes}</span>` : ''}</span><span class="ex-row-n">${dayWord(x.date) || 'No date'}</span></button>`).join('')}</div>
+  ${l.length > _n ? `<button class="btn btn-secondary w100 hist-more" onclick="hiitMore()">Show ${Math.min(40, l.length - _n)} more</button>` : ''}`;
 }
+window.hiitPast = () => { _n = 40; sheet({ id: 'hiit-past', title: 'Past sessions', width: 560, body: pastBody(), foot: '<button class="btn btn-secondary btn-lg w100" onclick="hiitLog()">Log one you already did</button>' }); };
+window.hiitMore = () => { _n += 40; redrawBody('hiit-past', pastBody()); };
+const listed = () => { save(); redrawBody('hiit-past', pastBody()); redraw(); };
+window.hiitLog = (ts = null) => {
+  const x = H().logs.find((l) => l.ts === ts); if (ts != null && !x) return; L = { ts, effort: x?.effort || 0 };
+  sheet({ id: 'hiit-log', title: x ? 'Edit session' : 'Log a session', onClose: () => { L = null; },
+    body: `<div class="hiit-form"><label class="hiit-f">Name<input class="input" id="hl-type" maxlength="60" value="${attr(x?.type || '')}" placeholder="HIIT"></label>
+      <div class="hiit-two"><label class="hiit-f">Day<input type="date" class="input" id="hl-date" max="${localDateStr()}" value="${x ? attr(x.date) : localDateStr()}"></label><label class="hiit-f">Minutes<input type="number" inputmode="numeric" class="input" id="hl-mins" min="1" max="600" value="${x?.mins || ''}" placeholder="20"></label></div>
+      <div class="hiit-f"><span>How hard was it</span><div class="snd-chips" role="group" aria-label="How hard was it" id="hl-effort">${effortHTML()}</div></div>
+      ${x?.weight ? `<label class="hiit-f">Weight that day<input type="number" inputmode="decimal" step="any" class="input" id="hl-weight" value="${x.weight}"></label>` : ''}
+      <label class="hiit-f">Note<textarea class="input" id="hl-notes" rows="2" maxlength="500">${attr(x?.notes || '')}</textarea></label></div>
+      ${x ? '<button class="quiet-danger" onclick="hiitDelete()">Delete</button>' : ''}`,
+    foot: `<button class="btn btn-fire btn-lg w100" onclick="hiitLogSave()">${x ? 'Save' : 'Add'}</button>` });
+};
+const effortHTML = () => [1, 2, 3, 4, 5].map((n) => `<button class="seg-btn${L.effort === n ? ' active' : ''}" aria-pressed="${L.effort === n}" onclick="hiitEffort(${n})">${EFFORT[n]}</button>`).join('');
+window.hiitEffort = (n) => { if (!L) return; L.effort = L.effort === n ? 0 : n; cue('select'); document.getElementById('hl-effort').innerHTML = effortHTML(); };
+window.hiitLogSave = () => {
+  if (!L) return; const v = (id) => document.getElementById(id)?.value ?? '', mins = int(v('hl-mins'), 0, 600), date = v('hl-date'), h = H();
+  const bad = !mins ? 'hl-mins' : !DAY_RE.test(date) || date > localDateStr() ? 'hl-date' : null;
+  if (bad) { const el = document.getElementById(bad); el.classList.add('is-bad'); el.focus(); cue('error'); toast(bad === 'hl-mins' ? 'How many minutes was it?' : 'Pick a day, today or earlier', { type: 'danger' }); return; }
+  const x = h.logs.find((l) => l.ts === L.ts), e = { type: cleanText(v('hl-type'), 60) || 'HIIT', date, mins, effort: L.effort, notes: cleanText(v('hl-notes'), 500) };
+  if (x) { if (x.mins !== mins && Math.abs(x.cals - x.mins * 8.5) < 2) x.cals = Math.round(mins * 8.5); Object.assign(x, e); if (document.getElementById('hl-weight')) x.weight = num(v('hl-weight'), 0, 2000, 0) || null; }
+  else h.logs.unshift({ ...e, cals: Math.round(mins * 8.5), weight: null, energy: 0, ts: stamp() });
+  window.closeSheet('hiit-log'); listed(); toast(x ? 'Saved' : 'Session added');
+};
+window.hiitDelete = () => {
+  const h = H(), was = h.logs; if (!L) return; h.logs = was.filter((l) => l.ts !== L.ts); window.closeSheet('hiit-log'); listed();
+  toast('Session deleted', { action: { label: 'Undo', fn: () => { h.logs = was; listed(); } } });
+};
 
-function _buildLogList() {
-  const h = H();
-  if (!h.logs.length) return `<div style="text-align:center;padding:24px;color:var(--text-2);font-size:14px">No sessions logged yet. Complete a workout! 🔥<div style="margin-top:14px"><button class="btn btn-fire btn-sm" onclick="hiitSwitchView('program')">Browse HIIT Workouts →</button></div></div>`;
-  return h.logs.slice(0,30).map(l=>{
-    const d = new Date(l.date+'T12:00:00');
-    const stars = '★'.repeat(l.effort||0)+'☆'.repeat(5-(l.effort||0));
-    return `<div style="display:flex;gap:12px;padding:10px 0;border-bottom:1px solid var(--border);align-items:flex-start">
-      <div style="text-align:center;width:38px;flex-shrink:0">
-        <div style="font-size:20px;font-weight:700;color:var(--fire);line-height:1">${d.getDate()}</div>
-        <div style="font-size:12px;color:var(--text-2);">${d.toLocaleString('default',{month:'short'})}</div>
-      </div>
-      <div style="flex:1">
-        <div style="font-size:14px;font-weight:500;margin-bottom:3px">${l.type}</div>
-        <div style="font-size:13px;color:var(--text-2);display:flex;gap:10px;flex-wrap:wrap">
-          <span>⏱ ${l.mins} min</span><span>🔥 ~${l.cals} cal</span>
-          ${l.weight?`<span>⚖️ ${l.weight}</span>`:''}
-          ${l.energy?`<span>⚡ ${l.energy}/5</span>`:''}
-          <span style="color:var(--ember)">${stars}</span>
-        </div>
-        ${l.notes?`<div style="font-size:13px;color:var(--text-2);margin-top:3px;font-style:italic">"${l.notes}"</div>`:''}
-      </div>
-    </div>`;
-  }).join('');
+// ── RUNNING ─────────────────────────────────────────────────────────────────
+// Read off the clock, never counted, so a locked phone comes back to the right
+// second. Kept beside the app's data, so a reload carries on.
+const KEEP = 'fitness_forge_active_hiit';
+let NOW = null, OVER = null, _iv = 0;     // the session in hand, the one just finished
+const spent = (r = NOW) => Math.max(0, ((r.pausedAt ?? Date.now()) - r.t0 - r.pausedMs) / 1000);
+const phaseAt = (r, t) => { const i = r.P.findIndex((p) => t < p.start + p.dur); return i < 0 ? r.P.length : i; };
+function keep() {
+  try {
+    if (!NOW) { localStorage.removeItem(KEEP); return; }
+    const { s, t0, pausedAt, pausedMs, skipped, skips } = NOW; localStorage.setItem(KEEP, JSON.stringify({ s, t0, pausedAt, pausedMs, skipped, skips, seen: spent() }));
+  } catch { /* it still runs */ }
 }
+function readDraft() {
+  let d = null; try { d = JSON.parse(localStorage.getItem(KEEP) || 'null'); } catch { /* nothing to go back to */ }
+  const s = obj(d?.s), fin = (v) => Number.isFinite(v), moves = (Array.isArray(s.moves) ? s.moves : []).filter((m) => isId(m?.id)).slice(0, 20).map((m) => ({ id: m.id, name: cleanText(String(m.name ?? ''), 60) || EXERCISES[m.id].name, work: int(m.work, 10, 120, 40), rest: int(m.rest, 0, 120, 20) }));
+  if (!moves.length || !fin(d.t0) || d.t0 > Date.now()) return null;
+  const c = { key: KEY_RE.test(s.key) ? s.key : null, name: cleanText(String(s.name ?? ''), 40) || 'HIIT', moves, gap: int(s.gap, 0, 300, GAP), rounds: int(s.rounds, 1, 10, 1), out: [] };
+  const P = phasesOf(c), r = { s: c, P, total: totalOf(P), t0: d.t0, pausedAt: fin(d.pausedAt) ? d.pausedAt : null, pausedMs: num(d.pausedMs, 0, 1e12), skipped: num(d.skipped, 0, 36000), skips: (Array.isArray(d.skips) ? d.skips : []).filter((n) => Number.isInteger(n) && n >= 0 && n < P.length), idx: -1, beeped: {} };
+  if (Date.now() - r.t0 > 24 * 3600e3) return null;
+  // It would have ended long ago: nobody can say it was done, so it waits,
+  // paused, at the last second it was seen.
+  if (r.pausedAt == null && spent(r) > r.total + 600) { r.pausedAt = r.t0 + r.pausedMs + num(d.seen, 0, r.total - 1) * 1000; }
+  if (spent(r) >= r.total && r.pausedAt != null) return null;
+  return r;
+}
+function waitingHTML() {
+  if (!NOW) return ''; const i = Math.min(phaseAt(NOW, spent()), NOW.P.length - 1), p = NOW.P[i];
+  return `<section class="card nudge"><div><h2>${NOW.s.name}, paused</h2><p>Round ${p.round} of ${NOW.s.rounds}, ${mmss(NOW.total - spent())} left. It is waiting where you left it.</p></div><div class="nudge-acts"><button class="btn btn-fire" onclick="hiitOn()">Carry on</button><button class="btn btn-ghost" onclick="hiitAway()">Throw away</button></div></section>`;
+}
+const mmss = (s) => { const v = Math.max(0, Math.ceil(s)); return `${Math.floor(v / 60)}:${String(v % 60).padStart(2, '0')}`; };
+async function begin(s) {
+  if (document.body.classList.contains('session-on')) { toast('Finish your workout first'); return; }
+  if (NOW && !await sure(`Throw away the one you paused? ${NOW.s.name}, ${mmss(NOW.total - spent())} left.`, 'Throw away')) return;
+  for (const id of ['hiit-day', 'hiit-own']) window.closeSheet(id);
+  const P = phasesOf(s); NOW = { s, P, total: totalOf(P), t0: Date.now(), pausedAt: null, pausedMs: 0, skipped: 0, skips: [], idx: -1, beeped: {} };
+  OVER = null; cue('start'); keep(); show();
+}
+window.hiitStart = (w, d) => { const s = sessionOf(w, d); if (s) begin(s); };
+window.hiitAway = async () => { if (!NOW || !await sure('Throw this session away? Nothing from it is kept.', 'Throw away')) return; NOW = null; keep(); redraw(); };
+window.hiitOn = () => { if (!NOW) return; if (document.body.classList.contains('session-on')) { toast('Finish your workout first'); return; } if (NOW.pausedAt != null) resume(); show(); };
+function resume() { NOW.pausedMs += Date.now() - NOW.pausedAt; NOW.pausedAt = null; acquireWakeLock(); keep(); }
 
-function _buildAIInsight() {
-  const h = H();
-  let msg = '';
-  if (!h.logs.length && !Object.keys(h.completedWorkouts).length) {
-    msg = "Start with the <strong>Program</strong> tab for guided daily workouts, or use <strong>Build Workout</strong> to pick your own exercises. 💪";
-  } else if (h.streak >= 7) {
-    msg = `🔥 <strong>${h.streak}-day streak!</strong> Elite consistency. Your body is in fat-burning adaptation mode.`;
-  } else if (h.streak >= 3) {
-    msg = `Solid momentum — ${h.streak} days straight. You're ${21-h.streak} workouts from locking in the habit.`;
-  } else if (h.logs.length >= 3) {
-    const avgMins = (h.logs.reduce((s,l)=>s+l.mins,0)/h.logs.length).toFixed(0);
-    const effs = h.logs.filter(l=>l.effort);
-    const avgEff = effs.length?(effs.reduce((s,l)=>s+l.effort,0)/effs.length).toFixed(1):'?';
-    msg = `Averaging <strong>${avgMins} min/session</strong> at effort <strong>${avgEff}/5</strong>. ${parseFloat(avgEff)<3?'Try pushing harder — HIIT works best at 7–8/10 effort.':'Great intensity! Consistency is your next lever.'}`;
-  } else {
-    msg = `${h.logs.length} session${h.logs.length!==1?'s':''} logged. Keep it up for at least a week to unlock trend insights.`;
+function show() {
+  if (document.getElementById('hiit-on')) return;
+  const el = document.createElement('div'); el.id = 'hiit-on'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', NOW.s.name); el._back = document.activeElement; el._title = document.title;
+  el.innerHTML = `<header class="gp-top"><button class="btn btn-ghost" onclick="hiitPause()">Leave</button><span class="ho-at"></span><button class="btn btn-ghost" onclick="hiitFinish()">Finish</button></header><div class="gp-bar"><i></i></div>
+    <div class="ho-main"><button class="ho-pic" aria-label="How to do it"></button><div class="ho-say"><h2></h2><p class="ho-next"></p></div>
+      <div class="it-ring-wrap"><svg class="it-ring" viewBox="0 0 240 240" aria-hidden="true">${tickMask('ho-ticks')}<g mask="url(#ho-ticks)"><circle cx="120" cy="120" r="108" class="it-track"/><circle cx="120" cy="120" r="108" class="it-arc" pathLength="1" stroke-dasharray="1"/></g></svg><div class="it-center" role="timer" aria-live="off"><div class="it-phase label"></div><div class="it-time display"></div><div class="ho-left"></div></div></div></div>
+    <footer class="gp-foot"><button class="btn btn-secondary btn-lg" onclick="hiitSkip()">Skip</button><button class="btn btn-secondary btn-lg" id="ho-hold" onclick="hiitHold()">Pause</button></footer>`;
+  document.body.append(el); document.body.style.overflow = 'hidden'; if (NOW.pausedAt == null) acquireWakeLock();
+  NOW.idx = -1; document.addEventListener('keydown', keys, true); clearInterval(_iv); _iv = setInterval(tick, 100); tick(); el.querySelector('#ho-hold').focus({ preventScroll: true });
+}
+function shut() {
+  const el = document.getElementById('hiit-on'); clearInterval(_iv); if (!el) return;
+  clearQueue(); releaseWakeLock(); document.removeEventListener('keydown', keys, true); document.body.style.overflow = ''; document.title = el._title; el.remove(); redraw();
+  if (el._back?.isConnected) el._back.focus?.({ preventScroll: true });
+}
+function keys(e) {
+  if (document.querySelector('.modal-overlay:not(.is-leaving)')) return; const el = document.getElementById('hiit-on'); if (!el) return;
+  if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); if (OVER) window.hiitClose(); else window.hiitPause(); return; }
+  if (e.code === 'Space' && !OVER && e.target.tagName !== 'BUTTON') { e.preventDefault(); window.hiitHold(); }
+  if (e.key !== 'Tab') return;
+  const f = [...el.querySelectorAll('button')].filter((b) => b.offsetParent), at = f.indexOf(document.activeElement); if (!f.length) return;
+  if (at < 0 || (e.shiftKey ? at === 0 : at === f.length - 1)) { e.preventDefault(); f.at(e.shiftKey ? -1 : 0).focus(); }
+}
+const WORD = { prep: 'Get ready', work: 'Work', rest: 'Rest', setrest: 'Rest between rounds' };
+function tick() {
+  if (!NOW || OVER) return;
+  const el = document.getElementById('hiit-on'), t = spent(), i = phaseAt(NOW, t); if (!el) return;
+  if (i >= NOW.P.length) { finish(true); return; }
+  const p = NOW.P[i], m = NOW.s.moves[p.move], held = NOW.pausedAt != null, left = p.start + p.dur - t, sec = Math.ceil(left), set = (sel, v) => { const x = el.querySelector(sel); if (x.textContent !== v) x.textContent = v; };
+  if (i !== NOW.idx) {                 // if several went by while the phone was locked, only this one is announced
+    const first = NOW.idx < 0 && i > 0; NOW.idx = i;
+    if (!held && !first) { if (p.kind === 'work') { cue('go'); speak(m.name); } else if (p.kind === 'prep') speak(`Get ready. First, ${m.name}`); else { cue('rest'); speak(`Rest. Next, ${m.name}`); } }
+    el.dataset.kind = p.kind;
+    const pic = el.querySelector('.ho-pic'); if (pic.dataset.id !== m.id) { pic.dataset.id = m.id; pic.innerHTML = loopHTML(m.id); pic.classList.toggle('is-photo', !pic.querySelector('video')); pic.setAttribute('aria-label', `How to do ${m.name.toLowerCase()}`); pic.onclick = () => window.openExDetail(m.id); }
+    set('h2', m.name);
+    const nx = NOW.P.slice(i + 1).find((x) => x.kind === 'work');
+    set('.ho-next', p.kind !== 'work' ? (p.kind === 'prep' ? 'First' : 'Next') : nx ? `Then ${NOW.s.moves[nx.move].name.toLowerCase()}` : 'The last one');
+    set('.ho-at', `Round ${p.round} of ${NOW.s.rounds} · ${p.move + 1} of ${NOW.s.moves.length}`);
   }
-  return `<div class="alert alert-fire"><span>💡</span><div>${msg}</div></div>`;
+  if (!held && sec <= 3 && sec >= 1 && !NOW.beeped[`${i}:${sec}`]) { NOW.beeped[`${i}:${sec}`] = 1; cue('tick'); }
+  const word = held ? 'Paused' : WORD[p.kind]; set('.it-phase', word); set('.it-time', mmss(left)); set('.ho-left', `${mmss(NOW.total - t)} left`); el.classList.toggle('is-paused', held);
+  el.querySelector('.it-arc').style.strokeDashoffset = String(Math.min(1, left / p.dur)); el.querySelector('.gp-bar i').style.width = `${((100 * t) / NOW.total).toFixed(1)}%`;
+  const b = el.querySelector('#ho-hold'), say = held ? 'Resume' : 'Pause'; if (b.textContent !== say) { b.textContent = say; b.classList.toggle('btn-fire', held); b.classList.toggle('btn-secondary', !held); }
+  const title = `${mmss(left)} ${held ? 'Paused' : p.kind === 'work' ? m.name : 'Rest'} · Forge`; if (document.title !== title) document.title = title;
+  if (Date.now() - (NOW.kept || 0) > 5000) { NOW.kept = Date.now(); keep(); }
 }
-
-// ── WORKOUT MODAL ─────────────────────────
-const _MODAL_HTML = `
-<div class="hiit-modal-overlay" id="hiit-modal-overlay">
-  <div class="hiit-modal">
-    <div style="padding:16px 18px 0">
-      <div class="label" id="hiit-modal-prog">Exercise 1 / 6</div>
-      <div id="hiit-modal-name" style="font-size:22px;font-weight:700;margin-top:4px;line-height:1.1">Burpees</div>
-      <div id="hiit-modal-cue" style="font-size:13px;color:var(--text-2);margin-top:6px;margin-bottom:10px;line-height:1.5"></div>
-    </div>
-    <div style="display:flex;gap:4px;padding:0 18px;flex-wrap:wrap">
-      <button class="hiit-vtab active" id="hiit-vtab-gif" onclick="hiitSetVTab('gif')">Demo</button>
-      <button class="hiit-vtab" id="hiit-vtab-video" onclick="hiitSetVTab('video')">Tutorial</button>
-      <a id="hiit-yt-link" href="#" target="_blank" rel="noopener" class="hiit-vtab" style="text-decoration:none;margin-left:auto">↗ YouTube</a>
-    </div>
-    <div class="hiit-media-box" id="hiit-media-box">
-      <div style="text-align:center;padding:30px;color:var(--text-2)">🔥 Loading…</div>
-    </div>
-    <div style="padding:14px 18px 18px;text-align:center">
-      <div class="label" id="hiit-t-label">Work</div>
-      <div id="hiit-t-display" style="font-size:64px;font-weight:700;line-height:1;margin:4px 0;color:var(--ember);font-family:var(--ff-mono)">40</div>
-      <div style="height:4px;background:var(--border);border-radius:2px;overflow:hidden;margin:8px 0 14px">
-        <div id="hiit-t-bar" style="height:100%;background:var(--fire);border-radius:2px;width:100%;transition:width 0.1s linear"></div>
-      </div>
-      <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap">
-        <button class="btn btn-fire" id="hiit-mbtn-start" onclick="hiitModalStart()">Start</button>
-        <button class="btn" id="hiit-mbtn-skip" onclick="hiitModalSkip()">Skip</button>
-        <button class="btn" onclick="hiitModalClose()">Close</button>
-      </div>
-    </div>
-  </div>
-</div>`;
-
-function _ensureModal() {
-  if (document.getElementById('hiit-modal-overlay')) return;
-  const wrap = document.createElement('div');
-  wrap.innerHTML = _MODAL_HTML;
-  document.body.appendChild(wrap.firstElementChild);
-  document.getElementById('hiit-modal-overlay').addEventListener('click', e => {
-    if (e.target.id === 'hiit-modal-overlay') window.hiitModalClose();
-  });
-}
-
-function _openWorkoutModal(w, d) {
-  _curWk = w; _curDi = d; _inCustom = false;
-  _curExList = HIIT_PROGRAM[w].days[d].exercises.filter(id => HIIT_EX[id]);
-  _curExIdx = 0; _isResting = false;
-  document.getElementById('hiit-mbtn-start').style.display = '';
-  document.getElementById('hiit-mbtn-skip').style.display  = '';
-  _loadExInModal(_curExList[0], true);
-  document.getElementById('hiit-modal-overlay').classList.add('open'); window.syncLayers?.();
-}
-
-function _openCustomWorkoutModal() {
-  _inCustom = true; _curWk = -1; _curDi = -1;
-  const repeated = [];
-  for (let r = 0; r < _customRounds; r++) repeated.push(..._customOrder);
-  _curExList = repeated.filter(id => HIIT_EX[id]);
-  _curExIdx = 0; _isResting = false;
-  document.getElementById('hiit-mbtn-start').style.display = '';
-  document.getElementById('hiit-mbtn-skip').style.display  = '';
-  _loadExInModal(_curExList[0], true);
-  document.getElementById('hiit-modal-overlay').classList.add('open'); window.syncLayers?.();
-}
-
-function _openDemoModal(exId) {
-  _curExList = [exId]; _curExIdx = 0;
-  _curWk = -1; _curDi = -1; _isResting = false; _inCustom = false;
-  document.getElementById('hiit-mbtn-start').style.display = 'none';
-  document.getElementById('hiit-mbtn-skip').style.display  = 'none';
-  _loadExInModal(exId, false);
-  document.getElementById('hiit-modal-overlay').classList.add('open'); window.syncLayers?.();
-}
-
-function _loadExInModal(exId, withTimer) {
-  const ex = HIIT_EX[exId]; if (!ex) return;
-  _clearTimer();
-  // Use custom timings when in custom workout mode
-  const workSecs = _inCustom ? _customWorkSecs : ex.workSecs;
-  const restSecs = _inCustom ? _customRestSecs : ex.restSecs;
-
-  document.getElementById('hiit-modal-prog').textContent =
-    withTimer ? `Exercise ${_curExIdx+1} / ${_curExList.length}` : 'Exercise Preview';
-  document.getElementById('hiit-modal-name').textContent = ex.name;
-  document.getElementById('hiit-modal-cue').textContent  = ex.cues;
-  const ytLink = document.getElementById('hiit-yt-link');
-  if (ytLink) ytLink.href = hiitVideoId(ex)
-      ? `https://www.youtube.com/watch?v=${hiitVideoId(ex)}`
-      : `https://www.youtube.com/results?search_query=${encodeURIComponent(ex.name + ' proper form')}`;
-  _setVTab('gif');   // the app's own demo: instant, silent and there offline
-  if (withTimer) {
-    _timerLeft = workSecs; _timerTotal = workSecs;
-    const btn = document.getElementById('hiit-mbtn-start');
-    if (btn) btn.textContent = 'START';
-    _updateTimerUI();
-  }
-}
-
-function _buildExCard(ex) {
-  return `<div style="padding:24px 20px;text-align:center;width:100%">
-    <div style="font-size:56px;margin-bottom:10px;animation:workout-pulse 1.6s ease-in-out infinite">${ex.icon}</div>
-    <div style="font-size:15px;font-weight:700;color:var(--text);margin-bottom:12px">${ex.name}</div>
-    <div style="display:flex;justify-content:center;gap:12px;margin-bottom:14px">
-      <div style="background:var(--fire-dim);border:1px solid color-mix(in srgb, var(--fire) 30%, transparent);border-radius:var(--r-sm);padding:6px 14px">
-        <div style="font-size:20px;font-weight:700;color:var(--fire);font-family:var(--ff-mono)">${_inCustom?_customWorkSecs:ex.workSecs}s</div>
-        <div style="font-size:12px;color:var(--text-2);">Work</div>
-      </div>
-      <div style="background:color-mix(in srgb, var(--steel) 10%, transparent);border:1px solid color-mix(in srgb, var(--steel) 25%, transparent);border-radius:var(--r-sm);padding:6px 14px">
-        <div style="font-size:20px;font-weight:700;color:var(--steel);font-family:var(--ff-mono)">${_inCustom?_customRestSecs:ex.restSecs}s</div>
-        <div style="font-size:12px;color:var(--text-2);">Rest</div>
-      </div>
-    </div>
-    <p style="font-size:13px;color:var(--text-2);line-height:1.6;max-width:310px;margin:0 auto 14px">${ex.cues}</p>
-    <a href="${hiitVideoId(ex) ? `https://www.youtube.com/watch?v=${hiitVideoId(ex)}` : `https://www.youtube.com/results?search_query=${encodeURIComponent(ex.name + ' proper form')}`}" target="_blank" rel="noopener"
-      class="btn btn-fire" style="text-decoration:none;display:inline-block">▶ Watch on YouTube</a>
-  </div>`;
-}
-
-function _setVTab(tab) {
-  const vBtn = document.getElementById('hiit-vtab-video');
-  const gBtn = document.getElementById('hiit-vtab-gif');
-  if (vBtn) vBtn.classList.toggle('active', tab === 'video');
-  if (gBtn) gBtn.classList.toggle('active', tab === 'gif');
-  const exId = _curExList[_curExIdx] || _curExList[0];
-  if (!exId) return;
-  const ex  = HIIT_EX[exId];
-  const box = document.getElementById('hiit-media-box');
-  if (!box) return;
-
-  // Without a real video id an iframe renders as an empty broken player, so
-  // fall through to the still/animation instead.
-  if (tab === 'video' && hiitVideoId(ex)) {
-    box.innerHTML = `<iframe
-      src="https://www.youtube-nocookie.com/embed/${hiitVideoId(ex)}?rel=0&playsinline=1&modestbranding=1"
-      allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-      allowfullscreen title="${ex.name} tutorial"
-      style="width:100%;height:260px;border:none;display:block"
-    ></iframe>`;
-  } else {
-    // The mapped exercise's own demo: the same video, animation and photos, with
-    // their credits, that its page shows.
-    const demo = ex.exId ? exPreviewHTML({ ...(EXERCISES[ex.exId] || {}), id: ex.exId }) : '';
-    box.innerHTML = demo ? `<div class="hiit-demo-media">${demo}</div>` : _buildExCard(ex);
-    startDemos(box);
-  }
-}
-
-function _clearTimer() {
-  if (_timerInterval) { clearInterval(_timerInterval); _timerInterval = null; }
-  window._hiitTimerInterval = null;
-}
-
-function _updateTimerUI() {
-  const d = document.getElementById('hiit-t-display');
-  const b = document.getElementById('hiit-t-bar');
-  const l = document.getElementById('hiit-t-label');
-  if (!d) return;
-  d.textContent = _timerLeft;
-  d.style.color = _isResting ? 'var(--steel)' : 'var(--ember)';
-  if (l) l.textContent = _isResting ? 'REST — BREATHE' : 'WORK — GO!';
-  const pct = (_timerLeft / _timerTotal) * 100;
-  if (b) { b.style.width=pct+'%'; b.style.background=_isResting?'var(--steel)':'var(--fire)'; }
-}
-
-function _finishWorkout() {
-  _clearTimer();
-  if (_curWk >= 0 && !_inCustom) {
-    const h   = H();
-    const key = wKey(_curWk, _curDi);
-    if (!h.completedWorkouts[key]) {
-      h.completedWorkouts[key] = true;
-      h.totalMins += HIIT_PROGRAM[_curWk].days[_curDi].duration || 0;
-      _updateStreak();
-      save();
-    }
-  }
-  ring();
-  _confetti();
-  setTimeout(() => {
-    _showToast('🔥 Workout done! Log your session in Progress tab.');
-    window.hiitSwitchView('progress');
-  }, 800);
-  _closeModal();
-}
-
-function _closeModal() {
-  _clearTimer();
-  releaseWakeLock();
-  const box = document.getElementById('hiit-media-box');
-  if (box) box.innerHTML = '';
-  const mo = document.getElementById('hiit-modal-overlay');
-  if (mo) mo.classList.remove('open');
-  window.syncLayers?.();
-  // Re-render program view to update done states
-  if (_view === 'program') {
-    const el = document.getElementById('page-hiit');
-    if (el && el.classList.contains('active')) el.innerHTML = renderHIIT();
-  }
-}
-
-function _updateStreak() {
-  const h     = H();
-  const today = new Date().toDateString();
-  if (h.lastWorkoutDate === today) return;
-  const yest  = new Date(Date.now()-86400000).toDateString();
-  h.streak = h.lastWorkoutDate===yest ? h.streak+1 : 1;
-  h.lastWorkoutDate = today;
-}
-
-// ── SPARKLINES ────────────────────────────
-function _drawSparklines() {
-  const h     = H();
-  const wLogs = h.logs.filter(l=>l.weight).slice(-14).reverse();
-  const eLogs = h.logs.filter(l=>l.energy||l.effort).slice(-14).reverse();
-  _drawLine('hiit-weight-chart', wLogs.map(l=>l.weight), cssV('--fire')||'#ff6b1a');
-  _drawLine('hiit-energy-chart', eLogs.map(l=>l.energy||0), cssV('--steel')||'#7ab3c8', eLogs.map(l=>l.effort||0), cssV('--ember')||'#ffb347');
-  const wDelta = document.getElementById('hiit-weight-delta');
-  if (wDelta) {
-    if (wLogs.length>=2) {
-      const delta=(wLogs[wLogs.length-1].weight-wLogs[0].weight).toFixed(1);
-      const sign=delta>0?'+':'';
-      wDelta.innerHTML=`<span style="color:${delta<0?'var(--forge-green)':delta>0?'var(--danger)':'var(--text-2)'}">${sign}${delta} over ${wLogs.length} entries</span>`;
-    } else wDelta.textContent='Log weight to track trend';
-  }
-  const eIns=document.getElementById('hiit-energy-insight');
-  if (eIns) {
-    if (eLogs.length>=3) {
-      const recent=eLogs.slice(-3).reduce((s,l)=>s+(l.energy||0),0)/3;
-      const older=eLogs.slice(0,3).reduce((s,l)=>s+(l.energy||0),0)/3;
-      eIns.textContent=recent>older+0.4?'📈 Energy improving — keep the momentum!':recent<older-0.4?'⚡ Energy dipped — check sleep & hydration.':'✅ Energy levels are steady.';
-    } else eIns.textContent='Log more sessions for trend data.';
-  }
-}
-
-function _drawLine(canvasId, data1, c1, data2, c2) {
-  const canvas=document.getElementById(canvasId); if(!canvas) return;
-  const ctx=canvas.getContext('2d');
-  const W=canvas.clientWidth||240,H2=80;
-  canvas.width=W;canvas.height=H2;ctx.clearRect(0,0,W,H2);
-  if(!data1.length){ctx.fillStyle=cssV('--text-3')||'#5a5545';ctx.font='11px monospace';ctx.fillText('Log data to see chart',8,H2/2);return;}
-  function draw(data,color){
-    if(!data||!data.length)return;
-    const mn=Math.min(...data)*0.96,mx=Math.max(...data)*1.04,rng=mx-mn||1;
-    const xs=data.map((_,i)=>i*(W-20)/(data.length-1||1)+10);
-    const ys=data.map(v=>H2-12-((v-mn)/rng)*(H2-24));
-    ctx.beginPath();ctx.moveTo(xs[0],H2-4);xs.forEach((x,i)=>ctx.lineTo(x,ys[i]));ctx.lineTo(xs[xs.length-1],H2-4);ctx.closePath();ctx.fillStyle=color+'22';ctx.fill();
-    ctx.beginPath();xs.forEach((x,i)=>i===0?ctx.moveTo(x,ys[i]):ctx.lineTo(x,ys[i]));ctx.strokeStyle=color;ctx.lineWidth=2;ctx.stroke();
-    xs.forEach((x,i)=>{ctx.beginPath();ctx.arc(x,ys[i],3,0,Math.PI*2);ctx.fillStyle=color;ctx.fill();});
-  }
-  draw(data1,c1);
-  if(data2&&data2.length) draw(data2,c2);
-}
-
-// ── CONFETTI & TOAST ─────────────────────
-function _confetti() {
-  const colors=[cssV('--fire')||'#ff6b1a',cssV('--ember')||'#ffb347',cssV('--forge-green')||'#4dffaa',cssV('--text')||'#f2ede4'];
-  for(let i=0;i<48;i++){
-    const el=document.createElement('div');
-    el.style.cssText=`position:fixed;width:8px;height:8px;border-radius:2px;pointer-events:none;z-index:9999;left:${Math.random()*100}vw;top:0;background:${colors[Math.floor(Math.random()*colors.length)]};animation:cfall ${0.9+Math.random()*0.9}s ease-in forwards;animation-delay:${Math.random()*0.8}s;transform:rotate(${Math.random()*360}deg)`;
-    document.body.appendChild(el);
-    setTimeout(()=>el.remove(),2200);
-  }
-}
-
-function _showToast(msg) { toast(msg); }   // delegate to the shared toast helper
-
-// ── WINDOW HANDLERS ───────────────────────
-
-window.hiitSwitchView = v => {
-  _view = v;
-  const el = document.getElementById('page-hiit');
-  if (el) { el.innerHTML = renderHIIT(); scheduleHIITCharts(); }
+window.hiitHold = () => { if (!NOW || OVER) return; cue('select'); if (NOW.pausedAt == null) { NOW.pausedAt = Date.now(); releaseWakeLock(); keep(); } else resume(); tick(); };
+/** Leave it waiting on the page. */
+window.hiitPause = () => { if (OVER) { window.hiitClose(); return; } if (NOW && NOW.pausedAt == null) NOW.pausedAt = Date.now(); keep(); shut(); };
+// The clock is moved, not the place in the list, so everything stays in step.
+window.hiitSkip = () => { if (!NOW || OVER) return; const t = spent(), i = phaseAt(NOW, t), p = NOW.P[i]; if (!p) return; const by = p.start + p.dur - t; NOW.t0 -= by * 1000 + 1; NOW.skipped += by; NOW.skips.push(i); cue('select'); keep(); tick(); };
+window.hiitFinish = async () => {
+  if (!NOW || OVER) return; const was = NOW; if (!did(NOW).n) { if (await sure('Stop here? Nothing has been done yet, so nothing is kept.', 'Stop') && NOW === was) { NOW = null; keep(); shut(); } return; }
+  if (await sure('Finish here? What you have done is kept.', 'Finish') && NOW === was && !OVER) finish(false);
 };
-
-window.hiitSwitchWeek = i => {
-  H().currentWeek = i; save();
-  window.hiitSwitchView('program');
+// Moves worked through, and the seconds that took: what was skipped is neither.
+function did(r) { const t = Math.min(spent(r), r.total), w = r.P.map((p, i) => [p, i]).filter(([p, i]) => p.kind === 'work' && p.start + p.dur <= t + 0.5 && !r.skips.includes(i)); return { n: w.length, of: r.P.filter((p) => p.kind === 'work').length, sec: Math.max(0, t - Math.min(PREP, t) - r.skipped), ids: [...new Set(w.map(([p]) => r.s.moves[p.move].id))] }; }
+const was = (k) => ({ logs: H().logs, total: H().totalMins, on: H().doneOn[k] });
+const put = (b, k) => { const h = H(); h.logs = b.logs; h.totalMins = b.total; if (!k) return; if (b.on) { h.doneOn[k] = b.on; h.completedWorkouts[k] = true; } else { delete h.doneOn[k]; delete h.completedWorkouts[k]; } };
+function finish(all) {
+  const r = NOW, d = did(r), h = H(); clearQueue(); clearInterval(_iv); releaseWakeLock();
+  if (!d.n) { NOW = null; keep(); hush(); shut(); toast('Every move was skipped, so nothing was saved'); return; }
+  const mins = Math.max(1, Math.round(d.sec / 60)), ended = Math.min(Date.now(), r.t0 + r.pausedMs + r.total * 1000), date = localDateStr(new Date(ended));
+  const log = { date, type: r.s.name, mins, cals: Math.round(mins * 8.5), weight: null, notes: '', energy: 0, effort: 0, ts: stamp(), moves: d.ids }, k = r.s.key, tick_ = k && d.n * 2 >= d.of, before = was(k);
+  h.logs = [log, ...h.logs]; h.totalMins += mins; if (tick_) { h.completedWorkouts[k] = true; h.doneOn[k] = date; }
+  const ok = save(); OVER = { ts: log.ts, before, k, r };
+  if (ok) { NOW = null; keep(); } else { put(before, k); NOW.pausedAt ??= Math.min(Date.now(), ended - 1000); keep(); }
+  if (!all) cue('finish'); else if (Date.now() - ended < 15000) ring(); document.title = document.getElementById('hiit-on')?._title || document.title; L = { effort: 0 }; overHTML(all, d, mins, ok);
+}
+function overHTML(all, d, mins, ok) {
+  const el = document.getElementById('hiit-on'); if (!el) return; delete el.dataset.kind;
+  el.innerHTML = `<div class="gp-main gp-over"><p class="dim">${OVER.r.s.name}</p><h2 tabindex="-1">${mins} min</h2><p>${all && d.n === d.of ? `All ${plural(d.of, 'interval')} done` : `${d.n} of ${plural(d.of, 'interval')} done`}</p>
+    ${ok ? `<div class="ho-eff"><h3 class="brief-h">How hard was it</h3><div class="snd-chips" role="group" aria-label="How hard was it" id="ho-effort">${effHTML()}</div></div>` : ''}
+    <p class="dim fs13" role="status">${ok ? 'Saved to your past sessions.' : 'Not saved: storage is full. Back up in Settings, then finish again.'}</p>${ok ? '<div class="gp-links"><button class="sec-link" onclick="hiitUnsave()">Do not keep it</button></div>' : ''}</div>
+    <footer class="gp-foot"><button class="btn btn-fire btn-lg" onclick="hiitClose()">Done</button></footer>`;
+  el.querySelector('h2').focus({ preventScroll: true });
+}
+const effHTML = () => { const e = H().logs.find((l) => l.ts === OVER.ts)?.effort; return [1, 2, 3, 4, 5].map((n) => `<button class="seg-btn${e === n ? ' active' : ''}" aria-pressed="${e === n}" onclick="hiitFelt(${n})">${EFFORT[n]}</button>`).join(''); };
+window.hiitFelt = (n) => { const l = H().logs.find((x) => x.ts === OVER?.ts); if (!l) return; l.effort = l.effort === n ? 0 : n; save(); cue('select'); document.getElementById('ho-effort').innerHTML = effHTML(); };
+window.hiitClose = () => { hush(); shut(); OVER = null; };
+window.hiitUnsave = () => {
+  const o = OVER, now = o && was(o.k); if (!o) return;
+  put(o.before, o.k); save(); window.hiitClose(); toast('Not kept', { action: { label: 'Undo', fn: () => { put(now, o.k); save(); redraw(); } } });
 };
+// Everything still due, on the audio clock, for as long as the app is hidden.
+document.addEventListener('visibilitychange', () => {
+  if (!NOW || OVER || !document.getElementById('hiit-on')) return;
+  keep(); if (!document.hidden || NOW.pausedAt != null) { clearQueue(); if (!document.hidden) tick(); return; }
+  const t = spent(), due = [], at = (c, s) => { if (s > t) due.push([c, s - t]); };
+  NOW.P.forEach((p, i) => { const end = p.start + p.dur, nx = NOW.P[i + 1]; [3, 2, 1].forEach((n) => at('tick', end - n)); at(!nx ? 'alarm' : nx.kind === 'work' ? 'go' : 'rest', end); });
+  queueCues(due);
+});
+addEventListener('pagehide', () => { if (NOW) keep(); });
 
-window.hiitToggleEx = (ek, el) => {
-  const next = !H().completedExercises[ek];
-  H().completedExercises[ek] = next; save();
-  if (el) { el.classList.toggle('on', next); el.setAttribute('aria-checked', String(next)); }
-};
-
-window.hiitStartWorkout = (w, d) => _openWorkoutModal(w, d);
-window.hiitOpenDemo     = exId  => _openDemoModal(exId);
-window.hiitSetVTab      = tab   => _setVTab(tab);
-
-// ── Build workout handlers ──
-window.hiitTogglePick = id => {
-  if (_customSel[id]) {
-    delete _customSel[id];
-    _customOrder = _customOrder.filter(x => x !== id);
-  } else {
-    _customSel[id] = true;
-    _customOrder.push(id);
-  }
-  window.hiitSwitchView('build');
-};
-
-window.hiitRemovePick = id => {
-  delete _customSel[id];
-  _customOrder = _customOrder.filter(x => x !== id);
-  window.hiitSwitchView('build');
-};
-
-window.hiitClearPicks = () => {
-  _customSel = {}; _customOrder = [];
-  window.hiitSwitchView('build');
-};
-
-window.hiitAdjust = (type, delta) => {
-  if (type === 'work') {
-    _customWorkSecs = Math.max(10, Math.min(120, _customWorkSecs + delta));
-    const el = document.getElementById('hiit-work-disp');
-    if (el) el.textContent = _customWorkSecs + 's';
-  } else if (type === 'rest') {
-    _customRestSecs = Math.max(0, Math.min(60, _customRestSecs + delta));
-    const el = document.getElementById('hiit-rest-disp');
-    if (el) el.textContent = _customRestSecs + 's';
-  } else {
-    _customRounds = Math.max(1, Math.min(10, _customRounds + delta));
-    const el = document.getElementById('hiit-rounds-disp');
-    if (el) el.textContent = _customRounds;
-  }
-};
-
-window.hiitStartCustom = () => {
-  if (!_customOrder.length) { _showToast('Select at least one exercise first.'); return; }
-  _openCustomWorkoutModal();
-};
-
-// ── Library inline video ──
-window.hiitLibExpand = id => {
-  _openVideoId = _openVideoId === id ? null : id;
-  window.hiitSwitchView('library');
-};
-
-window.hiitLibAdd = id => {
-  if (!_customSel[id]) {
-    _customSel[id] = true;
-    _customOrder.push(id);
-    _showToast(`✅ ${HIIT_EX[id].name} added to Build Workout`);
-    // Update button text in place without full re-render
-    const btn = document.querySelector(`#hiit-lib-${id} .hiit-lib-add-btn`);
-    if (btn) { btn.textContent = '✓ Added'; btn.style.color='var(--fire)'; btn.style.borderColor='var(--fire)'; }
-  } else {
-    delete _customSel[id];
-    _customOrder = _customOrder.filter(x => x !== id);
-    _showToast(`Removed ${HIIT_EX[id].name}`);
-    const btn = document.querySelector(`#hiit-lib-${id} .hiit-lib-add-btn`);
-    if (btn) { btn.textContent = '+ Add'; btn.style.color=''; btn.style.borderColor=''; }
-  }
-};
-
-// ── Modal timer ──
-window.hiitModalStart = () => {
-  const btn = document.getElementById('hiit-mbtn-start');
-  if (_timerInterval) { _clearTimer(); if (btn) btn.textContent='RESUME'; return; }
-  if (btn) btn.textContent = 'PAUSE';
-  acquireWakeLock();   // keep the screen on while the interval timer runs
-  // Read off the clock, not counted: ticks stop while the phone is locked.
-  let endAt = Date.now() + _timerLeft * 1000;
-  _timerInterval = setInterval(() => {
-    window._hiitTimerInterval = _timerInterval;
-    const left = Math.max(0, Math.ceil((endAt - Date.now()) / 1000));
-    if (left === _timerLeft) return;
-    _timerLeft = left;
-    if (_timerLeft <= 0) {
-      if (!_isResting) {
-        if (_curWk >= 0) { H().completedExercises[eKey(_curWk,_curDi,_curExList[_curExIdx])]=true; save(); }
-        const ex = HIIT_EX[_curExList[_curExIdx]];
-        const restSecs = _inCustom ? _customRestSecs : (ex?.restSecs || 0);
-        if (restSecs > 0) { _isResting=true;_timerLeft=restSecs;_timerTotal=restSecs;endAt=Date.now()+restSecs*1000;cue('rest');speak('Rest');_updateTimerUI();return; }
-      }
-      _isResting = false; _curExIdx++;
-      if (_curExIdx >= _curExList.length) { _finishWorkout(); return; }
-      cue('go');  // next exercise — WORK starts
-      _loadExInModal(_curExList[_curExIdx], true);
-      if (btn) btn.textContent = 'START';
-      return;
-    }
-    if (_timerLeft <= 3) cue('tick');  // 3-2-1 countdown before each transition
-    _updateTimerUI();
-  }, 200);
-};
-
-window.hiitModalSkip = () => {
-  _clearTimer();
-  if (_isResting) {
-    _isResting=false; _curExIdx++;
-    if (_curExIdx>=_curExList.length){_finishWorkout();return;}
-    _loadExInModal(_curExList[_curExIdx],true);
-  } else {
-    const ex=HIIT_EX[_curExList[_curExIdx]];
-    const restSecs=_inCustom?_customRestSecs:(ex?.restSecs||0);
-    if (restSecs>0){_isResting=true;_timerLeft=restSecs;_timerTotal=restSecs;_updateTimerUI();}
-    else{_curExIdx++;if(_curExIdx>=_curExList.length){_finishWorkout();return;}_loadExInModal(_curExList[_curExIdx],true);}
-  }
-  const btn=document.getElementById('hiit-mbtn-start');
-  if(btn) btn.textContent='START';
-};
-
-window.hiitModalClose = () => _closeModal();
-
-window.hiitSetRating = (type, val) => {
-  _ratings[type] = val;
-  const row = document.getElementById(`hiit-${type}-row`);
-  if (row) row.querySelectorAll('.hiit-rating-btn').forEach(b => b.classList.toggle('active', parseInt(b.dataset.v) <= val));
-};
-
-window.hiitSubmitLog = () => {
-  const date   = document.getElementById('hiit-log-date')?.value;
-  const type   = document.getElementById('hiit-log-type')?.value;
-  const mins   = parseInt(document.getElementById('hiit-log-mins')?.value) || 0;
-  const cals   = parseInt(document.getElementById('hiit-log-cals')?.value) || (mins?Math.round(mins*8.5):0);
-  const weight = parseFloat(document.getElementById('hiit-log-weight')?.value) || null;
-  const notes  = document.getElementById('hiit-log-notes')?.value?.trim() || '';
-  if (!date||!mins){_showToast('Fill in date and duration.');return;}
-  H().logs.unshift({date,type,mins,cals,weight,notes,energy:_ratings.energy,effort:_ratings.effort,ts:Date.now()});
-  _ratings={energy:0,effort:0};
-  save();
-  _showToast('✅ Session logged!');
-  window.hiitSwitchView('progress');
-};
-
-window.hiitClearLogs = async () => {
-  if (!await sure('Clear all HIIT session logs? This cannot be undone.', 'Clear')) return;
-  H().logs=[]; save(); window.hiitSwitchView('progress');
-};
+// A reload in the middle: one that was running goes straight on.
+NOW = readDraft();
+if (NOW && NOW.pausedAt == null) setTimeout(() => { if (!NOW) return; if (state.onboarded && state.program && !document.body.classList.contains('session-on')) show(); else window.hiitPause(); }, 0);
+else if (!NOW) keep();
