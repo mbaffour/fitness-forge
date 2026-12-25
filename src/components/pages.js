@@ -259,7 +259,7 @@ export function renderWorkout() {
 </div>
 
 ${todayWorkout ? renderExerciseCard(todayWorkout, todaySchedule, currentPhase, dayName) : _otherDayHTML(todaySchedule, dayName, done, t.next)}
-${otherSessionHTML(t)}
+${done ? '' : otherSessionHTML(t)}
 
 ${_savedHTML()}
 
@@ -368,8 +368,8 @@ function _otherDayHTML(sched, dayName, done, next) {
   if (done) return `<section class="card wo-other"><p class="today-done">✓ Completed today</p><button class="btn btn-secondary btn-lg w100" onclick="workoutOpen(${at})">See what you did</button>${coming}</section>`;
   const c = sched?.type === 'cardio' ? _dayInfo(dayName, 0).cardio : null, li = (k, v) => (v ? `<li><span>${k}</span>${v}</li>` : '');
   if (sched?.type === 'cardio') return `<section class="card wo-other">${c ? `<p class="pg-lead">${_dashes(c.desc)}</p><ul class="pg-miles">${li('What', c.type === 'Zone 2 Easy Run' ? 'Easy run' : c.type)}${li('How long', c.duration)}${li('Heart rate', c.hrRange)}${li('Effort', c.zone)}</ul>` : '<p class="pg-lead">Easy to moderate effort, or a day off.</p>'}
-    <button class="btn btn-fire btn-lg w100" onclick="navigate('run')">Start activity</button><button class="btn btn-secondary btn-lg w100" onclick="logActivity()">Log one you did</button>${coming}</section>`;
-  return `<section class="card wo-other"><p class="pg-lead">Nothing to lift today. A walk or some stretching is fine if you feel like it.</p><button class="btn btn-secondary btn-lg w100" onclick="bodyMapStretchFor([])">Stretch</button><button class="btn btn-secondary btn-lg w100" onclick="logActivity()">Log an activity</button>${coming}</section>`;
+    <button class="btn btn-fire btn-lg w100" onclick="navigate('run')">Start activity</button><button class="btn btn-secondary btn-lg w100" onclick="logActivity()">Log one you did</button></section>`;
+  return `<section class="card wo-other"><p class="pg-lead">Nothing to lift today. A walk or some stretching is fine if you feel like it.</p><button class="btn btn-secondary btn-lg w100" onclick="bodyMapStretchFor([])">Stretch</button><button class="btn btn-secondary btn-lg w100" onclick="logActivity()">Log an activity</button></section>`;
 }
 
 // ── SCHEDULE ──
