@@ -87,7 +87,7 @@ const defaultState = {
   hurts:       {},    // { knee: { t, level: 1|2, ok: [exId] } }: what is sore, and what is left out for it (engine/hurts.js)
   eased:       {},    // { exId: ms }: a stuck lift started again 10% lighter, until it has been done since
   recoveryAdj: {},    // { muscle: { t: ms, to: 'sore'|'fresh' } }, the person's own word
-  todayMods:   null,  // { date, minutes, place, items, supersets }, for one day only
+  todayMods:   null,  // { date, minutes, place, items, supersets, pick, short, was }, for one day only
   // ── v3.59 additions ──
   coach:       null,  // what the person is working towards: see engine/coach.js
   gear:        [],    // shoes and bikes: see cleanGear() in engine/past.js
@@ -471,7 +471,8 @@ function _cleanToday(m) {
   if (!m || typeof m !== 'object' || !/^\d{4}-\d{2}-\d{2}$/.test(m.date)) return null;
   const known = new Set(EQUIP_ITEMS.map((i) => i.id));
   return { date: m.date, minutes: Number.isFinite(m.minutes) && m.minutes >= 10 && m.minutes <= 180 ? Math.round(m.minutes) : null,
-           place: cleanText(m.place, 40) || null, items: Array.isArray(m.items) ? m.items.filter((i) => known.has(i)) : null, supersets: m.supersets !== false };
+           place: cleanText(m.place, 40) || null, items: Array.isArray(m.items) ? m.items.filter((i) => known.has(i)) : null, supersets: m.supersets !== false,
+           ...(/^[A-Z][a-z]{2,8}day$/.test(m.pick) ? { pick: m.pick, ...(m.short ? { short: true, was: Number.isFinite(m.was) ? m.was : null } : {}) } : {}) };   // a session from another day, taken today
 }
 export function todayMods() {
   const m = state.todayMods;
@@ -479,7 +480,7 @@ export function todayMods() {
 }
 export function setTodayMods(patch) {
   const m = _cleanToday({ ...todayMods(), ...patch });
-  state.todayMods = m && (m.minutes || m.items || !m.supersets) ? m : null;
+  state.todayMods = m && (m.minutes || m.items || !m.supersets || m.pick) ? m : null;
   return save();
 }
 

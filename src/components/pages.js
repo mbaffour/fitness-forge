@@ -1,4 +1,4 @@
-import { state, save, setPlanDays, setProgram, formatWeight, weightUnitLabel, localDateStr, pruneIdMap, cleanCustomExercise, cleanMetricDefs, cleanMetricLog, renameSavedWorkout, deleteSavedWorkout } from '../store.js';
+import { state, save, setPlanDays, setProgram, formatWeight, weightUnitLabel, localDateStr, pruneIdMap, cleanCustomExercise, cleanMetricDefs, cleanMetricLog, renameSavedWorkout, deleteSavedWorkout, todayMods, setTodayMods } from '../store.js';
 import { rankWidgetHTML } from './achievements.js';
 import { p500DashCardHTML } from './project500.js';
 import { trainingWeek } from '../engine/gamify.js';
@@ -34,19 +34,26 @@ function startCall(w, dayName, phase) {
 // ── TODAY'S PLACE IN THE PLAN ──
 // The session on today, or one from another day this week that was picked in its
 // place. Today and Workout both read it here.
-let _pick = null;   // { on, day }
+// It is kept with today's other changes, so a reload does not lose it.
+const SHORT = 20;
 function planNow() {
   const p = state.program, t = todayPlan({ split: p.splitDays || [], sessions: state.sessions, log: state.workoutLog, since: Math.max(Number(p.createdAt) || 0, Number(p.since) || 0) });
-  const day = DAYS[new Date().getDay()], picked = _pick?.on === localDateStr() && !t.done[_pick.day] ? (p.splitDays || []).find((d) => d.day === _pick.day) : null;
+  const day = DAYS[new Date().getDay()], m = todayMods(), slot = m.pick ? (p.splitDays || []).find((d) => d.day === m.pick && d.type === 'strength') : null, picked = slot && !t.done[m.pick] ? slot : null;
+  if (m.pick && !picked) _unpick();   // done, or gone from the plan: the short time was only for it
   return { ...t, picked: !!picked, slot: picked || (t.early ? { day, type: 'rest', label: 'Rest' } : t.today), day: picked?.day || day };
 }
-window.pickSession = (day) => { _pick = day ? { on: localDateStr(), day } : null; cue('select'); window.refreshCurrentPage?.(); window.scrollTo({ top: 0 }); };
+const _unpick = () => { const m = todayMods(); setTodayMods({ pick: null, short: false, ...(m.short ? { minutes: m.was } : {}) }); };
+window.pickSession = (day, short = false) => {
+  if (todayMods().pick) _unpick();
+  if (day) setTodayMods({ pick: day, ...(short ? { was: todayMods().minutes, minutes: SHORT, short: true } : {}) });
+  cue('select'); window.refreshCurrentPage?.(); window.scrollTo({ top: 0 });
+};
 // A session missed earlier in the week is offered, never counted against anyone.
 function otherSessionHTML(t) {
-  const row = (say, day, btn, link) => `<div class="today-alt"><p>${say}</p>${btn ? `<button class="${link ? 'sec-link' : 'btn btn-secondary'}" onclick="pickSession('${day}')">${btn}</button>` : ''}</div>`;
+  const row = (say, day, btn, link, short) => `<div class="today-alt${short ? ' has-two' : ''}"><p>${say}</p>${btn ? `<button class="${link ? 'sec-link' : 'btn btn-secondary'}" onclick="pickSession('${day}')">${btn}</button>` : ''}${short ? `<button class="${link ? 'sec-link' : 'btn btn-secondary'}" onclick="pickSession('${day}', true)">Short version, ${SHORT} min</button>` : ''}</div>`;
   if (t.picked) return row(t.tomorrow && t.tomorrow.day !== t.day ? `${t.tomorrow.label} is tomorrow. If you are sore then, take it a day later.` : `From ${t.day}.`, '', `Back to today’s plan`, true);
-  if (t.slot?.type === 'strength') return t.late ? row(`${t.late.label} from ${t.late.day} is still to do.`, t.late.day, 'Do that instead', true) : '';
-  if (t.late) return row(`${t.late.label} from ${t.late.day} is still to do.`, t.late.day, 'Do it today');
+  if (t.slot?.type === 'strength') return t.late ? row(`${t.late.label} from ${t.late.day} is still to do.`, t.late.day, 'Do that instead', true, true) : '';
+  if (t.late) return row(`${t.late.label} from ${t.late.day} is still to do.`, t.late.day, 'Do it today', false, true);
   if (t.next) return row(`${t.early ? `You did today’s session on ${new Date(`${t.early}T12:00:00`).toLocaleDateString('en-US', { weekday: 'long' })}. ` : ''}Next is ${t.next.label} on ${t.next.day}.`, t.next.day, 'Do it today', true);
   return '';
 }

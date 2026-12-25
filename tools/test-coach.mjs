@@ -1,6 +1,6 @@
 // node tools/test-coach.mjs — the goal coach: every goal × kit × days × time × level, reviews, storage.
 import { EXERCISES, LOCATION_PRESETS, exerciseAvailable, setExercisePrefs, isTimedMove } from '../src/data/exercises.js';
-import { COACH_GOALS, SLOTS, BASE, SOURCES, RUN_STEPS, coachGoal } from '../src/data/coach-goals.js';
+import { COACH_GOALS, SLOTS, BASE, SOURCES, RUN_STEPS, RUN_WEEKS, coachGoal } from '../src/data/coach-goals.js';
 import * as C from '../src/engine/coach.js';
 import { estMinutes } from '../src/engine/session-fit.js';
 
@@ -102,6 +102,12 @@ ok(C.loggedTest(coachGoal('toes'), [S(1)], 0) === null, 'a reach is never read f
 // ── runs ──
 ok(C.runStart(0) === 0 && C.runStart(1) === 0 && C.runStart(10) > 3 && C.runStart(60) === RUN_STEPS.length - 1, 'where the runs start');
 RUN_STEPS.forEach((s, i) => { ok(!i || s[0] > RUN_STEPS[i - 1][0], 'each step jogs longer'); ok(s[0] * s[2] >= 8 && s[0] * s[2] <= 30, `step ${i}: ${s[0] * s[2]} min`); const g = C.runGoal(s); ok(g.reps === s[2] && g.work.sec === s[0] * 60, 'as intervals'); });
+
+RUN_WEEKS.forEach((w, i) => { ok(!i || (w.long > RUN_WEEKS[i - 1].long && w.long <= RUN_WEEKS[i - 1].long * 1.1 + 1e-9), `long run ${i} grows by a tenth at most`); const f = 10 + w.fast[0] * (w.fast[1] + w.fast[2]); ok(f <= w.long && w.easy < w.long, `the long one is the longest, ${i}: ${f}`); });
+ok(C.weekStart(0) === 0 && C.weekStart(25) === 0 && C.weekStart(30) === 1 && C.weekStart(500) === RUN_WEEKS.length - 1, 'where the weeks start'); for (let n = 30; n < 130; n++) ok(RUN_WEEKS[C.weekStart(n)].long <= n * 1.1 + 1e-9, `no jump from ${n}`);
+const R = (min, kind = 'open') => ({ timeSec: min * 60, goal: { kind } }), tick = (...r) => Object.entries(C.weekTicks(RUN_WEEKS[2], r)).filter((x) => x[1]).map((x) => x[0]).join();
+ok(tick() === '' && tick(R(36)) === 'long' && tick(R(22)) === 'easy' && tick(R(26, 'intervals')) === 'fast' && tick(R(22), R(25)) === 'easy,fast' && tick(R(22), R(25), R(20)) === 'easy,fast' && tick(R(40), R(25), R(20)) === 'easy,fast,long' && tick(R(36), R(26, 'intervals')) === 'fast,long', 'which runs are done');
+ok(C.farthest([]) === null && C.metresOf(C.farthest([{ distM: 3000 }, { distanceMiles: 3 }, {}])) > 4800, 'the farthest'); ok(C.secsOf({ durationMinutes: 30 }) === 1800 && C.secsOf({}) === 0, 'time of a run typed in');
 
 // ── storage ──
 const good = { goal: 'glutes', planId: 'my_123', startedAt: NOW, days: 3, minutes: 45, kit: 'full_gym', test: null, tests: [{ v: 3, at: NOW }], log: [{ week: 1, by: 2, text: 'ok', at: NOW }], want: { glutes: { lo: 12, hi: 16 } }, step: 3 };

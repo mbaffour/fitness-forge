@@ -22,6 +22,10 @@ import { toast, hideToast, icon, leave, sheet, sure } from './ui.js';
 let sessionState = null;  // current in-progress session
 let timerInterval = null;
 let startTime     = null;
+// Paused time is taken out by moving the start along, so the clock is one
+// subtraction everywhere. `_lastMs`: how far in the last set was done.
+let _pausedAt = null, _lastMs = null, _restHeld = false;
+const elapsed = () => Math.max(0, (_pausedAt ?? Date.now()) - startTime);
 let editingSet    = null; // {exIdx,setIdx} currently being edited inline
 
 // Detect exercises that are logged by TIME (holds/carries) rather than reps,
@@ -199,7 +203,7 @@ window.skipRest = () => { stopRestTimer(); _restDraft(); };
 // its sets done. Saving puts it back in its place; nothing is earned twice.
 export function editWorkout(session) {
   if (sessionState || !session?.exercises?.length) return false;
-  startTime = Date.now();
+  startTime = Date.now(); _pausedAt = _lastMs = null; _restHeld = false;
   document.querySelector('.session-summary-toast')?.remove();
   sessionState = { ...structuredClone(session), edit: session.date,
     exercises: session.exercises.filter((e) => EXERCISES[e?.exId]).map((e) => { const x = structuredClone(e); return { ...x, exName: EXERCISES[e.exId].name, sets: x.sets || [], warm: [], targetSets: Math.max(1, _doneSets({ sets: x.sets || [] })), targetReps: x.targetReps || '8–12', timed: x.timed ?? isTimed(e.exId, EXERCISES[e.exId]), unilateral: x.unilateral ?? isUnilateral(e.exId, EXERCISES[e.exId]) }; }) };
@@ -241,7 +245,7 @@ export async function startActiveWorkout(workoutId, workoutLabel, exercises, wor
     if (sessionState) return;
   }
 
-  startTime = Date.now();
+  startTime = Date.now(); _pausedAt = _lastMs = null; _restHeld = false;
   document.querySelector('.session-summary-toast')?.remove();   // the last workout's card
 
   sessionState = {
@@ -327,7 +331,7 @@ function _saveDraft() {
   if (!sessionState) return;
   const notes = document.getElementById('session-notes')?.value;
   if (notes != null) sessionState.notes = notes;
-  try { localStorage.setItem(DRAFT_KEY, JSON.stringify({ v: 1, startTime, session: sessionState, aside: !!_aside, y: _aside ? _aside.y : Math.round(document.getElementById('active-session-overlay')?.scrollTop || 0),
+  try { localStorage.setItem(DRAFT_KEY, JSON.stringify({ v: 1, startTime, pausedAt: _pausedAt, lastMs: _lastMs, restHeld: _restHeld, session: sessionState, aside: !!_aside, y: _aside ? _aside.y : Math.round(document.getElementById('active-session-overlay')?.scrollTop || 0),
     rest: _rest && { endAt: _rest.endAt, total: _rest.total, pausedLeft: _rest.pausedLeft, at: sessionState.exercises.indexOf(_rest.ex) } })); } catch { /* storage full/blocked — the save banner covers it */ }
 }
 window.saveSessionDraft = _saveDraft;
@@ -343,7 +347,8 @@ export function resumeActiveWorkout() {
   let d = null;
   try { d = JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null'); } catch { d = null; }
   const s = d?.session;
-  const fresh = Number.isFinite(d?.startTime) && Date.now() - d.startTime < DRAFT_MAX_AGE;
+  // A paused one counts from the pause, one with its time put right from when it began.
+  const from = Math.max(Number(d?.startTime), Number(d?.pausedAt) || 0, Math.min(Date.now(), Date.parse(s?.date) || 0)), fresh = Number.isFinite(d?.startTime) && Date.now() - from < DRAFT_MAX_AGE;
   // Ids go into inline handlers: only ones this app could have written.
   const exercises = Array.isArray(s?.exercises)
     ? s.exercises.filter(e => typeof e?.exId === 'string' && /^[A-Za-z0-9_]{1,80}$/.test(e.exId) && EXERCISES[e.exId])
@@ -357,7 +362,9 @@ export function resumeActiveWorkout() {
     past: null, edit: state.sessions.some((x) => x.date === s.edit) ? s.edit : undefined,
     notes: typeof s.notes === 'string' ? s.notes : '' };
   sessionState.past = _cleanPast(s.past);
-  startTime = d.startTime;
+  startTime = d.startTime; _restHeld = d.restHeld === true;
+  _pausedAt = Number.isFinite(d.pausedAt) && d.pausedAt >= startTime && d.pausedAt <= Date.now() ? d.pausedAt : null;
+  _lastMs = Number.isFinite(d.lastMs) && d.lastMs >= 0 ? d.lastMs : null;
   renderOverlay();
   const notesEl = document.getElementById('session-notes');
   if (notesEl) notesEl.value = sessionState.notes;
@@ -379,15 +386,47 @@ export function resumeActiveWorkout() {
 function startTimer() {
   clearInterval(timerInterval);
   const tick = () => {
-    const el = document.getElementById('session-timer');
-    _paintBar();
+    const el = document.querySelector('#session-timer span'), box = el?.parentElement;
+    _paintBar(); box?.classList.toggle('is-day', !!sessionState?.past);
     // An earlier day has no clock to run, so its place says which day this is.
     if (el && sessionState?.past) { el.textContent = new Date(`${sessionState.past.day}T12:00:00`).toLocaleDateString([], { month: 'short', day: 'numeric' }); return; }
-    if (el && startTime) el.textContent = formatDuration(Date.now() - startTime);
+    if (!startTime) return;
+    const t = formatDuration(elapsed()), now = document.getElementById('clk-now'); if (now) now.textContent = t;
+    if (!el) return;
+    const on = _pausedAt != null; if (box.classList.contains('is-paused') !== on) box.classList.toggle('is-paused', on);
+    const say = on ? `Paused ${t}` : t; if (el.textContent !== say) el.textContent = say;
   };
   tick();
   timerInterval = setInterval(tick, 1000);
 }
+
+// ── THE CLOCK ──
+// It can be stopped for a while, and put right when it was left running.
+function _pause(on) {
+  if (!sessionState || on === (_pausedAt != null)) return;
+  if (on) { _pausedAt = Date.now(); _restHeld = !!_rest && _rest.pausedLeft == null; if (_restHeld) window.toggleRestPause(); }
+  else { startTime += Date.now() - _pausedAt; _pausedAt = null; if (_restHeld && _rest?.pausedLeft != null) window.toggleRestPause(); _restHeld = false; }
+  startTimer(); _saveDraft();
+}
+const _setDone = () => { _pause(false); _lastMs = elapsed(); };   // a set done means they are back
+const _minsOf = (ms) => Math.max(1, Math.round(ms / 60000));
+window.sessionClock = () => {
+  if (!sessionState) return;
+  if (sessionState.past) { const el = document.getElementById('sx-past'); el?.scrollIntoView({ block: 'center' }); el?.querySelector('input[type="number"]')?.focus({ preventScroll: true }); return; }
+  const on = _pausedAt != null, idle = _lastMs != null && elapsed() - _lastMs >= 5 * 60000;
+  sheet({ id: 'sx-clock', title: 'Workout time', body: `<p class="clk-now"><b id="clk-now">${formatDuration(elapsed())}</b><span>${on ? 'Paused' : 'Running'}</span></p>
+  <div class="clk-set"><label>Minutes so far<input class="input" id="clk-min" type="number" inputmode="numeric" min="1" max="600" value="${_minsOf(elapsed())}"></label><button class="btn btn-secondary" onclick="sessionClockSet(document.getElementById('clk-min').value)">Change</button></div>
+  ${idle ? `<button class="set-link" onclick="sessionClockSet(${_minsOf(_lastMs)})">Only up to my last set, ${_minsOf(_lastMs)} min</button>` : ''}`,
+  foot: `<button class="btn btn-fire btn-lg w100" onclick="sessionPause(${!on})">${on ? 'Carry on' : 'Pause'}</button>` });
+};
+window.sessionPause = (on) => { window.closeSheet('sx-clock'); _pause(on); cue('select'); if (on) toast('Paused. It carries on when you say so, or tick a set.'); };
+window.sessionClockSet = (min) => {
+  const n = Math.round(Number(min)); if (!sessionState) return;
+  if (!(n >= 1 && n <= 600)) { cue('error'); toast('Between 1 and 600 minutes', { type: 'danger' }); return; }
+  const was = { startTime, _lastMs }, s = sessionState, off = (_pausedAt ?? Date.now()) - n * 60000 - startTime;
+  startTime += off; _lastMs = null; startTimer(); _saveDraft(); window.closeSheet('sx-clock'); cue('select');
+  toast(`Set to ${n} min`, { action: { label: 'Undo', fn: () => { if (sessionState !== s) return; startTime -= off; _lastMs = was._lastMs; startTimer(); _saveDraft(); } } });
+};
 
 function formatDuration(ms) {
   const s = Math.floor(ms / 1000);
@@ -431,7 +470,7 @@ function buildOverlayHTML() {
     <div class="session-bar-main">
       <h1 class="session-title">${s.workoutLabel}</h1>
       <div class="session-meta">
-        <span id="session-timer" class="session-clock" role="timer" aria-label="Session time">00:00</span>
+        <button type="button" id="session-timer" class="session-clock" title="Pause or change the time" onclick="sessionClock()"><span>00:00</span>${icon('pause')}</button>
         <span><b id="session-sets-done">0</b>/<span id="session-sets-total">0</span> sets</span>
         <span id="session-volume" hidden>${formatWeight(0)}</span>
       </div>
@@ -510,8 +549,9 @@ function _paintBar() {
   const resting = !!_rest, over = !_rest && !!document.querySelector('.rest-timer-bar.is-done');
   const set = (q, t) => { const x = el.querySelector(q); if (x.textContent !== t) x.textContent = t; };
   set('b', sessionState.workoutLabel || 'Workout');
-  set('small', resting ? `${_rest.pausedLeft == null ? 'Rest' : 'Rest paused'}${_restNext() ? `, then ${_restNext()}` : ''}` : over ? 'Rest done' : `${n} of ${all} sets`);
-  set('.sx-mini-t', resting ? _restTxt(Math.max(0, Math.ceil(_restMs() / 1000))) : sessionState.past ? '' : formatDuration(Date.now() - startTime));
+  set('small', resting ? `${_rest.pausedLeft == null ? 'Rest' : 'Rest paused'}${_restNext() ? `, then ${_restNext()}` : ''}` : _pausedAt != null ? 'Paused' : over ? 'Rest done' : `${n} of ${all} sets`);
+  set('.sx-mini-t', resting ? _restTxt(Math.max(0, Math.ceil(_restMs() / 1000))) : sessionState.past ? '' : formatDuration(elapsed()));
+  el.classList.toggle('is-paused', _pausedAt != null);
   el.classList.toggle('is-rest', resting); el.classList.toggle('is-over', over);
   el.querySelector('i').style.transform = `scaleX(${resting ? Math.min(1, _restMs() / _rest.total) : all ? n / all : 0})`;
   const say = `Back to your workout, ${sessionState.workoutLabel}`; if (el.getAttribute('aria-label') !== say) el.setAttribute('aria-label', say);
@@ -541,7 +581,7 @@ function _pastHTML() {
 window.firstTipDone = () => { state.settings.firstTip = true; save(); document.getElementById('sx-first')?.remove(); };
 window.sessionPast = (day, min) => {
   if (!sessionState) return;
-  const now = sessionState.past;
+  _pause(false); const now = sessionState.past;
   sessionState.past = _cleanPast({ day: day ?? now?.day, min: min ?? now?.min });
   if (sessionState.past) stopRestTimer();
   startTimer();   // the header shows the day at once
@@ -700,6 +740,7 @@ window.warmDone = (exIdx, k) => {
   const ex = sessionState?.exercises[exIdx], w = ex?.warm?.[k];
   if (!w) return;
   ex.warm.splice(k, 1);
+  _setDone();
   ex.sets.push({ setNum: ex.sets.length + 1, weight: w.w, reps: w.r, seconds: null, timed: false, perSide: !!ex.unilateral, warmup: true, rir: null, completed: true, timestamp: Date.now() });
   cue('warmup');
   refreshExerciseBlock(exIdx);
@@ -961,6 +1002,7 @@ window.logSet = (exIdx) => {
   };
   ex.dropNext = false;
 
+  _setDone();
   ex.sets.push(setData);
 
   // PR only for real working sets: non-warmup, weighted, rep-based.
@@ -1247,8 +1289,10 @@ window.finishActiveWorkout = (opts) => {
   if (sessionState.edit) return _finishEdit();
 
   clearInterval(timerInterval);
-  const durationMs = Date.now() - startTime;
+  const durationMs = elapsed();
   const durationMinutes = Math.round(durationMs / 60000);
+  // Finished long after the last set: the summary offers the time up to it.
+  const lastMin = !sessionState.past && _lastMs != null && durationMs - _lastMs >= 15 * 60000 ? _minsOf(_lastMs) : null;
 
   sessionState.notes = document.getElementById('session-notes')?.value || '';
   sessionState.totalVolume = computeSessionVolume(sessionState);
@@ -1295,7 +1339,7 @@ window.finishActiveWorkout = (opts) => {
   if (!past) updateStreak();
   checkFirstSession();
 
-  showSessionSummary(sessionState, persisted, xpBefore);
+  showSessionSummary(sessionState, persisted, xpBefore, lastMin);
   closeOverlay();
 };
 
@@ -1420,7 +1464,7 @@ function closeOverlay({ quiet = false } = {}) {
   _clearDraft();
   editingSet   = null;
   sessionState = null;
-  startTime    = null;
+  startTime    = null; _pausedAt = _lastMs = null; _restHeld = false;
   _aside = null; _paintBar();
 
   const overlay = document.getElementById('active-session-overlay');
@@ -1593,7 +1637,12 @@ window.keepChange = () => {
   el.querySelector('button').onclick = () => { const p = planBehind(s.session); p?.lists.forEach((l, i) => l.splice(0, l.length, ...before[i])); if (p?.own) { const o = state.myPlans.find((x) => x.days.some((d) => d.exercises === p.lists[0])); if (o) savePlan(o); } save(); el.remove(); };
 };
 
-function showSessionSummary(session, persisted = true, xpBefore = null) {
+window.sumTime = (date, min, back, btn) => {
+  const box = btn.closest('.session-summary-toast'); if (!replaceWorkout(date, { durationMinutes: min })) return;
+  cue('select'); box.querySelector('.sum-stats b').textContent = min;
+  btn.closest('.sum-time').innerHTML = `<span>Counted as ${min} min.</span><button class="set-link" onclick="sumTime('${date}', ${back}, ${min}, this)">Use ${back} min</button>`;
+};
+function showSessionSummary(session, persisted = true, xpBefore = null, lastMin = null) {
   const vol   = session.totalVolume || 0;
   const sets  = session.exercises.reduce((s, ex) => s + _doneSets(ex), 0);
   const dur   = session.durationMinutes;
@@ -1624,6 +1673,7 @@ function showSessionSummary(session, persisted = true, xpBefore = null) {
   <div><b>${dur}</b><span>min</span></div><div><b>${sets}</b><span>set${sets === 1 ? '' : 's'}</span></div>
   ${vol > 0 ? `<div><b>${formatWeight(vol, false)}</b><span>${weightUnitLabel()}</span></div>` : ''}
 </div>
+${persisted && lastMin ? `<div class="sum-time"><span>Your last set was ${lastMin} min in.</span><button class="set-link" onclick="sumTime('${session.date}', ${lastMin}, ${dur}, this)">Count ${lastMin} min</button></div>` : ''}
 ${prs.length ? `<div class="sum-prs">${prs.map((id) => { const st = (session.exercises.find((e) => e.exId === id)?.sets || []).filter((x) => x.completed && !x.warmup && x.weight > 0).sort((x, y) => (estimateOneRepMax(y.weight, y.reps) || 0) - (estimateOneRepMax(x.weight, x.reps) || 0))[0]; return `<div><span>${EXERCISES[id]?.name || id}</span><b>${st ? `${formatWeight(st.weight)} × ${st.reps}` : ''}</b><em>Record</em>${persisted ? `<button class="sec-link" onclick="shareOpen('lift','${id}')" aria-label="Share ${EXERCISES[id]?.name || 'this record'}">Share</button>` : ''}</div>`; }).join('')}</div>` : ''}
 ${persisted && xpBefore != null ? (() => {
   const G = gamifySummary();

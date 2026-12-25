@@ -11,7 +11,7 @@
 // ═══════════════════════════════════════════
 
 import { EXERCISES, exerciseAvailable, prefOf, calmly, isTimedMove } from '../data/exercises.js';
-import { SLOTS, BASE, coachGoal, RUN_STEPS } from '../data/coach-goals.js';
+import { SLOTS, BASE, coachGoal, RUN_STEPS, RUN_WEEKS } from '../data/coach-goals.js';
 import { estMinutes } from './session-fit.js';
 import { estimateOneRepMax } from './overload.js';
 import { weekSets, TRACKED } from './muscle-progress.js';
@@ -289,6 +289,25 @@ export const runText = ([run, walk, n]) => (n === 1 ? `Jog ${run} min` : `${n} �
 export const runGoal = ([run, walk, n]) => ({ kind: 'intervals', warm: 300, cool: 300, reps: n, work: { sec: run * 60 }, rest: { sec: Math.max(30, walk * 60) } });
 export const runsSince = (cardio, t) => (cardio || []).filter((e) => (e?.activity === 'run' || (!e?.activity && e?.type === 'run')) && new Date(e.date).getTime() >= t);
 
+// ── 10K ─────────────────────────────────────────────────────────────────────
+export const stepsOf = (id) => (id === 'run10k' ? RUN_WEEKS : RUN_STEPS);
+// The first week whose long run is no big jump from the longest one lately.
+export function weekStart(min) { const n = Number(min) || 0; let i = 0; RUN_WEEKS.forEach((w, k) => { if (w.long <= n * 1.1) i = k; }); return i; }
+export const fastText = ([n, on]) => `${n} × ${on} min`;
+export const metresOf = (e) => (Number(e?.distM) > 0 ? Number(e.distM) : (Number(e?.distanceMiles) || 0) * 1609.344);
+export const secsOf = (e) => Number(e?.timeSec) || Number(e?.durationSeconds) || (Number(e?.durationMinutes) || 0) * 60;
+export const farthest = (runs) => (runs || []).reduce((a, e) => (metresOf(e) > (a ? metresOf(a) : 0) ? e : a), null);
+// Which of a week's three runs are done. The long one has to be long; the
+// others are taken as they come, so a run nobody planned still counts.
+export function weekTicks(week, runs) {
+  const left = (runs || []).slice().sort((a, b) => secsOf(b) - secsOf(a)), out = { easy: false, fast: false, long: false };
+  if (left.length && secsOf(left[0]) >= week.long * 54) { out.long = true; left.shift(); }
+  const k = left.findIndex((e) => e.goal?.kind === 'intervals'); if (k >= 0) { out.fast = true; left.splice(k, 1); }
+  if (left.length) { out.easy = true; left.shift(); }
+  if (left.length) out.fast = true;
+  return out;
+}
+
 // ── WHAT IS STORED ──────────────────────────────────────────────────────────
 export function cleanCoach(c) {
   if (!c || typeof c !== 'object' || !coachGoal(c.goal) || !/^my_\d{1,20}$/.test(c.planId) || !Number.isFinite(c.startedAt)) return null;
@@ -297,5 +316,5 @@ export function cleanCoach(c) {
     tests: (Array.isArray(c.tests) ? c.tests : []).filter((x) => Number.isFinite(x?.v) && Number.isFinite(x?.at)).slice(-60).map((x) => ({ v: clamp(x.v, 0, 1000), at: x.at })),
     log: (Array.isArray(c.log) ? c.log : []).filter((x) => x && Number.isFinite(x.week)).slice(-60).map((x) => ({ week: num(x.week, 1, 60, 1), by: x.by === 'all' ? 'all' : num(x.by, -4, 4, 0), text: text(x.text), at: num(x.at, 0, 1e14, 0), ...(x.missed ? { missed: true } : {}) })),
     want: Object.fromEntries(Object.entries(c.want && typeof c.want === 'object' ? c.want : {}).filter(([g, w]) => /^[a-z_]{1,24}$/.test(g) && Number.isFinite(w?.lo) && Number.isFinite(w?.hi)).slice(0, 12).map(([g, w]) => [g, { lo: clamp(w.lo, 0, 40), hi: clamp(w.hi, 0, 40) }])),
-    ...(Number.isFinite(c.step) ? { step: clamp(Math.round(c.step), 0, RUN_STEPS.length - 1), stepAt: num(c.stepAt, 0, 1e14, c.startedAt) } : {}), done: (Array.isArray(c.done) ? c.done : []).filter((x) => /^w\d{1,2}d\d$/.test(x)).slice(0, 400), ...(Number.isFinite(c.back) ? { back: c.back } : {}) };
+    ...(Number.isFinite(c.step) ? { step: clamp(Math.round(c.step), 0, stepsOf(c.goal).length - 1), stepAt: num(c.stepAt, 0, 1e14, c.startedAt) } : {}), done: (Array.isArray(c.done) ? c.done : []).filter((x) => /^w\d{1,2}d\d$/.test(x)).slice(0, 400), ...(Number.isFinite(c.back) ? { back: c.back } : {}) };
 }

@@ -247,6 +247,7 @@ window.adjustToday = (p) => {
   cue('select');
   if (!Object.keys(p).length) p = { minutes: null, items: null, place: null, supersets: true };
   if ('at' in p) { const items = itemsFor(p.at); if (!items) return; p = { ...p, items, place: typeof p.at === 'number' ? state.gymProfiles.find((g) => g.id === p.at).name : LOCATION_PRESETS.find((l) => l.id === p.at).label }; }
+  if ('minutes' in p) p.short = false;   // their own choice of time now
   setTodayMods(p);
   window.refreshCurrentPage?.();
   const b = document.querySelector('#adjust-modal .modal-body');
