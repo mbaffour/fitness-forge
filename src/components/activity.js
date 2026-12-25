@@ -1,327 +1,157 @@
 // ═══════════════════════════════════════════
-//   FITNESS FORGE — Activity Tracker
+//   FITNESS FORGE — Logging an activity already done
+//   One sheet for all of them: what it was, how long, how far and how hard,
+//   and everything else under More, which the Edit sheet in past.js shares.
+//   Runs, walks, hikes, rides, the elliptical and the like go to the cardio
+//   log; swims, rowing, sports and anything named by hand to the activity log.
 // ═══════════════════════════════════════════
 
-import { state, addActivityEntry, removeActivityEntry, localDateStr, distUnitLabel, toDisplayDist, toStoredDist } from '../store.js';
-import { initActivityStackedBar } from './charts.js';
-import { toast } from './ui.js';
+import { state, save, addActivityEntry, addCardioEntry, localDateStr, distUnitLabel, cleanText } from '../store.js';
+import { pastList, mostDone, gearFor, HARD } from '../engine/past.js';
+import { M_PER_MI } from '../engine/run-tracker.js';
+import { parseTime, fmtTime } from '../engine/project500.js';
+import { rateText } from './run-tracker.js';
+import { sheet, toast, dayWord, clockWord } from './ui.js';
+import { cue } from './feedback.js';
 
-const ACTIVITY_TYPES = [
-  { id: 'Walking',       icon: '🚶', met: 3.5 },
-  { id: 'Running',       icon: '🏃', met: 9.8 },
-  { id: 'Cycling',       icon: '🚴', met: 6.8 },
-  { id: 'Soccer',        icon: '⚽', met: 7.0 },
-  { id: 'Basketball',    icon: '🏀', met: 6.5 },
-  { id: 'Swimming',      icon: '🏊', met: 7.0 },
-  { id: 'Weightlifting', icon: '🏋️', met: 3.5 },
-  { id: 'HIIT',          icon: '⚡', met: 8.0 },
-  { id: 'Yoga',          icon: '🧘', met: 2.5 },
-  { id: 'Hiking',        icon: '🥾', met: 5.3 },
-  { id: 'Tennis',        icon: '🎾', met: 7.3 },
-  { id: 'Rowing',        icon: '🚣', met: 7.0 },
-  { id: 'Boxing',        icon: '🥊', met: 8.5 },
-  { id: 'Dancing',       icon: '💃', met: 5.0 },
-  { id: 'Custom',        icon: '🏅', met: 5.0 },
-];
+const esc = (v) => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+export const unitM = () => (distUnitLabel() === 'km' ? 1000 : M_PER_MI);
+export const opt = (l, now) => l.map(([v, t]) => `<option value="${esc(v)}"${v === now ? ' selected' : ''}>${esc(t)}</option>`).join('');
+export const field = (label, inner, cls = '') => `<label class="pa-f${cls}"><span>${label}</span>${inner}</label>`;
 
-const INTENSITY_LEVELS = ['Low','Moderate','High','Max'];
-const INTENSITY_MULS   = { Low: 0.8, Moderate: 1.0, High: 1.2, Max: 1.4 };
-const MET_VALUES = Object.fromEntries(ACTIVITY_TYPES.map(a => [a.id, a.met]));
+// key → which log, the type kept there, what it is called, whether distance is asked for
+const T = [['run', 'c', 'run', 'Run', 1], ['walk', 'c', 'walk', 'Walk', 1], ['ride', 'c', 'bike', 'Ride', 1], ['hike', 'c', 'hike', 'Hike', 1], ['swim', 'a', 'Swimming', 'Swim', 1],
+  ['Soccer', 'a', 'Soccer', 'Soccer'], ['Yoga', 'a', 'Yoga', 'Yoga'], ['Tennis', 'a', 'Tennis', 'Tennis'], ['Basketball', 'a', 'Basketball', 'Basketball'], ['Boxing', 'a', 'Boxing', 'Boxing'], ['Dancing', 'a', 'Dancing', 'Dancing'],
+  ['row', 'a', 'Rowing', 'Row', 1], ['elliptical', 'c', 'elliptical', 'Elliptical', 1], ['jumprope', 'c', 'jumprope', 'Jump rope'], ['HIIT', 'a', 'HIIT', 'HIIT'], ['Weightlifting', 'a', 'Weightlifting', 'Weightlifting'], ['cardio', 'c', 'other', 'Other cardio', 1]]
+  .map(([key, log, type, label, dist]) => ({ key, log, type, label, dist: !!dist }));
+const FOOT = ['run', 'walk', 'hike', 'ride'];
 
-function _todayStr() {
-  return localDateStr();
+// What this person does most comes first, their own named ones among them.
+function choices(list) {
+  const mine = mostDone(list).map((g) => ({ ...(T.find((t) => t.key === g.key) || (g.what === 'Activity' ? null : { key: g.key, log: 'a', type: 'Custom', label: g.what, own: true })), last: g.last })).filter((t) => t.key);
+  return [...mine.slice(0, 24), ...T.filter((t) => !mine.some((m) => m.key === t.key)), { key: '', log: 'a', type: 'Custom', label: 'Something else', own: true, ask: true }];
 }
 
-function _previewCalories(type, durationMin, intensity) {
-  const weight = state.profile?.weight || 154;
-  const wKg = weight * 0.453592;
-  const met = MET_VALUES[type] || 5.0;
-  const mul = INTENSITY_MULS[intensity] || 1.0;
-  return Math.round(met * mul * wKg * (durationMin / 60));
+// ── EVERYTHING THAT IS NOT ASKED FIRST ──────────────────────────────────────
+// [id, what it is, where it is kept, lowest, highest]
+const NUMS = {
+  hr: ['Average heart rate', null, 30, 250], mhr: ['Highest heart rate', 'maxHR', 30, 250], cad: ['Steps a minute', 'cadence', 20, 250],
+  elev: ['Climb', 'elevGainFt', 0, 30000], rpe: ['Effort, 1 to 10', 'rpe', 1, 10], cal: ['Calories', 'calories', 0, 20000],
+};
+const keyFor = (id, log) => (id === 'hr' ? (log === 'c' ? 'avgHR' : 'hr') : NUMS[id][1]);
+const feet = () => (distUnitLabel() === 'km' ? 3.28084 : 1);
+const shows = ({ log, kind }) => (log === 'c' ? ['hr', 'mhr', ...(FOOT.includes(kind) ? ['cad', 'elev'] : []), 'rpe'] : ['hr', 'rpe', 'cal']);
+export function moreHTML(p, w, e = {}) {
+  const put = (id) => { const v = Number(e[keyFor(id, w.log)]); return v > 0 ? Math.round(id === 'elev' ? v / feet() : v) : ''; };
+  const name = (id) => (id === 'elev' ? `Climb (${distUnitLabel() === 'km' ? 'm' : 'ft'})` : id === 'cad' && w.kind === 'ride' ? 'Turns a minute' : NUMS[id][0]);
+  const gear = FOOT.includes(w.kind) && w.log === 'c' ? (state.gear || []).filter((g) => (!g.done || g.id === e.gear) && (g.kind === 'bike') === (w.kind === 'ride')) : [];
+  const places = [['Outdoor', 'Outside'], ...(w.kind === 'ride' ? [] : [['Treadmill', 'Treadmill'], ['Track', 'Track']]), ['Indoor', 'Indoors']];
+  return `${w.log === 'c' && FOOT.includes(w.kind) && !w.tracked ? field('Where', `<select class="input" id="${p}-where">${opt([['', 'Not said'], ...places], places.some(([k]) => k === e.surface) ? e.surface : '')}</select>`) : ''}
+    ${shows(w).map((id) => field(name(id), `<input class="input" id="${p}-${id}" type="number" inputmode="numeric" min="0" value="${put(id)}"${id === 'cal' && !put(id) ? ' placeholder="Worked out"' : ''}>`)).join('')}
+    ${gear.length ? field(w.kind === 'ride' ? 'Bike' : 'Shoes', `<select class="input" id="${p}-gear">${opt([['', 'None'], ...gear.map((g) => [g.id, g.name])], e.gear || '')}</select>`) : ''}
+    ${w.log === 'c' && !w.tracked ? field('Splits, with a space between', `<input class="input" id="${p}-splits" inputmode="text" autocomplete="off" placeholder="8:10 8:05 7:58" value="${(Array.isArray(e.splits) ? e.splits : []).map(Number).filter((v) => v > 0).map((v) => fmtTime(v)).join(' ')}">`, ' is-wide') : ''}
+    ${field('Notes', `<textarea class="input" id="${p}-notes" rows="2" maxlength="500">${esc(e.notes || '')}</textarea>`, ' is-wide')}`;
 }
-
-function _computeWeeklyStats(activityLog) {
-  const sevenDaysAgo = localDateStr(new Date(Date.now() - 6 * 86400000));
-  const today = localDateStr();
-  const recent = activityLog.filter(e => e.date >= sevenDaysAgo && e.date <= today);
-  return {
-    totalMin: recent.reduce((a, e) => a + (e.durationMin || 0), 0),
-    sessions: recent.length,
-    totalCal: recent.reduce((a, e) => a + (e.calories || 0), 0),
-  };
-}
-
-function _computePersonalBests(activityLog) {
-  const bests = {};
-  activityLog.forEach(e => {
-    if (!bests[e.type]) bests[e.type] = { longestMin: 0, mostCalories: 0, bestDistance: 0 };
-    const b = bests[e.type];
-    if ((e.durationMin || 0) > b.longestMin) b.longestMin = e.durationMin;
-    if ((e.calories || 0) > b.mostCalories) b.mostCalories = e.calories;
-    if ((e.distance || 0) > b.bestDistance) b.bestDistance = e.distance;
-  });
-  return bests;
-}
-
-function _renderHeatmap(activityLog) {
-  const dayMap = {};
-  activityLog.forEach(e => {
-    dayMap[e.date] = (dayMap[e.date] || 0) + (e.durationMin || 0);
-  });
-
-  // Pad so each cell sits under its weekday letter; the grid used to start
-  // on whatever weekday was 34 days ago, so S M T W … labelled nothing.
-  const lead = new Date(Date.now() - 34 * 86400000).getDay();
-  const cells = Array.from({ length: lead }, () => `<div class="sleep-cell" style="visibility:hidden"></div>`);
-  for (let i = 34; i >= 0; i--) {
-    const d = new Date(Date.now() - i * 86400000);
-    const key = localDateStr(d);
-    const mins = dayMap[key] || 0;
-    const bg = mins === 0 ? 'var(--bg-3)'
-      : mins <= 30 ? 'color-mix(in srgb, var(--steel) 30%, transparent)'
-      : mins <= 60 ? 'color-mix(in srgb, var(--steel) 70%, transparent)'
-      : 'color-mix(in srgb, var(--fire) 70%, transparent)';
-    cells.push(`<div class="sleep-cell" style="background:${bg}" title="${key}: ${mins} min"></div>`);
+/** What was typed under More, as the fields of an entry; or { bad, id }. */
+export function readMore(p, w) {
+  const out = {}, el = (id) => document.getElementById(`${p}-${id}`);
+  for (const id of shows(w)) {
+    const raw = el(id)?.value.trim(); if (raw === undefined) continue;
+    const [name, , lo, hi] = NUMS[id], v = Number(raw), k = id === 'elev' ? feet() : 1;
+    if (raw !== '' && !(v * k >= lo && v * k <= hi)) return { bad: id === 'elev' ? 'That is more climb than one activity can have.' : `${name.replace(', 1 to 10', '')} goes from ${lo.toLocaleString()} to ${hi.toLocaleString()}.`, id: `${p}-${id}` };
+    out[keyFor(id, w.log)] = raw === '' ? null : Math.round(v * k);
   }
-
-  const DOW = ['S','M','T','W','T','F','S'];
-  return `
-<div>
-  <div style="display:grid;grid-template-columns:repeat(7,1fr);gap:3px;margin-bottom:4px">
-    ${DOW.map(d => `<div style="font-size:12px;text-align:center;color:var(--text-3);font-family:var(--ff-mono)">${d}</div>`).join('')}
-  </div>
-  <div class="sleep-heatmap">${cells.join('')}</div>
-  <div style="display:flex;gap:12px;margin-top:8px;font-size:12px;font-family:var(--ff-mono)">
-    <span style="display:flex;align-items:center;gap:4px"><span style="width:10px;height:10px;border-radius:2px;background:color-mix(in srgb, var(--fire) 70%, transparent);display:inline-block"></span>60+ min</span>
-    <span style="display:flex;align-items:center;gap:4px"><span style="width:10px;height:10px;border-radius:2px;background:color-mix(in srgb, var(--steel) 70%, transparent);display:inline-block"></span>31-60 min</span>
-    <span style="display:flex;align-items:center;gap:4px"><span style="width:10px;height:10px;border-radius:2px;background:color-mix(in srgb, var(--steel) 30%, transparent);display:inline-block"></span>1-30 min</span>
-  </div>
-</div>`;
-}
-
-let _shown = 20;
-window.activityMore = () => { _shown += 60; const el = document.getElementById('page-activity'); if (el) { el.innerHTML = renderActivity(); scheduleActivityCharts(); } };
-function _groupByDate(activityLog) {
-  const groups = {};
-  activityLog.slice(0, _shown).forEach(e => {
-    if (!groups[e.date]) groups[e.date] = [];
-    groups[e.date].push(e);
-  });
-  return groups;
-}
-
-function _getIcon(type) {
-  return ACTIVITY_TYPES.find(a => a.id === type)?.icon || '🏅';
-}
-
-export function renderActivity() {
-  const { activityLog } = state;
-  const today = _todayStr();
-  const weekStats = _computeWeeklyStats(activityLog);
-  const bests = _computePersonalBests(activityLog);
-  const grouped = _groupByDate(activityLog);
-  const bestKeys = Object.keys(bests);
-
-  return `
-<div class="page-header">
-  <div class="label" style="margin-bottom:6px">Lifestyle activity</div>
-  <h1 class="display page-title">Activity</h1>
-  <div class="page-sub">Log any physical activity outside structured training</div>
-</div>
-
-<!-- LOG FORM -->
-<div class="sec-head" style="margin-bottom:12px">Log activity</div>
-<div class="card" style="margin-bottom:24px">
-  <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:12px;margin-bottom:16px">
-    <div>
-      <label class="label">Activity type</label>
-      <select id="act-type" class="form-input" style="width:100%;margin-top:4px" onchange="updateCalPreview()">
-        ${ACTIVITY_TYPES.map(a => `<option value="${a.id}">${a.icon} ${a.id}</option>`).join('')}
-      </select>
-    </div>
-    <div>
-      <label class="label">Duration (min)</label>
-      <input type="number" id="act-dur" class="form-input" placeholder="30" min="1" style="width:100%;margin-top:4px;box-sizing:border-box" oninput="updateCalPreview()">
-    </div>
-    <div>
-      <label class="label">Intensity</label>
-      <select id="act-intensity" class="form-input" style="width:100%;margin-top:4px" onchange="updateCalPreview()">
-        ${INTENSITY_LEVELS.map(l => `<option value="${l}" ${l === 'Moderate' ? 'selected' : ''}>${l}</option>`).join('')}
-      </select>
-    </div>
-    <div>
-      <label class="label">Date</label>
-      <input type="date" id="act-date" aria-label="Date" class="form-input" value="${today}" style="width:100%;margin-top:4px;box-sizing:border-box">
-    </div>
-    <div>
-      <label class="label">Distance (${distUnitLabel()}, optional)</label>
-      <input type="number" id="act-dist" class="form-input" placeholder="${distUnitLabel() === 'km' ? '5.0' : '3.1'}" min="0" step="0.1" style="width:100%;margin-top:4px;box-sizing:border-box">
-    </div>
-    <div>
-      <label class="label">Avg HR bpm (opt.)</label>
-      <input type="number" id="act-hr" class="form-input" placeholder="145" min="40" style="width:100%;margin-top:4px;box-sizing:border-box">
-    </div>
-    <div>
-      <label class="label">Calories (opt. override)</label>
-      <input type="number" id="act-cal" class="form-input" placeholder="Auto: ~${_previewCalories('Walking', 30, 'Moderate')}" min="0" id="act-cal" style="width:100%;margin-top:4px;box-sizing:border-box">
-    </div>
-    <div>
-      <label class="label">Notes (optional)</label>
-      <input type="text" id="act-notes" class="form-input" placeholder="How it went…" style="width:100%;margin-top:4px;box-sizing:border-box">
-    </div>
-  </div>
-  <div style="display:flex;align-items:center;gap:16px">
-    <button class="btn btn-fire" onclick="logActivity()">+ Log Activity</button>
-    <div class="muted fs12" id="cal-preview">≈ ${_previewCalories('Walking', 30, 'Moderate')} calories</div>
-  </div>
-</div>
-
-<!-- WEEKLY SUMMARY -->
-<div class="g4 mb24" style="margin-bottom:24px">
-  <div class="stat s-fire">
-    <div class="label">Active min (7d)</div>
-    <div class="display" style="font-size:24px;margin-top:6px">${weekStats.totalMin}</div>
-  </div>
-  <div class="stat s-steel">
-    <div class="label">Sessions (7d)</div>
-    <div class="display" style="font-size:24px;margin-top:6px">${weekStats.sessions}</div>
-  </div>
-  <div class="stat s-ember">
-    <div class="label">Calories (7d)</div>
-    <div class="display" style="font-size:24px;margin-top:6px">${weekStats.totalCal}</div>
-  </div>
-  <div class="stat ${weekStats.totalMin >= 150 ? 's-green' : 's-fire'}">
-    <div class="label">WHO target</div>
-    <div class="display" style="font-size:20px;margin-top:6px">${weekStats.totalMin}/150m</div>
-  </div>
-</div>
-
-${activityLog.length > 0 ? `
-<!-- RECENT ACTIVITY -->
-<div class="sec-head" style="margin-bottom:12px">Recent activity</div>
-<div class="card" style="margin-bottom:24px">
-  ${Object.entries(grouped).map(([date, entries]) => `
-  <div style="padding:10px 0;border-bottom:1px solid var(--border)">
-    <div class="label" style="margin-bottom:8px;color:var(--text-3)">${date}</div>
-    ${entries.map(e => `
-    <div style="display:flex;align-items:center;justify-content:space-between;padding:6px 0">
-      <div style="display:flex;align-items:center;gap:10px">
-        <span style="font-size:20px">${_getIcon(e.type)}</span>
-        <div>
-          <div style="font-size:14px;font-weight:500">${e.type === 'Custom' && e.notes ? e.notes : e.type}</div>
-          <div class="muted fs11">${e.durationMin}min${e.intensity ? ` · ${e.intensity}` : ''} · ${e.calories} cal${e.distance ? ' · ' + toDisplayDist(e.distance) + ' ' + distUnitLabel() : ''}${e.hr ? ' · ' + e.hr + 'bpm' : ''}${e.type !== 'Custom' && e.notes ? ` · ${e.notes}` : ''}</div>
-        </div>
-      </div>
-      <button class="btn-remove" onclick="deleteActivity(${e.id})" title="Remove">✕</button>
-    </div>`).join('')}
-  </div>`).join('')}
-  ${activityLog.length > _shown ? `<button class="btn btn-secondary w100" style="margin-top:12px" onclick="activityMore()">Show more · ${(activityLog.length - _shown).toLocaleString()} left</button>` : ''}
-</div>
-` : `
-<div class="card tc mb24" style="padding:40px;margin-bottom:24px">
-  <div style="font-size:36px;margin-bottom:12px">🏃</div>
-  <div class="dim fs13">No activity logged yet. Add your first session above.</div>
-</div>
-`}
-
-${activityLog.length >= 2 ? `
-<!-- WEEKLY CHART -->
-<div class="sec-head" style="margin-bottom:12px">Weekly minutes (8 weeks)</div>
-<div class="card mb24" style="margin-bottom:24px">
-  <div class="chart-wrap" style="height:200px"><canvas id="activity-stacked-chart"></canvas></div>
-</div>
-` : ''}
-
-<!-- HEATMAP -->
-<div class="sec-head" style="margin-bottom:12px">Activity heatmap (35 days)</div>
-<div class="card mb24" style="margin-bottom:24px">
-  ${_renderHeatmap(activityLog)}
-</div>
-
-${bestKeys.length > 0 ? `
-<!-- PERSONAL BESTS -->
-<div class="sec-head" style="margin-bottom:12px">Personal bests</div>
-<div class="card" style="margin-bottom:24px;overflow-x:auto">
-  <table class="tbl w100">
-    <thead><tr><th>Activity</th><th>Longest Session</th><th>Most Calories</th><th>Best Distance</th></tr></thead>
-    <tbody>
-      ${bestKeys.map(type => {
-        const b = bests[type];
-        const icon = _getIcon(type);
-        return `<tr>
-          <td>${icon} ${type}</td>
-          <td class="mono fs11">${b.longestMin}min</td>
-          <td class="mono fs11">${b.mostCalories} cal</td>
-          <td class="mono fs11">${b.bestDistance ? toDisplayDist(b.bestDistance) + ' ' + distUnitLabel() : '—'}</td>
-        </tr>`;
-      }).join('')}
-    </tbody>
-  </table>
-</div>
-` : ''}
-`;
-}
-
-export function scheduleActivityCharts() {
-  setTimeout(() => {
-    if (state.activityLog.length >= 2) {
-      initActivityStackedBar('activity-stacked-chart', state.activityLog);
-    }
-  }, 0);
-}
-
-// ── GLOBAL HANDLERS ──
-
-window.updateCalPreview = () => {
-  const type      = document.getElementById('act-type')?.value || 'Walking';
-  const dur       = parseInt(document.getElementById('act-dur')?.value) || 30;
-  const intensity = document.getElementById('act-intensity')?.value || 'Moderate';
-  const cal = _previewCalories(type, dur, intensity);
-  const el = document.getElementById('cal-preview');
-  if (el) el.textContent = `≈ ${cal} calories`;
-  const calInput = document.getElementById('act-cal');
-  if (calInput && !calInput.value) calInput.placeholder = `Auto: ~${cal}`;
-};
-
-window.logActivity = () => {
-  const type      = document.getElementById('act-type')?.value;
-  const durationMin = parseInt(document.getElementById('act-dur')?.value) || 0;
-  const intensity = document.getElementById('act-intensity')?.value || 'Moderate';
-  const date      = document.getElementById('act-date')?.value || _todayStr();
-  const distance  = parseFloat(document.getElementById('act-dist')?.value) || null;
-  const hr        = parseInt(document.getElementById('act-hr')?.value) || null;
-  // Number(), not parseInt(): parseInt('1e3') is 1.
-  const calRaw    = document.getElementById('act-cal')?.value;
-  const calories  = calRaw ? Number(calRaw) : null;
-  const notes     = document.getElementById('act-notes')?.value?.trim() || '';
-
-  // A typed negative is a typo, not a value to quietly store: -20 min passed
-  // the old `!durationMin` check and went straight into the weekly totals.
-  const bad = [['act-dur', durationMin < 1], ['act-dist', distance < 0], ['act-hr', hr < 0], ['act-cal', calories < 0]]
-    .find(([, isBad]) => isBad);
-  if (!type || bad) {
-    const el = document.getElementById(bad ? bad[0] : 'act-dur');
-    el?.classList.add('input-error');
-    setTimeout(() => el?.classList.remove('input-error'), 400);
-    toast(bad && bad[0] !== 'act-dur' ? 'Values cannot be negative.' : 'Enter a duration of at least 1 minute.', { type: 'danger' });
-    return;
+  if (el('where')) out.surface = el('where').value || null;
+  if (el('gear')) out.gear = el('gear').value || null;
+  if (el('splits')) {
+    const bits = el('splits').value.trim().split(/[,\s]+/).filter(Boolean), t = bits.map(parseTime);
+    if (t.length > 60 || t.some((v) => !(v > 0 && v < 86400))) return { bad: 'Write each split as minutes and seconds, like 8:10.', id: `${p}-splits` };
+    out.splits = t;
   }
-
-  const met = MET_VALUES[type] || 5.0;
-  // Stored in miles whatever the display unit (store clamps the range).
-  const distMi = distance ? Math.round(toStoredDist(distance) * 1000) / 1000 : null;
-  addActivityEntry({ type, durationMin, intensity, date, distance: distMi, hr, calories, notes, met });
-  _refreshActivityPage();
-};
-
-window.deleteActivity = (id) => {
-  removeActivityEntry(id);
-  _refreshActivityPage();
-};
-
-function _refreshActivityPage() {
-  const el = document.getElementById('page-activity');
-  if (!el) return;
-  el.innerHTML = renderActivity();
-  scheduleActivityCharts();
+  out.notes = cleanText(el('notes')?.value || '', 500);
+  return out;
 }
+export const hardHTML = (p, now, none = false) => `<select class="input" id="${p}-hard">${opt([...(none ? [['', 'Not said']] : []), ...HARD], now)}</select>`;
+
+// ── THE SHEET ───────────────────────────────────────────────────────────────
+let L = null;     // { list: choices, i, all: every type shown, v: typed or filled in, own: ids touched, more, when }
+const cur = () => L.list[L.i];
+const FEW = 5;
+
+window.logActivity = (key = null) => {
+  if (!document.getElementById('page-past')?.classList.contains('active')) window.navigate?.('past');
+  const list = choices(pastList(state)), at = list.findIndex((t) => t.key === key);
+  L = { list, i: Math.max(0, at), all: at >= FEW, v: { hard: 'Moderate' }, own: new Set(), more: false };
+  fill();
+  sheet({ id: 'act-log', title: 'Log an activity', body: '<div id="la-root"></div>', foot: '<button class="btn btn-fire btn-lg w100" id="la-save" onclick="logActivitySave()"></button>', onClose: () => { L = null; } });
+  draw();
+};
+// The last one like it fills in what has not been typed over.
+function fill() {
+  const t = cur(), x = t.last, e = x?.entry || {}, was = { min: x?.sec ? Math.round(x.sec / 60) : '', dist: x?.distM && t.dist ? +(x.distM / unitM()).toFixed(2) : '', hard: HARD.some(([k]) => k === e.intensity) ? e.intensity : 'Moderate', where: x && !x.tracked ? e.surface || '' : '' };
+  for (const [k, v] of Object.entries(was)) if (!L.own.has(k)) L.v[k] = v;
+}
+function draw() {
+  const t = cur(), v = L.v, today = localDateStr(), n = L.all ? L.list.length : Math.min(L.list.length, Math.max(FEW, L.i + 1));
+  const w = { log: t.log, kind: t.key }, x = t.last;
+  document.getElementById('la-root').innerHTML = `<div class="la-form" oninput="logTouch(event)" onchange="logTouch(event)">
+    <div class="snd-chips" role="group" aria-label="What it was">${L.list.slice(0, n).map((c, i) => `<button class="seg-btn${i === L.i ? ' active' : ''}" aria-pressed="${i === L.i}" onclick="logType(${i})">${esc(c.label)}</button>`).join('')}${n < L.list.length ? '<button class="sec-link la-all" onclick="logTypes()">More kinds</button>' : ''}</div>
+    <div class="pa-form la-main">
+    ${t.ask ? field('What it was', `<input class="input" id="la-name" maxlength="40" value="${esc(v.name || '')}" placeholder="Climbing" enterkeyhint="next">`, ' is-wide') : ''}
+    ${field('Minutes', `<input class="input la-big" id="la-min" type="number" inputmode="decimal" min="1" placeholder="30" value="${esc(v.min)}">`)}
+    ${t.dist ? field(`Distance (${distUnitLabel()})`, `<input class="input la-big" id="la-dist" type="number" inputmode="decimal" min="0" step="0.01" placeholder="Not needed" value="${esc(v.dist)}">`) : ''}</div>
+    <p class="dim fs13 la-pace" id="la-pace"></p>
+    <h3 class="brief-h">How hard it was</h3>
+    <div class="snd-chips la-hard" role="group" aria-label="How hard it was">${HARD.map(([k, l], i) => `<button class="seg-btn${k === v.hard ? ' active' : ''}" aria-pressed="${k === v.hard}" onclick="logHard(${i})">${l}</button>`).join('')}</div>
+    <details class="la-more" ${L.more ? 'open' : ''} ontoggle="logMore(this.open)"><summary><span>More</span><small id="la-when"></small></summary><div class="pa-form">
+      ${field('Day', `<input class="input" id="la-day" type="date" max="${today}" value="${esc(v.day || today)}">`)}${field('Started', `<input class="input" id="la-at" type="time" value="${esc(v.at || '')}">`)}
+      ${FOOT.includes(t.key) ? field('And seconds', `<input class="input" id="la-sec" type="number" inputmode="numeric" min="0" max="59" placeholder="0" value="${esc(v.sec || '')}">`) : ''}
+      ${t.dist ? '' : field(`Distance (${distUnitLabel()})`, `<input class="input" id="la-dist" type="number" inputmode="decimal" min="0" step="0.01" value="${esc(v.dist || '')}">`)}
+      ${moreHTML('la', w, { surface: v.where, gear: gearFor(state.gear, t.key)?.id })}</div></details>
+    <p class="pa-bad" id="la-bad" role="alert"></p></div>`;
+  // What was typed under More stays when the kind is changed.
+  for (const k of L.own) { const el = document.getElementById(`la-${k}`); if (el && v[k] !== undefined) el.value = v[k]; }
+  document.getElementById('la-save').textContent = `Save ${t.ask ? 'it' : t.own || /^[A-Z]{2}/.test(t.label) ? t.label : t.label.toLowerCase()}`;
+  says(x);
+}
+function says(x = cur().last) {
+  const v = L.v, t = cur(), min = Number(v.min) || 0, sec = min * 60 + (Number(v.sec) || 0), m = (Number(v.dist) || 0) * unitM(), filled = x && ['min', 'dist'].some((k) => v[k] && !L.own.has(k));
+  const pace = FOOT.includes(t.key) && m > 0 && sec > 0 ? rateText(t.key, sec / m) : '';
+  document.getElementById('la-pace').textContent = [pace && `That is ${pace}`, filled && `Filled in from last time, ${/^(Today|Yesterday)$/.test(dayWord(x.t)) ? dayWord(x.t).toLowerCase() : dayWord(x.t)}`].filter(Boolean).join('. ');
+  document.getElementById('la-when').textContent = `${dayWord(v.day || localDateStr())}${v.at ? `, ${clockWord(v.at)}` : ''}. Heart rate, notes and the rest`;
+}
+window.logTouch = (ev) => {
+  const k = ev.target?.id?.startsWith('la-') ? ev.target.id.slice(3) : ''; if (!k || !L) return;
+  L.v[k] = ev.target.value; L.own.add(k); document.getElementById('la-bad').textContent = ''; says();
+};
+window.logType = (i) => { if (!L?.list[i]) return; L.i = i; if (!cur().dist) for (const k of ['dist', 'sec']) { L.own.delete(k); delete L.v[k]; } fill(); cue('select'); draw(); document.querySelector('#la-root .seg-btn.active')?.focus({ preventScroll: true }); if (cur().ask) document.getElementById('la-name').focus(); };
+window.logTypes = () => { L.all = true; draw(); document.querySelectorAll('#la-root .snd-chips:first-child .seg-btn')[FEW]?.focus({ preventScroll: true }); };
+window.logHard = (i) => { L.v.hard = HARD[i][0]; L.own.add('hard'); cue('select'); document.querySelectorAll('.la-hard .seg-btn').forEach((b, k) => { b.classList.toggle('active', k === i); b.setAttribute('aria-pressed', k === i); }); };
+window.logMore = (on) => { if (L) L.more = on; };
+
+window.logActivitySave = () => {
+  const t = cur(), v = L.v, today = localDateStr(), now = Date.now();
+  const bad = (text, id) => { const el = document.getElementById(id); if (el?.closest('details')) el.closest('details').open = true; document.getElementById('la-bad').textContent = text; el?.focus(); cue('error'); };
+  const name = t.ask ? cleanText(v.name || '', 40).trim() : t.label, min = Number(v.min), day = v.day || today, extra = Number(v.sec) || 0, distM = (Number(v.dist) || 0) * unitM();
+  if (!name) return bad('Say what it was.', 'la-name');
+  if (!(min >= 0 && min * 60 + extra > 0 && min <= 1440)) return bad('Enter how many minutes it took, up to 24 hours.', 'la-min');
+  if (!(distM >= 0 && distM <= 1.6e6)) return bad(distM < 0 ? 'A distance cannot be less than nothing.' : 'That distance is too long for one activity.', 'la-dist');
+  if (!(extra >= 0 && extra < 60)) return bad('Seconds go from 0 to 59.', 'la-sec');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || day > today || day < '1990-01-01') return bad('Pick a day up to today.', 'la-day');
+  const more = readMore('la', { log: t.log, kind: t.key }); if (more.bad) return bad(more.bad, more.id);
+  const at = /^\d{2}:\d{2}$/.test(v.at || '') ? new Date(`${day}T${v.at}`).getTime() : null, miles = distM ? Math.round((distM / M_PER_MI) * 1000) / 1000 : null;
+  if (at > now) return bad('That time has not come yet.', 'la-at');
+  const key = t.log === 'a' ? 'activityLog' : 'cardioLog', had = new Set(state[key]);
+  // Fields nobody filled in are left out, as they always were.
+  const said = Object.fromEntries(Object.entries(more).filter(([k, x]) => k === 'notes' || k === 'gear' || (x !== null && x !== undefined && (!Array.isArray(x) || x.length))));
+  if (t.log === 'a') {
+    addActivityEntry({ type: t.type, durationMin: Math.max(1, Math.round(min)), intensity: v.hard, date: day, distance: miles, hr: null, calories: null, ...said, source: 'manual', ...(at ? { start: at } : {}), notes: t.type === 'Custom' ? [name.replace(/ · /g, ' '), more.notes].filter(Boolean).join(' · ') : more.notes });
+  } else {
+    const sec = Math.round(min * 60 + extra), when = at ?? (day === today ? now : new Date(`${day}T12:00`).getTime());
+    addCardioEntry({ date: new Date(when).toISOString(), type: t.type, ...(FOOT.includes(t.key) ? { activity: t.key } : {}), distanceMiles: miles, ...(distM ? { distM: Math.round(distM * 10) / 10 } : {}), durationMinutes: sec / 60, durationSeconds: sec, timeSec: sec, avgHR: null, ...said, intensity: v.hard, source: 'manual' });
+    state.cardioLog.sort((a, b) => (Date.parse(b?.date) || 0) - (Date.parse(a?.date) || 0)); save();
+  }
+  const added = state[key].find((e) => !had.has(e));
+  window.closeSheet('act-log'); cue('setDone'); window.refreshCurrentPage?.();
+  toast(`${name} saved`, { type: 'green', action: { label: 'Undo', fn: () => { state[key] = state[key].filter((e) => e !== added); save(); window.refreshCurrentPage?.(); } } });
+};

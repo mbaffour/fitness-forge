@@ -7,7 +7,7 @@
 // a time, or an open run — and how it is measured: phone GPS outdoors, laps on
 // a track, or a treadmill's belt speed. Start, and it shows distance, time and
 // pace live, calls out splits, stops at the goal with the exact crossing time,
-// and saves the run to the Cardio log with its splits and route. A run can be
+// and saves the run to the cardio log with its splits and route. A run can be
 // shown on an OpenStreetMap map (opt-in: the tiles are third-party requests)
 // and exported as GPX or TCX for Strava, Garmin Connect and the like.
 //
@@ -19,9 +19,9 @@
 import { state, save, addCardioEntry, distUnitLabel, localDateStr } from '../store.js';
 import * as T from '../engine/run-tracker.js';
 import { fmtTime, parseTime } from '../engine/project500.js';
-import { pageHeader, segGroup, sectionHead, toast, tickMask } from './ui.js';
+import { pageHeader, segGroup, sectionHead, toast, tickMask, spanWord } from './ui.js';
 import { routeOf, loadRoutes, shelveRoutes } from './vault.js';
-import { routeAt } from '../engine/past.js';
+import { routeAt, hardWord } from '../engine/past.js';
 import { openPicture, deliver, shade, heading, numbers } from './photo-share.js';
 import { initRouteChart } from './charts.js';
 import { cue, acquireWakeLock, releaseWakeLock, reducedMotion } from './feedback.js';
@@ -98,7 +98,7 @@ let META = null;          // { cfg snapshot, best, target secPerM, startedISO, s
 let PHASE = 'setup';      // setup | locating | countdown | running | done
 let GPS = { watch: null, acc: null, err: null, fixes: 0 };
 let _iv = null, _cdEnd = 0, _lastDraft = 0;
-let VIEW = null;          // the saved activity open on Past activities
+let VIEW = null;          // the saved activity open on Activities
 const DRAFT = 'fitness_forge_active_run';
 
 function saveDraft(force = false) {
@@ -259,7 +259,7 @@ function rootHTML() {
 }
 function render() { const el = document.getElementById('rt-root'); if (el) el.innerHTML = rootHTML(); paint(); mountMaps(); }
 export function scheduleRunPage() { setTimeout(() => { mini(null); paint(); mountMaps(); }, 0); }
-// The saved activity open on Past activities, which its picture and export are of.
+// The saved activity open on Activities, which its picture and export are of.
 export const showEntry = (e) => { VIEW = e; };
 const viewEntry = () => (document.getElementById('page-past')?.classList.contains('active') ? VIEW : null);
 // A change to the setup or the map setting shows on whichever page it was made.
@@ -309,7 +309,7 @@ function setupHTML() {
 </div>
 ${Object.keys(B).length ? `${sectionHead('Your bests')}<div class="card rt-bests">${Object.entries(B).map(([k, b]) => { const [id, src, a] = k.split(':'); const A = T.activityOf(a || 'run'); return `<div><span class="label">${A.icon} ${esc(T.ALL_DISTANCES.find((d) => d.id === id)?.label || id)} · ${srcLabel(src)}</span><b class="mono">${fmtTime(b.sec)}</b></div>`; }).join('')}</div>` : ''}
 ${recent.length ? `${sectionHead('Recent')}<div class="card rt-recent">${recent.map((e) => `<button class="rt-recent-row" onclick="pastOpen('c', ${Number(e.id) || 0})"><span>${T.activityOf(actOfEntry(e)).icon} ${esc(new Date(e.date).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' }))}</span><span class="mono">${fmtDist(entryDistM(e))} ${u()}</span><span class="mono">${fmtTime(e.timeSec)}</span><span class="muted fs11">${srcLabel(e.source)}</span></button>`).join('')}</div>` : ''}
-<button class="btn btn-secondary w100" onclick="navigate('past')">All past activities and their map</button>`;
+<button class="btn btn-secondary w100" onclick="navigate('past')">All your activities and their map</button>`;
 }
 
 function ivHTML(c) {
@@ -329,18 +329,18 @@ window.rtIv = (k, v) => {
   c.iv = T.cleanIntervals(g); save(); cue('select'); redraw();
 };
 
-// The tracker in short, for Past activities: pick, press, go. It uses the last
+// The tracker in short, for Activities: pick, press, go. It uses the last
 // setup, and says what that is.
 export function startCardHTML() {
   if (PHASE !== 'setup' && !(PHASE === 'done' && META?.saved)) {
     const a = T.activityOf(META?.activity || 'run').label, over = PHASE === 'done';
-    return `<section class="card pa-start"><div class="card-head"><h2>${over ? `${a} finished, not saved yet` : `${a} in progress`}</h2></div><button class="btn btn-fire btn-lg w100" onclick="navigate('run')">${over ? 'Save it' : 'Back to it'}</button></section>`;
+    return `<section class="card pa-start"><div class="card-head"><h2>${over ? `${a} finished, not saved yet` : `${a} in progress`}</h2></div><button class="btn btn-fire btn-lg w100" onclick="navigate('run')">${over ? 'Save it' : 'Back to it'}</button><button class="btn btn-secondary btn-lg w100" onclick="logActivity()">Log an activity</button></section>`;
   }
   const c = cfg(), goal = goalOf(c), act = T.activityOf(c.activity), how = { gps: 'GPS', track: `Laps of ${c.lapM} m`, treadmill: `Treadmill at ${fromMps(c.speed)} ${speedUnit()}` }[c.source];
   return `<section class="card pa-start"><div class="card-head"><h2>Start one now</h2><button class="sec-link" onclick="navigate('run')">Change goal</button></div>
   <div class="snd-chips" role="group" aria-label="Activity">${T.ACTIVITIES.map((a) => `<button class="seg-btn${a.id === c.activity ? ' active' : ''}" aria-pressed="${a.id === c.activity}" onclick="rtSet('activity','${a.id}')">${a.label}</button>`).join('')}</div>
-  <button class="btn btn-fire btn-lg w100" onclick="rtQuick()">Start ${esc(goal.kind === 'open' ? goalLabel(goal, c.activity).toLowerCase() : `${goalLabel(goal)} ${act.label.toLowerCase()}`)}</button>
-  <p class="dim fs13">${how}${c.source === 'gps' ? '. Keep the screen on while you are out' : ''}</p></section>`;
+  <p class="dim fs13">${how}${c.source === 'gps' ? '. Keep the screen on while you are out' : ''}</p>
+  <div class="pa-two"><button class="btn btn-fire btn-lg" onclick="rtQuick()">Start ${esc(goal.kind === 'open' ? goalLabel(goal, c.activity).toLowerCase() : `${goalLabel(goal)} ${act.label.toLowerCase()}`)}</button><button class="btn btn-secondary btn-lg" onclick="logActivity()">Log an activity</button></div></section>`;
 }
 const entryDistM = (e) => (Number(e.distM) > 0 ? Number(e.distM) : (Number(e.distanceMiles) || 0) * MI);
 const srcLabel = (s) => (s === 'gps' ? 'GPS' : s === 'track' ? 'track' : 'treadmill');
@@ -442,7 +442,7 @@ function splitsHTML(run) {
   const best = Math.min(...st);
   // Mark the fastest split — once, and only when the splits actually differ.
   const bi = st.some((x) => x !== best) ? st.indexOf(best) : -1;
-  return `<div class="label">Splits · ${run.source === 'track' ? `per ${run.lapM} m lap` : `every ${fmtDist(run.splitM, run.splitM % unitM() ? 2 : 0)} ${u()}`}</div>${st.map((s, i) => `<div class="rt-split ${i === bi ? 'is-best' : ''}"><span class="mono">${i + 1}</span><span class="mono">${fmtTime(s)}</span><span class="mono muted">${fmtTime(run.splits[i].e)}</span><i style="width:${Math.min(100, (best / s) * 100).toFixed(0)}%"></i></div>`).join('')}`;
+  return `<div class="label">Splits${!run.splitM ? '' : run.source === 'track' ? ` · per ${run.lapM} m lap` : ` · every ${fmtDist(run.splitM, run.splitM % unitM() ? 2 : 0)} ${u()}`}</div>${st.map((s, i) => `<div class="rt-split ${i === bi ? 'is-best' : ''}"><span class="mono">${i + 1}</span><span class="mono">${fmtTime(s)}</span><span class="mono muted">${fmtTime(run.splits[i].e)}</span><i style="width:${Math.min(100, (best / s) * 100).toFixed(0)}%"></i></div>`).join('')}`;
 }
 
 // Each rep with its time and pace, the quickest marked when they differ.
@@ -497,7 +497,7 @@ function doneHTML() {
   <label class="rt-field rt-wide">Notes<input id="rt-notes" class="p5-in" maxlength="300" placeholder="Route, weather, how it felt"></label>
   ${p500 ? `<label class="p5-check"><input type="checkbox" id="rt-p500" checked> Record as my Project 500 2-mile result${RUN.source === 'gps' ? ' (GPS-measured — an estimate, not an official course)' : ''}</label>` : ''}
   <div class="p5-btns"><button class="btn btn-fire" onclick="rtSave()">Save ${T.activityOf(RUN.activity || 'run').label.toLowerCase()}</button><button class="btn btn-danger btn-sm" data-hold="rtDiscard" data-hold-ask="Discard without saving?" data-hold-yes="Discard">Hold to discard</button></div>`}
-  ${META.saved ? '<div class="p5-btns"><button class="btn btn-fire" onclick="rtAgain()">Run again</button><button class="btn btn-ghost" onclick="navigate(\'past\')">Past activities</button></div>' : ''}
+  ${META.saved ? '<div class="p5-btns"><button class="btn btn-fire" onclick="rtAgain()">Run again</button><button class="btn btn-ghost" onclick="navigate(\'past\')">All activities</button></div>' : ''}
   ${exportHTML(RUN.source === 'gps' && RUN.route.length > 1)}
 </div>`;
 }
@@ -514,7 +514,7 @@ function calHTML() {
 </div>`;
 }
 
-// A saved activity from Past activities (one row of engine/past.js): what was
+// A saved activity from Activities (one row of engine/past.js): what was
 // recorded for it, whether it was tracked here, imported or typed in.
 export function viewHTML(x) {
   const e = x.entry, { distM, sec } = x, act = x.kind;
@@ -527,12 +527,12 @@ export function viewHTML(x) {
   return `
 <div class="card rt-done">
   <div class="label">${esc(e.title ? x.name : goal.kind === 'open' ? x.name : `${goalLabel(goal, act)} ${x.name.toLowerCase()}`)}${x.tracked ? ` · ${srcLabel(e.source)}` : ''} · ${esc(new Date(x.t).toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric', ...(x.timed ? { hour: 'numeric', minute: '2-digit' } : {}) }))}${e.calibrated ? ' · matched to the machine' : ''}</div>
-  <div class="rt-done-time mono">${sec ? (x.tracked ? fmtTime(sec) : `${Math.round(sec / 60)} min`) : '—'}</div>
+  <div class="rt-done-time mono">${sec ? (x.exact ? fmtTime(sec) : spanWord(sec / 60)) : '—'}</div>
   <div class="rt-stats">
     ${stat('Distance', distM && `${fmtDist(distM)} ${u()}`)}${feet && distM && sec ? stat('Avg pace', fmtPace(sec / distM)) + stat('Avg speed', `${fromMps(distM / sec).toFixed(1)} ${speedUnit()}`) : ''}
-    ${stat('Climb', climb >= 1 && climbTxt(climb))}${stat('Stopped', Number(e.stopSec) > 0 && fmtTime(Number(e.stopSec)))}${stat('Avg heart rate', n(e.avgHR || e.hr) && `${n(e.avgHR || e.hr)} bpm`)}${stat('Energy', n(e.calories) && `${n(e.calories)} kcal`)}${stat(act === 'ride' ? 'Bike' : 'Shoes', gearName(e.gear))}${stat('Effort', ['Low', 'Moderate', 'High', 'Max'].includes(e.intensity) && e.intensity)}
+    ${stat('Climb', climb >= 1 && climbTxt(climb))}${stat('Stopped', Number(e.stopSec) > 0 && fmtTime(Number(e.stopSec)))}${stat('Avg heart rate', n(e.avgHR || e.hr) && `${n(e.avgHR || e.hr)} bpm`)}${stat('Max heart rate', n(e.maxHR) && `${n(e.maxHR)} bpm`)}${stat('Cadence', n(e.cadence) && `${n(e.cadence)} a minute`)}${stat('Energy', n(e.calories) && `${n(e.calories)} kcal`)}${stat(act === 'ride' ? 'Bike' : 'Shoes', gearName(e.gear))}${stat('How hard', hardWord(e.intensity))}${stat('Effort', n(e.rpe) && `${Math.min(10, n(e.rpe))} of 10`)}${stat('Where', !x.tracked && feet && ['Outdoor', 'Treadmill', 'Track', 'Indoor'].includes(e.surface) && e.surface)}
   </div>
-  ${route.length > 1 ? mapBlock([route], x.name) : `<p class="muted fs12">${e.source === 'gps' ? (e.routeKept ? 'Its map is not on this device.' : 'Its map was not kept. If it is on Strava or in a GPX file, importing that adds the map back.') : `No map: ${e.source === 'treadmill' ? 'this was on a treadmill' : e.source === 'track' ? 'this was counted in laps' : 'only activities recorded with GPS have one'}.`}</p>`}
+  ${route.length > 1 ? mapBlock([route], x.name) : !x.tracked ? '' : `<p class="muted fs12">${e.source === 'gps' ? (e.routeKept ? 'Its map is not on this device.' : 'Its map was not kept. If it is on Strava or in a GPX file, importing that adds the map back.') : `No map: ${e.source === 'treadmill' ? 'this was on a treadmill' : e.source === 'track' ? 'this was counted in laps' : 'only activities recorded with GPS have one'}.`}</p>`}
   ${chartsHTML(route, act)}
   ${reps.length ? `<div class="rt-splits">${repsHTML(reps, act, goal.chase)}</div>` : splits.length ? `<div class="rt-splits">${splitsHTML({ source: e.source, splitM, lapM: splitM, splits })}</div>` : ''}
   ${e.notes ? `<p class="fs13">${esc(e.notes)}</p>` : ''}

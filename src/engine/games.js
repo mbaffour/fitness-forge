@@ -150,7 +150,7 @@ export const SQUARES = [
   ['food', 'Log food on 3 days', 'On the Nutrition page.', (f) => f.foodDays >= 3],
   ['weigh', 'Weigh in', 'Or measure anything, on Body & Metrics.', (f) => f.measured],
   ['carry', 'Hold or carry', 'A plank, a hang, a farmer’s carry.', (f) => f.hold],
-  ['sport', 'Play a sport', 'Anything you logged under Activity.', (f) => f.sport],
+  ['sport', 'Play a sport', 'Soccer, a swim, yoga: anything of the kind you logged under Activities.', (f) => f.sport],
 ];
 const CENTRE = ['game', 'Play a game', 'The deck, the dice or a sealed workout.', (f) => f.game];
 export const LINES = [[0, 1, 2], [3, 4, 5], [6, 7, 8], [0, 3, 6], [1, 4, 7], [2, 5, 8], [0, 4, 8], [2, 4, 6]];
