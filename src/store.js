@@ -1445,7 +1445,7 @@ export function removeActivityEntry(id) {
   save();
 }
 
-function _calcActivityCalories(entry) {
+export function _calcActivityCalories(entry) {
   const met    = _MET_VALUES[entry.type] || 5.0;
   const intMul = _INTENSITY_MUL[entry.intensity] || 1.0;
   const weightLbs = state.profile?.weight || 154;

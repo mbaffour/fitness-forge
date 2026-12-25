@@ -1,15 +1,18 @@
 // ═══════════════════════════════════════════
-//   FITNESS FORGE — Log → Past activities
-//   Start one, and look back at every one: a map of everywhere you have been,
-//   and a list of runs, walks, hikes, rides and sports, each opening on its own
+//   FITNESS FORGE — Log → Activities
+//   Start one or log one, and look back at every one: the minutes this week, a
+//   map of everywhere you have been, distance by week, bests, and a list of runs, walks, hikes, rides and sports, each opening on its own
 //   map, splits and export. The tracker itself, the map and the numbers are
 //   run-tracker.js; routes past the newest twenty come from vault.js.
 // ═══════════════════════════════════════════
-import { state, save, distUnitLabel, cleanText, localDateStr } from '../store.js';
-import { pastList, byMonth, areasOf, KINDS, cleanGear, gearDist, scaleRoute } from '../engine/past.js';
+import { state, save, distUnitLabel, cleanText, localDateStr, _calcActivityCalories } from '../store.js';
+import { pastList, byMonth, byWeek, mostDone, bestsOf, areasOf, KINDS, HARD, hardWord, cleanGear, gearDist, scaleRoute } from '../engine/past.js';
 import { splitsOf } from '../engine/health-import.js';
-import { simplify, fitRoutes, M_PER_MI } from '../engine/run-tracker.js';
-import { pageHeader, icon, toast, sheet } from './ui.js';
+import { simplify, fitRoutes, bests, ALL_DISTANCES, activityOf, M_PER_MI } from '../engine/run-tracker.js';
+import { trainingWeek } from '../engine/gamify.js';
+import { initDistanceChart } from './charts.js';
+import { unitM as U, opt, field, moreHTML, readMore, hardHTML } from './activity.js';
+import { pageHeader, icon, toast, sheet, dayWord, spanWord } from './ui.js';
 import { loadRoutes, routeOf, routesReady, dropRoute, putRoutes } from './vault.js';
 import { startCardHTML, viewHTML, mapBlock, mountMaps, showEntry, rateText } from './run-tracker.js';
 import { fmtTime, parseTime } from '../engine/project500.js';
@@ -17,13 +20,13 @@ import { cue } from './feedback.js';
 
 const esc = (v) => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const PAGE = 40;
-let _kind = 'all', _shown = PAGE, _area = 0, _open = null, _next = null, _from = 'list', _y = 0;
+const MANY = 9;                    // kinds with a chip of their own
+let _keys = ['all'], _weeks = null, _best = false, _kind = 'all', _shown = PAGE, _area = 0, _open = null, _next = null, _from = 'list', _y = 0;
 const on = () => !!document.getElementById('page-past')?.classList.contains('active');
 const dist = (m, dp = 2) => `${(m / (distUnitLabel() === 'km' ? 1000 : M_PER_MI)).toFixed(dp)} ${distUnitLabel()}`;
 const whole = (m) => dist(m, m / M_PER_MI >= 100 ? 0 : 1);
-const day = (t, o) => new Date(t).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric', ...(new Date(t).getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }), ...o });
-const ICON = { run: '🏃', walk: '🚶', hike: '🥾', ride: '🚴', Swim: '🏊', Row: '🚣', Soccer: '⚽', Basketball: '🏀', Tennis: '🎾', Boxing: '🥊', Dancing: '💃', Yoga: '🧘', HIIT: '⚡', Weightlifting: '🏋️' };
-const iconOf = (x) => ICON[x.kind] || (Object.hasOwn(ICON, x.name) ? ICON[x.name] : '⚡');
+const ICON = { run: '🏃', walk: '🚶', hike: '🥾', ride: '🚴', swim: '🏊', row: '🚣', Soccer: '⚽', Basketball: '🏀', Tennis: '🎾', Boxing: '🥊', Dancing: '💃', Yoga: '🧘', HIIT: '⚡', Weightlifting: '🏋️' };
+const iconOf = (x) => (Object.hasOwn(ICON, x.key) ? ICON[x.key] : '⚡');
 
 // A route a few pixels wide needs few points, and is asked for on every draw.
 const _small = new WeakMap();
@@ -32,8 +35,8 @@ function thumb(x) {
   const r = routeOf(x.entry), P = r && fitRoutes([small(r)], 6, 6, 40, 40)[0];
   return `<span class="pa-pic" aria-hidden="true">${P ? `<svg viewBox="0 0 52 52"><path d="${P.map(([a, b], i) => `${i ? 'L' : 'M'}${a.toFixed(1)} ${b.toFixed(1)}`).join(' ')}"/></svg>` : iconOf(x)}</span>`;
 }
-const rowHTML = (x) => `<button class="ex-row" onclick="pastOpen('${x.log}', ${x.id})">${thumb(x)}<span class="ex-row-main"><span class="ex-row-name">${esc(x.name)}</span><span class="ex-row-sub">${day(x.t)}</span></span>
-  <span class="ex-row-n">${x.distM ? `<b>${dist(x.distM)}</b><br>` : ''}${x.sec ? (x.tracked ? fmtTime(x.sec) : `${Math.round(x.sec / 60)} min`) : ''}${x.distM && x.sec && x.kind !== 'other' ? ` · ${rateText(x.kind, x.sec / x.distM)}` : ''}</span></button>`;
+const rowHTML = (x) => `<button class="ex-row" onclick="pastOpen('${x.log}', ${x.id})">${thumb(x)}<span class="ex-row-main"><span class="ex-row-name">${esc(x.name)}</span><span class="ex-row-sub">${dayWord(x.t)}${x.log === 'a' && hardWord(x.entry.intensity) ? ` · ${hardWord(x.entry.intensity)}` : ''}</span></span>
+  <span class="ex-row-n">${x.distM ? `<b>${dist(x.distM)}</b><br>` : ''}${x.sec ? (x.exact ? fmtTime(x.sec) : spanWord(x.sec / 60)) : ''}${x.distM && x.sec && x.kind !== 'other' ? ` · ${rateText(x.kind, x.sec / x.distM)}` : ''}</span></button>`;
 
 export function renderPast() {
   // Opening the page from elsewhere starts at the list, unless one was asked for.
@@ -44,27 +47,45 @@ export function renderPast() {
   if (one) return `<div id="past-root">${detailHTML(one)}</div>`;
   _open = null;
   const m = all.reduce((a, x) => a + x.distM, 0);
-  return `${pageHeader('Past activities', { sub: all.length ? `${all.length.toLocaleString()} ${all.length === 1 ? 'activity' : 'activities'}${m ? `, ${whole(m)}` : ''}` : 'Runs, walks, hikes, rides and sports' })}
-<div id="past-root">${startCardHTML()}${listHTML(all)}${gearHTML()}</div>`;
+  return `${pageHeader('Activities', { sub: all.length ? `${all.length.toLocaleString()} ${all.length === 1 ? 'activity' : 'activities'}${m ? `, ${whole(m)}` : ''}` : 'Runs, walks, hikes, rides and sports' })}
+<div id="past-root">${startCardHTML()}${weekHTML(all)}${listHTML(all)}${gearHTML()}${all.length ? '<button class="set-link pa-del" onclick="openImportDialog()">Import from other apps</button>' : ''}</div>`;
 }
 function redraw() {
   const el = document.getElementById('page-past'); if (!el) return;
-  el.innerHTML = renderPast(); mountMaps();
+  el.innerHTML = renderPast(); mount();
 }
-export const schedulePast = () => setTimeout(() => { mountMaps(); }, 0);
+export const schedulePast = () => setTimeout(mount, 0);
 window.pastRedraw = () => { if (!on()) return false; redraw(); return true; };
 
 function listHTML(all) {
-  if (!all.length) return `<section class="card empty-next"><p>Nothing here yet. Record one above and it is kept here with its map, or bring in what you have already done from Apple Health or Strava.</p><button class="btn btn-secondary" onclick="openImportDialog()">Import from other apps</button></section>`;
-  const kinds = KINDS.filter(([k]) => all.some((x) => x.kind === k));
-  if (_kind !== 'all' && !kinds.some(([k]) => k === _kind)) _kind = 'all';
-  const list = _kind === 'all' ? all : all.filter((x) => x.kind === _kind), shown = list.slice(0, _shown);
+  if (!all.length) return `<section class="card empty-next"><p>Everything you do outside lifting is kept here, from a run with its map to a game of soccer. What you have already done can come from Apple Health or Strava.</p><button class="btn btn-secondary" onclick="openImportDialog()">Import from other apps</button></section>`;
+  // The things done most have a chip each; the rest share one.
+  const did = mostDone(all), top = did.length > MANY ? did.slice(0, MANY - 1) : did; _keys = ['all', ...top.map((g) => g.key), ...(did.length > MANY ? ['rest'] : [])];
+  if (!_keys.includes(_kind)) _kind = 'all';
+  const list = _kind === 'all' ? all : all.filter((x) => (_kind === 'rest' ? !_keys.includes(x.key) : x.key === _kind)), shown = list.slice(0, _shown);
   const months = byMonth(list), upto = byMonth(shown);
-  return `${kinds.length > 1 ? `<div class="snd-chips pa-kinds" role="group" aria-label="Show">${[['all', 'All'], ...kinds].map(([k, l]) => `<button class="seg-btn${k === _kind ? ' active' : ''}" aria-pressed="${k === _kind}" onclick="pastKind('${k}')">${l}</button>`).join('')}</div>` : ''}
-${mapHTML(list)}
-${upto.map((g, i) => `<div class="card-head pa-month"><h2>${new Date(g.t).toLocaleDateString([], { month: 'long', year: 'numeric' })}</h2><span>${months[i].items.length}${months[i].distM ? `, ${whole(months[i].distM)}` : ''}</span></div><section class="card pa-list">${g.items.map(rowHTML).join('')}</section>`).join('')}
+  return `${did.length > 1 ? `<div class="snd-chips pa-kinds" role="group" aria-label="Show">${_keys.map((k, i) => `<button class="seg-btn${k === _kind ? ' active' : ''}" aria-pressed="${k === _kind}" onclick="pastKind(${i})">${k === 'all' ? 'All' : k === 'rest' ? 'Other' : esc(top[i - 1].what)}</button>`).join('')}</div>` : ''}
+${mapHTML(list)}${distHTML(list)}${bestHTML(list)}
+${upto.map((g, i) => `<div class="card-head pa-month"><h2>${new Date(g.t).toLocaleDateString([], { month: 'long', year: 'numeric' })}</h2><span>${months[i].items.length} ${months[i].items.length === 1 ? 'activity' : 'activities'}${months[i].distM ? `, ${whole(months[i].distM)}` : ''}</span></div><section class="card pa-list">${g.items.map(rowHTML).join('')}</section>`).join('')}
 ${list.length > _shown ? `<button class="btn btn-secondary w100" onclick="pastMore()">Show more, ${(list.length - _shown).toLocaleString()} left</button>` : ''}`;
 }
+// Minutes of anything, lifting too: the number Today and Analytics use.
+function weekHTML(all) {
+  const m = trainingWeek().moveMin; if (!all.length && !m) return '';
+  return `<section class="card pa-week"><p><b>${m.toLocaleString()}</b> ${m < 150 ? 'of 150 minutes' : m === 1 ? 'minute' : 'minutes'} this week</p><span class="pa-bar" aria-hidden="true"><i style="width:${Math.min(100, m / 1.5).toFixed(1)}%"></i></span><p class="dim fs13">Lifting counts too. 150 active minutes a week is the usual advice for adults.</p></section>`;
+}
+function distHTML(list) {
+  _weeks = byWeek(list); if (_weeks.reduce((a, w) => a + w.count, 0) < 3) { _weeks = null; return ''; }
+  return `<section class="card pa-far"><div class="card-head"><h2>Distance by week</h2></div><div class="chart-wrap"><canvas id="past-weeks" role="img" aria-label="Distance in each of the last ${_weeks.length} weeks"></canvas></div></section>`;
+}
+function mount() { mountMaps(); if (_weeks && document.getElementById('past-weeks')) initDistanceChart('past-weeks', _weeks, { toUnit: (m) => m / U(), unit: distUnitLabel() }); }
+function bestHTML(list) {
+  const fast = Object.entries(bests(list.filter((x) => x.log === 'c').map((x) => x.entry))).map(([k, b]) => { const [id, src, act] = k.split(':'), x = list.find((o) => o.log === 'c' && o.id === Number(b.id)); return x && { x, l: `Fastest ${ALL_DISTANCES.find((d) => d.id === id)?.label || id}${act ? `, ${activityOf(act).label.toLowerCase()}` : ''}`, by: { track: 'On a track', treadmill: 'On a treadmill' }[src] || 'By GPS', v: fmtTime(b.sec) }; }).filter(Boolean);
+  const top = bestsOf(list).slice(0, 8).flatMap((g) => [g.far && { x: g.far, l: `${g.what}, farthest`, v: dist(g.far.distM) }, g.long && { x: g.long, l: `${g.what}, longest`, v: g.long.exact ? fmtTime(g.long.sec) : spanWord(g.long.sec / 60) }]).filter(Boolean);
+  const rows = [...fast, ...top]; if (!rows.length) return '';
+  return `<details class="card list-card hist-m pa-best" ${_best ? 'open' : ''} ontoggle="pastBests(this.open)"><summary><h2>Your bests</h2></summary><div>${rows.map((r) => `<button class="ex-row" onclick="pastOpen('${r.x.log}', ${r.x.id})"><span class="ex-row-main"><span class="ex-row-name">${esc(r.l)}</span><span class="ex-row-sub">${dayWord(r.x.t)}${r.by ? ` · ${r.by}` : ''}</span></span><span class="ex-row-n"><b>${r.v}</b></span></button>`).join('')}</div></details>`;
+}
+window.pastBests = (on) => { _best = on; };
 function mapHTML(list) {
   const L = list.map((x) => ({ x, route: routeOf(x.entry) })).filter((o) => o.route);
   if (!L.length) return '';
@@ -78,7 +99,7 @@ function mapHTML(list) {
 }
 
 function detailHTML(x) {
-  return `<button class="p5-link rt-back" onclick="pastBack(true)">${icon('chevron-left')} Past activities</button>
+  return `<button class="p5-link rt-back" onclick="pastBack(true)">${icon('chevron-left')} Activities</button>
 ${viewHTML(x)}
 <div class="pa-acts"><button class="btn btn-secondary" onclick="pastEdit()">Edit</button><button class="set-link pa-del" onclick="pastRemove('${x.log}', ${x.id})">Delete this activity</button></div>`;
 }
@@ -95,11 +116,11 @@ window.pastBack = (link = false) => {
   if (!on() || !_open || (!link && _from === 'page')) return false;
   _open = null; redraw(); window.scrollTo({ top: _from === 'list' ? _y : 0, behavior: 'instant' }); window.syncLayers?.(); return true;
 };
-window.pastKind = (k) => { _kind = k; _shown = PAGE; _area = 0; cue('select'); redraw(); };
+window.pastKind = (i) => { _kind = _keys[i] || 'all'; _shown = PAGE; _area = 0; cue('select'); redraw(); };
 window.pastArea = (i) => { _area = Number(i) || 0; cue('select'); redraw(); };
 window.pastMore = () => { _shown += PAGE * 2; redraw(); };
 window.pastRemove = (log, id) => {
-  const key = log === 'a' ? 'activityLog' : 'cardioLog', at = state[key].findIndex((e) => e?.id === id), e = state[key][at];
+  const key = log === 'a' ? 'activityLog' : 'cardioLog', at = state[key].findIndex((e) => e && (Number(e.id) || 0) === id), e = state[key][at];
   if (!e) return;
   const route = e.routeKept ? routeOf(e) : null, again = () => { if (!on() || !window.pastBack(true)) window.refreshCurrentPage?.(); };
   state[key] = state[key].filter((x) => x !== e); save(); if (e.routeKept) dropRoute(id);
@@ -112,22 +133,17 @@ window.pastRemove = (log, id) => {
 };
 
 // ── PUTTING ONE RIGHT ───────────────────────────────────────────────────────
-const U = () => (distUnitLabel() === 'km' ? 1000 : M_PER_MI);
-const opt = (l, now) => l.map(([v, t]) => `<option value="${esc(v)}"${v === now ? ' selected' : ''}>${esc(t)}</option>`).join('');
-const field = (label, inner) => `<label class="pa-f"><span>${label}</span>${inner}</label>`;
 window.pastEdit = () => {
   const x = pastList(state).find((o) => o.log === _open?.log && o.id === _open?.id); if (!x) return;
   const e = x.entry, d = new Date(x.t), foot = x.log === 'c' && x.kind !== 'other', pad = (n) => String(n).padStart(2, '0');
-  const gear = (state.gear || []).filter((g) => (!g.done || g.id === e.gear) && (g.kind === 'bike') === (x.kind === 'ride'));
   sheet({ id: 'pa-edit', title: 'Edit activity', body: `<div class="pa-form" oninput="document.getElementById('pe-bad').textContent = ''">
     ${field('Name', `<input class="input" id="pe-title" maxlength="40" value="${esc(e.title || '')}" placeholder="${esc(x.name)}">`)}
     ${foot ? field('This was a', `<select class="input" id="pe-kind">${opt(KINDS.slice(0, 4), x.kind)}</select>`) : ''}
-    ${field('Day', `<input class="input" id="pe-day" type="date" max="${localDateStr()}" value="${localDateStr(d)}">`)}${x.log === 'c' ? field('Started', `<input class="input" id="pe-at" type="time" value="${pad(d.getHours())}:${pad(d.getMinutes())}">`) : ''}
+    ${field('Day', `<input class="input" id="pe-day" type="date" max="${localDateStr()}" value="${localDateStr(d)}">`)}${field('Started', `<input class="input" id="pe-at" type="time" value="${x.timed ? `${pad(d.getHours())}:${pad(d.getMinutes())}` : ''}">`)}
     ${field(`Distance (${distUnitLabel()})`, `<input class="input" id="pe-dist" type="number" inputmode="decimal" min="0" step="0.01" value="${x.distM ? (x.distM / U()).toFixed(2) : ''}">`)}
-    ${field(x.tracked ? 'Time (h:mm:ss)' : 'Time (minutes, or h:mm:ss)', `<input class="input" id="pe-time" ${x.tracked ? 'inputmode="numeric" data-mss' : 'inputmode="text"'} value="${x.sec ? (x.tracked ? fmtTime(x.sec) : Math.round(x.sec / 60)) : ''}">`)}
-    ${x.log === 'a' ? field('How hard', `<select class="input" id="pe-hard">${opt([['Low', 'Low'], ['Moderate', 'Moderate'], ['High', 'High'], ['Max', 'Max']], ['Low', 'Moderate', 'High', 'Max'].includes(e.intensity) ? e.intensity : 'Moderate')}</select>`) : ''}
-    ${foot && gear.length ? field(x.kind === 'ride' ? 'Bike' : 'Shoes', `<select class="input" id="pe-gear">${opt([['', 'None'], ...gear.map((g) => [g.id, g.name])], e.gear || '')}</select>`) : ''}
-    <label class="pa-f is-wide"><span>Notes</span><textarea class="input" id="pe-notes" rows="3" maxlength="500">${esc(e.notes || '')}</textarea></label></div><p class="pa-bad" id="pe-bad" role="alert"></p>`,
+    ${field(x.exact ? 'Time (h:mm:ss)' : 'Time (minutes, or h:mm:ss)', `<input class="input" id="pe-time" ${x.exact ? 'inputmode="numeric" data-mss' : 'inputmode="text"'} value="${x.sec ? (x.exact ? fmtTime(x.sec) : Math.round(x.sec / 60)) : ''}">`)}
+    ${field('How hard it was', hardHTML('pe', HARD.some(([k]) => k === e.intensity) ? e.intensity : x.log === 'a' ? 'Moderate' : '', x.log === 'c'))}
+    ${moreHTML('pe', x, e)}</div><p class="pa-bad" id="pe-bad" role="alert"></p>`,
     foot: '<button class="btn btn-fire btn-lg w100" onclick="pastEditSave()">Save</button>' });
 };
 window.pastEditSave = async () => {
@@ -140,24 +156,32 @@ window.pastEditSave = async () => {
   if (!(distM >= 0 && distM <= 1.6e6)) return bad('That distance is too long for one activity.', 'pe-dist');
   const e = { ...x.entry }, was = x.entry, title = cleanText(val('pe-title'), 40);
   if (title) e.title = title; else delete e.title;
-  e.notes = cleanText(val('pe-notes'), 500);
-  const setD = Math.abs(distM - x.distM) > U() * 0.006, setT = Math.abs(sec - x.sec) >= (x.tracked ? 1 : 30);
+  const more = readMore('pe', x); if (more.bad) return bad(more.bad, more.id);
+  // Only what was changed is written, so an old entry gains no empty fields.
+  const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null) || (Array.isArray(a) && !a.length && !b?.length), put = (k, v) => { if (!same(v, was[k])) e[k] = v; };
+  for (const [k, v] of Object.entries(more)) if (k !== 'elevGainFt' || Math.abs((v || 0) - (Number(was[k]) || 0)) > 3) put(k, v);
+  if (val('pe-hard') !== (was.intensity || '')) { if (val('pe-hard')) e.intensity = val('pe-hard'); else delete e.intensity; }
+  const setD = Math.abs(distM - x.distM) > U() * 0.006, setT = Math.abs(sec - x.sec) >= (x.exact ? 1 : 30);
   let shelf = null;
   if (x.log === 'a') {
-    if (day !== e.date) { e.date = day; delete e.start; }
-    if (setT) e.durationMin = Math.round(sec / 60); if (setD) e.distance = distM ? Math.round(distM / 16.09344) / 100 : null; e.intensity = val('pe-hard') || e.intensity;
-    if (setT || setD) delete e.calories;
+    const at = /^\d{2}:\d{2}$/.test(val('pe-at') || '') ? new Date(`${day}T${val('pe-at')}`).getTime() : null;
+    if (at > Date.now()) return bad('That time has not come yet.', 'pe-at');
+    if (at !== null && (!x.timed || Math.abs(at - x.t) >= 6e4)) e.start = at; else if (at === null) delete e.start;
+    e.date = day;
+    if (setT) e.durationMin = Math.round(sec / 60); if (setD) e.distance = distM ? Math.round(distM / 16.09344) / 100 : null;
+    // Calories the app worked out follow the time; ones typed in or measured stay.
+    if (!was.from && (setT || e.intensity !== was.intensity) && more.calories === (was.calories ?? null) && Math.abs((was.calories || 0) - _calcActivityCalories(was)) < 2) e.calories = _calcActivityCalories(e);
+    else if (more.calories === null) e.calories = _calcActivityCalories(e);
   } else {
     const at = new Date(`${day}T${/^\d{2}:\d{2}$/.test(val('pe-at')) ? val('pe-at') : '12:00'}`), kind = val('pe-kind');
     if (localDateStr(new Date(x.t)) !== day || Math.abs(at - x.t) >= 6e4) e.date = new Date(Math.min(at, Date.now())).toISOString();
     if (kind && kind !== x.kind) { e.type = kind === 'ride' ? 'bike' : kind; e.activity = kind; }
-    if (document.getElementById('pe-gear')) { const g = val('pe-gear'); if (g) e.gear = g; else e.gear = null; }
     if (setD || setT) {
       const route = routeOf(was);
       if (setD) { e.distM = distM; e.distanceMiles = distM ? Math.round((distM / M_PER_MI) * 1000) / 1000 : null; }
       if (setT) { if (e.timeSec) e.timeSec = sec; e.durationMinutes = Math.round(sec / 6) / 10; e.durationSeconds = Math.round(sec); }
       const r = route && x.distM && distM ? scaleRoute(route, distM / x.distM, sec / x.sec) : null;
-      if (r) { shelf = r; if (e.route) e.route = r; e.splits = splitsOf(r, Number(e.splitM) || U()); e.splitM = Number(e.splitM) || U(); } else delete e.splits;
+      if (r) { shelf = r; if (e.route) e.route = r; e.splits = splitsOf(r, Number(e.splitM) || U()); e.splitM = Number(e.splitM) || U(); } else if (x.tracked) delete e.splits;
       delete e.reps; if (e.goal?.kind === 'distance' && setD && distM < e.goal.m - 0.5) e.goalDone = false;       // a corrected mile that fell short is no mile
       else if (e.goal?.kind === 'distance') e.goalDone = false;
     }

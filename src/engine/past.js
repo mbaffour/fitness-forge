@@ -1,5 +1,5 @@
 // ═══════════════════════════════════════════
-//   FITNESS FORGE — Past activities, as one list
+//   FITNESS FORGE — Activities, as one list
 //   Runs, walks, hikes, rides and sports sit in two logs with different fields.
 //   This reads both into one shape, checks a stored route, and sorts routes
 //   into the places they were done. Pure; tools/test-past.mjs.
@@ -9,31 +9,68 @@ import { haversine, viewPath } from './run-tracker.js';
 const MI = 1609.344;
 const KIND = { run: 'run', walk: 'walk', hike: 'hike', bike: 'ride', ride: 'ride', Running: 'run', Walking: 'walk', Hiking: 'hike', Cycling: 'ride' };
 export const KINDS = [['run', 'Run'], ['walk', 'Walk'], ['hike', 'Hike'], ['ride', 'Ride'], ['other', 'Other']];
+// How hard it was, as it is kept and as it is said.
+export const HARD = [['Low', 'Easy'], ['Moderate', 'Moderate'], ['High', 'Hard'], ['Max', 'All out']];
+export const hardWord = (v) => HARD.find(([k]) => k === v)?.[1] || '';
 const NAME = { run: 'Run', walk: 'Walk', hike: 'Hike', bike: 'Ride', swim: 'Swim', row: 'Row', elliptical: 'Elliptical', jumprope: 'Jump rope', other: 'Cardio',
   Running: 'Run', Walking: 'Walk', Hiking: 'Hike', Cycling: 'Ride', Swimming: 'Swim', Rowing: 'Row' };
 const own = (o, k) => (typeof k === 'string' && Object.hasOwn(o, k) ? o[k] : null);
-const pos = (v) => { const n = Number(v); return Number.isFinite(n) && n > 0 ? n : 0; };
+const pos = (v) => { const n = Number(v); return n > 0 && n < 1e12 ? n : 0; };
 
 const said = (v) => (typeof v === 'string' ? v.trim().slice(0, 40) : '');
 export const kindOf = (e) => own(KIND, e?.activity) || own(KIND, e?.type) || 'other';
 
+// What was done, finer than its kind: 'swim', 'Soccer', or '~climbing' for one
+// the person named. It is their text, so it never goes into a handler.
+const KEY = { swim: 'swim', Swimming: 'swim', row: 'row', Rowing: 'row', elliptical: 'elliptical', jumprope: 'jumprope', other: 'cardio' };
+const SPORT = ['Soccer', 'Basketball', 'Tennis', 'Boxing', 'Dancing', 'Yoga', 'HIIT', 'Weightlifting'];
+const keyOf = (type, kind, what) => (kind !== 'other' ? kind : own(KEY, type) || (SPORT.includes(type) ? type : `~${what.toLowerCase()}`));
+
 // Everything done, newest first. `log` and `id` find the entry again.
+// `exact`: its time is known to the second.
 export function pastList({ cardioLog = [], activityLog = [] } = {}) {
   const out = [];
   for (const e of Array.isArray(cardioLog) ? cardioLog : []) {
     const t = Date.parse(e?.date);
     if (!Number.isFinite(t)) continue;
-    out.push({ log: 'c', id: Number(e.id) || 0, t, kind: own(KIND, e.activity) || own(KIND, e.type) || 'other', name: said(e.title) || own(NAME, e.activity === 'ride' ? 'bike' : e.activity) || own(NAME, e.type) || String(e.type || 'Cardio'),
-      sec: pos(e.timeSec) || pos(e.durationSeconds) || pos(e.durationMinutes) * 60, distM: pos(e.distM) || pos(e.distanceMiles) * MI, tracked: ['gps', 'track', 'treadmill'].includes(e.source) && pos(e.timeSec) > 0, timed: true, entry: e });
+    const kind = kindOf(e), what = own(NAME, e.activity === 'ride' ? 'bike' : e.activity) || own(NAME, e.type) || said(String(e.type || '')) || 'Cardio';
+    const sec = pos(e.timeSec) || pos(e.durationSeconds) || Math.round(pos(e.durationMinutes) * 60), tracked = ['gps', 'track', 'treadmill'].includes(e.source) && pos(e.timeSec) > 0;
+    out.push({ log: 'c', id: Number(e.id) || 0, t, kind, key: keyOf(e.type, kind, what), what, name: said(e.title) || what,
+      sec, distM: pos(e.distM) || pos(e.distanceMiles) * MI, tracked, exact: tracked || sec % 60 > 0, timed: true, entry: e });
   }
   for (const e of Array.isArray(activityLog) ? activityLog : []) {
     const day = /^\d{4}-\d{2}-\d{2}$/.test(e?.date), t = pos(e?.start) || (day ? new Date(`${e.date}T12:00:00`).getTime() : NaN);
     if (!Number.isFinite(t)) continue;
     const first = said(String(e.notes || '').split(' · ')[0]);
-    out.push({ log: 'a', id: Number(e.id) || 0, t, kind: own(KIND, e.type) || 'other', name: said(e.title) || (e.type === 'Custom' ? first || 'Activity' : own(NAME, e.type) || String(e.type || 'Activity')),
-      sec: pos(e.durationMin) * 60, distM: pos(e.distance) * MI, tracked: false, timed: pos(e.start) > 0, entry: e });
+    const kind = own(KIND, e.type) || 'other', what = e.type === 'Custom' ? first || 'Activity' : own(NAME, e.type) || said(String(e.type || '')) || 'Activity';
+    out.push({ log: 'a', id: Number(e.id) || 0, t, kind, key: keyOf(e.type, kind, what), what, name: said(e.title) || what,
+      sec: pos(e.durationMin) * 60, distM: pos(e.distance) * MI, tracked: false, exact: false, timed: pos(e.start) > 0, entry: e });
   }
   return out.sort((a, b) => b.t - a.t);
+}
+
+// What this person does, most often first; of two as often, the later one.
+// `last` is the newest of each, `n` how many.
+export function mostDone(list) {
+  const by = new Map();
+  for (const x of list) { const g = by.get(x.key); if (g) g.n++; else by.set(x.key, { key: x.key, what: x.what, n: 1, last: x }); }
+  return [...by.values()].sort((a, b) => b.n - a.n || b.last.t - a.last.t);
+}
+
+// The last `n` weeks, Monday to Sunday, oldest first, with the distance in each.
+export function byWeek(list, now = Date.now(), n = 12) {
+  const d = new Date(now), monday = (k) => new Date(d.getFullYear(), d.getMonth(), d.getDate() - ((d.getDay() + 6) % 7) - (n - 1 - k) * 7).getTime();
+  const out = Array.from({ length: n }, (_, k) => ({ t: monday(k), to: monday(k + 1), distM: 0, count: 0 }));
+  for (const x of list) { const w = x.distM > 0 && out.find((o) => x.t >= o.t && x.t < o.to); if (w) { w.distM += x.distM; w.count++; } }
+  return out;
+}
+
+// The farthest and the longest of each thing done at least twice.
+export function bestsOf(list) {
+  return mostDone(list).filter((g) => g.n > 1).map((g) => {
+    const mine = list.filter((x) => x.key === g.key), top = (k) => mine.reduce((a, x) => (x[k] > (a?.[k] || 0) ? x : a), null);
+    return { ...g, far: top('distM'), long: top('sec') };
+  }).filter((g) => g.far || g.long);
 }
 
 // Months, each with what was done in it.

@@ -405,50 +405,24 @@ export function initCalorieChart(canvasId, nutritionLog) {
   chartInstances.set(canvasId, chart);
 }
 
-// ── CARDIO DISTANCE BAR CHART ──
-// `toUnit` converts stored miles to the display unit; `unit` labels it.
-export function initCardioChart(canvasId, cardioLog, { toUnit = (mi) => mi, unit = 'mi' } = {}) {
+// ── DISTANCE BY WEEK ──
+// `weeks` from byWeek() in engine/past.js; `toUnit` turns metres into `unit`.
+export function initDistanceChart(canvasId, weeks, { toUnit, unit }) {
   ensureDefaults();
   if (!window.Chart) return;
   destroyIfExists(canvasId);
-
   const canvas = document.getElementById(canvasId);
   if (!canvas) return;
-
-  // Last 30 entries
-  const sorted = [...cardioLog].reverse().slice(-30);
-  const labels   = sorted.map(e => {
-    const d = new Date(e.date);
-    return dayLabel(d);
-  });
-  const distances = sorted.map(e => (e.distanceMiles ? toUnit(e.distanceMiles) : 0));
-  const colors    = sorted.map(e => {
-    const map = { run: COLORS.fire, bike: COLORS.green, swim: COLORS.steel, row: COLORS.ember };
-    return map[e.type] || COLORS.fire;
-  });
-
-  const chart = new Chart(canvas, {
+  const labels = weeks.map((w) => dayLabel(new Date(w.t))), n = weeks.length;
+  chartInstances.set(canvasId, new Chart(canvas, {
     type: 'bar',
-    data: {
-      labels,
-      datasets: [{
-        label: `Distance (${unit})`,
-        data: distances,
-        backgroundColor: colors,
-        borderRadius: 5,
-      }],
-    },
+    data: { labels, datasets: [{ label: `Distance (${unit})`, data: weeks.map((w) => Math.round(toUnit(w.distM) * 10) / 10), backgroundColor: nowBars(COLORS.fire, n) }] },
     options: {
-      responsive: true,
-      maintainAspectRatio: false,
-      plugins: read({ unit: ` ${unit}`, dec: 2 }),
-      scales: {
-        x: { grid: { display: false } },
-        y: { grid: { color: COLORS.border }, beginAtZero: true, ticks: { callback: v => `${v} ${unit}` } },
-      },
+      responsive: true, maintainAspectRatio: false,
+      plugins: read({ unit: ` ${unit}`, dec: 1, change: 'up', noun: 'week', partial: true, title: (i) => (i === n - 1 ? 'This week so far' : `Week of ${labels[i]}`) }),
+      scales: { x: { grid: { display: false } }, y: { grid: { color: COLORS.border }, beginAtZero: true, ticks: { maxTicksLimit: 5, callback: (v) => `${v} ${unit}` } } },
     },
-  });
-  chartInstances.set(canvasId, chart);
+  }));
 }
 
 // ── WEEKLY WORKOUT FREQUENCY BAR CHART ──
@@ -543,61 +517,6 @@ export function initSleepBarChart(canvasId, sleepLog) {
       scales: {
         x: { grid: { display: false } },
         y: { grid: { color: COLORS.border }, beginAtZero: true, ticks: { callback: v => v + 'h' } },
-      },
-    },
-  });
-  chartInstances.set(canvasId, chart);
-}
-
-// ── ACTIVITY STACKED BAR CHART ──
-export function initActivityStackedBar(canvasId, activityLog) {
-  const palette = [COLORS.fire, COLORS.steel, COLORS.green, COLORS.ember, COLORS.text2, COLORS.text3];
-  ensureDefaults();
-  if (!window.Chart) return;
-  destroyIfExists(canvasId);
-  const canvas = document.getElementById(canvasId);
-  if (!canvas) return;
-
-  // Build 8 weekly buckets (Monday to Sunday)
-  const now = new Date();
-  const weeks = Array.from({ length: 8 }, (_, i) => {
-    const start = new Date(now);
-    start.setDate(now.getDate() - (now.getDay() + 6) % 7 - (7 - i) * 7);
-    start.setHours(0, 0, 0, 0);
-    const end = new Date(start);
-    end.setDate(start.getDate() + 7);
-    return { start, end, label: dayLabel(start), name: i === 7 ? 'This week so far' : `Week of ${dayLabel(start)}`, data: {} };
-  });
-
-  const types = [...new Set(activityLog.map(e => e.type))];
-
-  activityLog.forEach(e => {
-    const d = new Date(e.date + 'T12:00');
-    for (const w of weeks) {
-      if (d >= w.start && d < w.end) {
-        w.data[e.type] = (w.data[e.type] || 0) + (e.durationMin || 0);
-        break;
-      }
-    }
-  });
-
-  const datasets = types.map((type, i) => ({
-    label: type,
-    data: weeks.map(w => w.data[type] || 0),
-    backgroundColor: palette[i % palette.length],
-    borderRadius: 2,
-  }));
-
-  const chart = new Chart(canvas, {
-    type: 'bar',
-    data: { labels: weeks.map(w => w.label), datasets },
-    options: {
-      responsive: true,
-      maintainAspectRatio: false,
-      plugins: read({ unit: ' min', title: (i) => weeks[i].name }),
-      scales: {
-        x: { stacked: true, grid: { display: false } },
-        y: { stacked: true, grid: { color: COLORS.border }, beginAtZero: true, ticks: { callback: v => v + 'm' } },
       },
     },
   });

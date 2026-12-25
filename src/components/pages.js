@@ -4,7 +4,6 @@ import { p500DashCardHTML } from './project500.js';
 import { weeklyGoal, trainingWeek } from '../engine/gamify.js';
 import { generateProgram } from '../engine/generator.js';
 import { PHASE_NAMES, PHASE_DESCS, EXERCISES, goalsOf, goalNames } from '../data/exercises.js';
-import { renderCardioLog } from './cardio-log.js';
 import { logRowHTML } from './history.js';
 import { exPhotoURL, exThumbHTML } from './modal.js';
 import { exRowsHTML, exListHTML, sessionBriefHTML, sessionFactsHTML, sessionStatsHTML, fitNoteHTML, fitToday, forLogger, saveSession, easyOfferHTML, muscleTileHTML, recoveryNow, weekNow } from './session-view.js';
@@ -321,7 +320,7 @@ window.pastWorkout = () => {
   _past = [['Done before', again], ['Saved', saved], ['Your plan', plan], ['My plans', own]].filter(([, l]) => l.length);
   sheet({ id: 'past-sheet', title: 'What did you do?', onClose: () => { _past = null; }, body: `<label class="pc-in">Day<input type="date" class="input" id="past-day" value="${localDateStr(y)}" max="${localDateStr()}"></label>
     ${_past.map(([h, l], i) => `<h3 class="brief-h">${h}</h3>${l.slice(0, 12).map((w, k) => `<button class="pl-from" onclick="pastStart(${i}, ${k})"><span><b>${w.name}</b><small>${w.list.length} exercise${w.list.length === 1 ? '' : 's'}: ${w.list.slice(0, 3).map((e) => EXERCISES[e.id]?.name).filter(Boolean).join(', ')}</small></span></button>`).join('')}`).join('')}
-    <p class="keep-note">Soccer, a run or anything else that was not lifting goes under <button class="sec-link" onclick="closeSheet('past-sheet');navigate('activity')">Activity</button>, on any day you choose.</p>` });
+    <p class="keep-note">Soccer, a run or anything else that was not lifting goes under <button class="sec-link" onclick="closeSheet('past-sheet');logActivity()">Activities</button>, on any day you choose.</p>` });
 };
 window.pastStart = (i, k) => {
   const w = _past?.[i]?.[1][k], day = document.getElementById('past-day')?.value; if (!w) return;
@@ -390,7 +389,7 @@ function renderNonStrengthDay(sched, program) {
   <div class="dim fs13">${sched.type === 'cardio' && program?.cardioPrescriptions?.length
     ? 'See your cardio prescription below ↓'
     : 'Easy movement or full rest — log any cardio you do.'}</div>
-  <button class="btn btn-green btn-sm" style="margin-top:16px" onclick="navigate('cardio')">+ Log Cardio →</button>
+  <button class="btn btn-green btn-sm" style="margin-top:16px" onclick="logActivity()">Log an activity</button>
 </div>`;
 }
 
@@ -472,14 +471,8 @@ export function renderSchedule() {
 `;
 }
 
-// ── WORKOUT HISTORY · CARDIO ──
+// ── WORKOUT HISTORY ──
 window.historyClear = async () => { const n = state.workoutLog.length; if (await sure(`Delete all ${n} workout${n === 1 ? '' : 's'} from your history? Their sets and your records go too. This cannot be undone.`)) window.clearWorkoutLog(); };
-export function renderCardio() {
-  const n = state.cardioLog.length;
-  return `
-${pageHeader('Cardio', { sub: n ? `${n} session${n === 1 ? '' : 's'} logged` : 'Runs, rides, swims and rows' })}
-<div id="cardio-section">${renderCardioLog()}</div>`;
-}
 
 // ── GLOBAL HANDLERS ──
 
