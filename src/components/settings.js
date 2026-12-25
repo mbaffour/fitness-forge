@@ -73,7 +73,7 @@ export function renderSettings() {
 ${pageHeader('Settings')}
 <div class="set-page">
 ${group('You', [
-    row('about', displayName(), about(p)),
+    row('about', p?.name ? displayName() : 'About you', about(p)),
     row('goals', 'Goals', p ? goalNames(p) : ''),
     row('days', 'Training days', p?.daysPerWeek ? `${p.daysPerWeek} a week` : '', 'daysSheet()'),
     row('kit', 'Equipment', equipLabel(p?.equipment), "navigate('equipment')"),
@@ -173,7 +173,7 @@ window.saveBMR = () => {
     const bmr = calcBMR(next), tdee = calcTDEE(bmr, next.activityLevel);
     Object.assign(patch, { bmr, tdee, ...(calcMacros(tdee, goalsOf(next), next.weight, next) || {}) });
   }
-  updateProfile(patch); cue('setDone'); window.closeSheet('set-about'); toast('Saved');
+  updateProfile(patch); cue('setDone'); window.closeSheet('set-about'); window.refreshCurrentPage?.(); toast('Saved');
 };
 
 // ── GOALS ──

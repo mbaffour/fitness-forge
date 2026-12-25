@@ -247,7 +247,7 @@ function programBody(prog) {
   <h3 class="brief-h">Sessions</h3><div class="pg-sessions">${sess}</div>
   ${miles ? `<h3 class="brief-h">Milestones</h3><ul class="pg-miles">${miles}</ul>` : ''}
   <h3 class="brief-h">How it progresses</h3><div class="pg-how">${[prog.progression, prog.schedule, est, 'Warm up for five minutes and with lighter sets. Stop with about two reps left, and leave a rest day between hard sessions.'].filter(Boolean).map((t) => `<p>${t}</p>`).join('')}</div>
-  ${gp ? `<div class="snd-row pg-lead-on"><div><div class="snd-name">Lead with this on Today</div><div class="snd-note">Its next session, in place of your weekly schedule</div></div><button class="switch" role="switch" aria-checked="${!!gp.main}" aria-label="Lead with this on Today" onclick="programMain()"><i></i></button></div><button class="quiet-danger" onclick="programQuit()">Stop this program</button>` : ''}`;
+  ${gp ? `<div class="snd-row pg-lead-on"><div><div class="snd-name">Lead with this on Today</div><div class="snd-note">Its next session, in place of your weekly schedule</div></div><button class="switch" role="switch" aria-checked="${!!gp.main}" aria-label="Lead with this on Today" onclick="programMain()"><i></i></button></div>${p.done < p.total ? '<button class="btn btn-secondary btn-lg w100 pg-cal" onclick="calOpen(\'program\')">Add to calendar</button>' : ''}<button class="quiet-danger" onclick="programQuit()">Stop this program</button>` : ''}`;
 }
 function programFoot(prog) {
   const gp = active()?.id === prog.id ? active() : null, p = gp && progress(gp, prog), next = gp && p.done < p.total ? prog.sessions.findIndex((_, i) => !isDone(gp, p.week, i)) : -1;

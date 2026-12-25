@@ -108,7 +108,7 @@ export function renderProject500() {
   const tabs = [{ id: 'overview', label: 'Overview' }, { id: 'today', label: 'Today' }, { id: 'calendar', label: 'Calendar' },
                 { id: 'tests', label: 'Tests' }, { id: 'review', label: 'Review' }, { id: 'setup', label: 'Setup' }];
   if (!p || p.status === 'setup') {
-    return `${pageHeader('Project 500', { eyebrow: 'Train · 52-week military readiness', sub: 'A year-long plan toward a 500/500 Army Fitness Test — built around a real schedule' })}
+    return `${pageHeader('Project 500', { eyebrow: 'Train · 52-week military readiness', sub: 'A year-long plan toward a 500/500 Army Fitness Test, built around a real schedule' })}
 ${introHTML()}${setupHTML(true)}`;
   }
   const body = { overview: overviewHTML, today: todayHTML, calendar: calendarHTML, tests: testsHTML, review: reviewHTML, setup: () => setupHTML(false) }[_tab] || overviewHTML;

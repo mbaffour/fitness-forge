@@ -130,8 +130,9 @@ export function renderDashboard() {
 
 // Today: the photo is the first movement of the actual session, from the same
 // phaseWorkouts the Workout page renders. Start opens the logger directly.
+const _doneToday = () => (state.workoutLog || []).find((l) => l?.date && l.type !== 'rest' && localDateStr(new Date(l.date)) === localDateStr());
 function _todayCardHTML() {
-  const { program, currentPhase, currentWeek, workoutLog } = state;
+  const { program, currentPhase, currentWeek } = state;
   const now = new Date();
   // A plan the person put first leads with its next session, whatever the day.
   const next = nextSession(), t = planNow(), dayName = t.day;
@@ -140,7 +141,7 @@ function _todayCardHTML() {
   const fit = next ? next.fit : plan?.exercises?.length ? fitToday(plan.exercises, { grow: true }) : null;
   const w = fit ? { ...plan, exercises: fit.list } : plan;
   const has = !!w?.exercises?.length;
-  const done = (workoutLog || []).find((l) => l?.date && l.type !== 'rest' && localDateStr(new Date(l.date)) === localDateStr());
+  const done = _doneToday();
   // Once trained, the photo is from what was actually done, not what was planned.
   const doneIds = done ? (state.sessions || []).find((x) => x.date === done.date)?.exercises?.map((e) => e.exId) : null;
   const photoEx = (doneIds || (has && !done ? w.exercises.map((e) => e.id) : [])).map((id) => EXERCISES[id]).find((e) => e?.imgKey) || null;
@@ -152,14 +153,14 @@ function _todayCardHTML() {
     const s = (state.sessions || []).find((x) => x.date === done.date);
     const sets = s ? s.exercises.reduce((a, e) => a + e.sets.filter((x) => x.completed && !x.warmup && !x.drop).length, 0) : 0;
     stats = [done.duration ? stat(done.duration, 'min') : '', sets ? stat(sets, 'sets') : '', done.totalVolume ? stat(formatWeight(done.totalVolume, false), `${weightUnitLabel()} lifted`) : ''].join('');
-    cta = `<div class="today-two"><button class="btn btn-secondary btn-lg" onclick="navigate('workout')">View session</button>${sets && Number.isFinite(s.id) ? `<button class="btn btn-secondary btn-lg" onclick="sessionPicture(${s.id})">Share a picture</button>` : ''}</div>`;
+    cta = `<div class="today-two"><button class="btn btn-secondary btn-lg" onclick="workoutOpen(${Date.parse(done.date)})">View session</button>${sets && Number.isFinite(s.id) ? `<button class="btn btn-secondary btn-lg" onclick="sessionPicture(${s.id})">Share a picture</button>` : ''}</div>`;
   } else if (has) {
     list = `${sessionBriefHTML(w.exercises)}<h3 class="brief-h">Exercises</h3><div class="today-list">${exRowsHTML(w.exercises.slice(0, 3))}${w.exercises.length > 3 ? `<button class="today-more" onclick="navigate('${next ? 'programs' : 'workout'}')">${w.exercises.length - 3} more</button>` : ''}</div>`;
     cta = `${fitNoteHTML(fit)}<button class="btn btn-fire btn-lg w100" data-start onclick='${next ? `programStartSession(${next.index}, ${next.week})` : startCall(w, dayName, currentPhase)}'>Start workout</button>`;
   } else if (sched?.type === 'cardio') {
     cta = '<button class="btn btn-fire btn-lg w100" onclick="navigate(\'run\')">Start activity</button>';
   } else {
-    cta = '<button class="btn btn-secondary btn-lg w100" onclick="navigate(\'workout\')">Recovery plan</button>';
+    cta = '<button class="btn btn-secondary btn-lg w100" onclick="bodyMapStretchFor([])">Stretch</button>';
   }
   // Everything in it leans on what hurts.
   const none = !done && !has && fit?.dropped.some((x) => x.why === 'hurt');
@@ -249,25 +250,22 @@ export function renderWorkout() {
   const t = planNow(), dayName = t.day, todaySchedule = t.slot;
   const phData   = program.phaseWorkouts?.[phaseKey(currentPhase)];
   const todayWorkout  = todaySchedule?.type === 'strength' ? phData?.[dayName] : null;
-  const phaseDesc = PHASE_DESCS[currentPhase - 1] || '';
+  const phaseDesc = PHASE_DESCS[currentPhase - 1] || '', done = todayWorkout ? null : _doneToday();
 
   return `
 <div class="page-header">
-  <h1 class="display page-title">${todaySchedule?.label || 'Workout'}</h1>
+  <h1 class="display page-title">${done ? done.label : todaySchedule?.type === 'rest' ? 'Rest day' : todaySchedule?.label || 'Workout'}</h1>
   <div class="page-sub">${dayName} · ${PHASE_NAMES[currentPhase-1]} phase · Week ${currentWeek} of ${program.totalWeeks}</div>
 </div>
 
-${todayWorkout ? renderExerciseCard(todayWorkout, todaySchedule, currentPhase, dayName) : renderNonStrengthDay(todaySchedule, program)}
-${otherSessionHTML(t)}
+${todayWorkout ? renderExerciseCard(todayWorkout, todaySchedule, currentPhase, dayName) : _otherDayHTML(todaySchedule, dayName, done, t.next)}
+${done ? '' : otherSessionHTML(t)}
 
 ${_savedHTML()}
 
-<!-- CARDIO (if applicable) -->
-${todaySchedule?.type === 'cardio' && program.cardioPrescriptions?.length ? renderCardioCard(program.cardioPrescriptions, profile.level) : ''}
-
 <!-- LOG BUTTON -->
 <div class="wo-acts">
-  <button class="btn btn-secondary btn-lg" id="log-btn" onclick="logToday('${todaySchedule?.label || dayName}','${todaySchedule?.type || 'rest'}')">Mark complete</button>
+  ${done ? '' : `<button class="btn btn-secondary btn-lg" id="log-btn" onclick="logToday('${todaySchedule?.label || dayName}','${todaySchedule?.type || 'rest'}')">Mark complete</button>`}
   <button class="btn btn-secondary btn-lg" onclick="navigate('history')">History</button>
 </div>
 
@@ -364,67 +362,14 @@ window.sessionSave = (id, btn = null) => {
   if (btn) { btn.textContent = w ? '✓ Saved. Find it under Workout' : 'Not saved: storage is full'; btn.disabled = true; }
 };
 
-function renderNonStrengthDay(sched, program) {
-  if (!sched) return '<div class="card tc" style="padding:48px"><div class="dim fs13">Rest day — prioritize sleep and hydration.</div></div>';
-  if (sched.type === 'rest') {
-    return `
-<div class="card">
-  <div style="display:flex;align-items:center;gap:16px;margin-bottom:20px">
-    <div style="font-size:2.75rem">🧘</div>
-    <div>
-      <div class="display" style="font-size:1.75rem">Active recovery</div>
-      <div class="dim fs13 mt8">Light movement accelerates recovery.</div>
-    </div>
-  </div>
-  <div style="display:flex;flex-direction:column;gap:0">
-    ${[
-      ['🚶','Light Walk','15–20 min','Blood flow and mental reset'],
-      ['🌀','Foam Rolling','10–15 min','Quads, hamstrings, IT band, back'],
-      ['🤸','Static Stretching','10–15 min','Hip flexors, hamstrings, chest'],
-      ['🚿','Contrast Shower','5 min','30s cold / 1 min hot × 3'],
-      ['💧','Hydration','All day','Bodyweight (lbs) ÷ 2 = oz of water'],
-    ].map(([ic,act,dur,purp]) => `
-      <div style="display:flex;align-items:center;gap:14px;padding:13px 0;border-bottom:1px solid var(--border)">
-        <span style="font-size:1.25rem;width:26px;text-align:center">${ic}</span>
-        <div style="flex:1"><div style="font-weight:500;font-size:0.875rem">${act}</div><div class="muted fs11 mt8">${purp}</div></div>
-        <span class="mono muted fs11">${dur}</span>
-      </div>
-    `).join('')}
-  </div>
-</div>`;
-  }
-  return `
-<div class="card tc" style="padding:48px">
-  <div style="font-size:2.75rem;margin-bottom:16px">${sched.type === 'cardio' ? '🏃' : '⚽'}</div>
-  <div class="display" style="font-size:1.875rem;margin-bottom:8px">${sched.label}</div>
-  <div class="dim fs13">${sched.type === 'cardio' && program?.cardioPrescriptions?.length
-    ? 'See your cardio prescription below ↓'
-    : 'Easy movement or full rest — log any cardio you do.'}</div>
-  <button class="btn btn-green btn-sm" style="margin-top:16px" onclick="logActivity()">Log an activity</button>
-</div>`;
-}
-
-function renderCardioCard(prescriptions, level) {
-  return `
-<div class="mt24" style="margin-top:24px">
-  <div class="sec-head">Cardio prescription</div>
-  <div style="display:flex;flex-direction:column;gap:12px">
-    ${prescriptions.map(p => `
-      <div class="card">
-        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px">
-          <div class="display" style="font-size:1.25rem">${p.type || p.label}</div>
-          <span class="tag t-green">${p.frequency || ''}</span>
-        </div>
-        <div class="dim fs13 mb16" style="margin-bottom:12px">${p.desc}</div>
-        <div style="display:flex;gap:20px;flex-wrap:wrap">
-          <div><div class="label">Duration</div><div class="mono fs12 mt8" style="margin-top:4px;color:var(--forge-green)">${p.duration}</div></div>
-          <div><div class="label">Zone</div><div class="mono fs12 mt8" style="margin-top:4px">${p.zone}</div></div>
-          <div><div class="label">HR range</div><div class="mono fs12 mt8" style="margin-top:4px">${p.hrRange}</div></div>
-        </div>
-      </div>
-    `).join('')}
-  </div>
-</div>`;
+// A day with nothing to lift: what was done, the cardio that is on it, or rest.
+function _otherDayHTML(sched, dayName, done, next) {
+  const coming = next ? `<p class="dim fs14">Next is ${next.label} on ${next.day}.</p>` : '', at = done ? Date.parse(done.date) : 0;
+  if (done) return `<section class="card wo-other"><p class="today-done">✓ Completed today</p><button class="btn btn-secondary btn-lg w100" onclick="workoutOpen(${at})">See what you did</button>${coming}</section>`;
+  const c = sched?.type === 'cardio' ? _dayInfo(dayName, 0).cardio : null, li = (k, v) => (v ? `<li><span>${k}</span>${v}</li>` : '');
+  if (sched?.type === 'cardio') return `<section class="card wo-other">${c ? `<p class="pg-lead">${_dashes(c.desc)}</p><ul class="pg-miles">${li('What', c.type === 'Zone 2 Easy Run' ? 'Easy run' : c.type)}${li('How long', c.duration)}${li('Heart rate', c.hrRange)}${li('Effort', c.zone)}</ul>` : '<p class="pg-lead">Easy to moderate effort, or a day off.</p>'}
+    <button class="btn btn-fire btn-lg w100" onclick="navigate('run')">Start activity</button><button class="btn btn-secondary btn-lg w100" onclick="logActivity()">Log one you did</button></section>`;
+  return `<section class="card wo-other"><p class="pg-lead">Nothing to lift today. A walk or some stretching is fine if you feel like it.</p><button class="btn btn-secondary btn-lg w100" onclick="bodyMapStretchFor([])">Stretch</button><button class="btn btn-secondary btn-lg w100" onclick="logActivity()">Log an activity</button></section>`;
 }
 
 // ── SCHEDULE ──
@@ -469,7 +414,7 @@ ${lead ? `<p class="sc-lead">Today leads with ${lead.prog.name}. These are your 
 <section class="card list-card sc-week"><div class="card-head"><h2>This week</h2><span>${n} of ${lift.length} done</span></div>${week.map(_dayRow).join('')}</section>
 ${nw ? `<details class="card list-card sc-week hist-m" ${window.innerWidth >= 1100 ? 'open' : ''}><summary><h2>Next week</h2><span>${np !== currentPhase ? `${PHASE_NAMES[np - 1]} phase begins` : `${next.filter((d) => d.fit).length} workouts`}</span></summary>${next.map(_dayRow).join('')}</details>` : ''}
 </div>
-<div class="sc-acts"><button class="btn btn-secondary btn-lg" onclick="daysSheet()">Change days</button><button class="btn btn-secondary btn-lg" onclick="schedulePhase()">Phase and week</button></div>`;
+<div class="sc-acts"><button class="btn btn-secondary btn-lg" onclick="daysSheet()">Change days</button><button class="btn btn-secondary btn-lg" onclick="schedulePhase()">Phase and week</button><button class="btn btn-secondary btn-lg" onclick="calOpen()">Add to calendar</button></div>`;
 }
 window.schedulePhase = () => { _planOpen = true; window.navigate('workout'); setTimeout(() => document.querySelector('#page-workout .wo-plan')?.scrollIntoView({ block: 'center' }), 60); };
 window.scheduleOpen = (day, week = 0) => {
@@ -507,7 +452,7 @@ const BACKUP_KEYS = [
   // writes — so restoring a backup silently dropped the whole fasting history,
   // any fast in progress, HIIT progress and the Overload rotation.
   'fastingLog', 'activeFast', 'hiitState', 'overloadState',
-  'exPrefs', 'exNotes', 'exRest', 'savedWorkouts', 'recoveryAdj', 'eased', 'hurts', 'myPlans', 'easyWeek', 'gear', 'coach', 'play',
+  'exPrefs', 'exNotes', 'exRest', 'savedWorkouts', 'recoveryAdj', 'eased', 'hurts', 'burn', 'myPlans', 'easyWeek', 'gear', 'coach', 'play',
 ];
 function sanitizeBackup(parsed) {
   const out = {};

@@ -14,6 +14,7 @@
 //   • Never raise running volume and intensity in the same week.
 //   • Missed sessions are moved only where they do not stack hard work.
 
+import { makeICS } from './ics.js';
 import { P500, DAY_TEMPLATES, WEEK_TEMPLATE, CFT, RUN_LEVELS } from '../data/project500.js';
 import { AFT, TABLES, tableKey, validateRows } from '../data/aft-standards.js';
 
@@ -705,21 +706,11 @@ export function recommendations({ p, week, completed, scheduled, missed, avgSlee
 // ── ICS EXPORT (reminders through the person's own calendar) ─────────────────
 export function toICS(p, fromDate, { weeks = 52 } = {}) {
   const time = /^\d{2}:\d{2}$/.test(p.prefs?.time || '') ? p.prefs.time : P500.defaultTime;
-  const [hh, mm] = time.split(':');
-  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Fitness Forge//Project 500//EN', 'CALSCALE:GREGORIAN'];
-  const end = programEndDate(p);
-  let n = 0;
-  for (let d = fromDate; end && d <= end && n < weeks * 7; d = addDays(d, 1), n++) {
+  const events = [], end = programEndDate(p);
+  for (let d = fromDate, n = 0; end && d <= end && n < weeks * 7; d = addDays(d, 1), n++) {
     const plan = dayPlan(p, d);
     if (!plan || plan.kind !== 'plan' || plan.tpl === 'rest') continue;
-    const dt = d.replace(/-/g, '');
-    const durMin = plan.tpl === 'aft' ? 120 : plan.load === 'easy' ? 40 : 60;
-    const endMin = Number(hh) * 60 + Number(mm) + durMin;
-    const dtEnd = `${dt}T${pad(Math.floor(endMin / 60) % 24)}${pad(endMin % 60)}00`;
-    lines.push('BEGIN:VEVENT', `UID:p500-${dt}@fitness-forge`, `DTSTAMP:${dt}T000000`, `DTSTART:${dt}T${hh}${mm}00`, `DTEND:${dtEnd}`,
-      `SUMMARY:P500 W${plan.week}: ${plan.name}${plan.deload ? ' (deload)' : ''}`,
-      'BEGIN:VALARM', 'TRIGGER:-PT15M', 'ACTION:DISPLAY', 'DESCRIPTION:Project 500 session', 'END:VALARM', 'END:VEVENT');
+    events.push({ uid: `p500-${d.replace(/-/g, '')}`, date: d, time, min: plan.tpl === 'aft' ? 120 : plan.load === 'easy' ? 40 : 60, title: `P500 W${plan.week}: ${plan.name}${plan.deload ? ' (deload)' : ''}` });
   }
-  lines.push('END:VCALENDAR');
-  return lines.join('\r\n');
+  return makeICS(events, { name: 'Project 500' });
 }

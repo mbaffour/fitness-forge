@@ -294,7 +294,7 @@ export function renderBodyStats() {
   const W = weightSummary();
   const { primary, compare, cat } = plotKeys();
   return `
-${pageHeader('Body & Metrics', { eyebrow: 'Body Metrics', sub: 'Bodyweight, measurements and anything else you want to watch — plotted over time' })}
+${pageHeader('Body & Metrics', { eyebrow: 'Body Metrics', sub: 'Your weight, measurements and anything else you want to follow' })}
 
 <div class="g2 bs-top">
   ${_weightCardHTML(W)}
