@@ -57,5 +57,5 @@ const hostile = async () => {
   for (const [g, r] of [['sleep', '.ex-row'], ['fasting', '.ex-row'], ['nutrition', '.nu-meal .ex-row']]) { await go(p, g); await fine(p, `#page-${g}`, `hostile ${g}`); await p.locator(`#page-${g} ${r}`).first().click(); await wait(p, 200); ok(await p.locator('.sheet-ov').count() === 1, `${g}: still opens`); await p.locator('.sheet-ov .pa-del').click(); await wait(p, 200); }
   await go(p, 'nutrition'); await p.locator('#nu-log').click(); await wait(p, 200); ok(!await p.evaluate(() => window.__x), 'nothing runs'); await clean(p, 'hostile');
 };
-for (const f of [empty, sleep, fast, eat, hostile]) try { await f(); } catch (e) { ok(false, `${f.name}: ${e.message.split('\n').slice(0, 4).join(' ')}`); }
+for (const f of [empty, sleep, fast, eat, hostile]) try { await f(); } catch (e) { ok(false, `${f.name}: ${e.message.split('\n').slice(0, 40).join(' ')}`); }
 await end('daily');

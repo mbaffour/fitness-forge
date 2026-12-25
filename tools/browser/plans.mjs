@@ -5,7 +5,7 @@ const D = 864e5, tap = async (p, s, ms = 250) => { await p.locator(s).first().cl
 const undo = async (p) => { await p.locator('.forge-toast button').last().click(); await wait(p, 250); };
 // nothing under 12px, nothing wider than the screen, one orange button, no control without a name
 const fine = async (p, w, orange = 1) => { const r = await p.evaluate(() => { const root = document.querySelector('.sheet') || document.querySelector('.page.active'), seen = (e) => e.offsetParent && e.getClientRects().length, t = document.createTreeWalker(root, 4), small = []; for (let x; (x = t.nextNode());) { const e = x.parentElement; if (x.data.trim() && seen(e) && !e.closest('svg,.ico') && parseFloat(getComputedStyle(e).fontSize) < 12) small.push(x.data.trim()); } const b = [...root.querySelectorAll('button')].filter(seen);
-    return { small, blank: b.filter((x) => !(x.innerText.trim() || x.ariaLabel)).length, fire: b.filter((x) => x.classList.contains('btn-fire')).length, wide: document.documentElement.scrollWidth > innerWidth || root.scrollWidth > root.clientWidth + 1, odd: /undefined|NaN|\[object|\d{4}-\d\d-\d\d/.exec(root.innerText)?.[0] }; });
+    return { small, blank: b.filter((x) => !(x.textContent.trim() || x.ariaLabel)).length, fire: b.filter((x) => x.classList.contains('btn-fire')).length, wide: document.documentElement.scrollWidth > innerWidth || root.scrollWidth > root.clientWidth + 1, odd: /undefined|NaN|\[object|\d{4}-\d\d-\d\d/.exec(root.innerText)?.[0] }; });
   ok(!r.small.length, `${w}: small text ${r.small.slice(0, 3)}`); ok(!r.blank, `${w}: a button with no name`); ok(r.fire <= orange, `${w}: ${r.fire} orange buttons`); ok(!r.wide, `${w}: too wide`); ok(!r.odd, `${w}: says ${r.odd}`); };
 
 // ── programs: found, opened, started, a session done and undone, stopped ──
@@ -25,7 +25,7 @@ const fine = async (p, w, orange = 1) => { const r = await p.evaluate(() => { co
   let s = await S(p); ok(s.goalProgram?.main && !s.goalProgram.done.length, 'started, and leads on Today'); ok(!(await n(p, '#program')) && await n(p, '.pg-now') === 1 && !(await n(p, '.pg-pick')), 'it is the top of the page'); await fine(p, 'running');
   await go(p, 'dashboard'); ok((await txt(p, '#page-dashboard')).includes(name) || /program/i.test(await txt(p, '#page-dashboard')), 'Today has it'); await go(p, 'programs');
   await tap(p, '.pg-now .btn-fire', 500); ok((await draft(p))?.length > 2, 'Start opens the logger'); await p.evaluate(() => { const x = document.querySelector('.set-grid input'); if (x) x.value = 50; }); ok(!(await n(p, '#program')), 'nothing on top of it');
-  await p.evaluate(() => cancelActiveWorkout?.()); await wait(p, 300); await p.locator('.sheet .btn-danger, .sheet .btn-fire').last().click({ timeout: 1500 }).catch(() => {}); await p.evaluate(() => localStorage.removeItem('fitness_forge_active_session')); await p.reload(); await wait(p, 700); await go(p, 'programs'); ok(await n(p, '.pg-now') === 1, 'there after a reload');
+  await p.evaluate(() => discardActiveWorkout()); await wait(p, 300); await p.reload(); await wait(p, 700); await go(p, 'programs'); ok(await n(p, '.pg-now') === 1, 'there after a reload');
   await clean(p, 'programs');
 }
 {

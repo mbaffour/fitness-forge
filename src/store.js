@@ -907,7 +907,7 @@ export function deleteGymProfile(id) {
 // ── OVERLOAD MODE (rotating A/B/C variant) ──
 
 export function getOverloadVariant() {
-  return ((state.overloadState?.nextVariant || 0) % 3 + 3) % 3;
+  const n = Math.trunc(Number(state.overloadState?.nextVariant)); return Number.isFinite(n) ? ((n % 3) + 3) % 3 : 0;
 }
 
 export function advanceOverloadVariant() {
