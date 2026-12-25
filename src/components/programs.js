@@ -1,131 +1,78 @@
 // ═══════════════════════════════════════════
-//   FITNESS FORGE — Goal Programs
-//   Browse targeted plans (skills, lifts, physique, event prep, health),
-//   run one week by week, and tick off milestones as you go.
+//   FITNESS FORGE — Programs and challenges
+//   Train → Programs: the one you are on, or three that suit you, then all of
+//   them as rows. One opens in a sheet: what it is for, its weeks, its sessions.
+//   A person's own plans (my-plans.js) run through the same page.
 // ═══════════════════════════════════════════
 
-import { state, save, getOwnedItems, formatWeight } from '../store.js';
-import { EXERCISES } from '../data/exercises.js';
+import { state, save, getOwnedItems, formatWeight, localDateStr } from '../store.js';
+import { EXERCISES, EQUIP_ITEMS, goalsOf } from '../data/exercises.js';
 import { PROGRAMS, PROGRAM_CATEGORIES, getProgram, CHALLENGES, getChallenge } from '../data/programs.js';
-import { toast } from './ui.js';
+import { toast, pageHeader, sheet, icon, photoLayer } from './ui.js';
 import { cue } from './feedback.js';
-import { exThumbHTML } from './modal.js';
-import { programProgress as progress, sessionKey, requiredItems, sessionMinutes, prescribedSession } from './program-tools.js';
-import { programVisualsHTML } from './program-visuals.js';
-import { exRowHTML, sessionFactsHTML, fitToday, fitNoteHTML, forLogger, perHand } from './session-view.js';
+import { exThumbHTML, exPhotoURL } from './modal.js';
+import { programProgress as progress, sessionKey, requiredItems, prescribedSession } from './program-tools.js';
+import { plannedWorkload } from './program-visuals.js';
+import { exListHTML, exRowHTML, sessionStatsHTML, fitToday, fitNoteHTML, forLogger, perHand } from './session-view.js';
 import { estMinutes } from '../engine/session-fit.js';
 import { programSuggestion, programProfile } from './program-coach.js';
 
-let _tab = 'programs';   // programs | challenges
-let _cats = new Set();        // catalog filter
-let _viewWeek = null;
+let _tab = 'programs';        // programs | challenges
+let _cats = new Set();        // categories, any number; none is all
 let _query = '';
 let _days = 'all';
 let _available = false;
-let _peek = null;        // program id expanded in the catalog
+let _more = new Set();        // categories shown in full
+let _view = null;             // the open sheet: { id, week, at }
 
-// ── ACTIVE PROGRAM STATE ─────────────────────────────────────────────────────
-// state.goalProgram = { id, startedAt, done: ['w1d0', 'w1d1', …] }
-// The program's own first movement with a photo.
-function coverHTML(prog) {
-  const ids = (prog.sessions || []).flatMap((x) => (x.exercises || x.ex || []).map((e) => e.id || e.exId || e[0] || e));
-  const id = ids.find((k) => EXERCISES[k]?.imgKey) || ids.find((k) => EXERCISES[k]);
-  return id ? exThumbHTML({ ...EXERCISES[id], id }) : '';
-}
-
+const attr = (x) => String(x ?? '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+const FIRST = 5;
 function trainingProfile() { return programProfile(state.profile || {}, state.bodyLog || []); }
+// state.goalProgram = { id, startedAt, done: ['w1d0', 'w1d1', …], main }
 function active() { return state.goalProgram || null; }
-
 
 // Equipment the user is missing for a program.
 function missingItems(prog) {
   const owned = new Set(getOwnedItems());
   return requiredItems(prog, EXERCISES).filter(i => !owned.has(i));
 }
-
-const ITEM_LABEL = {
-  barbell: 'Barbell', dumbbells: 'Dumbbells', bench: 'Bench', kettlebell: 'Kettlebell',
-  resistance_bands: 'Bands', cable: 'Cable', pull_up_bar: 'Pull-up bar', machine: 'Machine',
-  rings_trx: 'Rings/TRX', ab_wheel: 'Ab wheel',
+const ITEM_LABEL = Object.fromEntries(EQUIP_ITEMS.map((i) => [i.id, i.label.toLowerCase()]));
+const needsText = (l) => (l.length ? `Needs ${l.slice(0, 2).map((i) => ITEM_LABEL[i] || i).join(l.length > 2 ? ', ' : ' and ')}${l.length > 2 ? ` and ${l.length - 2} more` : ''}` : '');
+const minutesOf = (prog, week = 1) => { const l = prog.sessions.map((_, i) => estMinutes(prescribedSession(prog, i, week, trainingProfile()).exercises)); return Math.round(l.reduce((a, x) => a + x, 0) / Math.max(1, l.length) / 5) * 5; };
+const factsOf = (prog) => `${plural(prog.weeks, 'week')}, ${prog.days} a week, ${minutesOf(prog)} min`;
+// A movement of the program's own, with a photo: the one it is named after if
+// there is one, else its first.
+const stems = (t) => String(t).toLowerCase().split(/[^a-z]+/).filter((w) => w.length > 2 && !/^(the|and|day|first|base|builder|strength|week|for|your|full|body)$/.test(w)).map((w) => w.replace(/s$/, ''));
+const coverOf = (prog) => {
+  const ids = [...new Set(prog.sessions.flatMap((x) => x.exercises.map((e) => e.id)))].filter((k) => EXERCISES[k]), pics = ids.filter((k) => EXERCISES[k].imgKey), want = stems(prog.name);
+  const hits = (k) => { const n = stems(EXERCISES[k].name); return want.filter((w) => n.includes(w)).length; };
+  return pics.reduce((best, k) => (hits(k) > hits(best) ? k : best), pics[0]) || ids[0];
 };
+const thumb = (id) => (EXERCISES[id] ? exThumbHTML({ ...EXERCISES[id], id }) : `<span class="ex-thumb log-ic">${icon('calendar')}</span>`);
 
-// ── ACTIVE PROGRAM CARD ──────────────────────────────────────────────────────
-const changed = (f) => f.swapped.length || f.dropped.length || f.cut.length || f.added.length || f.sets?.length || f.easy;
-function activeHTML() {
-  const gp = active();
-  if (!gp) return '';
-  const prog = getProgram(gp.id);
-  if (!prog) return '';
-  const p = progress(gp, prog);
-  const complete = p.done >= p.total;
-  const viewWeek = Math.min(p.week, _viewWeek || p.week);
-
-  const rows = prog.sessions.map((base, i) => {
-    const base2 = prescribedSession(prog, i, viewWeek, trainingProfile()), fit = fitToday(base2.exercises, { grow: true, light: base2.deload });
-    const s = { ...base2, exercises: fit.list };
-    const key = sessionKey(viewWeek, i);
-    const isDone = (gp.done || []).includes(key);
-    return `
-    <div class="pg-day ${isDone ? 'is-done' : ''}">
-      <div class="pg-day-main">
-        <div class="pg-day-name">${isDone ? '✓ ' : ''}${s.label}</div>
-        <div class="pg-day-meta">${s.exercises.length} exercises · ~${changed(fit) ? estMinutes(s.exercises) : sessionMinutes(s)} min</div>
-        ${sessionFactsHTML(s.exercises)}
-        ${changed(fit) && !isDone ? fitNoteHTML(fit) : ''}
-      </div>
-      ${isDone
-        ? `<button class="btn btn-ghost btn-sm" onclick="programUndoSession(${i}, ${viewWeek})">Undo</button>`
-        : `<button class="btn btn-fire btn-sm" onclick="programStartSession(${i}, ${viewWeek})">⚡ Start</button>`}
-    </div>`;
-  }).join('');
-
-  const miles = (prog.milestones || []).map((m, i) => {
-    const at = Number(m.match(/Week\s+(\d+)/i)?.[1]) || Math.round(((i + 1) / prog.milestones.length) * prog.weeks);
-    const hit = p.week > at || complete;
-    return `<div class="pg-mile ${hit ? 'is-hit' : ''}">${hit ? '✓' : '○'} ${m}</div>`;
-  }).join('');
-
-  return `
-  <div class="card pg-active">
-    <div class="pg-active-head">
-      <div>
-        <div class="label" style="margin-bottom:4px">Active program</div>
-        <div class="pg-active-name">${prog.name}</div>
-        ${prog.goal ? `<div class="dim fs12" style="margin-top:4px">Goal — ${prog.goal}</div>` : ''}
-      </div>
-      ${prog.own ? `<button class="btn btn-ghost btn-sm" onclick="planEdit('${prog.id}')">Edit</button>` : ''}<button class="btn btn-ghost btn-sm" onclick="programQuit()">Stop</button>
-    </div>
-
-    <div class="pg-bar" role="progressbar" aria-label="Program completion" aria-valuenow="${p.pct}" aria-valuemin="0" aria-valuemax="100">
-      <i style="width:${p.pct}%"></i>
-    </div>
-    <div class="pg-stats">
-      <span>Week <b>${p.week}</b> / ${prog.weeks}</span>
-      <span><b>${p.done}</b> / ${p.total} sessions</span>
-      <span><b>${p.pct}%</b></span>
-    </div>
-
-    <div class="snd-row pg-main"><div><div class="snd-name">Lead with this on Today</div><div class="snd-note">The next session of this plan, in place of your weekly schedule</div></div><button class="switch" role="switch" aria-checked="${!!gp.main}" aria-label="Lead with this plan on Today" onclick="programMain()"><i></i></button></div>
-    ${prog.overload && !prog.own ? `<div class="pg-coach">
-      <div class="pg-coach-head"><b>${prog.overload === 'linear' ? 'Linear progression' : 'Double progression'}</b><span class="tag t-fire">${prescribedSession(prog, 0, viewWeek, trainingProfile()).deload ? 'Recovery week' : 'Build week'}</span></div>
-      <div class="pg-cycle"><span>01 · Log working sets</span><span>02 · Build reps / load</span><span>03 · Recover every 4th week</span></div>
-      <p>${prog.schedule}</p>
-      ${prog.personalized ? `<p>${trainingProfile().weight ? `Starting estimates use your latest recorded bodyweight: ${formatWeight(trainingProfile().weight)}. Experience: ${trainingProfile().level}. Calibrate after your first set.` : 'Add your bodyweight in Profile or Body &amp; Metrics for an initial load estimate. Start with a comfortable load until then.'} Reps follow your training goal and experience.</p>` : ''}
-      <p>${prescribedSession(prog, 0, viewWeek, trainingProfile()).deload ? 'About half the normal sets. Keep the last working load and leave 3–4 reps in reserve.' : 'Leave about two reps in reserve. The logger suggests your next target from saved working sets.'}</p>
-    </div>` : ''}
-    ${programVisualsHTML(prog, EXERCISES, trainingProfile(), viewWeek)}
-    <div class="pg-week-strip" aria-label="Program weeks">
-      ${Array.from({ length: prog.weeks }, (_, i) => i + 1).map(w => `<button class="pg-week ${w === viewWeek ? 'is-current' : ''} ${w < p.week || complete ? 'is-complete' : ''}"
-        onclick="programViewWeek(${w})" ${w > p.week ? 'disabled' : ''} aria-label="View week ${w}" aria-pressed="${w === viewWeek}">${w < p.week || complete ? '✓' : w}<span>W${w}</span></button>`).join('')}
-    </div>
-    ${complete ? `<div class="pg-done-banner">🏆 ${prog.own ? `${prog.name} complete. Start it again with heavier weights, or pick something new.` : `Program complete — ${prog.goal}. Pick a new target below.`}</div>` : ''}
-    <div class="sec-head" style="margin:18px 0 10px">Week ${viewWeek} sessions<button class="sec-link" onclick="openAdjustToday()">Adjust today</button></div>
-    <div class="pg-days">${rows}</div>
-
-    ${miles ? `<div class="sec-head" style="margin:18px 0 10px">Milestones</div><div class="pg-miles">${miles}</div>` : ''}
-    <div class="pg-note">${prog.progression}</div>
-  </div>`;
+// ── THE ONE YOU ARE ON ──────────────────────────────────────────────────────
+const isDone = (gp, w, i) => Array.isArray(gp?.done) && gp.done.includes(sessionKey(w, i));
+const barHTML = (pct, label) => `<div class="pg-bar" role="progressbar" aria-label="${label}" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100"><i style="width:${pct}%"></i></div>`;
+function sessionToday(prog, i, week) {
+  const s = prescribedSession(prog, i, week, trainingProfile());
+  return { s, fit: fitToday(s.exercises, { grow: true, light: s.deload }) };
 }
+function activeHTML() {
+  const gp = active(), prog = gp && getProgram(gp.id);
+  if (!prog) return '';
+  const p = progress(gp, prog), over = p.done >= p.total, next = over ? -1 : prog.sessions.findIndex((_, i) => !isDone(gp, p.week, i));
+  const head = `<div class="pg-now-top"><div><h2>${prog.name}</h2><p>${over ? `All ${plural(p.total, 'session')} done` : `Week ${p.week} of ${prog.weeks}, ${plural(p.done, 'session')} done`}</p></div><button class="btn btn-secondary btn-sm" onclick="programOpen('${prog.id}')">See the plan</button></div>${barHTML(p.pct, 'Program completion')}`;
+  if (over) return `<section class="card pg-now">${head}<p class="pg-say">${prog.own ? 'Start it again with heavier weights, or pick something new below.' : `That was the whole program: ${lower(prog.goal)}. Go again from what you lift now, or pick something new below.`}</p><button class="btn btn-fire btn-lg w100" onclick="programStart('${prog.id}')">Start it again</button></section>`;
+  const { s, fit } = sessionToday(prog, next, p.week), others = prog.sessions.map((x, i) => ({ x, i })).filter(({ i }) => i !== next);
+  return `<section class="card pg-now">${head}
+    <h3 class="pg-next">${s.label}<span>Next, session ${next + 1} of ${prog.sessions.length} this week${s.deload ? ', an easier week' : ''}</span></h3>
+    ${sessionStatsHTML(fit.list)}${fitNoteHTML(fit)}
+    ${window.document?.body.classList.contains('session-on') ? '<button class="btn btn-fire btn-lg w100" onclick="openWorkout()">Back to your workout</button>' : `<button class="btn btn-fire btn-lg w100" onclick="programStartSession(${next}, ${p.week})">Start workout</button>`}
+    ${others.length ? `<div class="pg-week-list">${others.map(({ x, i }) => { const d = isDone(gp, p.week, i); return `<button class="log-row" onclick="programOpen('${prog.id}', ${i})"><span class="ex-row-main"><span class="ex-row-name">${x.label}</span><span class="ex-row-sub">${plural(x.exercises.length, 'exercise')}</span></span>${d ? '<span class="pg-tick" role="img" aria-label="Done">✓</span>' : icon('chevron-right')}</button>`; }).join('')}</div>` : ''}
+  </section>`;
+}
+const lower = (t) => (/^[A-Z][a-z' ]/.test(t || '') ? t[0].toLowerCase() + t.slice(1) : t || '');
 
 // ── TARGETS ──────────────────────────────────────────────────────────────────
 // A program session used to list "4 × 8-10" and nothing else, so the one thing
@@ -183,247 +130,235 @@ function challengeTarget(c, dayIdx, scale) {
   return Math.max(1, Math.round(c.target(dayIdx) * k));
 }
 
-// ── CATALOG ──────────────────────────────────────────────────────────────────
-function cardHTML(prog) {
-  const missing = missingItems(prog);
-  const open = _peek === prog.id;
-  const isActive = active()?.id === prog.id;
-  const detail = open ? `
-    <div class="pg-detail" id="pg-detail-${prog.id}">
-      ${programVisualsHTML(prog, EXERCISES, trainingProfile(), 1)}
-      ${prog.overload ? `<div class="pg-coach"><div class="pg-coach-head"><b>${prog.overload === 'linear' ? 'Linear progression' : 'Double progression'}</b><span class="tag t-fire">${prog.level}</span></div><p>${prog.schedule}</p><p>Every fourth week: fewer sets, hold the working load and recover.</p></div>` : ''}
-      <div class="pg-note">Leave a rest day between demanding sessions. Warm up for five minutes, then use lighter rehearsal sets. Start at the lower end of each rep range and keep two reps in reserve.${prog.foundation ? ' Foundation plans adjust set counts by week.' : ''}</div>
-      ${prog.sessions.map((_, index) => prescribedSession(prog, index, 1, trainingProfile())).map(s => `
-        <div class="pg-sess">
-          <h3 class="pg-sess-title">${s.label}</h3>
-          ${sessionFactsHTML(s.exercises)}
-          <div class="ex-list">${s.exercises.map((e) => exRowHTML({ ...e, name: EXERCISES[e.id]?.name || e.id }, { below: programLoad(e, prog) })).join('')}</div>
-        </div>`).join('')}
-      <div class="pg-note">${prog.progression}</div>
-    </div>` : '';
-
-  return `
-  <div class="card pg-card ${open ? 'is-open' : ''}">
-    <div class="pg-card-head" onclick="programPeek('${prog.id}')" role="button" tabindex="0" aria-expanded="${open}" aria-controls="pg-detail-${prog.id}"
-         onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();programPeek('${prog.id}')}">
-      <div class="pg-cover">${coverHTML(prog)}</div>
-      <div class="pg-card-main">
-        <div class="pg-card-name">${prog.name}</div>
-        <div class="pg-card-meta">${prog.weeks} weeks · ${prog.days}×/week · ~${sessionMinutes(prescribedSession(prog, 0, 1, trainingProfile()))} min</div>
-        <div class="pg-card-blurb">${prog.blurb}</div>
-        ${missing.length ? `<div class="pg-missing">Needs ${missing.map(i => ITEM_LABEL[i] || i).join(', ')}</div>` : '<div class="pg-ready">✓ Matches your equipment</div>'}
-      </div>
-      <div class="pg-chev" aria-hidden="true">${open ? '▲' : '▼'}</div>
-    </div>
-    ${detail || `<div id="pg-detail-${prog.id}" hidden></div>`}
-    <div class="pg-card-actions">
-      ${isActive
-        ? `<button class="btn btn-secondary btn-sm" disabled>Currently active</button>`
-        : `<button class="btn btn-secondary btn-sm w100" onclick="programStart('${prog.id}')">Start ${prog.weeks}-week program</button>`}
-      <button class="sec-link" onclick="planFrom('${prog.id}')">Make it mine</button>
-    </div>
-  </div>`;
-}
-
-// ── CHALLENGES ───────────────────────────────────────────────────────────────
-// state.challenge = { id, startedAt, done: [dayIndex, …] }
-function activeChallenge() { return state.challenge || null; }
-
-function challengeHTML() {
-  const ac = activeChallenge();
-  if (ac) {
-    const c = getChallenge(ac.id);
-    if (c) {
-      const done = ac.done || [];
-      const day = Math.min(c.days, done.length + 1);
-      const pct = Math.round((done.length / c.days) * 100);
-      const complete = done.length >= c.days;
-      const todayDone = done.includes(day - 1);
-      const chScale = challengeScale(c);
-      const chBest  = personalBest(c.exId, c.unit);
-      const dots = Array.from({ length: c.days }, (_, i) =>
-        `<span class="ch-dot ${done.includes(i) ? 'is-done' : i === day - 1 && !complete ? 'is-now' : ''}" title="Day ${i + 1}: ${challengeTarget(c, i, chScale)} ${c.unit}"></span>`).join('');
-      return `
-      <div class="card ch-active">
-        <div class="pg-active-head">
-          <div>
-            <div class="label" style="margin-bottom:4px">Active challenge</div>
-            <div class="pg-active-name">${c.name}</div>
-          </div>
-          <button class="btn btn-ghost btn-sm" onclick="challengeQuit()">Quit</button>
-        </div>
-        <div class="pg-bar"><i style="width:${pct}%"></i></div>
-        <div class="pg-stats">
-          <span>Day <b>${Math.min(day, c.days)}</b> / ${c.days}</span>
-          <span><b>${done.length}</b> done</span>
-          <span><b>${pct}%</b></span>
-        </div>
-        <div class="ch-dots">${dots}</div>
-        ${complete ? `
-          <div class="pg-done-banner">🏆 Challenge complete — <b>${c.reward}</b> earned.</div>`
-        : `
-          <div class="ch-today">
-            <div>
-              <div class="label" style="margin-bottom:4px">Today · day ${day}</div>
-              <div class="ch-target">${challengeTarget(c, day - 1, chScale)} <span>${c.unit}</span></div>
-            </div>
-            <div class="ch-today-actions">
-              ${c.exId ? `<button class="bm-demo" onclick="openExDetail('${c.exId}')" title="How to do it">▶</button>` : ''}
-              <button class="btn ${todayDone ? 'btn-secondary' : 'btn-fire'} btn-sm" onclick="challengeTick()">
-                ${todayDone ? '✓ Done today' : 'Mark done'}
-              </button>
-            </div>
-          </div>
-          ${c.exId ? `<div class="ch-basis">${chBest
-            ? `Scaled to your best logged set — ${chBest} ${c.unit}. Ends at ${challengeTarget(c, c.days - 1, chScale)}.`
-            : `Default ramp. Log ${EXERCISES[c.exId]?.name || 'this movement'} once and it re-anchors to what you can actually do.`}</div>` : ''}`}
-      </div>`;
-    }
-  }
-  return `
-  <div class="pg-grid">
-    ${CHALLENGES.map(c => `
-      <div class="card pg-card">
-        <div class="pg-card-head" style="cursor:default">
-          <div class="pg-cover">${c.exId && EXERCISES[c.exId] ? exThumbHTML({ ...EXERCISES[c.exId], id: c.exId }) : `<span class="ex-thumb log-ic">${c.icon}</span>`}</div>
-          <div class="pg-card-main">
-            <div class="pg-card-name">${c.name}</div>
-            <div class="pg-card-meta">${c.days} days · ends at ${challengeTarget(c, c.days - 1)} ${c.unit}</div>
-            <div class="pg-card-blurb">${c.blurb}</div>
-            <div class="ch-reward">Earns “${c.reward}”</div>
-          </div>
-        </div>
-        <div class="pg-card-actions">
-          <button class="btn btn-secondary btn-sm w100" onclick="challengeStart('${c.id}')">Start ${c.days}-day challenge</button>
-        </div>
-      </div>`).join('')}
-  </div>`;
-}
-
-window.challengeStart = (id) => {
-  const c = getChallenge(id);
-  if (!c) return;
-  state.challenge = { id, startedAt: Date.now(), done: [] };
-  save(); rerender();
-  window.scrollTo({ top: 0, behavior: 'smooth' });
-  toast(`${c.name} started — ${c.days} days`);
+// ── FOR YOU ─────────────────────────────────────────────────────────────────
+// The programs that serve each goal, best first. What someone has no kit for is
+// passed over, and a beginner is only shown what a beginner can start.
+const PICKS = {
+  build_muscle: ['routine_upper_lower_4', 'routine_fullbody_3', 'routine_ppl_6', 'routine_db_4', 'bigger_legs', 'boulder_shoulders', 'personalized_home', 'foundation_db', 'bands_fullbody', 'foundation_floor'],
+  lose_fat: ['lean_out', 'boxing_cond', 'kb_engine', 'routine_fullbody_3', 'routine_db_4', 'first_5k', 'hotel_20', 'lowimpact_floor', 'foundation_floor'],
+  get_stronger: ['routine_strength_3', 'squat_5x5', 'bench_builder', 'deadlift_power', 'personalized_strength', 'kb_strength_base', 'foundation_db', 'first_pullup', 'first_pushup', 'foundation_floor'],
+  general_fitness: ['routine_fullbody_3', 'first_5k', 'core_carry', 'kb_strength_base', 'routine_busy_2', 'foundation_db', 'foundation_floor', 'mobility_reset', 'hotel_20'],
+  athletic: ['vertical_jump', 'sprint_speed', 'obstacle_race', 'boxing_cond', 'kb_engine', 'balance_floor', 'hotel_20', 'foundation_floor'],
 };
-window.challengeQuit = () => { state.challenge = null; save(); rerender(); };
-window.challengeTick = () => {
-  const ac = activeChallenge(); const c = ac && getChallenge(ac.id);
-  if (!c) return;
-  ac.done = ac.done || [];
-  const day = Math.min(c.days, ac.done.length + 1);
-  const i = day - 1;
-  if (ac.done.includes(i)) ac.done = ac.done.filter(x => x !== i);
-  else {
-    ac.done.push(i);
-    const done = ac.done.length >= c.days;
-    cue(done ? 'achievement' : 'milestone');
-    if (done) toast(`🏆 ${c.name} complete — ${c.reward}!`);
-    // Stamp the dot that was just claimed, after the re-render below.
-    setTimeout(() => {
-      const dot = document.querySelectorAll('.ch-dot')[i];
-      if (dot) { dot.classList.add('just-done'); setTimeout(() => dot.classList.remove('just-done'), 430); }
-    }, 30);
+const PICK_SAY = { build_muscle: 'Builds muscle', lose_fat: 'Keeps muscle while you lose fat', get_stronger: 'Builds strength', general_fitness: 'Good all-round training', athletic: 'For speed and power' };
+const NEW_OK = new Set(['first_pullup', 'first_pushup', 'first_5k', 'hotel_20', 'foundation_floor', 'foundation_db', 'foundation_return']);
+export function forYou(n = 3) {
+  const pr = state.profile || {}, days = Number(pr.daysPerWeek) || 3, goals = goalsOf(pr).filter((g) => PICKS[g]), out = [], used = new Set();
+  const can = (x) => x && !used.has(x.id) && !missingItems(x).length && (pr.level !== 'beginner' || NEW_OK.has(x.id) || /^(beginner|adapts)/i.test(x.level || ''));
+  const lists = (goals.length ? goals : ['general_fitness']).concat('general_fitness').map((g) => ({ g, l: PICKS[g].map((id, k) => ({ x: getProgram(id), at: k + Math.abs((getProgram(id)?.days || 3) - days) * 2 })).sort((a, b) => a.at - b.at) }));
+  const mine = lists.slice(0, -1);
+  for (let guard = 0; out.length < n && guard < 60; guard++) {
+    const { g, l } = guard < 40 ? mine[guard % mine.length] : lists.at(-1), hit = l.find(({ x }) => can(x));
+    if (!hit) continue;
+    used.add(hit.x.id); out.push({ prog: hit.x, why: `${PICK_SAY[g]}${hit.x.days === days ? `, on your ${days} days a week` : getOwnedItems().length < 5 ? ', with the kit you have' : ''}` });
   }
-  save(); rerender();
-};
-window.programsTab = (t) => { _tab = t; rerender(); };
-
-export function renderPrograms() {
-  const list = filteredPrograms();
-  const chips = [{ id: 'all', label: 'All', icon: '◆' }, ...PROGRAM_CATEGORIES].map(c => `
-    <button class="seg-btn ${(c.id === 'all' ? !_cats.size : _cats.has(c.id)) ? 'active' : ''}" aria-pressed="${c.id === 'all' ? !_cats.size : _cats.has(c.id)}" onclick="programFilter('${c.id}')">${c.label}</button>`).join('');
-
-  return `
-  <div class="page-header pg-header">
-    <div class="label" style="margin-bottom:6px">Train with a target</div>
-    <h1 class="display page-title">Programs</h1>
-    <div class="page-sub">Build a routine around your goals, your equipment and your week. Preview the sessions, then train with a clear next step.</div>
-  </div>
-
-  <div class="seg" style="margin-bottom:16px">
-    <button class="seg-btn ${_tab === 'programs' ? 'active' : ''}" onclick="programsTab('programs')">Programs</button>
-    <button class="seg-btn ${_tab === 'challenges' ? 'active' : ''}" onclick="programsTab('challenges')">Challenges</button>
-  </div>
-
-  ${_tab === 'challenges' ? challengeHTML() : `
-  ${activeHTML()}
-
-  <div class="sec-head" style="margin:20px 0 12px">${active() ? 'Switch program' : 'Choose your goals'}</div>
-  <div class="seg pg-seg" style="margin-bottom:14px">${chips}</div>
-  <div class="pg-toolbar">
-    <label class="pg-search-label">Search programs
-      <input type="search" class="lib-search" id="pg-search" value="${_query.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;')}" placeholder="e.g. pull-up or 5K" oninput="programSearch(this.value)">
-    </label>
-    <label class="pg-days-label">Days / week
-      <select onchange="programDays(this.value)" aria-label="Training days per week">
-        ${['all','2','3','4','5','6'].map(d => `<option value="${d}" ${_days === d ? 'selected' : ''}>${d === 'all' ? 'Any' : d}</option>`).join('')}
-      </select>
-    </label>
-    <label class="pg-equipment-label"><input type="checkbox" onchange="programAvailable(this.checked)" ${_available ? 'checked' : ''}> My equipment only</label>
-  </div>
-  <div id="pg-results">${catalogHTML(list)}</div>`}`;
+  return out;
+}
+function forYouHTML() {
+  const l = forYou(); if (!l.length) return '';
+  return `<h2 class="sec-head">For you</h2><div class="pg-you">${l.map(({ prog, why }) => { const ex = EXERCISES[coverOf(prog)];
+    return `<button class="pg-pick" onclick="programOpen('${prog.id}')"><span class="pg-pic">${ex?.imgKey ? photoLayer(exPhotoURL(ex, 0)) : thumb(coverOf(prog))}</span><span class="pg-pick-b"><b>${prog.name}</b><span>${factsOf(prog)}</span><small>${why}</small></span></button>`; }).join('')}</div>`;
 }
 
-
+// ── ALL OF THEM ─────────────────────────────────────────────────────────────
+const rowHTML = (prog) => { const miss = needsText(missingItems(prog));
+  return `<button class="log-row" onclick="programOpen('${prog.id}')">${thumb(coverOf(prog))}<span class="ex-row-main"><span class="ex-row-name">${prog.name}</span><span class="ex-row-sub">${factsOf(prog)}</span>${miss ? `<span class="ex-row-sub">${miss}</span>` : ''}</span>${active()?.id === prog.id ? '<span class="tag">Yours now</span>' : icon('chevron-right')}</button>`; };
 function filteredPrograms() {
   return PROGRAMS.filter(p => (!_cats.size || _cats.has(p.cat)) &&
     (_days === 'all' || p.days === Number(_days)) &&
     (!_available || missingItems(p).length === 0) &&
-    (!_query || `${p.name} ${p.blurb} ${p.goal} ${p.cat}`.toLowerCase().includes(_query)));
+    (!_query || _query.split(/\s+/).every((w) => hay(p).includes(w))));
 }
-function catalogHTML(list) {
-  return `<div class="pg-result-count" role="status">${list.length} program${list.length === 1 ? '' : 's'} · session times are estimates</div>
-    ${list.length ? `<div class="pg-grid">${list.map(cardHTML).join('')}</div>`
-      : '<div class="card pg-empty">No programs match these filters. Try another goal or fewer filters.<button class="btn btn-secondary btn-sm" onclick="programResetFilters()">Reset filters</button></div>'}`;
+const _hay = new Map(), plain = (t) => String(t).toLowerCase().replace(/[-–/]/g, ' ');
+const hay = (p) => { if (!_hay.has(p.id)) { const t = `${p.name} ${p.blurb} ${p.goal} ${p.cat} ${PROGRAM_CATEGORIES.find((c) => c.id === p.cat)?.label || ''}`; _hay.set(p.id, `${t.toLowerCase()} ${plain(t)} ${t.toLowerCase().replace(/[-\s]/g, '')}`); } return _hay.get(p.id); };
+const narrowed = () => (_days !== 'all') + _available;
+function catalogHTML() {
+  const list = filteredPrograms(), whole = _query || _cats.size || narrowed();
+  if (!list.length) return `<section class="card empty-next"><h2 class="ex-row-name">Nothing matches that</h2><p class="fs14">Try another word, or fewer filters.</p><button class="btn btn-secondary" onclick="programResetFilters()">Show every program</button></section>`;
+  return `${whole ? `<p class="dim fs14 hist-count" role="status">${plural(list.length, 'program')}</p>` : ''}${PROGRAM_CATEGORIES.map((c) => {
+    const l = list.filter((p) => p.cat === c.id).map((p) => [missingItems(p).length ? 1 : 0, p]).sort((a, b) => a[0] - b[0]).map(([, p]) => p); if (!l.length) return '';
+    const all = _query || _cats.has(c.id) || _more.has(c.id) || l.length <= FIRST;
+    return `<section class="card list-card pg-cat"><h2>${c.label}</h2>${(all ? l : l.slice(0, FIRST)).map(rowHTML).join('')}${all ? '' : `<button class="pg-all" onclick="programMore('${c.id}')">See all ${l.length}</button>`}</section>`; }).join('')}`;
 }
-window.programSearch = value => {
-  _query = String(value || '').trim().toLowerCase();
-  const el = document.getElementById('pg-results');
-  if (el) el.innerHTML = catalogHTML(filteredPrograms());
-};
-window.programDays = value => { _days = value; rerender(); };
-window.programAvailable = value => { _available = !!value; rerender(); };
-window.programResetFilters = () => { _query = ''; _days = 'all'; _available = false; _cats.clear(); rerender(); };
-// ── HANDLERS ─────────────────────────────────────────────────────────────────
+const filterBtn = () => `${icon('sliders-horizontal')}<span>Filters</span>${narrowed() ? `<b>${narrowed()}</b>` : ''}`;
+const chosen = () => [_days !== 'all' && [`${_days} days a week`, "programDays('all')"], _available && ['Kit I have', 'programAvailable(false)']].filter(Boolean).map(([l, fn]) => `<button class="lib-on" onclick="${fn}" aria-label="Remove filter: ${l}">${l} ✕</button>`).join('');
+const catChips = () => [{ id: 'all', label: 'All' }, ...PROGRAM_CATEGORIES].map((c) => { const on = c.id === 'all' ? !_cats.size : _cats.has(c.id); return `<button class="seg-btn${on ? ' active' : ''}" aria-pressed="${on}" onclick="programFilter('${c.id}')">${c.label}</button>`; }).join('');
+
+export function renderPrograms() {
+  const tab = (id, label) => `<button class="seg-btn${_tab === id ? ' active' : ''}" aria-pressed="${_tab === id}" onclick="programsTab('${id}')">${label}</button>`;
+  return `${pageHeader('Programs')}
+  <div class="one-of pg-tabs" role="group" aria-label="What to show">${tab('programs', 'Programs')}${tab('challenges', 'Challenges')}</div>
+  ${_tab === 'challenges' ? challengesHTML() : `${activeHTML() || forYouHTML()}
+  <h2 class="sec-head">All programs</h2>
+  <div class="lib-top"><input type="search" class="lib-search" id="pg-search" value="${attr(_query)}" placeholder="Search, like pull-up or 5K" aria-label="Search programs" autocomplete="off" autocapitalize="off" autocorrect="off" enterkeyhint="search" oninput="programSearch(this.value)"><button class="btn btn-secondary lib-filter-btn" id="pg-filter-btn" aria-haspopup="dialog" onclick="programFilters()">${filterBtn()}</button></div>
+  <div class="chip-line" id="pg-cats" role="group" aria-label="Kind of program">${catChips()}</div>
+  <div class="pg-on" id="pg-on">${chosen()}</div>
+  <div id="pg-results">${catalogHTML()}</div>`}`;
+}
 function rerender() {
   const el = document.getElementById('page-programs');
   if (el) el.innerHTML = renderPrograms();
-  else if (typeof window.navigate === 'function') window.navigate('programs', false);
 }
+// The list alone, so the search box keeps the keyboard and the page its place.
+function redrawList() {
+  const put = (id, html) => { const el = document.getElementById(id); if (el) el.innerHTML = html; }, row = document.getElementById('pg-cats'), x = row?.scrollLeft || 0;
+  put('pg-results', catalogHTML()); put('pg-on', chosen()); put('pg-filter-btn', filterBtn()); put('pg-cats', catChips()); if (row) row.scrollLeft = x;
+  const go = document.getElementById('pg-go'); if (go) go.textContent = showText();
+  const b = document.querySelector('#pg-filters .modal-body'); if (b) b.innerHTML = filtersBody();
+}
+const showText = () => { const n = filteredPrograms().length; return n ? `Show ${plural(n, 'program')}` : 'Nothing matches'; };
+const filtersBody = () => `<h3 class="brief-h">Days a week</h3><div class="snd-chips" role="group" aria-label="Days a week">${['all', '2', '3', '4', '6'].map((d) => `<button class="seg-btn${_days === d ? ' active' : ''}" aria-pressed="${_days === d}" onclick="programDays('${d}')">${d === 'all' ? 'Any' : d}</button>`).join('')}</div>
+  <div class="snd-row pg-kit"><div><div class="snd-name">Only what I have kit for</div><div class="snd-note">Goes by the gym you have picked under Equipment</div></div><button class="switch" role="switch" aria-checked="${_available}" aria-label="Only what I have kit for" onclick="programAvailable(${!_available})"><i></i></button></div>`;
+window.programFilters = () => sheet({ id: 'pg-filters', title: 'Filters', body: filtersBody(), foot: `<button class="btn btn-fire btn-lg w100" id="pg-go" onclick="closeSheet('pg-filters')">${showText()}</button>` });
+const keepFocus = (fn) => { const at = document.activeElement?.getAttribute?.('onclick'); fn(); if (at) [...document.querySelectorAll('.sheet button, #page-programs button')].find((x) => x.getAttribute('onclick') === at)?.focus({ preventScroll: true }); };
+window.programSearch = (value) => { _query = String(value || '').slice(0, 60).trim().toLowerCase(); redrawList(); };
+window.programDays = (value) => { _days = value; cue('select'); keepFocus(redrawList); };
+window.programAvailable = (value) => { _available = !!value; cue('select'); redrawList(); document.querySelector('#pg-filters .switch')?.focus({ preventScroll: true }); };
+window.programFilter = (cat) => { if (cat === 'all') _cats.clear(); else if (!_cats.delete(cat)) _cats.add(cat); keepFocus(redrawList); };
+window.programMore = (cat) => { _more.add(cat); redrawList(); };
+window.programResetFilters = () => { _query = ''; _days = 'all'; _available = false; _cats.clear(); rerender(); };
+window.programsTab = (t) => { _tab = t === 'challenges' ? t : 'programs'; rerender(); };
 
-window.programViewWeek = week => { _viewWeek = week; rerender(); };
-window.programFilter = (cat) => { if (cat === 'all') _cats.clear(); else if (!_cats.delete(cat)) _cats.add(cat); _peek = null; rerender(); };
-window.programPeek   = (id)  => { _peek = _peek === id ? null : id; rerender(); };
+// ── ONE PROGRAM ─────────────────────────────────────────────────────────────
+const easyWeeks = (prog) => Array.from({ length: prog.weeks }, (_, i) => i + 1).filter((w) => prescribedSession(prog, 0, w).deload);
+const andList = (l) => l.join(', ').replace(/, ([^,]*)$/, ' and $1');
+function weekSay(prog, w) {
+  const sets = plannedWorkload(prog, EXERCISES, trainingProfile(), w).sets, easy = easyWeeks(prog);
+  return `Week ${w}: ${plural(sets, 'set')}${easy.includes(w) ? '. An easier week: about half the sets, the same weights' : ''}.${!easy.length || easy.includes(w) ? '' : ` ${easy.length > 1 ? 'Weeks' : 'Week'} ${andList(easy)} ${easy.length > 1 ? 'are' : 'is'} easier.`}`;
+}
+function programBody(prog) {
+  const gp = active()?.id === prog.id ? active() : null, p = gp && progress(gp, prog), w = _view.week, miss = missingItems(prog), pr = trainingProfile();
+  const sess = prog.sessions.map((_, i) => {
+    const now = gp && w === p.week, { s, fit } = now ? sessionToday(prog, i, w) : (() => { const x = prescribedSession(prog, i, w, pr); return { s: x, fit: fitToday(x.exercises, { plan: true }) }; })();
+    const done = gp && isDone(gp, w, i);
+    return `<details class="gc-day" ${_view.at === i ? 'open' : ''} ontoggle="programAt(${i}, this.open)"><summary><span><b>${done ? '<span class="pg-tick">✓</span> ' : ''}${s.label}</b><small>${plural(fit.list.length, 'exercise')}, ${estMinutes(fit.list)} min</small></span>${icon('chevron-right')}</summary>
+      ${done ? `<div class="saved-acts"><button class="sec-link" onclick="programUndoSession(${i}, ${w})">Mark as not done</button></div>` : gp && w <= p.week ? `<button class="btn btn-secondary w100" onclick="programStartSession(${i}, ${w})">Start ${s.label}</button>` : ''}
+      ${now && !done ? fitNoteHTML(fit) : ''}${exListHTML(fit.list, (e) => ({ below: programLoad(e, prog) }))}</details>`; }).join('');
+  const miles = (prog.milestones || []).map((m, i) => {
+    const [, wk, text] = /^\s*Week\s+(\d+)\s*[—–:-]\s*(.*)$/i.exec(m) || [null, Math.round(((i + 1) / prog.milestones.length) * prog.weeks), m];
+    const hit = gp && (p.week > Number(wk) || p.done >= p.total);
+    return `<li class="${hit ? 'is-hit' : ''}"><span>${hit ? '<span class="pg-tick">✓</span> ' : ''}Week ${wk}</span>${text ? text[0].toUpperCase() + text.slice(1) : ''}</li>`; }).join('');
+  const est = prog.personalized ? (pr.weight ? `First weights come from your bodyweight, ${formatWeight(pr.weight)}, and are light on purpose. Put them right after your first set.` : 'Add your weight on Body & Metrics and the app can suggest a first load. Until then, start comfortably light.') : '';
+  return `${prog.blurb ? `<p class="pg-lead">${prog.blurb}</p>` : ''}
+  ${prog.goal ? `<p class="pg-aim"><b>What it is for</b>${prog.goal}</p>` : ''}
+  <p class="pg-aim"><b>What it takes</b>${factsOf(prog)}${miss.length ? `. ${needsText(miss)}, which you have not listed` : ''}</p>
+  <h3 class="brief-h">Weeks</h3><div class="chip-line pg-weeks" role="group" aria-label="Weeks">${Array.from({ length: prog.weeks }, (_, i) => i + 1).map((n) => { const past = gp && (n < p.week || p.done >= p.total); return `<button class="seg-btn${n === w ? ' active' : ''}" aria-pressed="${n === w}" aria-label="Week ${n}${past ? ', done' : ''}" onclick="programViewWeek(${n})">${past ? '✓ ' : ''}${n}</button>`; }).join('')}</div>
+  <p class="dim fs14 pg-week-say">${weekSay(prog, w)}</p>
+  <h3 class="brief-h">Sessions</h3><div class="pg-sessions">${sess}</div>
+  ${miles ? `<h3 class="brief-h">Milestones</h3><ul class="pg-miles">${miles}</ul>` : ''}
+  <h3 class="brief-h">How it progresses</h3><div class="pg-how">${[prog.progression, prog.schedule, est, 'Warm up for five minutes and with lighter sets. Stop with about two reps left, and leave a rest day between hard sessions.'].filter(Boolean).map((t) => `<p>${t}</p>`).join('')}</div>
+  ${gp ? `<div class="snd-row pg-lead-on"><div><div class="snd-name">Lead with this on Today</div><div class="snd-note">Its next session, in place of your weekly schedule</div></div><button class="switch" role="switch" aria-checked="${!!gp.main}" aria-label="Lead with this on Today" onclick="programMain()"><i></i></button></div><button class="quiet-danger" onclick="programQuit()">Stop this program</button>` : ''}`;
+}
+function programFoot(prog) {
+  const gp = active()?.id === prog.id ? active() : null, p = gp && progress(gp, prog), next = gp && p.done < p.total ? prog.sessions.findIndex((_, i) => !isDone(gp, p.week, i)) : -1;
+  const own = prog.own ? `<button class="btn btn-secondary btn-lg" onclick="programMine('${prog.id}')">Edit</button>` : `<button class="btn btn-secondary btn-lg" onclick="programMine('${prog.id}')">Make it mine</button>`;
+  return `<div class="sure-acts">${own}<button class="btn btn-fire btn-lg" onclick="${next >= 0 ? `programStartSession(${next}, ${p.week})` : `programStart('${prog.id}')`}">${next >= 0 ? 'Start workout' : gp ? 'Start again' : 'Start program'}</button></div>`;
+}
+window.programOpen = (id, at = null) => {
+  const prog = getProgram(id); if (!prog) return;
+  const gp = active()?.id === id ? active() : null;
+  _view = { id, week: gp ? progress(gp, prog).week : 1, at };
+  const el = sheet({ id: 'program', title: prog.name, width: 620, body: programBody(prog), foot: programFoot(prog), onClose: () => { _view = null; } });
+  const on = el.querySelector('.pg-weeks .active'); if (on) on.parentElement.scrollLeft = on.offsetLeft - on.parentElement.clientWidth / 2;
+  if (at != null) el.querySelectorAll('.gc-day')[at]?.scrollIntoView({ block: 'start' });
+};
+function redrawSheet() {
+  const el = document.getElementById('program'), prog = _view && getProgram(_view.id); if (!el || !prog) return;
+  const b = el.querySelector('.modal-body'), y = b.scrollTop, x = el.querySelector('.pg-weeks')?.scrollLeft || 0;
+  keepFocus(() => { b.innerHTML = programBody(prog); el.querySelector('.sheet-foot').innerHTML = programFoot(prog); });
+  b.scrollTop = y; el.querySelector('.pg-weeks').scrollLeft = x;
+}
+window.programAt = (i, on) => { if (_view) { if (on) _view.at = i; else if (_view.at === i) _view.at = null; } };
+window.programViewWeek = (week) => { if (!_view) return; _view.week = week; cue('select'); redrawSheet(); };
+window.programMine = (id) => { window.closeSheet('program'); if (getProgram(id)?.own) window.planEdit(id); else window.planFrom(id); };
 
+// ── CHALLENGES ───────────────────────────────────────────────────────────────
+// state.challenge = { id, startedAt, done: [dayIndex, …], last: 'YYYY-MM-DD' }
+// `last` is the day the newest one was marked; older saves have none.
+const activeChallenge = () => state.challenge || null;
+const doneDays = (ac, c) => (Array.isArray(ac.done) ? ac.done : []).filter((x) => Number.isInteger(x) && x >= 0 && x < c.days);
+const amount = (n, unit) => (unit === 'days moved' ? 'some movement' : unit === 'session' ? `${n} session${n === 1 ? '' : 's'}` : unit === 'reps' && n === 1 ? '1 rep' : `${n} ${unit}`);
+const rampText = (c) => { const k = challengeScale(c), a = challengeTarget(c, 0, k), z = challengeTarget(c, c.days - 1, k); return a === z ? `${amount(a, c.unit)} ${c.unit === 'days moved' ? 'every' : 'a'} day` : `${a} to ${amount(z, c.unit)}`; };
+function challengeNowHTML() {
+  const ac = activeChallenge(), c = ac && getChallenge(ac.id); if (!c) return '';
+  const done = doneDays(ac, c), n = done.length, over = n >= c.days, k = challengeScale(c), today = ac.last === localDateStr() && n > 0;
+  const dots = c.days <= 31 ? `<div class="ch-dots" role="img" aria-label="${n} of ${c.days} days done">${Array.from({ length: c.days }, (_, i) => `<i class="${done.includes(i) ? 'is-done' : i === n && !over ? 'is-now' : ''}"></i>`).join('')}</div>` : barHTML(Math.round((n / c.days) * 100), 'Challenge completion');
+  const head = `<div class="pg-now-top"><div><h2>${c.name}</h2><p>${over ? `All ${c.days} days done` : `${n} of ${c.days} days done`}</p></div><button class="btn btn-secondary btn-sm" onclick="challengeOpen('${c.id}')">Details</button></div>`;
+  if (over) return `<section class="card pg-now">${head}${dots}<p class="pg-say">You finished it, and earned “${c.reward}”.</p><button class="btn btn-fire btn-lg w100" onclick="challengeQuit(true)">Done</button></section>`;
+  return `<section class="card pg-now">${head}
+    <p class="ch-target"><b>${c.unit === 'days moved' ? 'Move' : `${challengeTarget(c, n, k)}<small>${c.unit}</small>`}</b><span>${today ? 'Tomorrow' : 'Today'}, day ${n + 1}</span></p>
+    ${today ? `<p class="ch-done"><span class="pg-tick">✓</span> Done for today</p><div class="ch-acts"><button class="sec-link" onclick="challengeUndo()">Not done after all</button><button class="sec-link" onclick="challengeTick()">Do day ${n + 1} now</button></div>` : '<button class="btn btn-fire btn-lg w100" onclick="challengeTick()">Mark today done</button>'}
+    ${dots}</section>`;
+}
+function challengesHTML() {
+  const now = challengeNowHTML(), ac = activeChallenge();
+  return `${now || '<p class="page-sub ch-lead">One small thing every day, a little more each time.</p>'}
+  ${now ? '<h2 class="sec-head">All challenges</h2>' : ''}<section class="card list-card">${CHALLENGES.map((c) => `<button class="log-row" onclick="challengeOpen('${c.id}')">${c.exId && EXERCISES[c.exId] ? thumb(c.exId) : `<span class="ex-thumb log-ic">${c.icon}</span>`}<span class="ex-row-main"><span class="ex-row-name">${c.name}</span><span class="ex-row-sub">${c.days} days, ${rampText(c)}</span></span>${ac?.id === c.id ? '<span class="tag">Yours now</span>' : icon('chevron-right')}</button>`).join('')}</section>`;
+}
+window.challengeOpen = (id) => {
+  const c = getChallenge(id); if (!c) return;
+  const on = activeChallenge()?.id === id, best = personalBest(c.exId, c.unit), k = challengeScale(c), ex = c.exId && EXERCISES[c.exId];
+  const marks = [...new Set([0, Math.round(c.days / 3) - 1, Math.round((c.days * 2) / 3) - 1, c.days - 1])], flat = challengeTarget(c, 0, k) === challengeTarget(c, c.days - 1, k);
+  sheet({ id: 'challenge', title: c.name, width: 520, body: `<p class="pg-lead">${c.blurb}</p>
+    <h3 class="brief-h">${flat ? `Every day for ${c.days} days` : `Over ${c.days} days`}</h3>${flat ? `<p class="pg-say">${rampText(c)[0].toUpperCase() + rampText(c).slice(1)}.</p>` : `<ul class="pg-miles">${marks.map((i) => `<li><span>Day ${i + 1}</span>${amount(challengeTarget(c, i, k), c.unit)}</li>`).join('')}</ul>`}
+    ${ex ? `<p class="dim fs14">${best ? `Built from your best set so far, ${amount(best, c.unit)}.` : `Log ${ex.name} once and the numbers fit themselves to what you can do.`} Split it into as many sets as you like.</p><div class="ex-list">${exRowHTML({ id: c.exId, name: ex.name }, { right: 'How to' })}</div>` : ''}
+    <p class="dim fs14 ch-earn">Finishing earns “${c.reward}”.</p>${on ? '<button class="quiet-danger" onclick="challengeQuit()">Stop this challenge</button>' : ''}`,
+    foot: on ? '' : `<button class="btn btn-fire btn-lg w100" onclick="challengeStart('${c.id}')">Start ${c.days} days</button>` });
+};
+const swapBack = (key, was) => ({ label: 'Undo', fn: () => { state[key] = was; save(); rerender(); } });
+window.challengeStart = (id) => {
+  const c = getChallenge(id), was = state.challenge;
+  if (!c) return;
+  window.closeSheet('challenge');
+  state.challenge = { id, startedAt: Date.now(), done: [] };
+  save(); cue('start'); rerender(); window.scrollTo(0, 0);
+  const old = was && getChallenge(was.id);
+  toast(`${c.name} started${old ? `, ${old.name} stopped` : ''}`, old ? { action: swapBack('challenge', was) } : {});
+};
+window.challengeQuit = (finished = false) => {
+  const was = state.challenge; if (!was) return;
+  window.closeSheet('challenge'); state.challenge = null; save(); rerender();
+  toast(finished ? 'Pick another one' : 'Challenge stopped', { action: swapBack('challenge', was) });
+};
+window.challengeTick = () => {
+  const ac = activeChallenge(), c = ac && getChallenge(ac.id);
+  if (!c) return;
+  const done = doneDays(ac, c); if (done.length >= c.days) return;
+  const i = done.length;
+  ac.done = Array.from({ length: i + 1 }, (_, k) => k); ac.last = localDateStr();
+  const over = ac.done.length >= c.days;
+  save(); rerender(); cue(over ? 'achievement' : 'milestone');
+  document.querySelectorAll('.ch-dots i')[i]?.classList.add('just-done');
+};
+window.challengeUndo = () => {
+  const ac = activeChallenge(), c = ac && getChallenge(ac.id); if (!c) return;
+  ac.done = doneDays(ac, c).slice(0, -1); delete ac.last; save(); cue('select'); rerender();
+};
+
+// ── HANDLERS ─────────────────────────────────────────────────────────────────
 window.programStart = (id) => {
-  const prog = getProgram(id);
+  const prog = getProgram(id), was = state.goalProgram;
   if (!prog) return;
-  _viewWeek = null;
+  window.closeSheet?.('program');
   state.goalProgram = { id, startedAt: Date.now(), done: [], main: true };
-  save();
-  _peek = null;
-  cue('start');
-  rerender();
-  window.scrollTo({ top: 0, behavior: 'smooth' });
-  toast(`${prog.name} started — ${prog.weeks} weeks, ${prog.days}×/week`);
+  save(); cue('start'); _tab = 'programs';
+  rerender(); window.scrollTo(0, 0);
+  const old = was && getProgram(was.id);
+  toast(`${prog.name} started`, old ? { action: swapBack('goalProgram', was) } : {});
 };
-
 window.programQuit = () => {
-  const was = state.goalProgram;
+  const was = state.goalProgram; if (!was) return;
+  window.closeSheet?.('program');
   state.goalProgram = null;
-  save();
-  rerender();
-  toast('Plan stopped', { action: { label: 'Undo', fn: () => { state.goalProgram = was; save(); rerender(); } } });
+  save(); rerender();
+  toast('Program stopped', { action: swapBack('goalProgram', was) });
 };
-window.programMain = () => { const gp = active(); if (!gp) return; gp.main = !gp.main; save(); cue('select'); rerender(); };
+window.programMain = () => { const gp = active(); if (!gp) return; gp.main = !gp.main; save(); cue('select'); redrawSheet(); };
 // The next session to do, for Today.
 export function nextSession() {
   const gp = active(), prog = gp?.main && getProgram(gp.id); if (!prog) return null;
   const p = progress(gp, prog); if (p.done >= p.total) return null;
-  const i = prog.sessions.findIndex((_, k) => !(gp.done || []).includes(sessionKey(p.week, k))); if (i < 0) return null;
+  const i = prog.sessions.findIndex((_, k) => !isDone(gp, p.week, k)); if (i < 0) return null;
   const s = prescribedSession(prog, i, p.week, trainingProfile());
   return { prog, week: p.week, index: i, of: prog.sessions.length, session: s, fit: fitToday(s.exercises, { grow: true, light: s.deload }) };
 }
@@ -438,6 +373,7 @@ window.programStartSession = (idx, week = null) => {
   const sess = prescribedSession(prog, idx, viewWeek, trainingProfile());
   if (!sess) return;
   const exercises = forLogger(fitToday(sess.exercises, { grow: true, light: sess.deload }).list);
+  window.closeSheet?.('program');
   // Progress is earned only when working sets are saved.
   const key = sessionKey(viewWeek, idx);
   window.startActiveWorkout(`program-${prog.id}-${key}`, `${prog.name} · ${sess.label}`, exercises, 'strength', prog.overload ? {
@@ -452,7 +388,8 @@ window.programUndoSession = (idx, week = null) => {
   if (!prog) return;
   const p = progress(gp, prog);
   const key = sessionKey(Number(week) || p.week, idx);
-  gp.done = (gp.done || []).filter(k => k !== key);
-  save();
-  rerender();
+  const was = Array.isArray(gp.done) ? gp.done : [];
+  gp.done = was.filter(k => k !== key);
+  save(); rerender(); redrawSheet();
+  toast('Marked as not done', { action: { label: 'Undo', fn: () => { gp.done = was; save(); rerender(); redrawSheet(); } } });
 };
