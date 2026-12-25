@@ -6,7 +6,8 @@
 
 import { EXERCISES, upsertExercise, removeExercise, EQUIP_ITEMS, goalsOf, setExercisePrefs, setHurtTest, regionOf } from './data/exercises.js';
 import { cleanHurts, hurtTest } from './engine/hurts.js';
-import { calcMacros } from './engine/bmr.js';
+import { calcMacros, calcBMR, calcTDEE, whyNoDeficit } from './engine/bmr.js';
+import { learnBurn, stepBurn, useBurn, cleanBurn, BURN } from './engine/energy.js';
 import { sanitizeP500 } from './engine/project500.js';
 import { setOwnPlans } from './data/programs.js';
 import { startWeek, phaseOfWeek, firstWeekOf, mondayOf, advance, arrange, moveWorkouts } from './engine/week-plan.js';
@@ -84,6 +85,7 @@ const defaultState = {
   exRest:      {},    // { exId: seconds to rest after it }, when not the usual
   exNotes:     {},    // { exId: text }, shown every time that exercise comes up
   savedWorkouts: [],  // [{ id, name, exercises:[{ id, sets, reps }] }]
+  burn:        null,  // { kcal|null, at, no }: what they burn in a day, learned from food and weight (engine/energy.js); read with burnNow()
   hurts:       {},    // { knee: { t, level: 1|2, ok: [exId] } }: what is sore, and what is left out for it (engine/hurts.js)
   eased:       {},    // { exId: ms }: a stuck lift started again 10% lighter, until it has been done since
   recoveryAdj: {},    // { muscle: { t: ms, to: 'sore'|'fresh' } }, the person's own word
@@ -341,6 +343,7 @@ function _deepClean(v, depth) {
     // v3.59: plan ids and exercise ids reach inline handlers.
     state.myPlans = state.myPlans.map(_cleanPlan).filter(Boolean).slice(0, PLANS_MAX);
     state.gear = cleanGear(state.gear);
+    state.burn = cleanBurn(state.burn);
     state.coach = cleanCoach(state.coach);
     state.play = cleanPlay(state.play, TRAILS, state.profile?.level);
     for (const s of state.sessions) if (s?.game) { const g = cleanPlayed(s.game); if (g) s.game = g; else delete s.game; }
@@ -850,7 +853,7 @@ export function setGoals(goals) {
   if (!state.profile) return;
   state.profile.goals = goalsOf({ goals });
   state.profile.goal = state.profile.goals[0];
-  if (state.profile.tdee) Object.assign(state.profile, calcMacros(state.profile.tdee, state.profile.goals, state.profile.weight, state.profile));
+  if (state.profile.tdee) Object.assign(state.profile, calcMacros(burnNow(), state.profile.goals, _foodProfile().weight, state.profile));
   const today = state.nutritionLog.find((d) => d?.date === localDateStr());
   if (today) today.target = _calcNutritionTarget();
   save();
@@ -1119,10 +1122,43 @@ function _foodDay(date = localDateStr()) {
 export function getTodayNutrition() { return _foodDay(); }
 
 function _calcNutritionTarget() {
-  const tdee = state.profile?.tdee;
-  if (!tdee) return { calories: 2000, protein: 150, carbs: 200, fat: 67 };
-  return calcMacros(tdee, goalsOf(state.profile), state.profile?.weight, state.profile);
+  if (!state.profile?.tdee) return { calories: 2000, protein: 150, carbs: 200, fat: 67 };
+  return _goalAt(burnNow());
 }
+const _goalAt = (kcal) => { const p = _foodProfile(); return calcMacros(kcal, goalsOf(p), p.weight, p); };
+
+// ── WHAT SOMEONE BURNS IN A DAY ─────────────────────────────────────────────
+// The formula, from their latest weight, until food and weigh-ins say better.
+const _dayOf = (d) => (/^\d{4}-\d{2}-\d{2}$/.test(d) ? d : Number.isFinite(Date.parse(d)) ? localDateStr(new Date(d)) : '');
+const _weighs = () => (state.bodyLog || []).filter((b) => Number(b?.weight) > 0).map((b) => ({ date: _dayOf(b.date), weight: Number(b.weight) }));
+function _foodProfile() {
+  const p = state.profile || {}, from = localDateStr(new Date(Date.now() - 60 * 864e5));
+  const w = _weighs().filter((x) => x.date >= from).sort((a, b) => b.date.localeCompare(a.date))[0];
+  return w ? { ...p, weight: w.weight } : p;
+}
+export function burnFormula() { const p = _foodProfile(); return p.tdee ? calcTDEE(calcBMR(p), p.activityLevel) || p.tdee : null; }
+export const burnNow = () => useBurn(state.burn, burnFormula());
+export function burnRead() {
+  const formula = burnFormula(); if (!formula) return null;
+  return learnBurn({ food: state.nutritionLog, weights: _weighs(), today: localDateStr(), formula, low: state.settings?.fasting52Days || [] });
+}
+/** A new goal worth offering today, or null: { read, from, to, now, next }. `ask` ignores a recent no. */
+export function burnOffer({ ask = false } = {}) {
+  const read = burnRead(), from = burnNow(); if (read?.status !== 'ready') return null;
+  // A step is given a week before the next one, however it is asked for.
+  if (Date.now() - (state.burn?.at || 0) < BURN.wait * 864e5 || (!ask && (state.settings.foodGoal === false || Date.now() - (state.burn?.no || 0) < BURN.no * 864e5))) return null;
+  const to = stepBurn(from, read.burn);
+  // Someone young, or light already, is never moved to less food by a log that may be missing some.
+  if (to < from && whyNoDeficit(_foodProfile())) return null;
+  const now = _goalAt(from), next = _goalAt(to);
+  return Math.abs(next.calories - now.calories) < BURN.worth ? null : { read, from, to, now, next };
+}
+/** Use this many kcal a day, or null for the formula. Returns an undo. */
+export function setBurn(kcal, { no = 0 } = {}) {
+  const was = state.burn; state.burn = cleanBurn({ kcal, at: kcal ? Date.now() : 0, no }); save();
+  return () => { state.burn = was; save(); };
+}
+export const burnLater = () => { state.burn = cleanBurn({ kcal: state.burn?.kcal, at: state.burn?.at, no: Date.now() }); return save(); };
 
 const _MACRO_MAX = { calories: 10000, protein: 1000, carbs: 1000, fat: 1000 };
 

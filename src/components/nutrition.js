@@ -5,7 +5,7 @@
 //   from what this person has logged before; there is no food database here.
 // ═══════════════════════════════════════════
 
-import { state, nutritionDay, addFoodEntry, removeFoodEntry, updateFoodEntry, logWater, localDateStr } from '../store.js';
+import { state, nutritionDay, addFoodEntry, removeFoodEntry, updateFoodEntry, logWater, localDateStr, save, burnNow, burnFormula, burnRead, burnOffer, setBurn, burnLater, toDisplayWeight, weightUnitLabel } from '../store.js';
 import { initDailyChart } from './charts.js';
 import { pageHeader, sheet, toast, icon, dayWord } from './ui.js';
 import { cue } from './feedback.js';
@@ -28,7 +28,7 @@ export function renderNutrition() {
   const d = nutritionDay(day());
   return `${pageHeader('Nutrition')}
 ${dayBar()}
-<div class="dy-cols"><div class="dy-col">${sumHTML(d)}${waterHTML(d)}</div>
+${day() === today() ? offerHTML() : ''}<div class="dy-cols"><div class="dy-col">${sumHTML(d)}${waterHTML(d)}</div>
 <div class="dy-col">${mealsHTML(d)}${chartHTML()}</div></div>`;
 }
 const dayBar = () => `<div class="nu-day"><button class="nu-step" aria-label="The day before" onclick="nuDay('${shift(day(), -1)}')">${icon('chevron-left')}</button>
@@ -42,8 +42,45 @@ function sumHTML(d) {
   return `<section class="card nu-sum"><div class="nu-cal"><span class="big-n">${num(d.calories)}<small>${has('calories') ? `of ${num(goal.calories)} kcal` : 'kcal'}</small></span>${has('calories') ? `<span>${left(d.calories, goal.calories, '')}</span>` : ''}</div>${has('calories') ? bar(d.calories, goal.calories, 'is-cal') : ''}
   <div class="nu-macros">${[['Protein', 'protein'], ['Carbs', 'carbs'], ['Fat', 'fat']].map(([l, k]) => `<div><span>${l}</span><b>${num(d[k])} g</b>${has(k) ? `${bar(d[k], goal[k], `is-${k}`)}<span>${left(d[k], goal[k], ' g')}</span>` : ''}</div>`).join('')}</div>
   <button class="btn btn-fire btn-lg w100" id="nu-log" onclick="foodOpen()">Log food</button>
-  ${state.profile?.tdee ? '' : '<p class="dim fs14 nu-goal">Fill in your profile for a daily goal. <button class="sec-link" onclick="navigate(\'settings\')">Go to Settings</button></p>'}</section>`;
+  ${state.profile?.tdee ? '' : '<p class="dim fs14 nu-goal">Fill in your profile for a daily goal. <button class="sec-link" onclick="navigate(\'settings\')">Go to Settings</button></p>'}
+  ${has('calories') && day() === today() ? '<button class="sec-link nu-how" onclick="goalHow()">Where this goal comes from</button>' : ''}</section>`;
 }
+
+// ── A GOAL THAT FOLLOWS THE SCALES ──────────────────────────────────────────
+// The formula is a first guess. Food logged and weigh-ins say what someone
+// really burns (engine/energy.js); a better goal is offered, never just changed.
+const perWeek = (lb) => { const v = Math.abs(toDisplayWeight(lb)); return v < 0.1 ? 'stayed level' : `went ${lb < 0 ? 'down' : 'up'} ${num(v, 1)} ${weightUnitLabel()} a week`; };
+function offerHTML() {
+  const o = state.profile?.tdee ? burnOffer() : null; if (!o) return '';
+  const up = o.next.calories > o.now.calories;
+  return `<section class="card nudge" id="burn-offer"><div><h2>${up ? 'You can eat a little more' : 'Your goal is a little high'}</h2><p>You ate about ${num(o.read.avg)} kcal a day and your weight ${perWeek(o.read.perWeek)}, so you burn ${up ? 'more' : 'less'} than the goal assumes. ${num(o.next.calories)} a day would fit better than ${num(o.now.calories)}.</p></div><div class="nudge-acts"><button class="btn btn-secondary" onclick="goalUse()">Use ${num(o.next.calories)}</button><button class="sec-link" onclick="goalHow()">See why</button><button class="sec-link" onclick="goalLater()">Not now</button></div></section>`;
+}
+const need = (n, w) => `${n} more ${w}${n === 1 ? '' : 's'}`;
+function howBody() {
+  const now = burnNow(), formula = burnFormula(), goal = nutritionDay().target.calories, r = burnRead(), o = burnOffer({ ask: true }), learned = !!state.burn?.kcal && now === state.burn.kcal, by = goal - now;
+  const row = (l, v) => `<li><span>${l}</span>${v}</li>`, wants = r?.status === 'short' ? [r.needFood && need(r.needFood, 'full day') + ' of food', r.needWeighs && need(r.needWeighs, 'weigh-in'), r.needDays && `${need(r.needDays, 'day')} between the first weigh-in and the last`].filter(Boolean) : [];
+  const said = !r ? '' : r.status === 'short' ? `Log your food and weigh in now and then, and the app can work out what you really burn. Still needed, within four weeks: ${wants.length ? wants.join(', ') : 'fewer gaps in the food log'}.`
+    : r.status === 'noisy' ? 'Your weigh-ins jump around too much to read yet. A few more, at the same time of day, will settle it.'
+    : r.status === 'odd' ? (r.way === 'low' ? 'What you logged is far less than your weight says you ate. Most often some food is missing from the log, so nothing is changed.' : 'What you logged is far more than your weight says you ate, so nothing is changed. Check for a food that was logged with too much.')
+    : `Over the last ${r.span} days you ate about ${num(r.avg)} kcal a day on the ${r.food} days you logged, and your weight ${perWeek(r.perWeek)}. That comes to about ${num(r.raw)} burned a day, give or take ${num(r.margin)}.`;
+  return `<ul class="pg-miles nu-sums">${row('You burn about', `${num(now)} kcal a day`)}${row('For your goals', by ? `${num(Math.abs(by))} ${by < 0 ? 'under' : 'over'}` : 'as much as you burn')}${row('Your goal', `<b>${num(goal)} kcal</b>`)}</ul>
+  <p class="nu-say">${learned ? `The first line comes from your own log. The formula alone says ${num(formula)}.` : 'The first line comes from a formula: your size, age, sex and how active your days are. For any one person it can be a few hundred off.'}</p>
+  <h3 class="brief-h">What your log says</h3><p class="nu-say">${said}</p>
+  ${o ? `<p class="nu-say">Going ${o.next.calories > o.now.calories ? 'up' : 'down'} to ${num(o.next.calories)} would fit it better.${Math.abs(o.read.burn - o.from) > 250 ? ' It moves in steps, so there may be another in a week.' : ''}</p><button class="btn btn-fire btn-lg w100" onclick="goalUse()">Use ${num(o.next.calories)} kcal</button>` : r?.status === 'ready' ? `<p class="nu-say">${Math.abs(r.burn - now) > 75 && learned ? 'Your goal changed in the last week. The next step, if one is still needed, comes after that.' : Math.abs(r.burn - now) > 75 ? 'Your goal stays where it is.' : 'Your goal already fits that, near enough.'}</p>` : ''}
+  ${learned ? '<button class="btn btn-secondary btn-lg w100 nu-back" onclick="goalFormula()">Go back to the formula</button>' : ''}
+  <div class="snd-row"><div><div class="snd-name">Suggest a better goal</div><div class="snd-note">When your log shows one. It is never changed without asking</div></div><button class="switch" role="switch" aria-checked="${state.settings.foodGoal !== false}" aria-label="Suggest a better goal" onclick="goalAsk()"><i></i></button></div>
+  <p class="dim fs14">An estimate, not medical advice. A pound of body weight is counted as 3,500 kcal, and water can hide a week or two. If food or weight is hard for you, or you are pregnant or ill, ask a doctor or dietitian for a number instead.</p>`;
+}
+const redoHow = () => { const b = document.querySelector('#goal-how .modal-body'); if (b) b.innerHTML = howBody(); refresh(); };
+window.goalHow = () => { if (state.profile?.tdee) sheet({ id: 'goal-how', title: 'Your calorie goal', width: 520, body: howBody() }); };
+window.goalUse = () => {
+  const o = burnOffer({ ask: true }); if (!o) return;
+  const undo = setBurn(o.to); cue('setDone'); redoHow();
+  toast(`Your goal is ${num(nutritionDay().target.calories)} kcal now`, { type: 'green', action: { label: 'Undo', fn: () => { undo(); redoHow(); } } });
+};
+window.goalLater = () => { burnLater(); cue('select'); refresh(); toast('Kept as it is. You can look again under Where this goal comes from.', { ms: 5000 }); };
+window.goalFormula = () => { const undo = setBurn(null, { no: Date.now() }); cue('select'); redoHow(); toast('Back to the formula', { action: { label: 'Undo', fn: () => { undo(); redoHow(); } } }); };
+window.goalAsk = () => { state.settings.foodGoal = state.settings.foodGoal === false; save(); cue('select'); redoHow(); document.querySelector('#goal-how .switch')?.focus({ preventScroll: true }); };
 const waterHTML = (d) => `<section class="card nu-water"><div><h2>Water</h2><p>${num(d.water)} of ${GLASSES} glasses</p></div><div class="pl-step"><button aria-label="One glass less" onclick="waterBy(-1)" ${d.water > 0 ? '' : 'disabled'}>−</button><button aria-label="Add a glass" onclick="waterBy(1)" ${d.water < 30 ? '' : 'disabled'}>+</button></div>
   <div class="nu-glasses" aria-hidden="true">${Array.from({ length: GLASSES }, (_, i) => `<i class="${i < d.water ? 'on' : ''}"></i>`).join('')}</div></section>`;
 const macroText = (e) => [['protein', 'protein'], ['carbs', 'carbs'], ['fat', 'fat']].filter(([k]) => Number(e[k]) > 0).map(([k, l]) => `${num(e[k])} g ${l}`).join(' · ');

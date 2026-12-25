@@ -45,6 +45,7 @@ import { renderShare, scheduleShare } from './components/share-center.js';
 import { renderCoach } from './components/coach.js';
 import { renderMyPlans, openShared } from './components/my-plans.js';
 import { renderSettings } from './components/settings.js';
+import './components/calendar.js';
 import { renderReview } from './components/review.js';
 import { codeIn } from './engine/share-link.js';
 import { renderGames, takeDare } from './components/games.js';
