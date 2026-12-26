@@ -58,6 +58,13 @@ export async function deliver(blob, name) {
   toast(`Saved · ${name}`, { type: 'green' });
   return true;
 }
+// Rows as a spreadsheet. Quoting is not enough on its own: Excel and Sheets still
+// work out a cell whose text begins with =, +, - or @, so a note could run when
+// the file is opened. A quote in front makes it text. Numbers are left alone.
+export function saveCSV(rows, name) {
+  const cell = (c) => { const v = String(c ?? ''), safe = typeof c !== 'number' && /^[=+\-@\t\r]/.test(v) ? `'${v}` : v; return `"${safe.replace(/"/g, '""')}"`; }, d = new Date(), n2 = (n) => String(n).padStart(2, '0');
+  return deliver(new Blob([rows.map((r) => r.map(cell).join(',')).join('\n')], { type: 'text/csv' }), `fitness-forge-${name}-${d.getFullYear()}-${n2(d.getMonth() + 1)}-${n2(d.getDate())}.csv`);
+}
 const sharesFiles = () => { try { return phoneShare(new File([''], 'a.jpg', { type: 'image/jpeg' })); } catch { return false; } };
 
 // ── THE CANVAS ──────────────────────────────────────────────────────────────
@@ -204,7 +211,7 @@ function bodyHTML() {
   ${groups.map((g) => row(g.label, g.items.map(([v, l]) => chip(g.k, v, l)).join(''))).join('')}
   <label class="pic-say"><span class="brief-h">Your own words</span><input class="input" maxlength="60" value="${attr(o.caption)}" placeholder="Optional" oninput="picSay(this.value)"></label>
   <div class="pic-checks">${[...(spec.checks?.(o) || []), ...(on ? [['bw', 'Black and white photo']] : []), ['brand', 'Show the app’s name']].map(([k, label]) => `<label class="p5-check"><input type="checkbox" ${(k === 'bw' ? photo.bw : o[k]) ? 'checked' : ''} onchange="${k === 'bw' ? 'picBW(this.checked)' : `picSet('${k}', this.checked)`}"> ${label}</label>`).join('')}</div>
-  ${spec.text ? '<button type="button" class="sec-link pic-text" onclick="picText()">Copy it as text</button>' : ''}
+  ${spec.rows ? '<button type="button" class="sec-link pic-text" onclick="picRows()">Save the numbers as a spreadsheet</button>' : ''}${spec.text ? '<button type="button" class="sec-link pic-text" onclick="picText()">Copy it as text</button>' : ''}
   <p class="dim fs13">${own ? 'Your photos stay on this device.' : on ? 'Your photo stays on this device.' : 'A photo you add stays on this device.'} The picture is made here and nothing is uploaded.${spec.note ? ` ${spec.note}` : ''}</p>`;
 }
 // The controls are redrawn on every choice; keep the keyboard where it was.
@@ -362,6 +369,7 @@ window.picCopy = async () => {
   try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': blobOf(finished().cv, 'image/png') })]); cue('setDone'); toast('Picture copied. Paste it where you like', { type: 'green' }); }
   catch { toast('This browser would not copy it. Save it instead.', { type: 'danger' }); }
 };
+window.picRows = () => { const l = S?.spec.rows?.(); if (l?.length > 1) saveCSV(l, S.spec.name); else toast('Nothing to save yet.', { type: 'danger' }); };
 window.picText = async () => {
   const t = S?.spec.text?.(S.o); if (!t) return;
   try { await navigator.clipboard.writeText(t); cue('setDone'); toast('Copied as text', { type: 'green' }); } catch { toast('This browser would not copy it.', { type: 'danger' }); }

@@ -3,43 +3,19 @@
 // ═══════════════════════════════════════════
 
 import { weekNow } from './session-view.js';
+import { icon } from './ui.js';
+import { cue, reducedMotion } from './feedback.js';
 import { strength, bandOf } from '../engine/muscle-progress.js';
 import { programProfile } from './program-coach.js';
 import { state, toDisplayWeight, weightUnitLabel, localDateStr } from '../store.js';
 import { EXERCISES, isStretch, REGIONS, SUB_REGIONS, targetsOf, subOf } from '../data/exercises.js';
 import { pushPullOf } from '../engine/overload.js';
 import { BODY_FRONT, BODY_BACK, BODY_OUTLINE_FRONT, BODY_OUTLINE_BACK } from '../data/body-model.js';
-import { initAnalyticsTrendChart, toggleChartSeries, initVolumeBarChart } from './charts.js';
+import { initAnalyticsTrendChart, toggleChartSeries, initWeeksChart, initShapeChart, outBtn } from './charts.js';
 import { drawWeightChart } from './body-stats.js';
-import { trainingWeek } from '../engine/gamify.js';
-
-// ── STRENGTH ANALYTICS (v3.4) ──
-const _WEEK_MS = 604800000;
-let _mmMode = 'balance';   // muscle-map view: balance | fatigue | strength
-
-function _sessionVolumeLbs(s) {
-  let t = 0;
-  for (const ex of s.exercises || []) for (const st of ex.sets || [])
-    if (st.completed && !st.warmup && st.weight && st.reps) t += st.weight * st.reps * (st.perSide ? 2 : 1);
-  return t;
-}
-
-function _weeklyVolume(weeks = 8) {
-  // Calendar weeks from Monday. Counting back in seven-day blocks gave a "this
-  // week" that disagreed with the dashboard's.
-  const mon = _startOfWeek().getTime();
-  const buckets = Array.from({ length: weeks }, () => 0);
-  for (const s of state.sessions || []) {
-    const t = new Date(s.date).getTime();
-    const idx = weeks - 1 - (t >= mon ? 0 : Math.ceil((mon - t) / _WEEK_MS));
-    if (idx >= 0 && idx < weeks) buckets[idx] += _sessionVolumeLbs(s);
-  }
-  return {
-    labels: Array.from({ length: weeks }, (_, i) => { const d = new Date(mon); d.setDate(d.getDate() - (weeks - 1 - i) * 7); return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }); }),
-    data: buckets.map(v => Math.round(toDisplayWeight(v) || 0)),
-    hasData: buckets.some(v => v > 0),
-  };
-}
+import { trainingWeek, weeklyGoal, _internals } from '../engine/gamify.js';
+import { byWeek, weeksBack, bestOf, whenOf, likeOf, tilt, PARTS } from '../engine/graphs.js';
+import { weekSets, setTargets, TRACKED } from '../engine/muscle-progress.js';
 
 function _muscleMap(mode) {
   const vals = {}; REGIONS.forEach(g => vals[g.id] = 0);
@@ -145,7 +121,7 @@ export function renderBodyFigures(groups, { interactive = false, selected = null
       // plain stroke-width:1 scales down to a fraction of a pixel and the
       // muscle separations disappear. Keep the hairline at device scale.
       return r.paths.map(d =>
-        `<path d="${d}" fill="${fill}" stroke="var(--body-line)" stroke-width="1" vector-effect="non-scaling-stroke"${tap}>${title}</path>`
+        `<path d="${d}" fill="${fill}" data-m="${r.group}" stroke="var(--body-line)" stroke-width="1" vector-effect="non-scaling-stroke"${tap}>${title}</path>`
       ).join('');
     }).join('');
 
@@ -167,18 +143,138 @@ export function muscleLoadData(mode = 'balance') {
   return _muscleMap(mode);
 }
 
-function _muscleMapHTML() {
-  const data = _muscleMap(_mmMode);
-  const none = data.filter((g) => !(g.pct >= 0.005)).map((g) => g.label.toLowerCase());
-  const cells = data.filter((g) => g.pct >= 0.005).sort((a, b) => b.pct - a.pct).map((g) => `<div class="mm-row"><span>${g.label}</span><span class="mm-bar"><i style="width:${Math.round(g.pct * 100)}%"></i></span><b>${Math.round(g.pct * 100)}%</b></div>`).join('');
-  const modes = [['balance', 'Balance'], ['fatigue', 'Fatigue'], ['strength', 'Strength']];
+// ── YOUR TRAINING, WEEK BY WEEK ─────────────────────────────────────────────
+const DAY = 864e5, seg = (list, now, fn, label) => `<div class="snd-chips" role="group" aria-label="${label}">${list.map(([k, l]) => `<button class="seg-btn${k === now ? ' active' : ''}" aria-pressed="${k === now}" onclick="${fn}('${k}')">${l}</button>`).join('')}</div>`;
+const MEASURE = { lifted: 'Weight lifted', sets: 'Sets', min: 'Minutes', days: 'Days' }, CHIP = { ...MEASURE, lifted: 'Weight' }, SPAN = [['8', '8 weeks', 0], ['26', '6 months', 56], ['52', 'A year', 182]];
+let _what = 'lifted', _span = '8', _open = false, _shape = 'strength';
+const firstDay = () => Math.min(Date.now(), ...[...(state.sessions || []), ...(state.workoutLog || []), ...(state.cardioLog || []), ...(state.activityLog || [])].map((e) => Date.parse(e?.date)).filter(Number.isFinite));
+export function trainingWeeks(n) {
+  const days = {}; for (const [k, d] of _internals.collectDays()) days[k] = { min: Math.round(d.moveMin), trained: !!_internals.isTraining(d) };
+  return byWeek({ sessions: state.sessions || [], days }, n);
+}
+const lifted = (w) => Math.round(toDisplayWeight(w.lifted) || 0);
+// What is said under the bars: this week's, or the one under the finger.
+function weekLine(w) {
+  if (!w) return '';
+  const like = _what === 'lifted' ? likeOf(w.lifted) : '', names = w.names.slice(0, 4).join(', ');
+  return [like && `${like[0].toUpperCase()}${like.slice(1)}`, names].filter(Boolean).join('. ') || (w.days ? `${w.days} training day${w.days === 1 ? '' : 's'}` : 'Nothing logged');
+}
+function _trainingCard() {
+  if (!(state.sessions || []).length && !(state.workoutLog || []).length && !(state.cardioLog || []).length && !(state.activityLog || []).length) return `
+<section class="card"><h2 class="ex-row-name">Nothing to draw yet</h2><p class="fs14" style="margin:6px 0 16px">Your first workout starts the graphs: what you lift, your shape and when you train.</p><button class="btn btn-fire" onclick="navigate('workout')">Go to today’s workout</button></section>`;
+  const age = (Date.now() - firstDay()) / DAY, spans = SPAN.filter(([, , d]) => age > d || !d);
   return `
-  <div class="seg" style="margin-bottom:12px">
-    ${modes.map(([id, lbl]) => `<button class="seg-btn ${_mmMode === id ? 'active' : ''}" onclick="setMuscleMapMode('${id}')">${lbl}</button>`).join('')}
-  </div>
-  ${renderBodyFigures(data)}
-  <div class="mm-rows">${cells}</div>${none.length ? `<p class="dim fs14" style="margin-top:12px">${cells ? 'Nothing yet for' : 'Nothing logged yet for'} ${none.join(', ')}.</p>` : ''}
-  <div class="dim fs11" style="margin-top:10px">${_mmMode === 'balance' ? 'Everything lifted so far, against the muscle with the most.' : _mmMode === 'fatigue' ? 'Lifted in the last 4 days, against the muscle with the most.' : 'Your best estimated single in each muscle, against the highest.'}</div>`;
+<section class="card an-card"><div class="card-head"><h2>Your training</h2></div>
+  ${seg(Object.entries(CHIP), _what, 'anWhat', 'What to count')}
+  <div class="chart-wrap"><canvas id="an-weeks" role="img" aria-label="${MEASURE[_what]} by week"></canvas></div>
+  <p class="an-say" id="an-say"></p>
+  ${spans.length > 1 ? seg(spans, _span, 'anSpan', 'Over how long') : ''}
+</section>`;
+}
+function _drawWeeks() {
+  const l = trainingWeeks(+_span), data = l.map((w) => (_what === 'lifted' ? lifted(w) : w[_what])), done = [...data.slice(0, -1), 0], b = bestOf(data), say = document.getElementById('an-say');
+  const unit = { lifted: [weightUnitLabel()], sets: ['sets', 'set'], min: ['min'], days: ['training days', 'training day'] }[_what];
+  say.textContent = weekLine(l.at(-1)); document.getElementById('an-weeks').setAttribute('aria-label', `${MEASURE[_what]} by week. This week so far ${data.at(-1).toLocaleString()} ${unit[0]}${Math.max(...done) ? `, most in a week before ${Math.max(...done).toLocaleString()}` : ''}`);
+  initWeeksChart('an-weeks', { keys: l.map((w) => w.key), data, unit: unit[0], one: unit[1], best: b, goal: _what === 'days' ? weeklyGoal() : null, name: MEASURE[_what], at: (i) => { say.textContent = weekLine(i == null ? l.at(-1) : l[i]); } });
+}
+const press = (group, fn) => document.querySelectorAll(`#page-analytics [aria-label="${group}"] .seg-btn`).forEach((x) => { const on = x.getAttribute('onclick') === fn; x.classList.toggle('active', on); x.setAttribute('aria-pressed', on); });
+window.anWhat = (k) => { if (!Object.hasOwn(MEASURE, k)) return; _what = k; cue('select'); press('What to count', `anWhat('${k}')`); _drawWeeks(); };
+window.anSpan = (k) => { if (!SPAN.some(([x]) => x === k)) return; _span = k; cue('select'); press('Over how long', `anSpan('${k}')`); _drawWeeks(); };
+
+// ── YOUR SHAPE ──────────────────────────────────────────────────────────────
+// Strength or this week's sets, a spoke a muscle, over what it was. The order
+// goes round the body, so neighbours belong together.
+const ROUND = ['chest', 'shoulders', 'triceps', 'core', 'quads', 'calves', 'glutes', 'hamstrings', 'back', 'biceps'];
+const inRound = (l) => [...l].sort((a, b) => ROUND.indexOf(a.id) - ROUND.indexOf(b.id));
+const strengthNow = () => strength({ sessions: state.sessions, profile: programProfile(state.profile || {}, state.bodyLog || []) });
+export const shapeMode = () => _shape;
+export function shapeOf(mode) {
+  if (mode === 'strength') {
+    const s = strengthNow(); if (!s) return null;
+    const l = inRound(s.muscles), was = l.map((m) => (m.change == null ? null : m.score - m.change)), old = was.filter((v) => v != null).length >= 3, top = Math.max(70, ...l.map((m) => m.score), ...was) * 1.05;
+    return { rows: s.muscles, s, o: { labels: l.map((m) => m.label), now: l.map((m) => m.score), was: old ? was : null, mark: 50, max: Math.ceil(top / 10) * 10, still: s.overall, note: s.change == null ? s.band : s.change === 0 ? `${s.band} · same as four weeks ago` : `${s.band} · ${s.change > 0 ? '+' : '−'}${Math.abs(s.change)} in four weeks`,
+      name: 'Now', wasName: 'Four weeks ago', keys: l.map((m) => m.label), fmt: (v) => String(v), say: (i) => { const m = l[i]; return `${m.label}, ${bandOf(m.score).toLowerCase()}${m.change ? ` · ${m.change > 0 ? '+' : '−'}${Math.abs(m.change)} in four weeks` : ''}`; } } };
+  }
+  const now = weekNow(), l = inRound(now), full = now.filter((x) => x.done >= x.lo).length, [w] = weeksBack(2), before = weekSets(within(w.from, w.to), w.from, w.to), pct = (n, x) => Math.min(125, Math.round((n / x.lo) * 100));
+  return { rows: now, o: { labels: l.map((x) => x.label), now: l.map((x) => pct(x.done, x)), was: l.some((x) => before[x.id]) ? l.map((x) => pct(before[x.id] || 0, x)) : null, mark: 100, max: 125, still: full, note: `of ${now.length} muscles have had enough this week`, name: 'This week, % of enough', wasName: 'Last week', keys: l.map((x) => x.label),
+    fmt: (v) => `${v}<span>%</span>`, say: (i) => `${l[i].label}, ${l[i].done} of ${l[i].lo} to ${l[i].hi} sets` } };
+}
+const within = (a, b) => (state.sessions || []).filter((s) => { const t = Date.parse(s?.date); return t >= a && t < b; });
+function _shapeCard() {
+  if (!(state.sessions || []).length) return '';
+  let d = shapeOf(_shape); const s = strengthNow(); if (!d) d = shapeOf(_shape = 'sets');
+  const str = _shape === 'strength', ch = (n) => (n == null ? '<em></em>' : n === 0 ? '<em>same</em>' : `<em class="${n > 0 ? 'up' : ''}">${n > 0 ? '+' : '−'}${Math.abs(n)}</em>`), draw = d.o.labels.length >= 3;
+  const rows = str ? d.rows.map((m) => `<button class="sets-row" onclick="openExDetail('${m.from[0]}')" aria-label="${m.label}: ${m.score}, ${bandOf(m.score)}, from ${EXERCISES[m.from[0]]?.name}"><span>${m.label}</span><i class="sets-bar"><u style="width:${Math.min(100, m.score)}%"></u><s style="left:50%"></s></i><b>${m.score}${ch(m.change)}</b></button>`).join('')
+    : d.rows.map((x) => `<button class="sets-row" onclick="bodyMapTarget(['${x.id}'])" aria-label="${x.label}: ${x.done} sets, aim for ${x.lo} to ${x.hi}. Train it"><span>${x.label}</span><i class="sets-bar"><u class="${x.done >= x.lo ? 'full' : ''}" style="width:${Math.min(100, (x.done / x.hi) * 100).toFixed(0)}%"></u><s style="left:${((x.lo / x.hi) * 100).toFixed(0)}%"></s></i><b>${x.done}<small> of ${x.lo}–${x.hi}</small></b></button>`).join('');
+  return `
+<section class="card an-card" id="an-shape"><div class="card-head"><h2>Your shape</h2></div>
+  ${s ? seg([['strength', 'Strength'], ['sets', 'Sets this week']], _shape, 'anShape', 'Shape of') : `<p class="fs14 an-need">Add your <button class="sec-link" onclick="navigate('body')">bodyweight</button> to see how strong each muscle is for your size.</p>`}
+  ${draw ? `<div class="chart-wrap an-radar"><canvas id="an-radar" role="img" aria-label="${d.rows.map((m) => `${m.label} ${str ? m.score : `${m.done} sets`}`).join(', ')}"></canvas></div>
+  <div class="an-key"><span><i class="k-now"></i>${str ? 'Now' : 'This week'}</span>${d.o.was ? `<span><i class="k-was"></i>${d.o.wasName}</span>` : ''}<span><i class="k-mark"></i>${str ? 'Intermediate' : 'Enough'}</span></div>` : ''}
+  <details class="an-all"${_open || !draw ? ' open' : ''} ontoggle="anRows(this.open)"><summary>Every muscle${icon('chevron-right')}</summary>${rows}
+  <p class="dim fs13" style="margin-top:10px">${str ? '50 is an intermediate lifter of your weight, age and sex. It comes from your best sets of the last eight weeks and general strength standards, not from other users.' : 'Hard sets since Monday; a muscle that helps counts half. The mark is where most of the benefit starts for your level and goal.'}</p></details>
+</section>`;
+}
+const _drawShape = () => { const d = document.getElementById('an-radar') && shapeOf(_shape); if (d) initShapeChart('an-radar', d.o); };
+window.anRows = (on) => { _open = on; };
+window.anShape = (k) => { _shape = k === 'sets' ? 'sets' : 'strength'; cue('select'); const c = document.getElementById('an-shape'); if (!c) return; c.outerHTML = _shapeCard(); _drawShape(); document.querySelector('#an-shape .seg-btn.active')?.focus({ preventScroll: true }); };
+
+// ── THE FILM ────────────────────────────────────────────────────────────────
+// The body, a week at a time: each muscle as bright as its share of the sets
+// that would be plenty for it. Play runs the weeks.
+let _film = null;   // { weeks: [{ key, done:{muscle:sets}, lit:{muscle:0–1}, sets }], i, timer }
+export function filmWeeks(max = 26) {
+  const goal = setTargets(programProfile(state.profile || {}, state.bodyLog || []), weeklyGoal());
+  const l = weeksBack(max).map((w) => { const s = within(w.from, w.to), done = s.length ? weekSets(s, w.from, w.to) : {}, lit = {}; for (const [id, n] of Object.entries(done)) if (n >= 0.5) lit[id] = Math.min(1, n / (goal[id]?.[1] || 10)); return { key: w.key, done, lit, sets: s.reduce((a, x) => a + (x.workoutType === 'mobility' ? 0 : (x.exercises || []).reduce((t, e) => t + (e?.sets || []).filter((q) => q?.completed && !q.warmup).length, 0)), 0) }; });
+  const first = l.findIndex((w) => w.sets); return first < 0 ? [] : l.slice(first);
+}
+const labelOf = (id) => (REGIONS.find((g) => g.id === id)?.label || id).toLowerCase();
+export const weekName = (key, last) => (last ? 'This week so far' : `Week of ${new Date(`${key}T12:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`);
+const filmFill = (v) => (v > 0 ? `color-mix(in srgb, var(--fire) ${Math.round(18 + v * 82)}%, var(--body-muscle))` : 'var(--body-muscle)');
+function filmSay(w) {
+  const top = TRACKED.filter((id) => w.done[id] >= 1).sort((a, b) => w.done[b] - w.done[a]).slice(0, 3);
+  return top.length ? `Most: ${top.map((id) => `${labelOf(id)} ${Math.round(w.done[id])}`).join(', ')}` : 'Nothing lifted';
+}
+function _filmCard() {
+  const weeks = filmWeeks(); if (!weeks.length) return '';
+  clearInterval(_film?.timer); let i = weeks.length - 1; while (i > 0 && !weeks[i].sets) i--; _film = { weeks, i, timer: 0 };
+  return `
+<section class="card an-card" id="an-film"><div class="card-head"><h2>Muscles, week by week</h2>${outBtn("shareOpen('film')", 'these weeks')}</div>
+  <div class="big-n" id="film-n"></div><div class="big-sub" id="film-when"></div>
+  ${renderBodyFigures([])}
+  <p class="an-say tc" id="film-say"></p>
+  ${weeks.length > 1 ? `<div class="film-run"><button class="btn btn-secondary film-play" id="film-play" onclick="filmPlay()" aria-label="Play the weeks">${icon('ff-play')}</button><input type="range" id="film-at" min="0" max="${weeks.length - 1}" step="1" value="${i}" aria-label="Week" oninput="filmTo(this.value)"></div>` : ''}
+</section>`;
+}
+function _filmPaint() {
+  const box = document.getElementById('an-film'), w = _film?.weeks[_film.i]; if (!box || !w) return;
+  const lit = { ...w.lit }; for (const [sub, up] of [['lower_back', 'back'], ['obliques', 'core'], ['adductors', 'quads']]) if (lit[sub] == null && !w.done[sub]) lit[sub] = 0; else lit[sub] = lit[sub] ?? lit[up] ?? 0;
+  box.querySelectorAll('path[data-m]').forEach((p) => { p.style.fill = filmFill(lit[p.dataset.m] || 0); const t = p.firstElementChild; if (t) t.textContent = `${labelOf(p.dataset.m)}: ${Math.round((w.done[p.dataset.m] || 0) * 2) / 2} sets`; });
+  document.getElementById('film-n').innerHTML = `${w.sets}<small>set${w.sets === 1 ? '' : 's'}</small>`;
+  const when = weekName(w.key, _film.i === _film.weeks.length - 1); document.getElementById('film-when').textContent = when; document.getElementById('film-say').textContent = filmSay(w);
+  const r = document.getElementById('film-at'); if (r) { r.value = _film.i; r.setAttribute('aria-valuetext', when); }
+}
+function _filmStop() { if (!_film?.timer) return; clearInterval(_film.timer); _film.timer = 0; const b = document.getElementById('film-play'); if (b) { b.innerHTML = icon('ff-play'); b.setAttribute('aria-label', 'Play the weeks'); } }
+window.filmTo = (i) => { if (!_film) return; _filmStop(); _film.i = Math.max(0, Math.min(_film.weeks.length - 1, +i || 0)); cue('notch'); _filmPaint(); };
+window.filmPlay = () => {
+  if (!_film) return; if (_film.timer) return _filmStop();
+  const end = _film.weeks.length - 1; if (_film.i >= end - 1) _film.i = 0;
+  cue('select'); _filmPaint(); const b = document.getElementById('film-play'); b.innerHTML = icon('pause'); b.setAttribute('aria-label', 'Pause');
+  _film.timer = setInterval(() => { if (!document.getElementById('an-film')?.offsetParent || _film.i >= end) return _filmStop(); _film.i++; cue('notch'); _filmPaint(); if (_film.i >= end) _filmStop(); }, reducedMotion() ? 1100 : 650);
+};
+
+// ── WHEN YOU TRAIN ──────────────────────────────────────────────────────────
+// A workout logged afterwards is dated noon, which says nothing about the hour.
+export const whenData = () => whenOf([...(state.sessions || []).filter((s) => !s?.past && s?.workoutType !== 'mobility').map((s) => s?.date), ...(state.cardioLog || []).map((e) => e?.date)]);
+function _whenCard() {
+  const w = whenData(); if (!w) return '';
+  return `
+<section class="card an-card"><div class="card-head"><h2>When you train</h2>${outBtn("shareOpen('when')", 'when you train')}</div>
+  <p class="an-lead">${w.say}</p>
+  <div class="wh" role="img" aria-label="${w.say}. ${PARTS.map(([l], i) => `${l} ${w.parts[i]}`).join(', ')}"><span></span>${['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((d) => `<b>${d}</b>`).join('')}
+  ${w.grid.map((r, i) => `<span>${PARTS[i][0]}</span>${r.map((n) => `<i${n ? ` class="on" style="--k:${(0.28 + 0.72 * Math.sqrt(n / w.top)).toFixed(2)}" title="${n}"` : ''}></i>`).join('')}`).join('')}</div>
+  <p class="dim fs13">${w.n} workouts and runs, by the hour you logged them.</p>
+</section>`;
 }
 
 // ── PUSH / PULL BALANCE ─────────────────────────────────────────────────────
@@ -230,90 +326,25 @@ function _ppVerdict(half, push, pull) {
   return { tone: 'ok', text: 'Balanced.', fix: null };
 }
 
+// A see-saw: the side with more sets goes down.
 function _ppRowHTML(half, { push, pull }) {
-  const total = push + pull;
-  const pct = total ? Math.round(100 * push / total) : 50;
-  const v = _ppVerdict(half, push, pull);
-  const ratio = !total ? '—' : !pull ? `${push} : 0` : `${(push / pull).toFixed(1)} : 1`;
+  const v = _ppVerdict(half, push, pull), most = Math.max(push, pull, 1), r = (n) => (7 + 13 * Math.sqrt(n / most)).toFixed(1), deg = tilt(pull, push);
+  const side = (x, n, cls) => `<g transform="translate(${x} 60)"><g class="pp-up" style="--t:${deg.toFixed(1)}deg"><circle class="${cls}" cy="${-r(n) - 2}" r="${r(n)}"/></g></g>`;
   return `
-  <div class="pp-row">
-    <div class="pp-head">
-      <span class="pp-label">${half === 'upper' ? 'Upper body' : 'Lower body'}</span>
-      <span class="pp-ratio">${ratio}</span>
-    </div>
-    <div class="pp-bar" role="img" aria-label="${push} push sets, ${pull} pull sets">
-      <i class="pp-push" style="width:${pct}%"></i><i class="pp-pull" style="width:${100 - pct}%"></i>
-    </div>
-    <div class="pp-legend"><span><b class="pp-dot pp-push"></b>Push ${push}</span><span><b class="pp-dot pp-pull"></b>Pull ${pull}</span></div>
+  <div class="pp-row"><h3 class="pp-label">${half === 'upper' ? 'Upper body' : 'Lower body'}</h3>
+    <div class="pp-saw"><span><b>${pull}</b>pull</span><svg viewBox="0 0 200 92" role="img" aria-label="${push} push sets, ${pull} pull sets"><path class="pp-foot" d="M100 62 L113 90 H87 Z"/><g class="pp-beam" style="--t:${deg.toFixed(1)}deg">${side(32, pull, 'pp-pull')}${side(168, push, 'pp-push')}<rect x="10" y="58" width="180" height="5" rx="2.5"/></g></svg><span><b>${push}</b>push</span></div>
     <div class="pp-verdict pp-${v.tone}">${v.text}
       ${v.fix ? `<button class="btn btn-secondary btn-sm pp-fix" onclick="bodyMapTarget(['${v.fix.join("','")}'])">Train ${v.fix.join(' + ')} →</button>` : ''}
     </div>
   </div>`;
 }
-
 function _pushPullHTML() {
-  const d = pushPullData();
-  const classified = d.upper.push + d.upper.pull + d.lower.push + d.lower.pull;
+  const d = pushPullData(), classified = d.upper.push + d.upper.pull + d.lower.push + d.lower.pull;
   if (!classified) return '';
-  const total = classified + d.unclassified;
   return `
-<div class="sec-head" style="margin-bottom:12px">Push : Pull Balance</div>
-<div class="card mb24" style="margin-bottom:24px">
-  ${_ppRowHTML('upper', d.upper)}
-  ${_ppRowHTML('lower', d.lower)}
-  <div class="dim fs11" style="margin-top:12px">Working sets, last ${_PP_DAYS} days.
-    ${d.unclassified ? `${d.unclassified} of ${total} sets have no single direction (carries, isometric holds) and are left out.` : ''}
-    Core and stretching are not counted.</div>
-</div>`;
-}
-
-function _strengthSectionHTML() {
-  const hasSessions = (state.sessions || []).length > 0;
-  if (!hasSessions) {
-    return `
-<div class="sec-head" style="margin-bottom:12px">Strength</div>
-<div class="card tc p-6"><div style="font-size:2.5rem;margin-bottom:12px">🏋</div>
-  <div class="dim fs13">Log a workout to unlock volume trends, 1RM progression, PR history and your muscle map.</div>
-  <div class="mt-4"><button class="btn btn-fire" onclick="navigate('workout')">Start a Workout →</button></div></div>`;
-  }
-  const unit = weightUnitLabel();
-  const vol = _weeklyVolume();
-  return `
-<div class="sec-head" style="margin-bottom:12px">Weekly training volume (${unit})</div>
-<div class="card mb24" style="margin-bottom:24px">
-  <div class="chart-wrap" style="height:180px"><canvas id="strength-volume-chart"></canvas></div>
-</div>
-
-<div class="sec-head" style="margin-bottom:12px">Muscle map</div>
-<div class="card mb24" style="margin-bottom:24px" id="muscle-map-card">${_muscleMapHTML()}</div>
-
-${_pushPullHTML()}
-
-`;
-}
-
-// Sets per muscle this week, each on its own range. Furthest behind first.
-function _setsCard() {
-  const w = weekNow(), full = w.filter((x) => x.done >= x.lo).length;
-  return `
-<section class="card sets-card" style="margin:12px 0"><div class="card-head"><h2>Sets this week</h2><span>${full} of ${w.length} muscles there</span></div>
-  ${w.map((x) => `<button class="sets-row" onclick="bodyMapTarget(['${x.id}'])" aria-label="${x.label}: ${x.done} sets, aim for ${x.lo} to ${x.hi}. Train it"><span>${x.label}</span><i class="sets-bar"><u class="${x.done >= x.lo ? 'full' : ''}" style="width:${Math.min(100, (x.done / x.hi) * 100).toFixed(0)}%"></u><s style="left:${((x.lo / x.hi) * 100).toFixed(0)}%"></s></i><b>${x.done}<small> of ${x.lo}–${x.hi}</small></b></button>`).join('')}
-  <p class="dim fs13" style="margin-top:10px">Hard sets since Monday; a muscle that helps counts half. The mark is where most of the benefit starts for your level and goal.</p>
-</section>`;
-}
-
-// How strong each muscle is for this person's build, and which way it is going.
-function _strengthCard() {
-  const s = strength({ sessions: state.sessions, profile: programProfile(state.profile || {}, state.bodyLog || []) });
-  if (!s) return state.profile?.weight || (state.bodyLog || []).length ? '' : `
-<section class="card mb24" style="margin-bottom:24px"><div class="card-head"><h2>Strength score</h2></div><p class="dim">Add your bodyweight to see how strong each muscle is for your size.</p><button class="btn btn-secondary" style="margin-top:12px" onclick="navigate('body')">Add bodyweight</button></section>`;
-  const ch = (n) => (n == null ? '<em></em>' : n === 0 ? '<em>same</em>' : `<em class="${n > 0 ? 'up' : ''}">${n > 0 ? '+' : '−'}${Math.abs(n)}</em>`);
-  return `
-<section class="card str-card" style="margin:12px 0 24px"><div class="card-head"><h2>Strength score</h2><span>${s.band}</span></div>
-  <div class="big-n">${s.overall}</div>
-  <div class="big-sub">${s.change == null ? 'Four weeks of training will show which way it is going' : s.change === 0 ? 'Same as four weeks ago' : `<span class="${s.change > 0 ? 'up' : ''}">${s.change > 0 ? '+' : '−'}${Math.abs(s.change)}</span> in four weeks`}</div>
-  <div class="str-list">${s.muscles.map((m) => `<button class="sets-row" onclick="openExDetail('${m.from[0]}')" aria-label="${m.label}: ${m.score}, ${bandOf(m.score)}, from ${EXERCISES[m.from[0]]?.name}"><span>${m.label}</span><i class="sets-bar"><u style="width:${Math.min(100, m.score)}%"></u><s style="left:50%"></s></i><b>${m.score}${ch(m.change)}</b></button>`).join('')}</div>
-  <p class="dim fs13" style="margin-top:10px">50, the mark, is an intermediate lifter of your weight, age and sex. It comes from your best sets of the last eight weeks and general strength standards, not from other users.</p>
+<section class="card an-card"><div class="card-head"><h2>Push and pull</h2>${outBtn("shareOpen('balance')", 'your balance')}</div>
+  ${_ppRowHTML('upper', d.upper)}${_ppRowHTML('lower', d.lower)}
+  <p class="dim fs13" style="margin-top:14px">Hard sets in the last ${_PP_DAYS} days.${d.unclassified ? ` ${d.unclassified} that are neither, like carries and holds, are left out.` : ''} Core and stretching are not counted.</p>
 </section>`;
 }
 
@@ -377,7 +408,7 @@ function _weekCard() {
   const missing = [!r.nights && ['sleep', 'sleep'], !r.foodDays && ['nutrition', 'food']].filter(Boolean);
   return `
 <section class="card wkr-card">
-  <div class="card-head"><h2>This week</h2>${last.score != null ? `<span>Last week ${last.score} / 100</span>` : ''}</div>
+  <div class="card-head"><h2>This week</h2>${last.score != null ? `<span>Last week ${last.score} / 100</span>` : ''}${r.trained ? outBtn("shareOpen('week')", 'this week') : ''}</div>
   <div class="big-n">${r.trained}<small>of ${r.goal} training days</small></div>
   <div class="big-sub">${say}</div>
   <div class="wkr-list">${rows}</div>
@@ -473,77 +504,36 @@ function _buildTrendData() {
 
 // Four lines on one chart say something only once two of them have a few days.
 const trendWorth = () => { const t = _buildTrendData(); return [t.sleepScores, t.rpeValues, t.nutritionPcts, t.fastingPcts].filter((l) => l.filter((v) => v != null).length >= 4).length >= 2; };
+const LINES = ['Sleep score', 'Effort', 'Food, % of goal', 'Fasting, % of plan'];
 export function renderAnalytics() {
-  const correlations = _computeCorrelations();
-  const startStr = _startOfWeek().toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-  const endStr   = new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-
+  const correlations = _computeCorrelations(), some = (state.sessions || []).length + (state.workoutLog || []).length + (state.cardioLog || []).length + (state.activityLog || []).length;
   return `
-<div class="page-header">
-  <h1 class="display page-title">Analytics</h1>
-  <div class="page-sub">${startStr === endStr ? startStr : `${startStr} to ${endStr}`}</div>
-</div>
-
-${_weekCard()}
-${(state.sessions || []).length ? _setsCard() + _strengthCard() : ''}
-
-${trendWorth() ? `<div class="sec-head" style="margin-bottom:12px">30-Day Trends</div>
-<div class="card mb24" style="margin-bottom:24px">
-  <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px">
-    <button class="btn btn-ghost btn-sm" onclick="toggleAnalyticsSeries(0)" style="font-size:0.75rem">💤 Sleep</button>
-    <button class="btn btn-ghost btn-sm" onclick="toggleAnalyticsSeries(1)" style="font-size:0.75rem">⚡ RPE×10</button>
-    <button class="btn btn-ghost btn-sm" onclick="toggleAnalyticsSeries(2)" style="font-size:0.75rem">🥗 Nutrition %</button>
-    <button class="btn btn-ghost btn-sm" onclick="toggleAnalyticsSeries(3)" style="font-size:0.75rem">⏱ Fasting %</button>
-  </div>
-  <div class="chart-wrap" style="height:220px"><canvas id="analytics-trend-chart"></canvas></div>
-</div>` : ''}
-
-${state.bodyLog.filter(e => Number(e?.weight) > 0).length >= 2 ? `
-<!-- BODY WEIGHT TREND -->
-<div class="sec-head" style="margin-bottom:12px">Body weight trend<i class="sec-note"><a href="#body" class="bs-link">open Body &amp; Metrics →</a></i></div>
-<div class="card mb24" style="margin-bottom:24px">
-  <div class="chart-wrap" style="height:180px"><canvas id="analytics-weight-chart"></canvas></div>
-</div>
-` : ''}
-
-<!-- STRENGTH ANALYTICS -->
-${_strengthSectionHTML()}
-
-${correlations.length ? `<div class="sec-head" style="margin-bottom:12px">Insights</div>
-<div style="display:flex;flex-direction:column;gap:12px;margin-bottom:24px">
-  ${correlations.map(c => `
-  <div class="card" style="display:flex;align-items:flex-start;gap:14px">
-    <span style="font-size:1.5rem;margin-top:2px">${c.icon}</span>
-    <div>
-      <div style="font-weight:600;font-size:0.875rem;margin-bottom:4px">${c.title}</div>
-      <div class="dim fs12" style="line-height:1.6">${c.desc}</div>
-    </div>
-  </div>`).join('')}
-</div>` : ''}
-`;
+<div class="page-header"><h1 class="display page-title">Analytics</h1><div class="page-sub">${some ? 'Touch a graph to read it' : 'Your training, drawn'}</div></div>
+<div class="an-grid">
+${some ? _weekCard() : ''}
+${_trainingCard()}
+${_shapeCard()}
+${_filmCard()}
+${_whenCard()}
+${_pushPullHTML()}
+${state.bodyLog.filter((e) => Number(e?.weight) > 0).length >= 2 ? `<section class="card an-card"><div class="card-head"><h2>Bodyweight</h2><button class="sec-link" onclick="navigate('body')">Body &amp; Metrics</button></div><div class="chart-wrap"><canvas id="analytics-weight-chart" role="img" aria-label="Bodyweight and its trend"></canvas></div></section>` : ''}
+${trendWorth() ? `<section class="card an-card"><div class="card-head"><h2>Thirty days</h2></div>
+  <div class="snd-chips" role="group" aria-label="Lines to show">${_buildLines().map(([i, l]) => `<button class="seg-btn active" aria-pressed="true" onclick="toggleAnalyticsSeries(${i}, this)">${l}</button>`).join('')}</div>
+  <div class="chart-wrap"><canvas id="analytics-trend-chart" role="img" aria-label="Sleep, effort, food and fasting over thirty days"></canvas></div></section>` : ''}
+${correlations.map((c) => `<section class="card an-card an-tip"><span>${c.icon}</span><div><h2 class="ex-row-name">${c.title}</h2><p class="fs14">${c.desc}</p></div></section>`).join('')}
+</div>`;
 }
+const _buildLines = () => { const t = _buildTrendData(); return [t.sleepScores, t.rpeValues, t.nutritionPcts, t.fastingPcts].map((l, i) => [i, LINES[i], l.some((v) => v != null)]).filter((x) => x[2]); };
 
 export function scheduleAnalyticsCharts() {
   setTimeout(() => {
-    if (document.getElementById('analytics-trend-chart')) initAnalyticsTrendChart('analytics-trend-chart', _buildTrendData());
-    if (document.getElementById('analytics-weight-chart')) drawWeightChart('analytics-weight-chart');
-    // Strength charts
-    if ((state.sessions || []).length) {
-      const unit = weightUnitLabel();
-      const vol = _weeklyVolume();
-      initVolumeBarChart('strength-volume-chart', vol.labels, vol.data, unit);
-    }
+    const has = (id) => document.getElementById(id);
+    if (has('an-weeks')) _drawWeeks();
+    _drawShape(); _filmPaint();
+    if (has('analytics-weight-chart')) drawWeightChart('analytics-weight-chart');
+    if (has('analytics-trend-chart')) initAnalyticsTrendChart('analytics-trend-chart', _buildTrendData());
   }, 0);
 }
 
 // ── GLOBAL HANDLERS ──
-
-window.toggleAnalyticsSeries = (datasetIndex) => {
-  toggleChartSeries('analytics-trend-chart', datasetIndex);
-};
-
-window.setMuscleMapMode = (mode) => {
-  _mmMode = mode;
-  const card = document.getElementById('muscle-map-card');
-  if (card) card.innerHTML = _muscleMapHTML();
-};
+window.toggleAnalyticsSeries = (i, b) => { toggleChartSeries('analytics-trend-chart', i); const on = !b.classList.contains('active'); b.classList.toggle('active', on); b.setAttribute('aria-pressed', on); cue('select'); };
