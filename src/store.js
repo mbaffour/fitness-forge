@@ -85,6 +85,7 @@ const defaultState = {
   exRest:      {},    // { exId: seconds to rest after it }, when not the usual
   exNotes:     {},    // { exId: text }, shown every time that exercise comes up
   savedWorkouts: [],  // [{ id, name, exercises:[{ id, sets, reps }] }]
+  meals:       [],    // [{ id, name, meal, items:[{ name, calories, protein, carbs, fat }] }], foods logged together in one tap
   burn:        null,  // { kcal|null, at, no }: what they burn in a day, learned from food and weight (engine/energy.js); read with burnNow()
   hurts:       {},    // { knee: { t, level: 1|2, ok: [exId] } }: what is sore, and what is left out for it (engine/hurts.js)
   eased:       {},    // { exId: ms }: a stuck lift started again 10% lighter, until it has been done since
@@ -119,7 +120,7 @@ export const state = (() => {
       const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
       for (const k of ['workoutLog', 'sessions', 'cardioLog', 'nutritionLog', 'bodyLog',
                        'achievements', 'fastingLog', 'sleepLog', 'activityLog',
-                       'gymProfiles', 'bodyMapTray', 'bodyMapSel', 'metricLog', 'savedWorkouts', 'myPlans', 'gear']) {
+                       'gymProfiles', 'bodyMapTray', 'bodyMapSel', 'metricLog', 'savedWorkouts', 'myPlans', 'gear', 'meals']) {
         parsed[k] = arr(parsed[k]);
       }
       for (const k of ['prs', 'customExercises', 'metricDefs', 'gamify', 'exPrefs', 'exNotes', 'exRest', 'recoveryAdj', 'eased', 'hurts']) parsed[k] = obj(parsed[k]);
@@ -343,6 +344,7 @@ function _deepClean(v, depth) {
     // v3.59: plan ids and exercise ids reach inline handlers.
     state.myPlans = state.myPlans.map(_cleanPlan).filter(Boolean).slice(0, PLANS_MAX);
     state.gear = cleanGear(state.gear);
+    state.meals = state.meals.map(_cleanMeal).filter(Boolean).slice(0, 60);
     state.burn = cleanBurn(state.burn);
     state.coach = cleanCoach(state.coach);
     state.play = cleanPlay(state.play, TRAILS, state.profile?.level);
@@ -1160,22 +1162,23 @@ export function setBurn(kcal, { no = 0 } = {}) {
 }
 export const burnLater = () => { state.burn = cleanBurn({ kcal: state.burn?.kcal, at: state.burn?.at, no: Date.now() }); return save(); };
 
-const _MACRO_MAX = { calories: 10000, protein: 1000, carbs: 1000, fat: 1000 };
+const _MACROS = ['calories', 'protein', 'carbs', 'fat'];
 
 // Totals are re-derived and rounded rather than accumulated: repeated
 // `+= 3.3` / `-= 8` left fat at 0.30000000000000007g after a delete.
 function _addMacros(day, item, sign) {
-  for (const k of Object.keys(_MACRO_MAX)) {
+  for (const k of _MACROS) {
     const v = (Number(day[k]) || 0) + sign * (Number(item[k]) || 0);
     day[k] = Math.max(0, Math.round(v * 10) / 10);
   }
 }
 
-const _foodItem = (entry) => {
+// A function with its own limits: the boot scrub cleans saved meals with it before the lines above have run.
+function _foodItem(entry) {
   const item = { name: cleanText(entry.name || 'Food item', 120), meal: cleanText(entry.meal || 'Snack', 30) };
-  for (const [k, max] of Object.entries(_MACRO_MAX)) item[k] = clampAmount(entry[k], max, k === 'calories' ? 0 : 1);
+  for (const [k, max] of Object.entries({ calories: 10000, protein: 1000, carbs: 1000, fat: 1000 })) item[k] = clampAmount(entry[k], max, k === 'calories' ? 0 : 1);
   return item;
-};
+}
 const _insertFood = (date, item, at = 0) => {
   const day = _foodDay(date);
   if (day.entries.some((e) => e.id === item.id)) item.id = _uniqueId(day.entries);
@@ -1212,6 +1215,30 @@ export function updateFoodEntry(entryId, date, entry, to = date) {
   save();
   return () => { _takeFood(to, now.id); _insertFood(date, was.item, was.at); save(); };
 }
+
+/** Several foods at once, in the order given. → their entries */
+export function addFoodEntries(list, date = localDateStr()) {
+  const day = _foodDay(date), time = date === localDateStr() ? new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' }) : '';
+  const items = list.map((e) => { const item = { id: _uniqueId(day.entries), time, ..._foodItem(e) }; _insertFood(date, item); return item; });
+  save();
+  return items;
+}
+
+// ── MEALS SAVED ──
+// A function, not a const: the boot scrub runs before this line does.
+function _cleanMeal(m) {
+  if (!m || typeof m !== 'object' || !Array.isArray(m.items)) return null;
+  const items = m.items.filter((e) => e && typeof e === 'object' && cleanText(e.name, 120).trim()).slice(0, 30).map((e) => { const { name, calories, protein, carbs, fat } = _foodItem(e); return { name, calories, protein, carbs, fat }; });
+  if (!items.length) return null;
+  return { id: Number.isSafeInteger(m.id) ? m.id : _uid(), name: cleanText(m.name, 60).trim() || 'My meal', meal: cleanText(m.meal, 40) || 'Snack', items };
+}
+/** Keeps a meal, or replaces the one with its id. → undo, or null when there is nothing to keep. */
+export function saveMeal(meal) {
+  const m = _cleanMeal(meal), was = state.meals; if (!m) return null;
+  state.meals = was.some((x) => x.id === m.id) ? was.map((x) => (x.id === m.id ? m : x)) : [m, ...was].slice(0, 60);
+  save(); return () => { state.meals = was; save(); };
+}
+export function deleteMeal(id) { const was = state.meals; state.meals = was.filter((x) => x.id !== id); save(); return () => { state.meals = was; save(); }; }
 
 export function logWater(glasses, date = localDateStr()) {
   const day = _foodDay(date);

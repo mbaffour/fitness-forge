@@ -39,7 +39,7 @@ import {
   rollWeek,
 } from './store.js';
 import { generateProgram } from './engine/generator.js';
-import { EXERCISES } from './data/exercises.js';
+import { EXERCISES, loadCues, cuesMissing } from './data/exercises.js';
 import { guard, emptyVault } from './components/vault.js';
 import { renderShare, scheduleShare } from './components/share-center.js';
 import { renderCoach } from './components/coach.js';
@@ -65,7 +65,8 @@ function applyTheme(name) {
   const bg = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();
   if (bg) document.querySelector('meta[name="theme-color"]')?.setAttribute('content', bg);
   // Kept by itself so index.html can set it before the first paint.
-  try { localStorage.setItem('forge_theme', t); } catch { /* the default shows for a moment */ }
+  const ink = getComputedStyle(document.documentElement).getPropertyValue('--text').trim();
+  try { localStorage.setItem('forge_theme', t); if (bg && ink) localStorage.setItem('forge_paint', `${bg} ${ink}`); } catch { /* the default shows for a moment */ }
 }
 
 // Apply immediately on load to avoid flash
@@ -297,7 +298,9 @@ const CHART_PAGES = {
 
 window.openExDetail = (exId) => {
   const ex = EXERCISES[exId];
-  if (ex) showExerciseModal({ id: exId, ...ex });
+  if (!ex) return;
+  showExerciseModal({ id: exId, ...ex });
+  if (cuesMissing(exId)) loadCues().then((ok) => { if (ok && ex.cues?.length && document.getElementById('ex-modal')?.dataset.ex === exId) showExerciseModal({ id: exId, ...ex }); });
 };
 
 let currentPage = 'dashboard';
@@ -1025,6 +1028,7 @@ document.addEventListener('visibilitychange', () => {
 });
 
 boot();
+if (document.readyState === 'complete') setTimeout(loadCues, 800); else addEventListener('load', () => setTimeout(loadCues, 800));
 guard();
 // Anything opened over the page gets its entry in the history as it opens.
 new MutationObserver(syncLayers).observe(document.body, { childList: true });
