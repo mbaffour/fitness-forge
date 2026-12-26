@@ -36,6 +36,11 @@ function rack(impl, last) {
 const nearestOn = (lbs, impl, last) => { const v = shown(lbs); return stored(rack(impl, last).reduce((a, b) => (Math.abs(b - v) < Math.abs(a - v) - 1e-9 ? b : a))); };
 const stepUp = (lbs, impl) => { const v = shown(lbs), n = rack(impl, lbs).find((x) => x > v + 1e-9); return stored(n == null ? v + (_kg ? 4 : 10) : n); };
 const stepDown = (lbs, impl, to) => { const v = shown(lbs), t = shown(to), below = rack(impl, lbs).filter((x) => x < v - 1e-9); return below.length ? stored(below.reduce((a, b) => (Math.abs(b - t) < Math.abs(a - t) ? b : a))) : lbs; };
+// The next weight there is, up or down, from one as it is shown to the person.
+export function nextOnRack(v, impl, dir) {
+  const list = rack(impl, v > 0 ? stored(v) : 0), x = Number(v) || 0;
+  return (dir > 0 ? list.find((w) => w > x + 1e-9) : list.findLast((w) => w < x - 1e-9)) ?? (dir > 0 ? x : 0);
+}
 const more = (from, to) => `add ${Math.round((shown(to) - shown(from)) * 100) / 100} ${unitName()}`;
 
 // Bodyweight exercises — tracked by reps only

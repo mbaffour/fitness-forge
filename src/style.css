@@ -1274,6 +1274,7 @@ select.form-input option { background: var(--bg-3); }
   opacity: 0; transition: opacity .25s, transform .25s;
 }
 .pr-toast.show { opacity: 1; transform: translate(-50%, 0); }
+body.session-active .pr-toast { bottom: auto; top: calc(84px + env(safe-area-inset-top, 0px)); }   /* never over the buttons */
 
 /* ── SESSION SUMMARY TOAST ── */
 
@@ -2898,16 +2899,25 @@ html[data-theme="day"] .card, html[data-theme="vivid"] .card, html[data-theme="i
 .warmup-toggle.active { color: var(--bg); background: var(--ember); }
 .btn-log-set { width: 48px; height: 44px; background: var(--fire); border: 0; border-radius: 10px; color: var(--bg); font-size: 1.0625rem; font-weight: 800; cursor: pointer; touch-action: manipulation; }
 @media (hover: hover) { .btn-log-set:hover { background: var(--fire-bright); } }
-.set-extra { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+.set-extra { margin-top: 8px; } .session-ex-block:not(.is-on) .set-extra { display: none; }
+.set-steps { display: flex; gap: 8px; } .set-step { position: relative; flex: 1 1 0; min-width: 0; display: flex; background: var(--bg-3); border-radius: 10px; }
+.set-step button { flex: 1 1 0; min-width: 0; height: 44px; padding: 0 14px; background: none; border: 0; font: 500 1.375rem/1 var(--ff-body); color: var(--text); text-align: left; cursor: pointer; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; } .set-step button:last-child { text-align: right; }
+.set-step span { position: absolute; inset: 0; display: grid; place-items: center; font-size: .8125rem; color: var(--text-2); pointer-events: none; }
+.set-side { margin: 8px 0 0; font-size: .875rem; color: var(--text-2); font-variant-numeric: tabular-nums; } .set-side:empty { display: none; }
+.sx-time { display: flex; align-items: center; gap: 6px; width: auto; flex: 1 1 0; justify-content: center; font: 600 .875rem var(--ff-body); color: var(--text); } .sx-time .t-on, .sx-time.active .t-go { display: none; } .sx-time.active .t-on { display: inline; }
+.session-ex-block > .rir-selector, .set-row-edit .rir-selector { padding: 8px 0 4px; } .active-session-overlay { overflow-anchor: none; }
+#rest-ask { flex: 1 1 100%; } #rest-ask:empty { display: none; } #rest-ask .rir-btn { background: var(--bg-4); } #rest-ask .rir-btn.active { background: var(--text); }
+.rest-shut { flex: 0 0 44px; height: 44px; margin: -6px -8px -6px auto; background: none; border: 0; color: var(--text-2); font-size: 1rem; cursor: pointer; }
+.rest-timer-bar.is-done .rest-countdown { color: var(--text); } .rest-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .rest-text { flex: 1; }
 .rir-selector { flex: 1; min-width: 0; display: flex; align-items: center; gap: 4px; } .rir-cap { font-size: .8125rem; color: var(--text-2); white-space: nowrap; margin-right: 6px; }
-.rir-btn { flex: 1 1 0; max-width: 48px; min-height: 36px; padding: 0; background: var(--bg-3); border: 0; border-radius: 8px; font: 500 .875rem var(--ff-body); color: var(--text-2); cursor: pointer; }
+.rir-btn { flex: 1 1 0; min-height: 44px; padding: 0; background: var(--bg-3); border: 0; border-radius: 10px; font: 500 .9375rem var(--ff-body); color: var(--text-2); cursor: pointer; }
 .rir-btn.active { background: var(--text); color: var(--bg); font-weight: 600; }
-.sx-tool { flex: 0 0 auto; display: grid; place-items: center; width: 40px; height: 36px; background: var(--bg-3); border: 0; border-radius: 8px; color: var(--text-2); font-size: 1.0625rem; cursor: pointer; } .sx-tool.active { background: var(--fire); color: var(--bg); }
+.sx-tool { flex: 0 0 auto; display: grid; place-items: center; width: 44px; height: 44px; background: var(--bg-3); border: 0; border-radius: 10px; color: var(--text-2); font-size: 1.0625rem; cursor: pointer; } .sx-tool.active { background: var(--fire); color: var(--bg); }
 .sx-add { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; min-height: 40px; margin-top: 10px; background: var(--bg-3); border: 0; border-radius: 10px; font: 600 .875rem var(--ff-body); color: var(--text); cursor: pointer; } @media (hover: hover) { .sx-add:hover { background: var(--bg-4); } }
 .session-title { font-size: 1.2rem; } .session-finish { border-radius: 10px; }
 .pr-toast { display: grid; gap: 2px; padding: 12px 18px; background: var(--bg-4); border: 0; border-radius: 14px; font-size: .875rem; color: var(--text-2); } .pr-toast b { font-size: .9375rem; font-weight: 600; color: var(--green); }
 .forge-toast { border-radius: 12px; font-size: .875rem; } .forge-toast.has-action { border: 0; } .toast-act { font-size: .875rem; }
-.rest-timer-bar { border-top: 0; background: var(--bg-3); } .rest-btn { background: var(--bg-4); border: 0; font-size: .875rem; font-weight: 600; } .rest-label { font-size: .8125rem; font-weight: 500; } .rest-next { font-size: .875rem; }
+.rest-timer-bar { border-top: 0; background: var(--bg-3); } .rest-btn { min-height: 44px; background: var(--bg-4); border: 0; font-size: .875rem; font-weight: 600; } .rest-label { font-size: .8125rem; font-weight: 500; } .rest-next { font-size: .9375rem; font-weight: 600; }
 
 /* ── Exercise detail ── */
 .modal { border: 0; border-radius: var(--r-xl); box-shadow: none; } .modal-head { border-bottom: 0; padding-bottom: 12px; }
@@ -3146,7 +3156,7 @@ button.mt { cursor: pointer; } @media (hover: hover) { button.mt:hover { backgro
 .saved { padding: 14px 0; } .saved + .saved { border-top: 1px solid var(--border); } .saved-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; } .saved form { display: flex; gap: 8px; margin-bottom: 10px; } .saved-in { flex: 1; min-width: 0; }
 .saved-acts { display: flex; gap: 18px; } .saved-acts .sec-link { padding: 8px 0; min-height: 36px; margin: 0; }
 .set-warms { padding: 2px 0 8px; } .set-warm { min-height: 44px; font: 500 .9375rem var(--ff-body); color: var(--text-2); text-align: center; } .set-warm > span:first-child { color: var(--ember); font-weight: 600; }
-.btn-warm { justify-self: center; width: 40px; height: 40px; border: 0; border-radius: 10px; background: var(--bg-3); color: var(--text-2); font: 600 1rem var(--ff-body); cursor: pointer; }
+.btn-warm { justify-self: center; width: 48px; height: 44px; border: 0; border-radius: 10px; background: var(--bg-3); color: var(--text-2); font: 600 1rem var(--ff-body); cursor: pointer; }
 .sx-own { display: block; width: 100%; margin-bottom: 10px; padding: 10px 12px; border: 0; border-radius: 10px; background: var(--bg-3); color: var(--text); font: 500 .875rem/1.45 var(--ff-body); text-align: left; cursor: pointer; }
 .ex-note { display: block; width: 100%; margin-bottom: 10px; padding: 10px 12px; border: 0; border-radius: 10px; background: var(--bg-3); color: var(--text); font: 400 1rem/1.45 var(--ff-body); resize: vertical; box-sizing: border-box; }
 .ex-yours { margin-bottom: 26px; } .ex-mine { display: flex; align-items: flex-end; justify-content: space-between; gap: 20px; } .ex-spark { flex: 0 1 170px; height: 44px; }
@@ -3398,7 +3408,7 @@ button, summary, [onclick], [role="button"], .tabbar, .mobile-topbar, .ex-thumb,
 .bs-x { position: relative; } .bs-x::before { content: ''; position: absolute; inset: -8px; } h1:focus { outline: none; }
 /* An exercise opened between sets sits on the rest bar, not under it. */
 @media (max-width: 768px) { .modal-overlay:not(.sheet-ov):not(.pic-ov) { --foot: max(var(--kb, 0px), var(--rest-h, 0px)); padding-bottom: var(--foot); } .modal-overlay:not(.sheet-ov):not(.pic-ov) > .modal { max-height: calc(92dvh - var(--foot)); } }
-@media (max-width: 430px) { .rir-selector { flex-wrap: wrap; } .rir-cap { flex: 0 0 100%; } }
+@media (max-width: 560px) { .rir-selector { flex-wrap: wrap; } .rir-cap { flex: 0 0 100%; } #session-volume { display: none; } }
 
 /* ── A workout put away (v3.71): it keeps running, and this brings it back ── */
 .session-aside { flex: 0 0 auto; display: grid; place-items: center; width: 44px; height: 44px; margin: 0 -4px 0 -12px; padding: 0; background: none; border: 0; border-radius: 10px; color: var(--text-2); font-size: 1.375rem; cursor: pointer; }
