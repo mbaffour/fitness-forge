@@ -1,4 +1,4 @@
-import { setChanges, applySets, wantsEasyWeek, easySets, trainedIn, couldBeSore, cleanFeel } from '../src/engine/checkin.js';
+import { breakNow, sayGap, setChanges, applySets, wantsEasyWeek, easySets, trainedIn, couldBeSore, cleanFeel } from '../src/engine/checkin.js';
 import { suggestNextSet } from '../src/engine/overload.js'; import { fitSession } from '../src/engine/session-fit.js'; import { weekSets } from '../src/engine/muscle-progress.js';
 let n = 0, bad = 0; const eq = (m, a, b) => { n++; if (JSON.stringify(a) !== JSON.stringify(b)) { bad++; console.log('FAIL', m, JSON.stringify(a), '≠', JSON.stringify(b)); } }, ok = (m, c) => eq(m, !!c, true);
 const NOW = Date.parse('2026-12-23T18:00:00Z'), D = 864e5, set = (w, r, o = {}) => ({ completed: true, weight: w, reps: r, ...o });
@@ -21,6 +21,14 @@ let f = fitSession(list, { changes: { chest: 1 } }); eq('through the session', [
 const hist = (a, b) => [30, 26, 22, 18, 8, 3].map((d, i) => S(d, { bench_bb: three(i < 4 ? 200 : a, 5), squat_bb: three(i < 4 ? 300 : b, 5) }));
 eq('both down', wantsEasyWeek(hist(180, 270), { now: NOW }).lifts.map((x) => [x.id, x.by]), [['bench_bb', 10], ['squat_bb', 10]]); eq('one down is not enough', wantsEasyWeek(hist(180, 300), { now: NOW }), null); eq('holding', wantsEasyWeek(hist(200, 300), { now: NOW }), null); eq('a hair down', wantsEasyWeek(hist(196, 296), { now: NOW }), null);
 eq('not twice', wantsEasyWeek([...hist(180, 270), S(1, push, null, { easy: true })], { now: NOW }), null); eq('since', wantsEasyWeek(hist(180, 270), { now: NOW, since: NOW - 9 * D }), null); eq('said', wantsEasyWeek([1, 3, 5, 7].map((d, i) => S(d, push, { load: i ? -1 : 0 })), { now: NOW }), { why: 'said', n: 3 }); eq('nothing', wantsEasyWeek([], { now: NOW }), null);
+// A break: two weeks without training, how long, and when it ended.
+const at = (l, now = NOW) => breakNow(l.map((d) => S(d, push)), now), full = [40, 38, 36, 33];
+eq('training as usual', at([20, 14, 7, 1]), null); eq('thirteen days is not one', at([20, 17, 13]), null); eq('two weeks is', at([20, 17, 14]), { away: 14, since: NOW, days: 14 }); eq('five weeks', at(full).away, 33);
+eq('over once back', at([...full, 1]), { away: 0, since: NOW - D, days: 32 }); eq('from the first day back', at([...full, 9, 5, 1]).since, NOW - 9 * D); eq('the latest one', at([90, 88, 60, 58, 5]).days, 53);
+eq('two workouts are no habit', at([60, 30]), null); eq('stretching is not training', breakNow([...full.map((d) => S(d, push)), S(1, push, null, { workoutType: 'mobility' })], NOW).away, 33); eq('hostile', breakNow([null, {}, { date: 'x' }, 5], NOW), null); eq('none', breakNow(null, NOW), null); eq('tomorrow does not count', at([...full, -1]).away, 33);
+eq('in words', [14, 20, 21, 33, 62, 63, 100, 364, 365, 800].map(sayGap), ['two weeks', 'two weeks', 'three weeks', 'four weeks', 'eight weeks', 'two months', 'three months', 'eleven months', 'over a year', 'over two years']);
+// Lighter weights after a break are not lifts going backwards.
+const back = [41, 38, 35, 32, 29, 4, 1].map((d) => S(d, { bench_bb: three(d > 9 ? 200 : 180, 5), squat_bb: three(d > 9 ? 300 : 270, 5) })); eq('back from a break is not tired', wantsEasyWeek(back, { now: NOW }), null);
 // Warm-ups and drop sets do not decide the next weight.
 const P = { weight: 185, level: 'intermediate', sex: 'male', age: 30 }, plain = suggestNextSet('bench_bb', '5-8', [S(2, { bench_bb: three(200, 8) })], P);
 const warm = suggestNextSet('bench_bb', '5-8', [S(2, { bench_bb: [set(45, 10, { warmup: true }), set(140, 3, { warmup: true }), set(170, 1, { warmup: true }), ...three(200, 8), set(160, 4, { drop: true })] })], P);

@@ -3592,3 +3592,6 @@ body.session-on:not(.session-active) .rest-timer-bar { display: none; }
 @media (min-width: 1000px) { .an-grid { display: block; columns: 2; column-gap: 12px; } .an-grid > .card { break-inside: avoid; margin-bottom: 12px; } .an-grid > .wkr-card { column-span: all; } }
 @media (prefers-reduced-motion: reduce) { #an-film .mm-body path { transition: none; } .wh i.on::before { animation: none; } }
 .card-head > h2:has(~ .chart-out) { margin-right: auto; } .wkr-card h2 { white-space: nowrap; } .wkr-card .card-head > span { text-align: right; } .an-all summary { justify-content: space-between; list-style: none; } .an-all summary::-webkit-details-marker { display: none; } .an-all summary svg { color: var(--text-2); transition: transform 160ms; } .an-all[open] summary svg { transform: rotate(90deg); }
+
+/* Back after a break (v3.77) */
+#back { margin-bottom: 0; } #back .back-more { align-self: flex-start; margin: -8px 0 -8px; } .sum-back { margin: 6px 0 0; font-size: .9375rem; color: var(--text-2); }

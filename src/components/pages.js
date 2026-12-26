@@ -6,9 +6,10 @@ import { generateProgram } from '../engine/generator.js';
 import { PHASE_NAMES, PHASE_DESCS, EXERCISES } from '../data/exercises.js';
 import { logRowHTML } from './history.js';
 import { exPhotoURL } from './modal.js';
-import { exRowsHTML, exListHTML, sessionBriefHTML, sessionFactsHTML, sessionStatsHTML, fitNoteHTML, fitToday, forLogger, saveSession, easyOfferHTML, muscleTileHTML, recoveryNow, weekNow } from './session-view.js';
+import { exRowsHTML, exListHTML, sessionBriefHTML, sessionFactsHTML, sessionStatsHTML, fitNoteHTML, fitToday, forLogger, saveSession, easyOfferHTML, backHTML, backNow, muscleTileHTML, recoveryNow, weekNow } from './session-view.js';
 import { estMinutes } from '../engine/session-fit.js';
 import { WEEK, dayIndex, todayPlan, phaseOfWeek, keyOf } from '../engine/week-plan.js';
+import { breakNow } from '../engine/checkin.js';
 import { freshSplit, byFreshness } from '../engine/recovery.js';
 import { photoLayer, pageHeader, toast, sheet, sure, icon } from './ui.js';
 import { keepCopy, backupNudgeHTML, putRoutes } from './vault.js';
@@ -36,8 +37,10 @@ function startCall(w, dayName, phase) {
 // place. Today and Workout both read it here.
 // It is kept with today's other changes, so a reload does not lose it.
 const SHORT = 20;
+// Nothing from before the plan, a change of days or the end of a break is owed.
+const planSince = () => Math.max(Number(state.program.createdAt) || 0, Number(state.program.since) || 0, breakNow(state.sessions)?.since || 0);
 function planNow() {
-  const p = state.program, t = todayPlan({ split: p.splitDays || [], sessions: state.sessions, log: state.workoutLog, since: Math.max(Number(p.createdAt) || 0, Number(p.since) || 0) });
+  const p = state.program, t = todayPlan({ split: p.splitDays || [], sessions: state.sessions, log: state.workoutLog, since: planSince() });
   const day = DAYS[new Date().getDay()], m = todayMods(), slot = m.pick ? (p.splitDays || []).find((d) => d.day === m.pick && d.type === 'strength') : null, picked = slot && !t.done[m.pick] ? slot : null;
   if (m.pick && !picked) _unpick();   // done, or gone from the plan: the short time was only for it
   return { ...t, picked: !!picked, slot: picked || (t.early ? { day, type: 'rest', label: 'Rest' } : t.today), day: picked?.day || day };
@@ -106,12 +109,13 @@ window.startToday = () => document.querySelector('#page-dashboard .today-card [d
 export function renderDashboard() {
   const { profile, program, workoutLog } = state, begun = [workoutLog, state.cardioLog, state.activityLog, state.hiitState?.logs, state.nutritionLog, state.bodyLog, state.sleepLog].some((l) => l?.length);
   if (!profile || !program) return '<div style="padding:40px"><p class="dim">No program found. Start onboarding.</p></div>';
+  const back = backNow();   // one thing at a time for someone who has been away
   return `
 <div class="dash">
   <div class="dash-main">
-    ${easyOfferHTML()}${nextSession() ? '' : planNoteHTML()}${_todayCardHTML()}
-    ${hurtTodayHTML()}${coachTodayHTML()}
-    ${backupNudgeHTML() || reviewNudgeHTML()}
+    ${back ? backHTML(nextSession() || program.ended ? '' : `Your plan waited at week ${state.currentWeek}.`) : `${easyOfferHTML()}${nextSession() ? '' : planNoteHTML()}`}${_todayCardHTML()}
+    ${hurtTodayHTML()}${back ? '' : `${coachTodayHTML()}
+    ${backupNudgeHTML() || reviewNudgeHTML()}`}
     ${p500DashCardHTML()}
     ${begun ? rankWidgetHTML() : ''}
   </div>
@@ -152,11 +156,11 @@ function _todayCardHTML() {
   if (done) {
     const s = (state.sessions || []).find((x) => x.date === done.date);
     const sets = s ? s.exercises.reduce((a, e) => a + e.sets.filter((x) => x.completed && !x.warmup && !x.drop).length, 0) : 0;
-    stats = [done.duration ? stat(done.duration, 'min') : '', sets ? stat(sets, 'sets') : '', done.totalVolume ? stat(formatWeight(done.totalVolume, false), `${weightUnitLabel()} lifted`) : ''].join('');
+    stats = [done.duration ? stat(done.duration, 'min') : '', sets ? stat(sets, sets === 1 ? 'set' : 'sets') : '', done.totalVolume ? stat(formatWeight(done.totalVolume, false), `${weightUnitLabel()} lifted`) : ''].join('');
     cta = `<div class="today-two"><button class="btn btn-secondary btn-lg" onclick="workoutOpen(${Date.parse(done.date)})">View session</button>${sets && Number.isFinite(s.id) ? `<button class="btn btn-secondary btn-lg" onclick="sessionPicture(${s.id})">Share a picture</button>` : ''}</div>`;
   } else if (has) {
     list = `${sessionBriefHTML(w.exercises)}<h3 class="brief-h">Exercises</h3><div class="today-list">${exRowsHTML(w.exercises.slice(0, 3))}${w.exercises.length > 3 ? `<button class="today-more" onclick="navigate('${next ? 'programs' : 'workout'}')">${w.exercises.length - 3} more</button>` : ''}</div>`;
-    cta = `${fitNoteHTML(fit)}<button class="btn btn-fire btn-lg w100" data-start onclick='${next ? `programStartSession(${next.index}, ${next.week})` : startCall(w, dayName, currentPhase)}'>Start workout</button>`;
+    cta = `${fitNoteHTML(fit)}<button class="btn ${backNow() ? 'btn-secondary' : 'btn-fire'} btn-lg w100" data-start onclick='${next ? `programStartSession(${next.index}, ${next.week})` : startCall(w, dayName, currentPhase)}'>Start workout</button>`;
   } else if (sched?.type === 'cardio') {
     cta = '<button class="btn btn-fire btn-lg w100" onclick="navigate(\'run\')">Start activity</button>';
   } else {
@@ -209,6 +213,7 @@ function _volumeCardHTML() {
     if (k >= 0 && k < 8) wk[7 - k] += l.totalVolume;
     if (k === 1 && t <= now - WK) soFar += l.totalVolume;
   }
+  if (!wk.some(Boolean)) return '';
   const max = Math.max(...wk, 1);
   const pct = soFar > 0 ? Math.round((wk[7] / soFar - 1) * 100) : null;
   return `
@@ -392,7 +397,7 @@ function _dayInfo(day, week) {
   const fit = w?.exercises?.length ? fitToday(w.exercises, now || (!next && t.picked && t.day === day) ? { grow: true } : { plan: true }) : null;
   const cardio = slot.type === 'cardio' ? _cardioFor(slot, slots.filter((d) => d.type === 'cardio')) : null;
   const moved = slot.type === 'cardio' && !next && [...(state.cardioLog || []), ...(state.activityLog || [])].some((c) => c?.date && (/T/.test(c.date) ? localDateStr(new Date(c.date)) : c.date) === key);
-  const since = Math.max(Number(state.program.createdAt) || 0, Number(state.program.since) || 0);
+  const since = planSince();
   const done = next ? null : slot.type === 'strength' ? t.done[day] || null : moved ? key : null;
   return { slot, day, date, key, phase, now, next, w, fit, cardio, done, picked: !next && t.picked && t.day === day, late: !next && !done && !!fit && i < dayIndex(new Date()) && (!since || key >= keyOf(since)) };
 }

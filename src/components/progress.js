@@ -8,14 +8,14 @@
 import { state, easeLift, formatWeight, toDisplayWeight, weightUnitLabel, localDateStr } from '../store.js';
 import { EXERCISES } from '../data/exercises.js';
 import { liftTrends, liftLog } from '../engine/lifts.js';
+import { breakNow, sayGap } from '../engine/checkin.js';
 import { setTargets, weekSets } from '../engine/muscle-progress.js';
 import { weeklyGoal } from '../engine/gamify.js';
 import { regionOf } from '../data/exercises.js';
-import { initWeeksChart, outBtn } from './charts.js';
-import { byWeek, bestOf } from '../engine/graphs.js';
+import { outBtn } from './charts.js';
 import { setsText, perHand } from './session-view.js';
 import { exThumbHTML } from './modal.js';
-import { pageHeader, sheet, toast } from './ui.js';
+import { pageHeader, sheet, toast, icon } from './ui.js';
 import { cue } from './feedback.js';
 
 const D = 864e5, WK = 7 * D, plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
@@ -42,25 +42,27 @@ const rowHTML = (t) => {
     <span class="ex-row-n lt-n">${valueOf(t, t.now)}<span class="${m > 0 ? 'up' : ''}">${changeOf(t)}</span></span></button>`;
 };
 
+const lastDay = () => Date.now() - (breakNow(state.sessions)?.away || 0) * D;
 export function renderProgress() {
   const any = (state.sessions || []).length || (state.workoutLog || []).length || (state.cardioLog || []).length;
   if (!any) return `${pageHeader('Progress', { sub: 'Whether your lifts are going up' })}<section class="card empty-next"><h2 class="ex-row-name">Nothing logged yet</h2><p class="fs14">Two workouts with the same lift are enough to show which way it is going.</p><button class="btn btn-fire" onclick="navigate('workout')">Go to today’s workout</button></section>`;
   const first = Math.min(...[...(state.sessions || []), ...(state.workoutLog || [])].map((s) => Date.parse(s.date)).filter(Number.isFinite), Date.now()), age = (Date.now() - first) / D;
   const spans = SPANS.filter(([, , d], i) => !i || (d ? age > SPANS[i - 1][2] : age > 91)); if (!spans.some(([k]) => k === _span)) _span = '3m';
-  const days = SPANS.find(([k]) => k === _span)[2], all = liftTrends(state.sessions, { from: days ? Date.now() - days * D : 0 });
-  const live = all.filter((t) => Date.now() - t.last < 6 * WK), old = all.filter((t) => !live.includes(t)), up = live.filter((t) => moved(t) > 0), stuck = live.filter((t) => t.stuck && !easedAt(t.id)).slice(0, 3), n = _all ? live.length : Math.min(8, live.length);
-  setTimeout(() => { if (document.getElementById('weekly-freq-chart')) { const w = byWeek({}, 12).map((x) => ({ ...x, n: (state.sessions || []).filter((s) => { const t = Date.parse(s?.date); return t >= x.from && t < x.to; }).length })); initWeeksChart('weekly-freq-chart', { keys: w.map((x) => x.key), data: w.map((x) => x.n), unit: 'workouts', one: 'workout', goal: weeklyGoal(), best: bestOf(w.map((x) => x.n)), change: '', name: 'Workouts' }); } const g = document.querySelector('#page-progress .hm-wrap'); if (g) g.scrollLeft = g.scrollWidth; }, 0);
+  const days = SPANS.find(([k]) => k === _span)[2], all = liftTrends(state.sessions, { from: days ? lastDay() - days * D : 0 });
+  // Away, the lifts are judged from the last day trained, not from today.
+  const br = breakNow(state.sessions), end = lastDay();
+  const live = all.filter((t) => end - t.last < 6 * WK), old = all.filter((t) => !live.includes(t)), up = live.filter((t) => moved(t) > 0), stuck = br?.away ? [] : live.filter((t) => t.stuck && !easedAt(t.id)).slice(0, 3), n = _all ? live.length : Math.min(8, live.length);
+  setTimeout(() => { const g = document.querySelector('#page-progress .hm-wrap'); if (g) g.scrollLeft = g.scrollWidth; }, 0);
   return `${pageHeader('Progress', { sub: 'Whether your lifts are going up' })}
 ${spans.length > 1 ? `<div class="seg pr-span" role="group" aria-label="Over how long">${spans.map(([k, l]) => `<button class="seg-btn${k === _span ? ' active' : ''}" aria-pressed="${k === _span}" onclick="progSpan('${k}')">${l}</button>`).join('')}</div>` : ''}
-${live.length ? `<section class="card"><div class="big-n">${up.length}<small>of ${plural(live.length, 'lift')}</small></div><div class="big-sub">${up.length ? `going up${days && age > days ? ` over ${{ 91: 'three months', 182: 'six months', 365: 'a year' }[days]}` : ' since you started'}` : 'going up so far'}</div></section>
+${live.length ? `<section class="card"><div class="big-n">${up.length}<small>of ${plural(live.length, 'lift')}</small></div><div class="big-sub">${br?.away ? `were going up when you last trained, ${sayGap(br.away)} ago` : up.length ? `going up${days && age > days ? ` over ${{ 91: 'three months', 182: 'six months', 365: 'a year' }[days]}` : ' since you started'}` : 'going up so far'}</div></section>
 ${stuck.length ? `<section class="card list-card"><div class="card-head rv-h"><h2>Not moving</h2></div>${stuck.map((t) => `<button class="ex-row" onclick="liftStuck('${t.id}')">${exThumbHTML({ ...EXERCISES[t.id], id: t.id })}<span class="ex-row-main"><span class="ex-row-name">${EXERCISES[t.id].name}</span><span class="ex-row-sub">No better for ${plural(t.stuck, 'week')}</span></span><span class="lt-do">What to do</span></button>`).join('')}</section>` : ''}
 <section class="card list-card"><div class="card-head rv-h"><h2>Your lifts</h2><span>${live.some((t) => t.by === 'load') ? 'Estimated max' : ''}</span></div>${live.slice(0, n).map(rowHTML).join('')}
   ${live.length > n ? `<button class="btn btn-secondary w100 lt-more" onclick="progAll()">All ${live.length} lifts</button>` : ''}</section>`
   : `<section class="card"><p>${all.length ? 'Nothing you did twice in the last six weeks.' : 'Do the same lift twice and it shows here, with which way it is going.'}</p></section>`}
 ${old.length ? `<details class="card list-card lt-old"><summary><h2>Not done lately</h2><span>${plural(old.length, 'lift')}</span></summary>${old.map(rowHTML).join('')}</details>` : ''}
 ${heatmapHTML(age)}
-<section class="card"><div class="card-head"><h2>Workouts a week</h2><span>Goal ${weeklyGoal()}</span></div><div class="chart-wrap" style="height:180px"><canvas id="weekly-freq-chart"></canvas></div></section>
-<p class="lt-foot"><button class="sec-link" onclick="navigate('review')">A month or a year in review</button><button class="sec-link" onclick="navigate('analytics')">Sets, volume and balance</button></p>`;
+<section class="card list-card">${[["analytics", "Analytics", "How much you do each week, your shape, push and pull"], ["review", "In review", "A month or a year beside the one before"], ["body", "Body &amp; Metrics", "Weight and measurements"]].map(([p, h, s]) => `<button class="log-row" onclick="navigate('${p}')"><span class="ex-row-main"><span class="ex-row-name">${h}</span><span class="ex-row-sub">${s}</span></span>${icon('chevron-right')}</button>`).join('')}</section>`;
 }
 window.progSpan = (k) => { _span = k; _all = false; cue('select'); const y = window.scrollY; window.refreshCurrentPage?.(); window.scrollTo(0, y); };
 window.progAll = () => { _all = true; const y = window.scrollY; window.refreshCurrentPage?.(); window.scrollTo(0, y); };
