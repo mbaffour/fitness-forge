@@ -35,6 +35,7 @@ function thumb(x) {
   const r = routeOf(x.entry), P = r && fitRoutes([small(r)], 6, 6, 40, 40)[0];
   return `<span class="pa-pic" aria-hidden="true">${P ? `<svg viewBox="0 0 52 52"><path d="${P.map(([a, b], i) => `${i ? 'L' : 'M'}${a.toFixed(1)} ${b.toFixed(1)}`).join(' ')}"/></svg>` : iconOf(x)}</span>`;
 }
+export const activityRowHTML = (x) => rowHTML(x);
 const rowHTML = (x) => `<button class="ex-row" onclick="pastOpen('${x.log}', ${x.id})">${thumb(x)}<span class="ex-row-main"><span class="ex-row-name">${esc(x.name)}</span><span class="ex-row-sub">${dayWord(x.t)}${x.log === 'a' && hardWord(x.entry.intensity) ? ` · ${hardWord(x.entry.intensity)}` : ''}</span></span>
   <span class="ex-row-n">${x.distM ? `<b>${dist(x.distM)}</b><br>` : ''}${x.sec ? (x.exact ? fmtTime(x.sec) : spanWord(x.sec / 60)) : ''}${x.distM && x.sec && x.kind !== 'other' ? ` · ${rateText(x.kind, x.sec / x.distM)}` : ''}</span></button>`;
 
