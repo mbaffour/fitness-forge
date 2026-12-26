@@ -177,7 +177,7 @@ fitness-forge/
 │   ├── store.js                  # All state — defaultState, save(), store functions, displayName(), gym profiles
 │   ├── style.css                 # All styles — CSS custom properties (tokens + --s-N spacing scale) + theme overrides
 │   ├── components/
-│   │   ├── ui.js                 # Shared render helpers (card, statTile, sectionHead, segGroup, muscleChip, …) 
+│   │   ├── ui.js                 # Shared render helpers (card, statTile, sectionHead, segGroup, muscleChip, …)
 │   │   ├── session-view.js       # What a session is made of, drawn one way everywhere: target muscles, equipment, exercises; equipOf(), exFacts(), perHand()
 │   │   ├── photo-share.js        # Every picture the app makes to share: one dialog and canvas (photo, drag, zoom, shape), the workout picture, deliver() (share sheet or download)
 │   │   ├── share-center.js       # Progress → Share: every picture there is to make, drawn small; the specs for streaks, a lift, all records, the week, the calendar, a goal, strength, weight, rank and medals; `shareOpen(id, arg)` from anywhere
