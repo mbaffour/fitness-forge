@@ -7,7 +7,7 @@ const seen = new Set(), queue = ['src/main.js'], lazy = new Set();
 while (queue.length) {
   const f = queue.shift(); if (seen.has(f)) continue; seen.add(f);
   const s = read(f), at = (m) => path.posix.join(path.posix.dirname(f), m);
-  for (const m of s.matchAll(/^(?:import|export)\b[^;'"`]*?(?:from\s*)?['"](\.[^'"\s]+\.js)['"]/gm)) queue.push(at(m[1]));
+  for (const m of s.matchAll(/^(?:import\s*|(?:import|export)\b[^;'"`()]*?\bfrom\s*)['"](\.[^'"\s]+\.js)['"]/gm)) queue.push(at(m[1]));
   for (const m of s.matchAll(/\bimport\(\s*['"](\.[^'"\s]+\.js)['"]/g)) lazy.add(at(m[1]));
 }
 const list = [...seen].map((f) => `  <link rel="modulepreload" href="${f}">`).join('\n');
