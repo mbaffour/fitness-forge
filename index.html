@@ -48,126 +48,42 @@
   </script>
   <link rel="preload" href="src/vendor/archivo.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="src/style.css" as="style">
-  <!-- Every file the first screen needs, asked for at once instead of one layer after another. GENERATED: node tools/preload.mjs -->
+  <!-- What the first question needs, then everything else: at once for someone who has been here, once the question shows for someone new (src/start.js). GENERATED: node tools/preload.mjs -->
   <!-- preload -->
-  <link rel="modulepreload" href="src/main.js">
-  <link rel="modulepreload" href="src/components/onboarding.js">
-  <link rel="modulepreload" href="src/components/ui.js">
-  <link rel="modulepreload" href="src/components/pages.js">
-  <link rel="modulepreload" href="src/components/history.js">
-  <link rel="modulepreload" href="src/components/progress.js">
-  <link rel="modulepreload" href="src/components/freestyle.js">
-  <link rel="modulepreload" href="src/components/calisthenics.js">
-  <link rel="modulepreload" href="src/components/nutrition.js">
-  <link rel="modulepreload" href="src/components/body-stats.js">
-  <link rel="modulepreload" href="src/components/achievements.js">
-  <link rel="modulepreload" href="src/engine/gamify.js">
-  <link rel="modulepreload" href="src/components/modal.js">
-  <link rel="modulepreload" href="src/components/fasting.js">
-  <link rel="modulepreload" href="src/components/sleep.js">
-  <link rel="modulepreload" href="src/components/activity.js">
-  <link rel="modulepreload" href="src/components/past.js">
-  <link rel="modulepreload" href="src/components/analytics.js">
-  <link rel="modulepreload" href="src/components/hiit.js">
-  <link rel="modulepreload" href="src/components/interval-timer.js">
-  <link rel="modulepreload" href="src/components/project500.js">
-  <link rel="modulepreload" href="src/components/run-tracker.js">
-  <link rel="modulepreload" href="src/components/overload-mode.js">
-  <link rel="modulepreload" href="src/components/body-map.js">
-  <link rel="modulepreload" href="src/components/stations.js">
-  <link rel="modulepreload" href="src/components/programs.js">
-  <link rel="modulepreload" href="src/components/equipment.js">
-  <link rel="modulepreload" href="src/components/library.js">
-  <link rel="modulepreload" href="src/components/import-workouts.js">
-  <link rel="modulepreload" href="src/store.js">
-  <link rel="modulepreload" href="src/engine/generator.js">
-  <link rel="modulepreload" href="src/data/exercises.js">
-  <link rel="modulepreload" href="src/components/vault.js">
-  <link rel="modulepreload" href="src/components/share-center.js">
-  <link rel="modulepreload" href="src/components/coach.js">
-  <link rel="modulepreload" href="src/components/my-plans.js">
-  <link rel="modulepreload" href="src/components/settings.js">
-  <link rel="modulepreload" href="src/components/calendar.js">
-  <link rel="modulepreload" href="src/components/review.js">
-  <link rel="modulepreload" href="src/engine/share-link.js">
-  <link rel="modulepreload" href="src/components/games.js">
-  <link rel="modulepreload" href="src/components/active-workout.js">
-  <link rel="modulepreload" href="src/engine/week-plan.js">
-  <link rel="modulepreload" href="src/engine/session-fit.js">
-  <link rel="modulepreload" href="src/components/session-view.js">
-  <link rel="modulepreload" href="src/data/icons.js">
-  <link rel="modulepreload" href="src/components/feedback.js">
-  <link rel="modulepreload" href="src/engine/checkin.js">
-  <link rel="modulepreload" href="src/engine/recovery.js">
-  <link rel="modulepreload" href="src/engine/past.js">
-  <link rel="modulepreload" href="src/components/hurts.js">
-  <link rel="modulepreload" href="src/engine/lifts.js">
-  <link rel="modulepreload" href="src/engine/find.js">
-  <link rel="modulepreload" href="src/engine/muscle-progress.js">
-  <link rel="modulepreload" href="src/components/charts.js">
-  <link rel="modulepreload" href="src/engine/overload.js">
-  <link rel="modulepreload" href="src/components/photos.js">
-  <link rel="modulepreload" href="src/data/medals.js">
-  <link rel="modulepreload" href="src/engine/project500.js">
-  <link rel="modulepreload" href="src/data/aft-standards.js">
-  <link rel="modulepreload" href="src/data/exercise-gifs.js">
-  <link rel="modulepreload" href="src/data/exercise-anim.js">
-  <link rel="modulepreload" href="src/data/exercise-media.js">
-  <link rel="modulepreload" href="src/components/exercise-video.js">
-  <link rel="modulepreload" href="src/components/movement-patterns.js">
-  <link rel="modulepreload" href="src/engine/run-tracker.js">
-  <link rel="modulepreload" href="src/engine/health-import.js">
-  <link rel="modulepreload" href="src/components/program-coach.js">
-  <link rel="modulepreload" href="src/data/body-model.js">
-  <link rel="modulepreload" href="src/engine/graphs.js">
-  <link rel="modulepreload" href="src/components/picker.js">
-  <link rel="modulepreload" href="src/components/photo-share.js">
-  <link rel="modulepreload" href="src/data/project500.js">
-  <link rel="modulepreload" href="src/data/programs.js">
-  <link rel="modulepreload" href="src/components/program-tools.js">
-  <link rel="modulepreload" href="src/components/program-visuals.js">
-  <link rel="modulepreload" href="src/engine/hurts.js">
+  <link rel="modulepreload" href="src/start.js">
+  <link rel="modulepreload" href="src/components/quiz.js">
+  <link rel="modulepreload" href="src/components/icons.js">
+  <link rel="modulepreload" href="src/data/options.js">
   <link rel="modulepreload" href="src/engine/bmr.js">
-  <link rel="modulepreload" href="src/engine/energy.js">
-  <link rel="modulepreload" href="src/engine/coach.js">
-  <link rel="modulepreload" href="src/engine/games.js">
-  <link rel="modulepreload" href="src/data/trails.js">
-  <link rel="modulepreload" href="src/engine/plates.js">
-  <link rel="modulepreload" href="src/data/exercises-coached.js">
-  <link rel="modulepreload" href="src/data/exercises-library.js">
-  <link rel="modulepreload" href="src/data/exercises-wg.js">
-  <link rel="modulepreload" href="src/data/exercise-meta.js">
-  <link rel="modulepreload" href="src/data/exercises-wger.js">
-  <link rel="modulepreload" href="src/data/coach-goals.js">
-  <link rel="modulepreload" href="src/engine/read-workout.js">
-  <link rel="modulepreload" href="src/engine/ics.js">
-  <link rel="modulepreload" href="src/engine/review.js">
-  <link rel="modulepreload" href="src/data/exercise-videos.js">
-  <link rel="modulepreload" href="src/data/programs-extra.js">
+  <link rel="modulepreload" href="src/data/icons.js">
+  <script>
+    window.__known = (function () { try { return (localStorage.getItem('fitness_forge_v1') || '').indexOf('"onboarded":true') > -1; } catch (e) { return false; } })();
+    window.__fetchApp = function () { 'main components/onboarding components/ui components/pages components/history components/progress components/freestyle components/calisthenics components/nutrition components/body-stats components/achievements engine/gamify components/modal components/fasting components/sleep components/activity components/past components/analytics components/hiit components/interval-timer components/project500 components/run-tracker components/overload-mode components/body-map components/stations components/programs components/equipment components/library components/import-workouts store engine/generator data/exercises components/vault components/share-center components/coach components/my-plans components/settings components/calendar components/review engine/share-link components/games components/active-workout engine/week-plan engine/session-fit components/session-view components/feedback engine/checkin engine/recovery engine/past components/hurts engine/lifts engine/find engine/muscle-progress components/charts engine/overload components/photos data/medals engine/project500 data/aft-standards data/exercise-gifs data/exercise-anim data/exercise-media components/exercise-video components/movement-patterns engine/run-tracker engine/health-import components/program-coach data/body-model engine/graphs components/picker components/photo-share data/project500 data/programs components/program-tools components/program-visuals engine/hurts engine/energy engine/coach engine/games data/trails engine/plates data/exercises-coached data/exercises-library data/exercises-wg data/exercise-meta data/exercises-wger data/coach-goals engine/read-workout engine/ics engine/review data/exercise-videos data/programs-extra'.split(' ').forEach(function (f) { var l = document.createElement('link'); l.rel = 'modulepreload'; l.href = 'src/' + f + '.js'; document.head.append(l); }); };
+    if (window.__known) window.__fetchApp();
+  </script>
   <!-- /preload -->
   <!-- What shows while they arrive. It waits a moment, so someone who has been here before never sees it. -->
   <style>
     html { background: var(--p-bg, #0b0b0d); }
     #hello { position: fixed; inset: 0; display: grid; place-content: center; justify-items: center; gap: 18px; color: var(--p-ink, #f5f5f7); font: 700 1.5rem/1.2 Archivo, system-ui, sans-serif; opacity: 0; animation: hello .3s .35s forwards; }
-    #hello i { width: 120px; height: 3px; border-radius: 2px; overflow: hidden; background: rgba(128, 128, 128, .3); }
-    #hello i::after { content: ''; display: block; width: 40%; height: 100%; border-radius: 2px; background: currentColor; animation: hello-go 1.1s ease-in-out infinite alternate; }
+    #hello i, .hello-bar { display: block; width: 120px; height: 3px; border-radius: 2px; overflow: hidden; background: rgba(128, 128, 128, .3); }
+    #hello i::after, .hello-bar::after { content: ''; display: block; width: 40%; height: 100%; border-radius: 2px; background: currentColor; animation: hello-go 1.1s ease-in-out infinite alternate; }
     #hello p { margin: 0; max-width: 17em; text-align: center; font: 400 .9375rem/1.5 system-ui, sans-serif; opacity: 0; visibility: hidden; animation: hello .3s 12s forwards; }
     #hello a { color: inherit; }
     @keyframes hello { to { opacity: 1; visibility: visible; } }
     @keyframes hello-go { to { transform: translateX(150%); } }
-    @media (prefers-reduced-motion: reduce) { #hello i::after { animation: none; width: 100%; } }
+    @media (prefers-reduced-motion: reduce) { #hello i::after, .hello-bar::after { animation: none; width: 100%; } }
   </style>
 </head>
 <body>
   <div id="root"><div id="hello" role="status">Fitness Forge<i aria-hidden="true"></i><p>This is taking longer than usual. Check your connection, or <a href="">try again</a>.</p></div></div>
   <link rel="stylesheet" href="src/style.css"/>
   <link rel="stylesheet" href="src/programs-polish.css"/>
-  <script type="module" src="src/main.js"></script>
-  <!-- Chart.js 4.4.0, kept here so charts work offline (src/vendor/). After the app: a chart waits for it -->
-  <script defer src="./src/vendor/chart.umd.min.js"></script>
+  <script type="module" src="src/start.js"></script>
   <script>
     if ('serviceWorker' in navigator) {
-      window.addEventListener('load', () => {
+      // After the app is here, so that its own copy of every file does not slow it down.
+      window.addEventListener('load', () => Promise.resolve(window.__up).catch(() => {}).then(() => {
         navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then((reg) => {
           // An installed app resumed from the background does not navigate,
           // so it would never look for an update. Check when it comes back —
@@ -178,7 +94,7 @@
             }
           });
         }).catch(() => {});
-      });
+      }));
     }
   </script>
 </body>

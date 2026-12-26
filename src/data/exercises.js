@@ -14,20 +14,9 @@ import { WG_EXERCISES } from './exercises-wg.js';
 import { EX_EQUIP, EX_STRETCH, EX_FORCE, WG_STRETCHES, WG_STRETCH_ANIM } from './exercise-meta.js';
 import { EXERCISE_ANIM } from './exercise-anim.js';
 import { WGER_EXERCISES } from './exercises-wger.js';
+import { EQUIPMENT_OPTIONS, GOAL_OPTIONS, LEVEL_OPTIONS, DAYS_OPTIONS, CARDIO_OPTIONS } from './options.js';
+export { EQUIPMENT_OPTIONS, GOAL_OPTIONS, LEVEL_OPTIONS, DAYS_OPTIONS, CARDIO_OPTIONS };
 
-export const EQUIPMENT_OPTIONS = [
-  { id: 'full_gym',   label: 'Full gym',      desc: 'Barbells, machines, cables', icon: '🏋️' },
-  { id: 'dumbbells',  label: 'Dumbbells only', desc: 'With a bench or the floor',        icon: '💪' },
-  { id: 'bodyweight', label: 'Bodyweight',     desc: 'No equipment needed',        icon: '🤸' },
-  { id: 'home_basic', label: 'Home gym',       desc: 'Dumbbells, bands, pull-up bar',    icon: '🏠' },
-];
-export const GOAL_OPTIONS = [
-  { id: 'build_muscle',    label: 'Build muscle',          desc: 'Size and strength',           icon: '💪' },
-  { id: 'lose_fat',        label: 'Lose fat',               desc: 'Get leaner, keep your muscle',     icon: '🔥' },
-  { id: 'get_stronger',    label: 'Get stronger',           desc: 'Lift heavier on the big lifts', icon: '⚡' },
-  { id: 'general_fitness', label: 'General fitness',        desc: 'Health and stamina',       icon: '❤️' },
-  { id: 'athletic',        label: 'Athletic performance',   desc: 'Faster and more powerful for sport',  icon: '⚽' },
-];
 // A person's goals, as valid ids. `profile.goals` is the list; `profile.goal`
 // (its first entry) is what saves from before v3.52 hold, and is kept in step.
 export function goalsOf(profile) {
@@ -39,24 +28,6 @@ export const goalNames = (profile) => {
   const n = goalsOf(profile).map((id) => GOAL_OPTIONS.find((g) => g.id === id).label);
   return n.map((x, i) => (i ? x.toLowerCase() : x[0] + x.slice(1).toLowerCase())).join(', ');
 };
-export const LEVEL_OPTIONS = [
-  { id: 'beginner',     label: 'Beginner',     desc: 'Less than 6 months training',       icon: '🌱' },
-  { id: 'intermediate', label: 'Intermediate', desc: '6 months – 2 years',                icon: '📈' },
-  { id: 'advanced',     label: 'Advanced',     desc: 'Over 2 years, at home with the big lifts', icon: '🏆' },
-];
-export const DAYS_OPTIONS = [
-  { id: 2, label: '2 days', desc: 'Whole body both days' },
-  { id: 3, label: '3 days', desc: 'Whole body each day' },
-  { id: 4, label: '4 days', desc: 'Upper body two days, lower body two days' },
-  { id: 5, label: '5 days', desc: 'A push, a pull and a leg day, then upper and lower' },
-  { id: 6, label: '6 days', desc: 'Push, pull and legs, twice. For experienced lifters' },
-];
-export const CARDIO_OPTIONS = [
-  { id: 'none',     label: 'None',     desc: 'Strength only' },
-  { id: 'light',    label: 'Light',    desc: 'Once or twice a week, easy' },
-  { id: 'moderate', label: 'Moderate', desc: 'Three times a week, easy and hard' },
-  { id: 'heavy',    label: 'Heavy',    desc: 'Four or five times a week' },
-];
 export const MUSCLE_GROUPS = [
   { id: 'chest',      label: 'Chest',      icon: '🫁', color: '#ff6b1a' },
   { id: 'back',       label: 'Back',       icon: '🔙', color: '#4dffaa' },
