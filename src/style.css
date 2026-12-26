@@ -2784,8 +2784,7 @@ html[data-theme="day"] .card, html[data-theme="vivid"] .card, html[data-theme="i
 .dash { display: grid; gap: 12px; }
 .dash-main, .dash-side { display: grid; gap: 12px; align-content: start; min-width: 0; }
 .dash .card { margin: 0; }
-.dash-recent { margin-top: 12px; }
-@media (min-width: 1100px) { .dash { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 16px; } .dash-main, .dash-side { gap: 16px; } .dash-recent { grid-column: 1 / -1; } }
+@media (min-width: 1100px) { .dash { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 16px; } .dash-main, .dash-side { gap: 16px; } }
 .today-card { padding: 0; overflow: hidden; }
 .today-top { position: relative; padding: 20px 20px 0; }
 .today-card.has-photo .today-top { min-height: 220px; display: flex; align-items: flex-end; padding-bottom: 14px; }
@@ -2814,9 +2813,7 @@ html[data-theme="day"] .card, html[data-theme="vivid"] .card, html[data-theme="i
 
 .big-n { font-size: 2.1rem; font-weight: 650; line-height: 1.1; } .big-n small { font-size: 0.95rem; font-weight: 500; color: var(--text-2); margin-left: 4px; letter-spacing: 0; }
 .big-sub { font-size: .875rem; color: var(--text-2); margin-top: 4px; } .big-sub .up { color: var(--green); font-weight: 600; }
-.vol-row { display: flex; align-items: flex-end; justify-content: space-between; gap: 20px; }
-.vol-bars { display: flex; align-items: flex-end; gap: 5px; height: 64px; flex: 0 1 150px; }
-.vol-bars i { flex: 1; min-width: 8px; border-radius: 4px; background: var(--bg-4); } .vol-bars i.now { background: var(--fire); } .mus-list dt { font-size: .8125rem; color: var(--text-2); }
+.mus-list dt { font-size: .8125rem; color: var(--text-2); }
 
 /* Rank card: one row and a checklist */
 .gm-player-id { display: flex; align-items: center; gap: 14px; width: 100%; padding: 0; background: none; border: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; }
@@ -3625,3 +3622,12 @@ body.session-on:not(.session-active) .rest-timer-bar { display: none; }
 .rt-min { flex-direction: row; align-items: center; justify-content: space-between; max-width: none; } .rt-min .p5-in { width: 110px; }
 .rt-how { font-size: .875rem; } .rt-how summary { color: var(--text-2); cursor: pointer; min-height: 36px; display: flex; align-items: center; justify-content: center; }
 @media (max-height: 460px) { .ro-body.rt-run { display: grid; grid-template-columns: auto 1fr; align-items: center; } .rt-run .rt-dial { width: 48dvh; } #run-on > * { max-width: 760px; } .ro-foot .btn { min-height: 48px; } }
+/* ── Today: the week as days that open, and what is planned in it ── */
+button.wk-day { border: 0; background: none; padding: 2px 0; min-height: 60px; font: 500 .8125rem var(--ff-body); cursor: pointer; } .wk-day:not(.on):not(.plan) i { background: none; color: var(--text-3); } .wk-day.plan i { color: var(--text); font-weight: 600; }
+.wk-foot { display: flex; flex-wrap: wrap; gap: 0 18px; margin: 10px 0 -8px; border-top: 1px solid var(--border); padding-top: 4px; } .wk-foot .wk-games { display: contents; } .wk-foot .sec-link { min-height: 40px; margin: 0; color: var(--text-2); }
+.today-body .eq-tags { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 -16px; padding: 0 16px; } .today-body .eq-tags::-webkit-scrollbar { display: none; } .today-body .eq-tags > * { flex: none; }
+.today-list .log-row, .today-list .ex-row { width: 100%; }
+@media (hover: hover) and (pointer: fine) { .today-body .eq-tags { flex-wrap: wrap; margin: 0; padding: 0; } }
+/* One column: the two lists become one, with the muscles after the week. */
+@media (max-width: 1099px) { .dash { grid-template-columns: minmax(0, 1fr); } .dash-main, .dash-side { display: contents; } .dash .rec-card { order: 1; } .dash .gm-player { order: 2; } }
+@media (min-width: 1100px) { .rec-card .mt-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); } .rec-card .mt { width: auto; min-width: 0; } }
