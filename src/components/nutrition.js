@@ -1,14 +1,16 @@
 // ═══════════════════════════════════════════
 //   FITNESS FORGE — Food
 //   Log → Nutrition: a day's calories, protein, carbs and fat against its goal,
-//   what was eaten meal by meal, water, and the last two weeks. Food is added
-//   from what this person has logged before; there is no food database here.
+//   what was eaten meal by meal, water, and the last two weeks. Food comes
+//   from what this person has logged before, then from about 5,000 everyday foods
+//   (data/foods.js, USDA), found and measured in engine/foods.js. All on the device.
 // ═══════════════════════════════════════════
 
 import { state, nutritionDay, addFoodEntry, addFoodEntries, removeFoodEntry, saveMeal, deleteMeal, updateFoodEntry, logWater, localDateStr, save, burnNow, burnFormula, burnRead, burnOffer, setBurn, burnLater, toDisplayWeight, weightUnitLabel } from '../store.js';
 import { initDailyChart } from './charts.js';
 import { pageHeader, sheet, toast, icon, dayWord } from './ui.js';
 import { cue } from './feedback.js';
+import { plain, readFoods, readQuery, findFoods, partsOf, commonFor, unitsOf, usualAmount, amountFor, amountText, isWeight, stepOf, startIn, inGrams, timesFood } from '../engine/foods.js';
 
 const esc = (v) => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const MEALS = ['Breakfast', 'Lunch', 'Dinner', 'Snack', 'Pre-Workout', 'Post-Workout'];
@@ -24,6 +26,7 @@ const day = () => _day || today();
 
 // ── THE PAGE ────────────────────────────────────────────────────────────────
 export function renderNutrition() {
+  setTimeout(loadFoods, 400);      // so the first search does not wait for it
   if (!document.getElementById('page-nutrition')?.classList.contains('active') && !document.getElementById('food')) _day = null;
   const d = nutritionDay(day());
   return `${pageHeader('Nutrition')}
@@ -84,15 +87,17 @@ window.goalAsk = () => { state.settings.foodGoal = state.settings.foodGoal === f
 const waterHTML = (d) => `<section class="card nu-water"><div><h2>Water</h2><p>${num(d.water)} of ${GLASSES} glasses</p></div><div class="pl-step"><button aria-label="One glass less" onclick="waterBy(-1)" ${d.water > 0 ? '' : 'disabled'}>−</button><button aria-label="Add a glass" onclick="waterBy(1)" ${d.water < 30 ? '' : 'disabled'}>+</button></div>
   <div class="nu-glasses" aria-hidden="true">${Array.from({ length: GLASSES }, (_, i) => `<i class="${i < d.water ? 'on' : ''}"></i>`).join('')}</div></section>`;
 const macroText = (e) => [['protein', 'protein'], ['carbs', 'carbs'], ['fat', 'fat']].filter(([k]) => Number(e[k]) > 0).map(([k, l]) => `${num(e[k])} g ${l}`).join(' · ');
+const said = (a) => (a ? (a.u === 'usual portion' && a.g && a.n === 1 ? `${num(a.g)} g` : amountText(a.n, a.u)) : '');
+const rowSub = (e) => [esc(said(e.amt)), macroText(e)].filter(Boolean).join(' · ');
 const sum = (l, k) => l.reduce((a, e) => a + (Number(e[k]) || 0), 0);
 function mealsHTML(d) {
   if (!d.entries.length) {
     const was = nutritionDay(shift(day(), -1)).entries, n = was.length;
-    return `<section class="card empty-next"><p>${d.calories > 0 ? 'Only the totals were kept for this day.' : `Nothing logged ${day() === today() ? 'yet today' : 'on this day'}. ${n > 1 ? `${day() === today() ? 'Yesterday' : 'The day before'} had ${n} foods, ${num(sum(was, 'calories'))} kcal.` : 'Log a food once and it is one tap the next time.'}`}</p>${n > 1 && !(d.calories > 0) ? `<button class="btn btn-secondary" onclick="dayCopy('${shift(day(), -1)}', '${day()}')">Copy ${day() === today() ? 'yesterday' : 'the day before'}</button>` : ''}</section>`;
+    return `<section class="card empty-next"><p>${d.calories > 0 ? 'Only the totals were kept for this day.' : `Nothing logged ${day() === today() ? 'yet today' : 'on this day'}. ${n > 1 ? `${day() === today() ? 'Yesterday' : 'The day before'} had ${n} foods, ${num(sum(was, 'calories'))} kcal.` : 'Type it the way you would say it: 2 eggs and toast.'}`}</p>${n > 1 && !(d.calories > 0) ? `<button class="btn btn-secondary" onclick="dayCopy('${shift(day(), -1)}', '${day()}')">Copy ${day() === today() ? 'yesterday' : 'the day before'}</button>` : ''}</section>`;
   }
   const by = new Map(MEALS.map((m) => [m, []]));
   for (const e of [...d.entries].reverse()) { const m = e.meal || 'Snack'; if (!by.has(m)) by.set(m, []); by.get(m).push(e); }
-  return [...by].filter(([, l]) => l.length).map(([m, l]) => `<section class="card list-card dy-list nu-meal"><div class="card-head"><h2>${esc(mealWord(m))}</h2><span>${num(sum(l, 'calories'))} kcal</span></div>${l.map((e) => `<button class="ex-row" onclick="foodEdit(${e.id})"><span class="ex-row-main"><span class="ex-row-name">${esc(e.name || 'Food item')}</span>${macroText(e) ? `<span class="ex-row-sub">${macroText(e)}</span>` : ''}</span><span class="ex-row-n"><b>${num(e.calories)}</b></span></button>`).join('')}${l.length > 1 && !mealLike(l) ? `<button class="sec-link nu-keep" onclick="mealKeep(${Number(l[0].id)})">Save as a meal</button>` : ''}</section>`).join('') + (day() === today() ? '' : `<button class="btn btn-secondary btn-lg w100" onclick="dayCopy('${day()}', '${today()}')">Copy this day to today</button>`);
+  return [...by].filter(([, l]) => l.length).map(([m, l]) => `<section class="card list-card dy-list nu-meal"><div class="card-head"><h2>${esc(mealWord(m))}</h2><span>${num(sum(l, 'calories'))} kcal</span></div>${l.map((e) => `<button class="ex-row" onclick="foodEdit(${e.id})"><span class="ex-row-main"><span class="ex-row-name">${esc(e.name || 'Food item')}</span>${rowSub(e) ? `<span class="ex-row-sub">${rowSub(e)}</span>` : ''}</span><span class="ex-row-n"><b>${num(e.calories)}</b></span></button>`).join('')}${l.length > 1 && !mealLike(l) ? `<button class="sec-link nu-keep" onclick="mealKeep(${Number(l[0].id)})">Save as a meal</button>` : ''}</section>`).join('') + (day() === today() ? '' : `<button class="btn btn-secondary btn-lg w100" onclick="dayCopy('${day()}', '${today()}')">Copy this day to today</button>`);
 }
 
 // Two weeks up to today, one thing at a time.
@@ -121,89 +126,162 @@ window.waterBy = (n) => {
 // ── LOGGING FOOD ────────────────────────────────────────────────────────────
 // Everything ever logged, once each, with the amounts it had the last time.
 // `usual` is how often it was in this meal, newer days counting for more.
-const plain = (t) => String(t).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 export function foodsFrom(log, meal, now = Date.now()) {
   const by = new Map();
   for (const d of log) for (const e of d.entries || []) {
     const key = plain(e.name); if (!key || key === 'food item') continue;
-    if (!by.has(key)) by.set(key, { key, name: e.name, ...Object.fromEntries(KEYS.map((k) => [k, Number(e[k]) || 0])), usual: 0, last: d.date });
+    if (!by.has(key)) by.set(key, { key, name: e.name, ...Object.fromEntries(KEYS.map((k) => [k, Number(e[k]) || 0])), usual: 0, last: d.date, amt: e.amt || null });
     if (e.meal === meal) by.get(key).usual += 0.96 ** Math.max(0, (now - Date.parse(d.date)) / 864e5 || 0);
   }
   return [...by.values()];
 }
 const mealNow = () => { const d = new Date(), h = d.getHours() + d.getMinutes() / 60; return h >= 4 && h < 10.5 ? 'Breakfast' : h >= 11 && h < 15 ? 'Lunch' : h >= 17.5 && h < 22 ? 'Dinner' : 'Snack'; };
-let F = null, _list = [];   // the sheet: { meal, x, q, did:{key:n}, form }
+let F = null, _list = [], _rows = [];   // the sheet: { meal, q, view: 'list' | 'amount' | 'form', did: {key: n}, pick, turn }; what was logged before; the rows on screen
 const el = (id) => document.getElementById(id);
+const metric = () => weightUnitLabel() === 'kg';
+
+let _foods = null, _byId = new Map(), _asked = null;
+function loadFoods() {
+  return _asked ||= import('../data/foods.js').then(({ FOODS, PORTIONS }) => { _foods = readFoods(FOODS, PORTIONS); _byId = new Map(_foods.map((f) => [f.id, f])); drawList(); })
+    .catch(() => { _asked = null; });   // offline before it was ever kept: what they logged themselves still works
+}
 
 window.foodOpen = () => {
-  F = { meal: mealNow(), x: 1, q: '', did: {}, form: false };
-  _list = foodsFrom(state.nutritionLog, F.meal); if (!_list.length) F.form = true;
+  F = { meal: mealNow(), q: '', did: {}, view: 'list', pick: null, turn: {} }; loadFoods();
+  _list = foodsFrom(state.nutritionLog, F.meal);
   sheet({ id: 'food', title: 'Log food', width: 520, body: '<div id="fd-body"></div>', foot: '<div id="fd-foot"></div>', onClose: () => { F = null; setTimeout(() => el('nu-log')?.focus({ preventScroll: true }), 0); } });
   drawSheet();
-  if (matchMedia('(hover: hover)').matches) el(F.form ? 'fd-name' : 'fd-q')?.focus();
+  if (matchMedia('(hover: hover)').matches) el('fd-q')?.focus();
 };
-const whereHTML = () => `<div class="pa-form dy-pair"><label class="pa-f"><span>Meal</span><select class="input" id="fd-meal" onchange="foodMeal(this.value)">${options(F.meal)}</select></label><label class="pa-f"><span>Day</span><input class="input" type="date" id="fd-day" max="${today()}" value="${day()}" onchange="foodDay(this.value)"></label></div>`;
+const whereHTML = () => `<div class="fd-at"><select class="input" id="fd-meal" aria-label="Meal" onchange="foodMeal(this.value)">${options(F.meal)}</select><input class="input" type="date" id="fd-day" aria-label="Day" max="${today()}" value="${day()}" onchange="foodDay(this.value)"></div>`;
 const options = (now) => [...MEALS, ...(now && !MEALS.includes(now) ? [now] : [])].map((m) => `<option value="${esc(m)}"${m === now ? ' selected' : ''}>${esc(mealWord(m))}</option>`).join('');
 function drawSheet() {
   if (!F || !el('fd-body')) return;
-  el('fd-body').innerHTML = F.form ? `${whereHTML()}<div class="fd-new">${formHTML({ name: F.q })}</div>`
-    : `<input type="search" class="lib-search" id="fd-q" placeholder="Search what you have logged" aria-label="Search what you have logged" value="${esc(F.q)}" autocomplete="off" autocapitalize="off" enterkeyhint="search" oninput="foodFind(this.value)">${whereHTML()}
-      <div class="fd-x"><span id="fd-xl">Portion</span><div class="snd-chips" role="group" aria-labelledby="fd-xl">${[[0.5, '×½', 'Half'], [1, '×1', 'Same as last time'], [2, '×2', 'Double']].map(([x, l, say]) => `<button class="seg-btn${x === F.x ? ' active' : ''}" aria-pressed="${x === F.x}" aria-label="${say}" data-x="${x}" onclick="foodX(${x})">${l}</button>`).join('')}</div></div><div id="fd-list"></div>`;
-  el('fd-foot').innerHTML = F.form ? `<div class="sure-acts">${_list.length ? '<button class="btn btn-secondary btn-lg" onclick="foodNew(false)">Back</button>' : '<button class="btn btn-secondary btn-lg" onclick="closeSheet(\'food\')">Done</button>'}<button class="btn btn-fire btn-lg" onclick="foodAddNew()">Add</button></div>`
-    : '<div class="sure-acts"><button class="btn btn-secondary btn-lg" onclick="foodNew(true)">New food</button><button class="btn btn-fire btn-lg" onclick="closeSheet(\'food\')">Done</button></div>';
+  const back = '<button class="btn btn-secondary btn-lg" onclick="foodBack()">Back</button>'; el('food').classList.remove('is-finding');
+  if (F.view === 'amount') { el('fd-body').innerHTML = amountHTML(F.pick); el('fd-foot').innerHTML = `<div class="sure-acts">${back}<button class="btn btn-fire btn-lg" onclick="foodAddPick()">Add</button></div>`; return showAmount(F.pick); }
+  if (F.view === 'form') { el('fd-body').innerHTML = `${whereHTML()}<div class="fd-new">${formHTML({ name: F.q }, true)}</div>`; el('fd-foot').innerHTML = `<div class="sure-acts">${back}<button class="btn btn-fire btn-lg" onclick="foodAddNew()">Add</button></div>`; return; }
+  el('fd-body').innerHTML = `<input type="search" class="lib-search" id="fd-q" placeholder="Food, or 2 eggs and toast" aria-label="Search foods" value="${esc(F.q)}" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="search" oninput="foodFind(this.value)">${whereHTML()}<div id="fd-list"></div>`;
+  el('fd-foot').innerHTML = '<p class="fd-sum" id="fd-sum"></p><div class="sure-acts"><button class="btn btn-secondary btn-lg" onclick="foodNew()">Enter calories</button><button class="btn btn-fire btn-lg" onclick="closeSheet(\'food\')">Done</button></div>';
   drawList();
 }
-const times = (f, x) => ({ ...f, calories: Math.round(f.calories * x), ...Object.fromEntries(KEYS.slice(1).map((k) => [k, Math.round(f[k] * x * 10) / 10])) });
-const pickHTML = (f) => { const e = times(f, F.x), n = F.did[f.key]; return `<button class="ex-row fd-row" onclick="foodAdd(${_list.indexOf(f)})" aria-label="Add ${esc(f.name)}, ${num(e.calories)} kcal"><span class="ex-row-main"><span class="ex-row-name">${esc(f.name)}</span><span class="ex-row-sub">${num(e.calories)} kcal${e.protein ? ` · ${num(e.protein)} g protein` : ''}</span></span><span class="fd-add${n ? ' is-on' : ''}" aria-hidden="true">${n ? (n > 1 ? `✓ ${n}` : '✓') : '+'}</span></button>`; };
+
+// ── ONE FOOD, SO MUCH OF IT ─────────────────────────────────────────────────
+// Every row is the same thing, wherever it came from: { key, name, amt, calories, protein, carbs, fat }.
+const dbRow = (f, ask) => { const a = (ask && amountFor(f, ask, metric())) || usualAmount(f, metric()); return { key: plain(f.name), name: f.name, amt: { ...a, id: f.id }, ...inGrams(f.per, a.n * a.g) }; };
+/** One they logged before, at the amount asked for, or else as it was last time. */
+function ownRow(f, ask) {
+  const db = _byId.get(f.amt?.id), want = db && ask && amountFor(db, ask, metric()); if (want) return { ...f, amt: { ...want, id: db.id }, ...inGrams(db.per, want.n * want.g) };
+  const was = f.amt ? f.amt.n * f.amt.g : 0; if (ask?.grams && was) return { ...f, amt: { n: ask.grams, u: 'g', g: 1 }, ...timesFood(f, ask.grams / was) };
+  if (ask?.n > 0 && !ask.unit && !(f.amt && isWeight(f.amt.u))) { const n = f.amt?.n || 1; return { ...f, amt: { n: ask.n, u: 'portion', g: 0, ...f.amt, ...(f.amt ? { n: ask.n } : {}) }, ...timesFood(f, ask.n / n) }; }
+  return f;
+}
+/** What the amount can be changed in, and the numbers at any amount. */
+function pickOf(row) {
+  const db = _byId.get(row.amt?.id), a = row.amt || { n: 1, u: 'portion', g: 0 }, base = { calories: row.calories, protein: row.protein, carbs: row.carbs, fat: row.fat };
+  const units = db ? unitsOf(db, metric()) : [[a.u, a.g], ...(a.g && a.u !== 'g' ? [['g', 1]] : [])];
+  if (!units.some(([u]) => u === a.u)) units.unshift([a.u, a.g]);
+  return { row, units, n: a.n, u: a.u, g: a.g, at: (p) => (db ? inGrams(db.per, p.n * p.g) : timesFood(base, a.g ? (p.n * p.g) / (a.n * a.g) : p.n / a.n)), id: db?.id };
+}
+const amtOf = (p) => ({ n: p.n, u: p.u, g: p.g, ...(p.id ? { id: p.id } : {}) });
+const stepHTML = (p) => `<div class="fd-step"><button type="button" aria-label="Less" onclick="foodStep(-1)">−</button><label><input type="number" id="fd-n" inputmode="decimal" min="0" max="10000" step="any" value="${p.n}" aria-label="How much" oninput="foodN(this.value)"><span id="fd-u"></span></label><button type="button" aria-label="More" onclick="foodStep(1)">+</button></div>
+  ${p.units.length > 1 ? `<div class="snd-chips fd-units" role="group" aria-label="Measured in">${p.units.map(([u, g], i) => `<button type="button" class="seg-btn${u === p.u ? ' active' : ''}" aria-pressed="${u === p.u}" onclick="foodUnit(${i})">${esc(u.replace(/^./, (c) => (isWeight(u) ? c : c.toUpperCase())))}${isWeight(u) || !g ? '' : ` <small>${num(g)} g</small>`}</button>`).join('')}</div>` : ''}`;
+const amountHTML = (p) => `<h3 class="fd-name">${esc(p.row.name)}</h3>${p.row.items ? `<p class="dim fs14">${esc(foodsOf(p.row.items))}</p>` : ''}<p class="big-n fd-kcal"><span id="fd-kcal"></span><small>kcal</small></p><p class="fd-mac" id="fd-mac"></p>${stepHTML(p)}<p class="pa-bad" id="fd-bad" role="alert"></p>`;
+function showAmount(p) {
+  if (!p) return; const e = p.at(p);
+  if (el('fd-u')) el('fd-u').textContent = isWeight(p.u) ? p.u : amountText(p.n || 1, p.u).replace(/^[\d.¼½¾]+ (× )?/, '');
+  document.querySelectorAll('.fd-units button').forEach((b, i) => { const on = p.units[i][0] === p.u; b.classList.toggle('active', on); b.setAttribute('aria-pressed', on); });
+  if (el('fd-kcal')) { el('fd-kcal').textContent = num(e.calories); el('fd-mac').textContent = macroText(e); return; }
+  for (const [id, k] of [['fd-cal', 'calories'], ['fd-pro', 'protein'], ['fd-car', 'carbs'], ['fd-fat', 'fat']]) if (el(id)) el(id).value = e[k] || '';     // the edit sheet: its fields follow
+}
+const thePick = () => (E ? E.pick : F?.pick);
+const setN = (p, n) => { p.n = Math.round(Math.max(0, Math.min(10000, n)) * 100) / 100; };
+window.foodN = (v) => { const p = thePick(); if (!p) return; setN(p, Number(v) || 0); el('fd-bad').textContent = ''; showAmount(p); };
+window.foodStep = (d) => { const p = thePick(); if (!p) return; const s = stepOf(p.u), n = d > 0 ? Math.floor(p.n / s + 1.001) * s : Math.ceil(p.n / s - 1.001) * s; setN(p, Math.max(s, n)); el('fd-n').value = p.n; el('fd-bad').textContent = ''; cue('select'); showAmount(p); };
+window.foodUnit = (i) => { const p = thePick(), un = p?.units[i]; if (!un || un[0] === p.u) return; const grams = p.n * p.g; [p.u, p.g] = un; setN(p, startIn(un, grams)); el('fd-n').value = p.n; cue('select'); showAmount(p); };
+window.foodPick = (i) => { const row = F && _rows[i]; if (!row) return; F.pick = row.items ? { row, units: [['meal', 0]], n: 1, u: 'meal', g: 0, at: (p) => Object.fromEntries(KEYS.map((k) => [k, sum(row.items, k) * p.n])) } : pickOf(row); F.view = 'amount'; F.y = el('food').querySelector('.modal-body').scrollTop; drawSheet(); el('food').querySelector('.modal-body').scrollTop = 0; el('food').querySelector('.fd-step button:last-child').focus({ preventScroll: true }); };
+window.foodBack = () => { if (!F) return; F.view = 'list'; F.pick = null; drawSheet(); el('food').querySelector('.modal-body').scrollTop = F.y || 0; };
+window.foodAddPick = () => {
+  const p = F?.pick; if (!p) return; if (!(p.n > 0)) { el('fd-bad').textContent = 'How much was it?'; el('fd-n').focus(); return cue('error'); }
+  const row = p.row.items ? { ...p.row, x: p.n } : { ...p.row, ...p.at(p), amt: p.row.amt || p.n !== 1 ? amtOf(p) : null };
+  F.view = 'list'; F.pick = null; F.q = ''; drawSheet(); addRow(row); el('food').querySelector('.modal-body').scrollTop = 0;
+};
+
+// ── THE LIST ────────────────────────────────────────────────────────────────
+const tick = (n, i, name, kcal) => `<button class="fd-hit" onclick="foodAdd(${i})" aria-label="Add ${esc(name)}, ${num(kcal)} kcal"><span class="fd-add${n ? ' is-on' : ''}" aria-hidden="true">${n ? (n > 1 ? `✓ ${n}` : '✓') : '+'}</span></button>`;
+const keyOf = (r) => (r.items ? `meal ${r.id}` : r.key);
+function rowHTML(r, part = -1) {
+  const i = _rows.push(r) - 1, kcal = r.items ? sum(r.items, 'calories') : r.calories, sub = r.items ? `${num(kcal)} kcal · ${esc(foodsOf(r.items))}` : [esc(said(r.amt)), `${num(kcal)} kcal`, r.protein >= 1 ? `${num(r.protein)} g protein` : ''].filter(Boolean).join(' · ');
+  return `<div class="ex-row fd-row"><button class="fd-pick" onclick="foodPick(${i})" aria-label="${esc(r.name)}, ${esc(said(r.amt))}, change the amount"><span class="ex-row-name">${esc(r.name)}</span><span class="ex-row-sub">${sub}</span></button>${part >= 0 ? `<button class="fd-turn" onclick="foodTurn(${part})" aria-label="Not ${esc(r.name)}: show another">${icon('refresh-cw')}</button>` : ''}${tick(F.did[keyOf(r)], i, r.name, kcal)}</div>`;
+}
+const lineHTML = (call, name, sub, sign = '+') => `<button class="ex-row fd-row fd-line" onclick="${call}"><span class="ex-row-main"><span class="ex-row-name">${name}</span><span class="ex-row-sub">${sub}</span></span><span class="fd-add" aria-hidden="true">${sign}</span></button>`;
 function before() { return nutritionDay(shift(day(), -1)).entries.filter((e) => (e.meal || 'Snack') === F.meal); }
+const ownHits = (q) => { const w = q.split(' ').filter(Boolean); return w.length ? _list.filter((f) => w.every((x) => f.key.includes(x))).sort((a, b) => b.key.startsWith(q) - a.key.startsWith(q) || b.usual - a.usual) : []; };
+/** Everything a search could mean, theirs first. */
+function matches(text, max = 30) {
+  const ask = readQuery(text), q = plain(text), own = ownHits(q), theirs = own.length ? own : ownHits(ask.q).map((f) => ownRow(f, ask)), had = new Set(theirs.map((f) => f.key));
+  return [...theirs.slice(0, max), ...findFoods(_foods || [], ask.q, max).map((f) => dbRow(f, ask)).filter((r) => !had.has(r.key))];
+}
+let _parts = [];
 function drawList() {
-  const box = el('fd-list'); if (!box || !F) return;
-  const q = plain(F.q);
+  if (!F || F.view !== 'list') return; const box = el('fd-list'); if (!box) return;
+  const q = plain(F.q), have = nutritionDay(day()), now = have.entries.filter((e) => (e.meal || 'Snack') === F.meal), goal = state.profile?.tdee ? have.target?.calories : 0;
+  _rows = []; _parts = []; el('food').classList.toggle('is-finding', !!q);
+  el('fd-sum').textContent = have.entries.length ? `${mealWord(F.meal)} ${num(sum(now, 'calories'))} kcal${goal ? ` · ${left(have.calories, goal, '').toLowerCase()} ${day() === today() ? 'today' : 'that day'}` : ` · ${num(have.calories)} ${day() === today() ? 'today' : 'that day'}`}` : '';
   if (q) {
-    const w = q.split(' '), meals = byMeal().filter((m) => w.every((x) => plain(m.name).includes(x))), hits = _list.filter((f) => w.every((x) => f.key.includes(x))).sort((a, b) => b.key.startsWith(q) - a.key.startsWith(q) || b.usual - a.usual);
-    box.innerHTML = `${meals.map(mealRow).join('')}${hits.slice(0, 40).map(pickHTML).join('')}<button class="ex-row fd-row" onclick="foodNew(true)"><span class="ex-row-main"><span class="ex-row-name">New food: ${esc(F.q.trim())}</span><span class="ex-row-sub">${hits.length ? 'Not one of these' : 'You have not logged this before'}</span></span><span class="fd-add" aria-hidden="true">+</span></button>`;
-    return;
+    const w = q.split(' '), kept = byMeal().filter((m) => w.every((x) => plain(m.name).includes(x))), several = !kept.length && !ownHits(q).length && _foods ? partsOf(F.q, _foods) : null;
+    if (several) {
+      _parts = several.map((t) => { const l = matches(t, 6); return { t, l, r: l.length ? l[(F.turn[t] || 0) % l.length] : null }; });
+      const all = _parts.filter((p) => p.r);
+      box.innerHTML = `${all.length > 1 ? lineHTML('foodAll()', `Add all ${all.length}`, `${num(all.reduce((a, p) => a + p.r.calories, 0))} kcal`) : ''}${_parts.map((p, i) => (p.r ? rowHTML(p.r, p.l.length > 1 ? i : -1) : lineHTML(`foodNew(${i})`, `New food: ${esc(p.t)}`, 'Not found. Write it in yourself'))).join('')}`; return;
+    }
+    const l = matches(F.q);
+    box.innerHTML = `${kept.map((m) => rowHTML(m)).join('')}${l.map((r) => rowHTML(r)).join('')}${lineHTML('foodNew()', `New food: ${esc(F.q.trim())}`, l.length ? 'Not one of these? Write it in yourself' : _foods ? 'Not found. Write it in yourself' : 'Write it in yourself')}`; return;
   }
-  const usual = _list.filter((f) => f.usual > 0).sort((a, b) => b.usual - a.usual).slice(0, 8), rest = _list.filter((f) => !usual.includes(f)), copy = before(), has = nutritionDay(day()).entries.some((e) => (e.meal || 'Snack') === F.meal);
-  const same = copy.length && !has && !mealLike(copy) ? `<button class="ex-row fd-row" onclick="foodSame()"><span class="ex-row-main"><span class="ex-row-name">Same as ${day() === today() ? 'yesterday' : 'the day before'}</span><span class="ex-row-sub">${num(sum(copy, 'calories'))} kcal · ${esc([...copy].reverse().map((e) => e.name).join(', '))}</span></span><span class="fd-add" aria-hidden="true">+</span></button>` : '';
-  const more = rest.slice(0, 40);
-  const kept = byMeal(), few = kept.slice(0, 4);
-  box.innerHTML = `${same}${few.length ? `<div class="fd-h"><h3 class="brief-h">Your meals</h3><button class="sec-link" onclick="mealList()">${kept.length > few.length ? `All ${kept.length}` : 'Edit'}</button></div>${few.map(mealRow).join('')}` : ''}${usual.length ? `<h3 class="brief-h">${F.meal === 'Snack' ? 'Usual snacks' : ['Breakfast', 'Lunch', 'Dinner'].includes(F.meal) ? `Usual for ${F.meal.toLowerCase()}` : `Usual ${small(mealWord(F.meal)).toLowerCase()}`}</h3>${usual.map(pickHTML).join('')}` : ''}
-    ${more.length ? `<h3 class="brief-h">${usual.length ? 'Everything else, newest first' : 'Logged before'}</h3>${more.map(pickHTML).join('')}` : ''}${rest.length > more.length ? `<p class="dim fs13">Search for the other ${rest.length - more.length}.</p>` : ''}`;
+  const usual = _list.filter((f) => f.usual > 0).sort((a, b) => b.usual - a.usual).slice(0, 8), rest = _list.filter((f) => !usual.includes(f)), copy = before(), here = F.meal === 'Snack' ? 'as a snack' : ['Breakfast', 'Lunch', 'Dinner'].includes(F.meal) ? `at ${F.meal.toLowerCase()}` : small(mealWord(F.meal)).toLowerCase();
+  const same = copy.length && !now.length && !mealLike(copy) ? lineHTML('foodSame()', `Same as ${day() === today() ? 'yesterday' : 'the day before'}`, `${num(sum(copy, 'calories'))} kcal · ${esc([...copy].reverse().map((e) => e.name).join(', '))}`) : '';
+  const more = rest.slice(0, 40), kept = byMeal(), few = kept.slice(0, 4), had = new Set(_list.map((f) => f.key)), common = usual.length < 5 && _foods ? commonFor(_foods, F.meal, 40).map((f) => dbRow(f)).filter((r) => !had.has(r.key)).slice(0, 12) : [];
+  box.innerHTML = `${same}${few.length ? `<div class="fd-h"><h3 class="brief-h">Your meals</h3><button class="sec-link" onclick="mealList()">${kept.length > few.length ? `All ${kept.length}` : 'Edit'}</button></div>${few.map((m) => rowHTML(m)).join('')}` : ''}${usual.length ? `<h3 class="brief-h">${F.meal === 'Snack' ? 'Usual snacks' : ['Breakfast', 'Lunch', 'Dinner'].includes(F.meal) ? `Usual for ${F.meal.toLowerCase()}` : `Usual ${small(mealWord(F.meal)).toLowerCase()}`}</h3>${usual.map((r) => rowHTML(r)).join('')}` : ''}
+    ${common.length ? `<h3 class="brief-h">Common ${here}</h3>${common.map((r) => rowHTML(r)).join('')}` : ''}${more.length ? `<h3 class="brief-h">${usual.length ? 'Everything else, newest first' : 'Logged before'}</h3>${more.map((r) => rowHTML(r)).join('')}` : ''}${rest.length > more.length ? `<p class="dim fs13">Search for the other ${rest.length - more.length}.</p>` : ''}
+    <p class="dim fs13 fd-src">${_foods ? 'Foods you have not logged before are averages from USDA FoodData Central. When there is a label, the label is right.' : ''}</p>`;
 }
 // Meals that were saved, the ones for this time of day first.
 const byMeal = () => [...state.meals].sort((a, b) => (b.meal === F.meal) - (a.meal === F.meal));
 const foodsOf = (l) => l.map((e) => e.name).join(', ');
-const mealRow = (m) => { const n = F.did[`meal ${m.id}`]; return `<button class="ex-row fd-row" onclick="mealAdd(${m.id})" aria-label="Add ${esc(m.name)}, ${num(sum(m.items, 'calories') * F.x)} kcal"><span class="ex-row-main"><span class="ex-row-name">${esc(m.name)}</span><span class="ex-row-sub">${num(sum(m.items, 'calories') * F.x)} kcal · ${esc(foodsOf(m.items))}</span></span><span class="fd-add${n ? ' is-on' : ''}" aria-hidden="true">${n ? (n > 1 ? `✓ ${n}` : '✓') : '+'}</span></button>`; };
-window.foodFind = (q) => { if (!F) return; F.q = String(q).slice(0, 60); drawList(); };
+window.foodFind = (q) => { if (!F) return; F.q = String(q).slice(0, 120); F.turn = {}; drawList(); el('food').querySelector('.modal-body').scrollTop = 0; };
 window.foodMeal = (m) => { if (!F) return; F.meal = m; _list = foodsFrom(state.nutritionLog, m); drawList(); };
 window.foodDay = (d) => { if (!F || !/^\d{4}-\d{2}-\d{2}$/.test(d) || d < '1990-01-01') return; _day = d >= today() ? null : d; el('fd-day').value = day(); refresh(); drawList(); };
-window.foodX = (x) => { if (!F) return; F.x = x; cue('select'); document.querySelectorAll('.fd-x button').forEach((b) => { const on = Number(b.dataset.x) === x; b.classList.toggle('active', on); b.setAttribute('aria-pressed', on); }); drawList(); };
-window.foodNew = (on) => { if (!F) return; F.form = on; drawSheet(); if (on) el(F.q.trim() ? 'fd-cal' : 'fd-name')?.focus(); };
+window.foodNew = (part = -1) => { if (!F) return; const t = _parts[part]?.t; F.view = 'form'; const q = F.q; if (t) F.q = t; drawSheet(); F.q = q; F.part = t || null; el('food').querySelector('.modal-body').scrollTop = 0; el('fd-cal')?.focus(); };
+window.foodTurn = (i) => { const t = F && _parts[i]?.t; if (!t) return; F.turn[t] = (F.turn[t] || 0) + 1; cue('select'); drawList(); el('fd-list').querySelector(`[onclick="foodTurn(${i})"]`)?.focus({ preventScroll: true }); };
 
 // Kept, said, and one tap from being taken back. The sheet stays for the next one.
-function kept(ids, words, key = null) {
+function kept(ids, words, keys = []) {
   const d = day(); cue('select'); refresh(); drawList();
-  toast(words, { type: 'green', action: { label: 'Undo', fn: () => { ids.forEach((id) => removeFoodEntry(id, d)); if (F && key) F.did[key] = Math.max(0, (F.did[key] || 0) - 1); refresh(); if (F && !F.form) { _list = foodsFrom(state.nutritionLog, F.meal); drawList(); } } } });
+  toast(words, { type: 'green', action: { label: 'Undo', fn: () => { ids.forEach((id) => removeFoodEntry(id, d)); if (F) for (const k of keys) F.did[k] = Math.max(0, (F.did[k] || 0) - 1); refresh(); if (F?.view === 'list') { _list = foodsFrom(state.nutritionLog, F.meal); drawList(); } } } });
 }
+const on = () => (small(dayWord(day())) === 'today' ? '' : `, ${small(dayWord(day()))}`);
+function addRow(r) {
+  const key = keyOf(r), l = r.items ? r.items.map((f) => (r.x && r.x !== 1 ? { ...f, ...timesFood(f, r.x), amt: f.amt ? { ...f.amt, n: f.amt.n * r.x } : null } : f)) : [r];
+  const ids = addFoodEntries(l.map((f) => ({ ...f, meal: F.meal })), day()).map((e) => e.id); F.did[key] = (F.did[key] || 0) + 1; F.turn = {};
+  if (F.q || !_list.length) _list = foodsFrom(state.nutritionLog, F.meal);
+  kept(ids, r.items ? `${r.name} added, ${ids.length} ${ids.length === 1 ? 'food' : 'foods'}${on()}` : `${r.name} added${on()}`, [key]);
+}
+// Found by typing: the search empties for the next food, with the keyboard still there.
+const nextFind = () => { const typing = document.activeElement === el('fd-q') || !!F.q; F.q = ''; if (el('fd-q')) el('fd-q').value = ''; return typing; };
 window.foodAdd = (i) => {
-  const f = F && _list[i]; if (!f) return;
-  const e = addFoodEntry({ ...times(f, F.x), meal: F.meal }, day()); F.did[f.key] = (F.did[f.key] || 0) + 1;
-  const at = el('food').querySelector('.modal-body'), y = at.scrollTop, x = F.x; F.x = 1; if (x !== 1) window.foodX(1);
-  kept([e.id], `${f.name} added${small(dayWord(day())) === 'today' ? '' : `, ${small(dayWord(day()))}`}`, f.key);
-  at.scrollTop = y; el('fd-list').querySelector(`[onclick="foodAdd(${i})"]`)?.focus({ preventScroll: true });
+  const r = F && _rows[i]; if (!r) return; const at = el('food').querySelector('.modal-body'), y = at.scrollTop;
+  if (F.q && _parts.length > 1) { const p = _parts.find((x) => x.r === r); if (p) { const left = _parts.filter((x) => x !== p).map((x) => x.t); addRow(r); F.q = left.join(', '); el('fd-q').value = F.q; return drawList(); } }
+  const typed = F.q && nextFind(); addRow(r); at.scrollTop = typed ? 0 : y;
+  if (typed) el('fd-q').focus({ preventScroll: true }); else el('fd-list').querySelector(`[onclick="foodAdd(${i})"]`)?.focus({ preventScroll: true });
+};
+window.foodAll = () => {
+  const l = F && _parts.filter((p) => p.r); if (!l?.length) return; const lost = _parts.filter((p) => !p.r).map((p) => p.t);
+  const ids = addFoodEntries(l.map((p) => ({ ...p.r, meal: F.meal })), day()).map((e) => e.id), keys = l.map((p) => p.r.key); for (const k of keys) F.did[k] = (F.did[k] || 0) + 1;
+  F.q = lost.join(', '); el('fd-q').value = F.q; F.turn = {}; _list = foodsFrom(state.nutritionLog, F.meal);
+  kept(ids, `${ids.length} foods added${on()}`, keys); el('food').querySelector('.modal-body').scrollTop = 0; el('fd-q').focus({ preventScroll: true });
 };
 window.foodSame = () => {
   if (!F) return; const l = before(); if (!l.length) return;
   kept(addFoodEntries([...l].reverse().map((e) => ({ ...e, meal: F.meal })), day()).map((e) => e.id), `${mealWord(F.meal)} added, ${l.length} ${l.length === 1 ? 'food' : 'foods'}`);
-};
-
-window.mealAdd = (id) => {
-  const m = F && state.meals.find((x) => x.id === id); if (!m) return;
-  const key = `meal ${id}`, ids = addFoodEntries(m.items.map((f) => ({ ...times(f, F.x), meal: F.meal })), day()).map((e) => e.id), at = el('food').querySelector('.modal-body'), y = at.scrollTop;
-  F.did[key] = (F.did[key] || 0) + 1; if (F.x !== 1) window.foodX(1);
-  kept(ids, `${m.name} added, ${ids.length} ${ids.length === 1 ? 'food' : 'foods'}`, key);
-  at.scrollTop = y; el('fd-list').querySelector(`[onclick="mealAdd(${id})"]`)?.focus({ preventScroll: true });
 };
 // A whole day again, each food at its own meal.
 window.dayCopy = (from, to) => {
@@ -223,7 +301,7 @@ function mealSheet(name) {
     foot: '<button class="btn btn-fire btn-lg w100" onclick="mealSave()">Save</button>' });
   mealItems();
 }
-const mealItems = () => { el('ml-items').innerHTML = K.items.map((e, i) => `<div class="log-row"><span class="ex-row-main"><span class="ex-row-name">${esc(e.name)}</span><span class="ex-row-sub">${num(e.calories)} kcal${macroText(e) ? ` · ${macroText(e)}` : ''}</span></span>${K.items.length > 1 ? `<button class="bs-x" aria-label="Leave out ${esc(e.name)}" onclick="mealOut(${i})">✕</button>` : ''}</div>`).join(''); };
+const mealItems = () => { el('ml-items').innerHTML = K.items.map((e, i) => `<div class="log-row"><span class="ex-row-main"><span class="ex-row-name">${esc(e.name)}</span><span class="ex-row-sub">${num(e.calories)} kcal${rowSub(e) ? ` · ${rowSub(e)}` : ''}</span></span>${K.items.length > 1 ? `<button class="bs-x" aria-label="Leave out ${esc(e.name)}" onclick="mealOut(${i})">✕</button>` : ''}</div>`).join(''); };
 window.mealKeep = (id) => {
   const one = nutritionDay(day()).entries.find((e) => e.id === id); if (!one) return;
   const m = one.meal || 'Snack', items = nutritionDay(day()).entries.filter((e) => (e.meal || 'Snack') === m).reverse(); if (!items.length) return;
@@ -242,36 +320,44 @@ const mealListHTML = () => state.meals.map((m) => `<button class="ex-row" onclic
 window.mealList = () => sheet({ id: 'meals', title: 'Your meals', width: 480, body: `<div id="ml-list">${mealListHTML()}</div>`, foot: '<button class="btn btn-secondary btn-lg w100" onclick="closeSheet(\'meals\')">Done</button>' });
 
 // ── A FOOD, WRITTEN ─────────────────────────────────────────────────────────
+// Only the calories are needed. A packet gives its numbers for 100 g: then how much there was.
 const cell = (id, label, v, max) => `<label class="pa-f"><span>${label}</span><input class="input" id="${id}" type="number" inputmode="decimal" min="0" max="${max}" step="any" value="${v ? Number(v) : ''}"></label>`;
-const formHTML = (e) => `<div class="pa-form" oninput="document.getElementById('fd-bad').textContent = ''"><label class="pa-f"><span>Food</span><input class="input" id="fd-name" maxlength="120" value="${esc(e.name || '')}" placeholder="Oats with milk" autocomplete="off"></label>
-  <label class="pa-f is-wide"><span>Calories</span><input class="input" id="fd-cal" type="number" inputmode="numeric" min="0" max="10000" step="any" value="${e.calories ? Number(e.calories) : ''}"></label></div><div class="fd-macros">${cell('fd-pro', 'Protein (g)', e.protein, 1000)}${cell('fd-car', 'Carbs (g)', e.carbs, 1000)}${cell('fd-fat', 'Fat (g)', e.fat, 1000)}</div><p class="dim fs13 fd-hint">Protein, carbs and fat are optional.</p><p class="pa-bad" id="fd-bad" role="alert"></p>`;
+const formHTML = (e, fresh = false) => `${fresh ? `<div class="snd-chips fd-per" role="group" aria-label="These numbers are for">${[['', 'What I ate'], ['1', '100 g, from a label']].map(([k, l]) => `<button type="button" class="seg-btn${k ? '' : ' active'}" aria-pressed="${!k}" data-per="${k}" onclick="foodPer(this)">${l}</button>`).join('')}</div>` : ''}<div class="pa-form" oninput="document.getElementById('fd-bad').textContent = ''">
+  <label class="pa-f is-wide"><span>Calories</span><input class="input" id="fd-cal" type="number" inputmode="numeric" min="0" max="10000" step="any" value="${e.calories ? Number(e.calories) : ''}"></label>${fresh ? '<label class="pa-f is-wide" id="fd-had" hidden><span>How much you had (g)</span><input class="input" id="fd-g" type="number" inputmode="decimal" min="0" max="10000" step="any"></label>' : ''}
+  <label class="pa-f is-wide"><span>Name${fresh ? ' (optional)' : ''}</span><input class="input" id="fd-name" maxlength="120" value="${esc(e.name || '')}" autocomplete="off"></label></div>
+  <div class="fd-macros" oninput="document.getElementById('fd-bad').textContent = ''">${cell('fd-pro', 'Protein (g)', e.protein, 1000)}${cell('fd-car', 'Carbs (g)', e.carbs, 1000)}${cell('fd-fat', 'Fat (g)', e.fat, 1000)}</div>${fresh ? '<p class="dim fs13 fd-hint">Only the calories are needed. With a name it is one tap next time.</p>' : ''}<p class="pa-bad" id="fd-bad" role="alert"></p>`;
+window.foodPer = (b) => { document.querySelectorAll('.fd-per button').forEach((x) => { const yes = x === b; x.classList.toggle('active', yes); x.setAttribute('aria-pressed', yes); }); el('fd-had').hidden = !b.dataset.per; el('fd-bad').textContent = ''; cue('select'); };
 function readForm() {
   const bad = (t, id) => { el('fd-bad').textContent = t; el(id)?.focus(); cue('error'); return null; };
-  const v = (id) => Number(el(id).value) || 0, name = el('fd-name').value.trim(), wrong = [['fd-cal', 10000], ['fd-pro', 1000], ['fd-car', 1000], ['fd-fat', 1000]];
+  const v = (id) => Number(el(id).value) || 0, name = el('fd-name').value.trim(), per = el('fd-had') && !el('fd-had').hidden, wrong = [['fd-cal', 10000], ['fd-pro', 1000], ['fd-car', 1000], ['fd-fat', 1000], ...(per ? [['fd-g', 10000]] : [])];
   for (const [id, max] of wrong) { if (el(id).validity?.badInput || v(id) < 0) return bad('Numbers from zero up, please.', id); if (v(id) > max) return bad('That is too much for one food. Check the number.', id); }
-  const e = { name, calories: v('fd-cal'), protein: v('fd-pro'), carbs: v('fd-car'), fat: v('fd-fat') };
+  let e = { name: plain(name) ? name : 'Food item', calories: v('fd-cal'), protein: v('fd-pro'), carbs: v('fd-car'), fat: v('fd-fat') };
   if (!el('fd-cal').value.trim()) e.calories = Math.round(e.protein * 4 + e.carbs * 4 + e.fat * 9);     // worked out from the rest
-  if (!plain(name)) return bad('Give it a name, so you can find it next time.', 'fd-name');
   if (!el('fd-cal').value.trim() && !e.calories) return bad('Enter the calories.', 'fd-cal');
+  if (per) { const g = v('fd-g'); if (e.calories > 905) return bad('100 g of anything has 900 kcal at most. Check the number.', 'fd-cal'); if (!(g > 0)) return bad('How much did you have, in grams?', 'fd-g'); e = { name: e.name, ...inGrams(e, g), amt: { n: g, u: 'g', g: 1 } }; if (e.calories > 10000) return bad('That is too much for one food. Check the number.', 'fd-g'); }
   return e;
 }
 window.foodAddNew = () => {
   const f = F && readForm(); if (!f) return;
-  const e = addFoodEntry({ ...f, meal: F.meal }, day()); F.form = false; F.q = ''; _list = foodsFrom(state.nutritionLog, F.meal);
+  const e = addFoodEntry({ ...f, meal: F.meal }, day()), t = F.part, left = t ? _parts.map((p) => p.t).filter((x) => x !== t).join(', ') : ''; F.view = 'list'; F.part = null; F.q = left; _list = foodsFrom(state.nutritionLog, F.meal);
   const key = plain(e.name); F.did[key] = (F.did[key] || 0) + 1; drawSheet(); el('food').querySelector('.modal-body').scrollTop = 0;
-  kept([e.id], `${e.name} added`, key);
+  kept([e.id], e.name === 'Food item' ? `${num(e.calories)} kcal added${on()}` : `${e.name} added${on()}`, [key]);
 };
 
 // ── ONE ALREADY LOGGED ──────────────────────────────────────────────────────
-let E = null;   // { id, date }
+let E = null;   // { id, date, pick }
 window.foodEdit = (id) => {
-  const date = day(), e = nutritionDay(date).entries.find((x) => x.id === id); if (!e) return; E = { id, date };
-  sheet({ id: 'food-one', title: 'Edit food', width: 520, body: `${formHTML(e)}<div class="pa-form dy-pair fd-where"><label class="pa-f"><span>Meal</span><select class="input" id="fe-meal">${options(e.meal || 'Snack')}</select></label><label class="pa-f"><span>Day</span><input class="input" type="date" id="fe-day" max="${today()}" value="${date}"></label></div><button class="set-link pa-del" onclick="foodDelete()">Delete this food</button>`,
+  const date = day(), e = nutritionDay(date).entries.find((x) => x.id === id); if (!e) return; E = { id, date, pick: pickOf(e) };
+  sheet({ id: 'food-one', title: 'Edit food', width: 520, body: `${stepHTML(E.pick)}${formHTML(e)}<div class="pa-form dy-pair fd-where"><label class="pa-f"><span>Meal</span><select class="input" id="fe-meal">${options(e.meal || 'Snack')}</select></label><label class="pa-f"><span>Day</span><input class="input" type="date" id="fe-day" max="${today()}" value="${date}"></label></div><button class="set-link pa-del" onclick="foodDelete()">Delete this food</button>`,
     foot: '<button class="btn btn-fire btn-lg w100" onclick="foodSave()">Save</button>', onClose: () => { E = null; } });
+  el('fd-u').textContent = isWeight(E.pick.u) ? E.pick.u : amountText(E.pick.n, E.pick.u).replace(/^[\d.¼½¾]+ (× )?/, '');
 };
 window.foodSave = () => {
   const f = E && readForm(), to = el('fe-day')?.value; if (!f) return;
   if (!/^\d{4}-\d{2}-\d{2}$/.test(to) || to > today() || to < '1990-01-01') { el('fd-bad').textContent = 'Pick a day up to today.'; return el('fe-day').focus(); }
+  const p = E.pick; if (!(p.n > 0)) { el('fd-bad').textContent = 'How much was it?'; return el('fd-n').focus(); }
+  // Numbers changed by hand are theirs: no longer the food in the list, so the list does not change them back.
+  const at = p.at(p), same = KEYS.every((k) => Math.abs(at[k] - f[k]) < 0.11), had = p.row.amt || p.n !== 1; f.amt = had ? { ...amtOf(p), ...(same ? {} : { id: undefined }) } : null;
   const from = E.date, undo = updateFoodEntry(E.id, from, { ...f, meal: el('fe-meal').value }, to); window.closeSheet('food-one'); cue('select'); refresh();
   toast(to === from ? 'Food changed' : `Moved to ${small(dayWord(to))}`, { type: 'green', action: { label: 'Undo', fn: () => { undo?.(); refresh(); } } });
 };

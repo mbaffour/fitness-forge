@@ -176,6 +176,16 @@ from these icons with Blender (`tools/medals/`) and are part of this project (MI
 > ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
 > OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 
+## Food data — USDA FoodData Central
+
+`src/data/foods.js` is made by `tools/build-foods.mjs` from
+[FoodData Central](https://fdc.nal.usda.gov/), U.S. Department of Agriculture,
+Agricultural Research Service: the Food and Nutrient Database for Dietary Studies
+2021-2023 and, for raw and dry foods, SR Legacy. The data are in the public domain,
+published under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
+Names were shortened and put in everyday words; no number was changed beyond
+rounding. The source is named under the list in the app.
+
 ## Map tiles — OpenStreetMap
 
 Route maps in the Activity Tracker are drawn on raster tiles from

@@ -10,6 +10,7 @@ import { deliver, saveCSV } from './photo-share.js';
 import { weeklyGoal } from '../engine/gamify.js';
 import { buildPhaseWorkouts, buildTargets, goalNotes } from '../engine/generator.js';
 import { GOAL_OPTIONS, LEVEL_OPTIONS, EXERCISES, goalsOf, goalNames, exerciseAvailable, toItemSet } from '../data/exercises.js';
+import { amountText } from '../engine/foods.js';
 import { calcBMR, calcTDEE, calcMacros, ACTIVITY_MULTIPLIERS } from '../engine/bmr.js';
 import { setsText } from './session-view.js';
 import { hurtWords } from './hurts.js';
@@ -326,10 +327,10 @@ window.exportCSV = (type) => {
       return rows;
     },
     food: () => {
-      const rows = [['Date','Meal','Name','Calories','Protein','Carbs','Fat']];
+      const rows = [['Date','Meal','Name','Calories','Protein','Carbs','Fat','Amount']];
       state.nutritionLog.forEach(day => {
         (day.entries || []).forEach(e => {
-          rows.push([day.date, e.meal || '', e.name || '', e.calories || 0, e.protein || 0, e.carbs || 0, e.fat || 0]);
+          rows.push([day.date, e.meal || '', e.name || '', e.calories || 0, e.protein || 0, e.carbs || 0, e.fat || 0, e.amt ? amountText(e.amt.n, e.amt.u) : '']);
         });
       });
       return rows;
