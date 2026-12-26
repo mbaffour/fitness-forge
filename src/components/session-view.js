@@ -7,19 +7,19 @@
 // ═══════════════════════════════════════════
 
 import { coachGoal } from '../data/coach-goals.js';
-import { state, save, todayMods, setTodayMods, easyNow, setEasyWeek, getOwnedItems, setExPref, setExNote, saveWorkoutAs, formatWeight, weightUnitLabel, toDisplayWeight } from '../store.js';
+import { state, save, todayMods, setTodayMods, easyNow, setEasyWeek, setWeek, getOwnedItems, setExPref, setExNote, saveWorkoutAs, formatWeight, weightUnitLabel, toDisplayWeight } from '../store.js';
 import { exHurtHTML } from './hurts.js';
 import { hurtLabel } from '../engine/hurts.js';
 import { EXERCISES, EQUIP_ITEMS, LOCATION_PRESETS, ownPrefOf, equipTags, needsGym, regionOf, subOf, targetsOf } from '../data/exercises.js';
 import { recovery, readyText, lastText } from '../engine/recovery.js';
 import { fitSession, estMinutes, setsOf } from '../engine/session-fit.js';
 import { weekProgress } from '../engine/muscle-progress.js';
-import { setChanges, wantsEasyWeek } from '../engine/checkin.js';
+import { setChanges, wantsEasyWeek, breakNow, sayGap } from '../engine/checkin.js';
 import { estimateOneRepMax, carriesOwnWeight } from '../engine/overload.js';
 import { weeklyGoal } from '../engine/gamify.js';
 import { muscleFigure } from './analytics.js';
 import { exThumbHTML } from './modal.js';
-import { icon, leave, toast } from './ui.js';
+import { icon, leave, toast, sheet } from './ui.js';
 import { cue } from './feedback.js';
 
 const exOf = (id) => (EXERCISES[id] ? { id, ...EXERCISES[id] } : null);
@@ -220,7 +220,8 @@ export function fitNoteHTML(fit) {
     .concat(fit.cut.length ? [`<li>Left out for time: ${fit.cut.map((id) => nameOf(was[id] || id)).join(', ')}</li>`] : [])
     .concat((fit.sets || []).map((x) => `<li>${Math.abs(x.by)} ${x.by > 0 ? 'more' : 'fewer'} set${Math.abs(x.by) === 1 ? '' : 's'} for ${regionOf(x.id)?.label.toLowerCase()}, from how your last workouts felt</li>`))
     .concat(fit.added.length ? [`<li>Added: ${fit.added.map(nameOf).join(', ')}</li>`] : []);
-  const easy = fit.easy ? `<p class="easy-note"><b>Easier week.</b> Fewer sets, the same weights. Stop with 3 or 4 reps left. <button class="sec-link" onclick="easyWeek(false)">End it</button></p>` : '';
+  const br = fit.easy && breakNow(state.sessions), back = br && (br.away || Date.now() - br.since < 8 * 864e5);
+  const easy = fit.easy ? `<p class="easy-note">${back ? `<b>Easing back in.</b> Fewer sets this week${br.days >= 21 ? ', and lighter weights' : ''}.` : '<b>Easier week.</b> Fewer sets, the same weights.'} Stop with 3 or 4 reps left. <button class="sec-link" onclick="easyWeek(false)">End it</button></p>` : '';
   if (!s.length && !head) return easy;
   const words = [fit.swapped.length ? `${fit.swapped.length} swapped to suit you` : '', fit.sets?.length ? 'Sets changed by your check-ins' : ''].filter(Boolean).join('. ');
   return `${easy}<details class="fit-note"><summary>${head ? `Changed for today: ${head}` : words || `${s.length} changed to suit you`}</summary>${s.length ? `<ul>${s.join('')}</ul>` : '<p>It already fits, so nothing was changed.</p>'}${head ? '<button class="sec-link" onclick="adjustToday({})">Back to the plan</button>' : ''}</details>`;
@@ -284,6 +285,37 @@ export function easyOfferHTML() {
 }
 window.easyWeek = (on) => { setEasyWeek(on); cue('select'); window.refreshCurrentPage?.(); toast(on ? 'Easier week on until ' + new Date(state.easyWeek.until).toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' }) : 'Back to full sessions'); };
 window.easyLater = () => { state.settings.easyAsked = Date.now(); save(); window.refreshCurrentPage?.(); };
+
+// ── BACK AFTER A BREAK ──────────────────────────────────────────────────────
+// Asked once, on Today, until they answer or train. The coach asks about its
+// own plan, and Project 500 has a return week of its own.
+export function backNow() {
+  const b = breakNow(state.sessions), c = state.coach; if (!b?.away || easyNow()) return null;
+  if (state.p500?.status === 'active' || (c && state.goalProgram?.id === c.planId)) return null;
+  return Date.now() - (Number(state.settings?.backAsked) || 0) < 7 * 864e5 ? null : b;
+}
+export function backHTML(waited = '') {
+  const b = backNow(); if (!b) return '';
+  return `<section class="card nudge" id="back"><div><h2>Welcome back</h2><p>Your last workout was ${sayGap(b.away)} ago. ${waited} A first week with fewer sets${b.away >= 21 ? ' and lighter weights' : ''} keeps the soreness down, and then it builds up again as usual.</p></div>
+  <div class="nudge-acts"><button class="btn btn-fire" onclick="backAs('easy')">Ease in for a week</button><button class="sec-link" onclick="backAs('on')">Full sessions</button></div><button class="set-link back-more" onclick="backMore()">Things have changed</button></section>`;
+}
+const answered = () => { state.settings.backAsked = Date.now(); save(); };
+window.backAs = (how) => {
+  const was = [state.settings.backAsked, state.easyWeek]; answered(); if (how === 'easy') setEasyWeek(true);
+  cue('select'); window.refreshCurrentPage?.(); window.scrollTo({ top: 0 }); document.querySelector('.page.active .today-card [data-start]')?.focus({ preventScroll: true });
+  toast(how === 'easy' ? 'Shorter sessions for seven days' : 'Full sessions, as planned', { action: { label: 'Undo', fn: () => { [state.settings.backAsked, state.easyWeek] = was; save(); window.refreshCurrentPage?.(); } } });
+};
+window.backMore = () => {
+  const row = (h, p, btn, call) => `<div class="stk"><div><h3>${h}</h3><p>${p}</p></div><button class="btn btn-secondary" onclick="closeSheet('back-more');${call}">${btn}</button></div>`, own = state.goalProgram?.main;
+  sheet({ id: 'back-more', title: 'What has changed?', body: `${own ? '' : row('Less time, or other days', 'The same workouts on the days you have now.', 'Change days', 'daysSheet()')}
+    ${!own && state.currentWeek > 1 ? row('Start again', 'From week 1. What you logged stays.', 'Week 1', 'backStart()') : ''}
+    ${row('Something hurts', 'Workouts leave out what leans on it.', 'Say where', 'hurtOpen()')}
+    ${row('I want something else', 'A muscle, a look or an ability, with a plan for it.', 'See the goals', "navigate('coach')")}` });
+};
+window.backStart = () => {
+  const p = state.program, was = [state.currentWeek, state.currentPhase, p?.weekOf, p?.ended]; setWeek(1); cue('select'); window.refreshCurrentPage?.();
+  toast('Back to week 1', { action: { label: 'Undo', fn: () => { [state.currentWeek, state.currentPhase] = was; if (p) { p.weekOf = was[2]; if (was[3]) p.ended = was[3]; } save(); window.refreshCurrentPage?.(); } } });
+};
 
 // ── SAVED WORKOUTS ──────────────────────────────────────────────────────────
 export function saveSession(name, list, { quiet = false } = {}) {

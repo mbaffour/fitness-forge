@@ -84,12 +84,31 @@ export function applySets(list, changes, { max = 3, room = null } = {}) {
 // An easy week keeps the lifts and the weights and drops about four sets in ten.
 export const easySets = (list) => (list || []).map((e) => ({ ...e, sets: String(Math.max(1, Math.ceil((parseInt(e.sets) || 3) * 0.6))) }));
 
+// ── A BREAK ─────────────────────────────────────────────────────────────────
+// Two weeks without a workout. `away` is the days since the last one while it
+// lasts, `since` when training started again (now, while still away), and
+// `days` how long the break was. Stretching does not end a break, and someone
+// who has trained twice has nothing to come back to.
+export const BREAK = 14;
+export function breakNow(sessions, now = Date.now()) {
+  const t = [...new Set((sessions || []).filter((s) => s && s.workoutType !== 'mobility').map(timeOf).filter((x) => x > 0 && x <= now))].sort((a, b) => a - b);
+  if (t.length < 3) return null;
+  const gap = (a, b) => Math.floor((b - a) / DAY), away = gap(t.at(-1), now);
+  if (away >= BREAK) return { away, since: now, days: away };
+  for (let i = t.length - 1; i > 1; i--) if (gap(t[i - 1], t[i]) >= BREAK) return { away: 0, since: t[i], days: gap(t[i - 1], t[i]) };
+  return null;
+}
+const COUNT = ['', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven'];
+export const sayGap = (days) => (days < 63 ? `${COUNT[Math.max(1, Math.floor(days / 7))]} week${days < 14 ? '' : 's'}` : days < 365 ? `${COUNT[Math.min(11, Math.floor(days / 30.4))]} months` : days < 730 ? 'over a year' : `over ${COUNT[Math.min(11, Math.floor(days / 365))]} years`);
+
 // ── WHEN TO OFFER ONE ───────────────────────────────────────────────────────
 // Not by the calendar: only when two or more lifts, and at least half of those
 // done often enough to judge, were both of the last two times clearly below
 // their best of the six weeks before, or when "too much" was the answer in
-// three of the last four check-ins.
+// three of the last four check-ins. Lifts that are lighter because someone has
+// just come back are not going backwards, so nothing before a break counts.
 export function wantsEasyWeek(sessions, { now = Date.now(), since = 0 } = {}) {
+  since = Math.max(since, breakNow(sessions, now)?.since || 0);
   const list = (sessions || []).filter((s) => { const t = timeOf(s); return t <= now && now - t <= 42 * DAY && t >= since; }).sort((a, b) => timeOf(a) - timeOf(b));
   if (list.some((s) => isEasy(s) && now - timeOf(s) < 14 * DAY)) return null;
   const by = {};

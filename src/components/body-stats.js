@@ -13,6 +13,7 @@ import {
 import { initMetricChart } from './charts.js';
 import { pageHeader, sheet, toast, sure, dayWord } from './ui.js';
 import { cue } from './feedback.js';
+import { sayGap } from '../engine/checkin.js';
 
 const LBS_PER_KG = 2.20462;
 const DAY = 864e5;
@@ -301,16 +302,17 @@ function weightHTML(W) {
     return `<section class="card bs-w"><div class="card-head"><h2>Weight</h2>${goal}</div>${p ? `<div class="big-n">${p}<small>${u}</small></div>` : ''}<p>${p ? 'From your profile. ' : ''}Weigh in now and then, and this shows the trend under the daily ups and downs.</p>${log}</section>`;
   }
   const pts = inRange(W.s.points), dec = kgMode() ? 2 : 1;
-  const facts = [[W.d7, '7 days', 1], [W.d30, '30 days', 1], [W.rate, 'A week', dec]].filter(([v]) => v != null).map(([v, t, d]) => [signed(v, d), t, toneOf(v, W.s.dir, d)]);
+  const old = Date.now() - W.lastAt >= 14 * DAY;   // what it did in a week back then says nothing about now
+  const facts = old ? [] : [[W.d7, '7 days', 1], [W.d30, '30 days', 1], [W.rate, 'A week', dec]].filter(([v]) => v != null).map(([v, t, d]) => [signed(v, d), t, toneOf(v, W.s.dir, d)]);
   return `<section class="card bs-w"><div class="card-head"><h2>Weight</h2>${goal}</div>
-  <div class="big-n">${fmt(W.now, 1)}<small>${u}</small></div><p>The trend. The scale said ${fmt(W.scale, 1)} ${when(W.lastAt)}.</p>
+  <div class="big-n">${fmt(W.now, 1)}<small>${u}</small></div><p>${old ? `From ${sayGap((Date.now() - W.lastAt) / DAY)} ago, so it may have moved. The scale said ${fmt(W.scale, 1)} ${when(W.lastAt)}.` : `The trend. The scale said ${fmt(W.scale, 1)} ${when(W.lastAt)}.`}</p>
   ${goalHTML(W)}${log}
   ${W.s.points.length > 1 ? `${rangeHTML('bodyRange')}${pts.length ? '<div class="chart-wrap"><canvas id="bs-chart" role="img" aria-label="Weight and its trend"></canvas></div>' : '<p class="dim fs14">No weigh-ins this far back. Try a longer time.</p>'}` : ''}
   ${facts.length ? factsHTML(facts) : ''}</section>`;
 }
 function goalHTML(W) {
   if (W.goal == null) return '';
-  const near = W.eta instanceof Date ? `, around ${W.eta.toLocaleDateString([], { month: 'long', ...(W.eta - Date.now() > 300 * DAY ? { year: 'numeric' } : { day: 'numeric' }) })} at this pace` : W.eta === 'away' ? ', and moving away from it' : W.eta === 'flat' ? ', and holding level' : W.eta === 'far' ? ', a long way off at this pace' : '';
+  const near = Date.now() - W.lastAt >= 14 * DAY ? '' : W.eta instanceof Date ? `, around ${W.eta.toLocaleDateString([], { month: 'long', ...(W.eta - Date.now() > 300 * DAY ? { year: 'numeric' } : { day: 'numeric' }) })} at this pace` : W.eta === 'away' ? ', and moving away from it' : W.eta === 'flat' ? ', and holding level' : W.eta === 'far' ? ', a long way off at this pace' : '';
   return `<div class="bs-to"><i class="nu-bar" aria-hidden="true"><i style="width:${Math.round((W.eta === 'reached' ? 1 : W.progress ?? 0) * 100)}%"></i></i><p>${W.eta === 'reached' ? '<span class="bs-good">You are at your goal</span>' : `${fmt(Math.abs(W.toGo), 1)} ${wUnit()} to go${near}`}</p></div>`;
 }
 
@@ -387,7 +389,6 @@ function _compareColor() {
 }
 
 // Used by Analytics for its bodyweight panel.
-export function drawWeightChart(canvasId) { _drawSeries(canvasId, 'weight', '', { range: false }); }
 
 export function scheduleBodyCharts() {
   setTimeout(() => { if (el('bs-chart')) _drawSeries('bs-chart', 'weight', ''); }, 0);

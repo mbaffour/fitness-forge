@@ -12,7 +12,6 @@ import { EXERCISES, isStretch, REGIONS, SUB_REGIONS, targetsOf, subOf } from '..
 import { pushPullOf } from '../engine/overload.js';
 import { BODY_FRONT, BODY_BACK, BODY_OUTLINE_FRONT, BODY_OUTLINE_BACK } from '../data/body-model.js';
 import { initAnalyticsTrendChart, toggleChartSeries, initWeeksChart, initShapeChart, outBtn } from './charts.js';
-import { drawWeightChart } from './body-stats.js';
 import { trainingWeek, weeklyGoal, _internals } from '../engine/gamify.js';
 import { byWeek, weeksBack, bestOf, whenOf, likeOf, tilt, PARTS } from '../engine/graphs.js';
 import { weekSets, setTargets, TRACKED } from '../engine/muscle-progress.js';
@@ -146,7 +145,7 @@ export function muscleLoadData(mode = 'balance') {
 // ── YOUR TRAINING, WEEK BY WEEK ─────────────────────────────────────────────
 const DAY = 864e5, seg = (list, now, fn, label) => `<div class="snd-chips" role="group" aria-label="${label}">${list.map(([k, l]) => `<button class="seg-btn${k === now ? ' active' : ''}" aria-pressed="${k === now}" onclick="${fn}('${k}')">${l}</button>`).join('')}</div>`;
 const MEASURE = { lifted: 'Weight lifted', sets: 'Sets', min: 'Minutes', days: 'Days' }, CHIP = { ...MEASURE, lifted: 'Weight' }, SPAN = [['8', '8 weeks', 0], ['26', '6 months', 56], ['52', 'A year', 182]];
-let _what = 'lifted', _span = '8', _open = false, _shape = 'strength';
+let _what = 'lifted', _span = '8', _picked = false, _open = false, _shape = 'strength';
 const firstDay = () => Math.min(Date.now(), ...[...(state.sessions || []), ...(state.workoutLog || []), ...(state.cardioLog || []), ...(state.activityLog || [])].map((e) => Date.parse(e?.date)).filter(Number.isFinite));
 export function trainingWeeks(n) {
   const days = {}; for (const [k, d] of _internals.collectDays()) days[k] = { min: Math.round(d.moveMin), trained: !!_internals.isTraining(d) };
@@ -163,6 +162,8 @@ function _trainingCard() {
   if (!(state.sessions || []).length && !(state.workoutLog || []).length && !(state.cardioLog || []).length && !(state.activityLog || []).length) return `
 <section class="card"><h2 class="ex-row-name">Nothing to draw yet</h2><p class="fs14" style="margin:6px 0 16px">Your first workout starts the graphs: what you lift, your shape and when you train.</p><button class="btn btn-fire" onclick="navigate('workout')">Go to today’s workout</button></section>`;
   const age = (Date.now() - firstDay()) / DAY, spans = SPAN.filter(([, , d]) => age > d || !d);
+  // Away longer than the shortest one: open on one with something in it.
+  if (!_picked) _span = (spans.find(([k]) => trainingWeeks(+k).some((w) => w.days || w.sets)) || spans.at(-1))[0];
   return `
 <section class="card an-card"><div class="card-head"><h2>Your training</h2></div>
   ${seg(Object.entries(CHIP), _what, 'anWhat', 'What to count')}
@@ -179,7 +180,7 @@ function _drawWeeks() {
 }
 const press = (group, fn) => document.querySelectorAll(`#page-analytics [aria-label="${group}"] .seg-btn`).forEach((x) => { const on = x.getAttribute('onclick') === fn; x.classList.toggle('active', on); x.setAttribute('aria-pressed', on); });
 window.anWhat = (k) => { if (!Object.hasOwn(MEASURE, k)) return; _what = k; cue('select'); press('What to count', `anWhat('${k}')`); _drawWeeks(); };
-window.anSpan = (k) => { if (!SPAN.some(([x]) => x === k)) return; _span = k; cue('select'); press('Over how long', `anSpan('${k}')`); _drawWeeks(); };
+window.anSpan = (k) => { if (!SPAN.some(([x]) => x === k)) return; _span = k; _picked = true; cue('select'); press('Over how long', `anSpan('${k}')`); _drawWeeks(); };
 
 // ── YOUR SHAPE ──────────────────────────────────────────────────────────────
 // Strength or this week's sets, a spoke a muscle, over what it was. The order
@@ -203,12 +204,12 @@ const within = (a, b) => (state.sessions || []).filter((s) => { const t = Date.p
 function _shapeCard() {
   if (!(state.sessions || []).length) return '';
   let d = shapeOf(_shape); const s = strengthNow(); if (!d) d = shapeOf(_shape = 'sets');
-  const str = _shape === 'strength', ch = (n) => (n == null ? '<em></em>' : n === 0 ? '<em>same</em>' : `<em class="${n > 0 ? 'up' : ''}">${n > 0 ? '+' : '−'}${Math.abs(n)}</em>`), draw = d.o.labels.length >= 3;
+  const str = _shape === 'strength', ch = (n) => (n == null ? '<em></em>' : n === 0 ? '<em>same</em>' : `<em class="${n > 0 ? 'up' : ''}">${n > 0 ? '+' : '−'}${Math.abs(n)}</em>`), draw = d.o.labels.length >= 3 && [...d.o.now, ...(d.o.was || [])].some((v) => v > 0);
   const rows = str ? d.rows.map((m) => `<button class="sets-row" onclick="openExDetail('${m.from[0]}')" aria-label="${m.label}: ${m.score}, ${bandOf(m.score)}, from ${EXERCISES[m.from[0]]?.name}"><span>${m.label}</span><i class="sets-bar"><u style="width:${Math.min(100, m.score)}%"></u><s style="left:50%"></s></i><b>${m.score}${ch(m.change)}</b></button>`).join('')
     : d.rows.map((x) => `<button class="sets-row" onclick="bodyMapTarget(['${x.id}'])" aria-label="${x.label}: ${x.done} sets, aim for ${x.lo} to ${x.hi}. Train it"><span>${x.label}</span><i class="sets-bar"><u class="${x.done >= x.lo ? 'full' : ''}" style="width:${Math.min(100, (x.done / x.hi) * 100).toFixed(0)}%"></u><s style="left:${((x.lo / x.hi) * 100).toFixed(0)}%"></s></i><b>${x.done}<small> of ${x.lo}–${x.hi}</small></b></button>`).join('');
   return `
 <section class="card an-card" id="an-shape"><div class="card-head"><h2>Your shape</h2></div>
-  ${s ? seg([['strength', 'Strength'], ['sets', 'Sets this week']], _shape, 'anShape', 'Shape of') : `<p class="fs14 an-need">Add your <button class="sec-link" onclick="navigate('body')">bodyweight</button> to see how strong each muscle is for your size.</p>`}
+  ${s ? seg([['strength', 'Strength'], ['sets', 'Sets this week']], _shape, 'anShape', 'Shape of') : Number(programProfile(state.profile || {}, state.bodyLog || []).weight) > 0 ? '<p class="fs14 an-need">Nothing heavy lifted in the last eight weeks, so there is no strength score just now.</p>' : `<p class="fs14 an-need">Add your <button class="sec-link" onclick="navigate('body')">bodyweight</button> to see how strong each muscle is for your size.</p>`}
   ${draw ? `<div class="chart-wrap an-radar"><canvas id="an-radar" role="img" aria-label="${d.rows.map((m) => `${m.label} ${str ? m.score : `${m.done} sets`}`).join(', ')}"></canvas></div>
   <div class="an-key"><span><i class="k-now"></i>${str ? 'Now' : 'This week'}</span>${d.o.was ? `<span><i class="k-was"></i>${d.o.wasName}</span>` : ''}<span><i class="k-mark"></i>${str ? 'Intermediate' : 'Enough'}</span></div>` : ''}
   <details class="an-all"${_open || !draw ? ' open' : ''} ontoggle="anRows(this.open)"><summary>Every muscle${icon('chevron-right')}</summary>${rows}
@@ -516,7 +517,6 @@ ${_shapeCard()}
 ${_filmCard()}
 ${_whenCard()}
 ${_pushPullHTML()}
-${state.bodyLog.filter((e) => Number(e?.weight) > 0).length >= 2 ? `<section class="card an-card"><div class="card-head"><h2>Bodyweight</h2><button class="sec-link" onclick="navigate('body')">Body &amp; Metrics</button></div><div class="chart-wrap"><canvas id="analytics-weight-chart" role="img" aria-label="Bodyweight and its trend"></canvas></div></section>` : ''}
 ${trendWorth() ? `<section class="card an-card"><div class="card-head"><h2>Thirty days</h2></div>
   <div class="snd-chips" role="group" aria-label="Lines to show">${_buildLines().map(([i, l]) => `<button class="seg-btn active" aria-pressed="true" onclick="toggleAnalyticsSeries(${i}, this)">${l}</button>`).join('')}</div>
   <div class="chart-wrap"><canvas id="analytics-trend-chart" role="img" aria-label="Sleep, effort, food and fasting over thirty days"></canvas></div></section>` : ''}
@@ -530,7 +530,6 @@ export function scheduleAnalyticsCharts() {
     const has = (id) => document.getElementById(id);
     if (has('an-weeks')) _drawWeeks();
     _drawShape(); _filmPaint();
-    if (has('analytics-weight-chart')) drawWeightChart('analytics-weight-chart');
     if (has('analytics-trend-chart')) initAnalyticsTrendChart('analytics-trend-chart', _buildTrendData());
   }, 0);
 }
