@@ -86,8 +86,8 @@ export function loads({ sessions = [], cardioLog = [], activityLog = [], exercis
     const min = Math.min(240, Number(c?.durationMinutes) || (Number(c?.timeSec) || 0) / 60);
     const map = CARDIO.find(([re]) => re.test(kind))?.[1];
     if (t == null || !map || !(min > 0)) continue;
-    const load = {};
-    for (const [g, k] of Object.entries(map)) load[g] = k * (min / 10);
+    const h = Object.hasOwn(HARD, c.intensity) ? HARD[c.intensity] : 1, load = {};
+    for (const [g, k] of Object.entries(map)) load[g] = k * h * (min / 10);
     out.push({ t, load, lifted: false, day: isDay(c.date) });
   }
   for (const a of activityLog || []) {

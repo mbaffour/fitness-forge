@@ -182,7 +182,7 @@ window.pastEditSave = async () => {
       if (setT) { if (e.timeSec) e.timeSec = sec; e.durationMinutes = Math.round(sec / 6) / 10; e.durationSeconds = Math.round(sec); }
       const r = route && x.distM && distM ? scaleRoute(route, distM / x.distM, sec / x.sec) : null;
       if (r) { shelf = r; if (e.route) e.route = r; e.splits = splitsOf(r, Number(e.splitM) || U()); e.splitM = Number(e.splitM) || U(); } else if (x.tracked) delete e.splits;
-      delete e.reps; if (e.goal?.kind === 'distance' && setD && distM < e.goal.m - 0.5) e.goalDone = false;       // a corrected mile that fell short is no mile
+      delete e.reps; delete e.goalSec; if (e.goal?.kind === 'distance' && setD && distM < e.goal.m - 0.5) e.goalDone = false;       // a corrected mile that fell short is no mile
       else if (e.goal?.kind === 'distance') e.goalDone = false;
     }
   }
