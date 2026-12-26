@@ -11,7 +11,7 @@ import {
   addMetricDef, deleteMetricDef, addMetricEntry, deleteMetricEntry, weightUnitLabel, cleanText,
 } from '../store.js';
 import { initMetricChart } from './charts.js';
-import { pageHeader, sectionHead, segGroup, toast, sure } from './ui.js';
+import { pageHeader, sheet, toast, sure, dayWord } from './ui.js';
 import { cue } from './feedback.js';
 
 const LBS_PER_KG = 2.20462;
@@ -41,7 +41,7 @@ const PRESETS = [
   { name: 'Resting heart rate', unit: 'bpm',   dir: 'down', decimals: 0 },
   { name: 'Steps',              unit: 'steps', dir: 'up',   decimals: 0 },
   { name: 'HRV',                unit: 'ms',    dir: 'up',   decimals: 0 },
-  { name: 'Blood pressure (sys)', unit: 'mmHg', dir: 'down', decimals: 0 },
+  { name: 'Blood pressure (upper)', unit: 'mmHg', dir: 'down', decimals: 0 },
   { name: 'Energy',             unit: '/10',   dir: 'up',   decimals: 0 },
   { name: 'Mood',               unit: '/10',   dir: 'up',   decimals: 0 },
   { name: 'Soreness',           unit: '/10',   dir: 'down', decimals: 0 },
@@ -49,9 +49,9 @@ const PRESETS = [
 ];
 
 const RANGES = [
-  { id: '1m', label: '1M', days: 30 }, { id: '3m', label: '3M', days: 91 },
-  { id: '6m', label: '6M', days: 182 }, { id: '1y', label: '1Y', days: 365 },
-  { id: 'all', label: 'ALL', days: null },
+  { id: '1m', label: '1M', say: 'One month', in: 'in a month', days: 30 }, { id: '3m', label: '3M', say: 'Three months', in: 'in 3 months', days: 91 },
+  { id: '6m', label: '6M', say: 'Six months', in: 'in 6 months', days: 182 }, { id: '1y', label: '1Y', say: 'One year', in: 'in a year', days: 365 },
+  { id: 'all', label: 'All', say: 'All of it', in: 'in all', days: null },
 ];
 
 // ── DATES ────────────────────────────────────────────────────────────────────
@@ -245,14 +245,6 @@ function inRange(points) {
   return points.filter((p) => p.x >= from);
 }
 
-function plotKeys() {
-  const cat = seriesCatalog();
-  const has = (k) => k && cat.some((s) => s.key === k);
-  const want = state.settings?.metricsPlot || [];
-  const primary = has(want[0]) ? want[0] : (cat[0]?.key || 'weight');
-  const compare = has(want[1]) && want[1] !== primary ? want[1] : '';
-  return { primary, compare, cat };
-}
 
 // ── WEIGHT SUMMARY ───────────────────────────────────────────────────────────
 export function weightSummary() {
@@ -285,282 +277,70 @@ export function weightSummary() {
            d7: at(7), d30: at(30), rate, goal: g, toGo, eta, progress };
 }
 
-// ── RENDER ───────────────────────────────────────────────────────────────────
-let _editId = null;        // check-in being edited
-let _showAll = false;      // full history
-let _addOpen = false;      // add-metric form open
+// ── THE PAGE ─────────────────────────────────────────────────────────────────
+let _all = false;                                   // every check-in, not the newest eight
+const refresh = () => { window.refreshCurrentPage?.(); metricBody(); };       // and the open sheet, if there is one
+const el = (id) => document.getElementById(id);
+const when = (t) => { const w = dayWord(localKey(t)); return w === 'Today' || w === 'Yesterday' ? w.toLowerCase() : w; };
+const checkIns = () => state.bodyLog.filter((e) => e && Number.isFinite(parseWhen(e.date)));
 
 export function renderBodyStats() {
   const W = weightSummary();
-  const { primary, compare, cat } = plotKeys();
-  return `
-${pageHeader('Body & Metrics', { eyebrow: 'Body Metrics', sub: 'Your weight, measurements and anything else you want to follow' })}
-
-<div class="g2 bs-top">
-  ${_weightCardHTML(W)}
-  ${_checkInCardHTML()}
-</div>
-
-${sectionHead('Chart', 'Pick a metric · compare two')}
-${_chartHTML(primary, compare, cat)}
-
-${sectionHead('Metrics', 'Tap one to plot it')}
-${_metricsGridHTML(cat, primary)}
-
-${photosCardHTML()}
-
-${_historyHTML()}
-`;
+  return `${pageHeader('Body & Metrics')}
+<div class="dy-cols"><div class="dy-col">${weightHTML(W)}${followHTML()}</div><div class="dy-col">${historyHTML()}${photosCardHTML()}</div></div>`;
 }
 
-function _weightCardHTML(W) {
-  const u = wUnit();
+const rangeHTML = (fn) => `<div class="snd-chips bs-range" role="group" aria-label="How far back">${RANGES.map((r) => `<button class="seg-btn${r.id === rangeId() ? ' active' : ''}" aria-pressed="${r.id === rangeId()}" aria-label="${r.say}" onclick="${fn}('${r.id}')">${r.label}</button>`).join('')}</div>`;
+const factsHTML = (l) => `<div class="dy-facts bs-facts">${l.map(([v, t, tone]) => `<div><b${tone ? ` style="color:${tone}"` : ''}>${v}</b><span>${t}</span></div>`).join('')}</div>`;
+
+function weightHTML(W) {
+  const u = wUnit(), log = `<button class="btn btn-fire btn-lg w100" id="bs-log" onclick="checkIn()">Log weight</button>`;
+  const goal = `<button class="sec-link" onclick="weightGoal()">${W.goal == null ? 'Set a goal' : `Goal ${fmt(W.goal, 1)} ${u}`}</button>`;
   if (W.now == null) {
-    const p = Number(state.profile?.weight) > 0 ? dispW(Number(state.profile.weight)) : null;
-    return `
-<div class="card card-fire">
-  <div class="label">Trend weight</div>
-  <div class="bs-big bs-dim">${p != null ? fmt(p, 1) : '—'}</div>
-  <div class="muted fs12 mt8">${p != null ? `${u} · from your profile. ` : ''}Log a check-in to start the trend.</div>
-  ${_goalRowHTML(W)}
-</div>`;
+    const p = Number(state.profile?.weight) > 0 ? fmt(dispW(Number(state.profile.weight)), 1) : null;
+    return `<section class="card bs-w"><div class="card-head"><h2>Weight</h2>${goal}</div>${p ? `<div class="big-n">${p}<small>${u}</small></div>` : ''}<p>${p ? 'From your profile. ' : ''}Weigh in now and then, and this shows the trend under the daily ups and downs.</p>${log}</section>`;
   }
-  const ago = Math.round((Date.now() - W.lastAt) / DAY);
-  const when = ago <= 0 ? 'today' : ago === 1 ? 'yesterday' : `${ago} days ago`;
-  const rateTxt = W.rate == null ? '—' : `${signed(W.rate, kgMode() ? 2 : 1)}`;
-  return `
-<div class="card card-fire">
-  <div class="label">Trend weight</div>
-  <div class="bs-bigrow"><span class="display bs-big">${fmt(W.now, 1)}</span><span class="bs-unit">${u}</span></div>
-  <div class="muted fs12">Last weigh-in ${fmt(W.scale, 1)} ${u}, ${when}. The trend smooths out day-to-day water swings.</div>
-  <div class="bs-deltas">
-    <div><div class="label">7 days</div><div class="mono" style="color:${toneOf(W.d7, W.s.dir)}">${signed(W.d7)}</div></div>
-    <div><div class="label">30 days</div><div class="mono" style="color:${toneOf(W.d30, W.s.dir)}">${signed(W.d30)}</div></div>
-    <div><div class="label">Per week</div><div class="mono" style="color:${toneOf(W.rate, W.s.dir, kgMode() ? 2 : 1)}">${rateTxt}</div></div>
-  </div>
-  ${_goalRowHTML(W)}
-</div>`;
+  const pts = inRange(W.s.points), dec = kgMode() ? 2 : 1;
+  const facts = [[W.d7, '7 days', 1], [W.d30, '30 days', 1], [W.rate, 'A week', dec]].filter(([v]) => v != null).map(([v, t, d]) => [signed(v, d), t, toneOf(v, W.s.dir, d)]);
+  return `<section class="card bs-w"><div class="card-head"><h2>Weight</h2>${goal}</div>
+  <div class="big-n">${fmt(W.now, 1)}<small>${u}</small></div><p>The trend. The scale said ${fmt(W.scale, 1)} ${when(W.lastAt)}.</p>
+  ${goalHTML(W)}${log}
+  ${W.s.points.length > 1 ? `${rangeHTML('bodyRange')}${pts.length ? '<div class="chart-wrap"><canvas id="bs-chart" role="img" aria-label="Weight and its trend"></canvas></div>' : '<p class="dim fs14">No weigh-ins this far back. Try a longer time.</p>'}` : ''}
+  ${facts.length ? factsHTML(facts) : ''}</section>`;
+}
+function goalHTML(W) {
+  if (W.goal == null) return '';
+  const near = W.eta instanceof Date ? `, around ${W.eta.toLocaleDateString([], { month: 'long', ...(W.eta - Date.now() > 300 * DAY ? { year: 'numeric' } : { day: 'numeric' }) })} at this pace` : W.eta === 'away' ? ', and moving away from it' : W.eta === 'flat' ? ', and holding level' : W.eta === 'far' ? ', a long way off at this pace' : '';
+  return `<div class="bs-to"><i class="nu-bar" aria-hidden="true"><i style="width:${Math.round((W.eta === 'reached' ? 1 : W.progress ?? 0) * 100)}%"></i></i><p>${W.eta === 'reached' ? '<span class="bs-good">You are at your goal</span>' : `${fmt(Math.abs(W.toGo), 1)} ${wUnit()} to go${near}`}</p></div>`;
 }
 
-function _goalRowHTML(W) {
-  const u = wUnit();
-  if (W.goal == null) {
-    return `
-<div class="bs-goal">
-  <div class="label">Goal weight</div>
-  <div class="bs-goal-form">
-    <input type="number" id="bs-goal" class="form-input" inputmode="decimal" step="0.1" placeholder="${u}" aria-label="Goal weight (${u})">
-    <button class="btn btn-ghost btn-sm" onclick="bsSetGoal()">Set goal</button>
-  </div>
-</div>`;
-  }
-  let etaTxt = '';
-  if (W.eta === 'reached') etaTxt = '<span style="color:var(--green)">✓ Goal reached</span>';
-  else if (W.eta === 'away') etaTxt = 'Trend is moving away from the goal';
-  else if (W.eta === 'flat') etaTxt = 'Trend is flat — no date to project yet';
-  else if (W.eta === 'far') etaTxt = 'At this pace, more than 3 years out';
-  else if (W.eta instanceof Date) etaTxt = `On pace for ~${W.eta.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: W.eta.getFullYear() !== new Date().getFullYear() ? 'numeric' : undefined })}`;
-  else if (W.now != null) etaTxt = 'A few more weigh-ins to estimate a date';
-  return `
-<div class="bs-goal">
-  <div class="bs-goal-head">
-    <div class="label">Goal · ${fmt(W.goal, 1)} ${u}</div>
-    <button class="bs-link" onclick="bsClearGoal()" aria-label="Clear goal weight">change</button>
-  </div>
-  ${W.now != null ? `
-  <div class="bs-bar"><i style="width:${Math.round((W.progress ?? 0) * 100)}%"></i></div>
-  <div class="muted fs12">${W.eta === 'reached' ? '' : `${fmt(Math.abs(W.toGo), 1)} ${u} to go · `}${etaTxt}</div>` : ''}
-</div>`;
+// Everything else with a number and a date. A row opens on its chart and entries.
+function followHTML() {
+  const cat = seriesCatalog().filter((s) => s.key !== 'weight');
+  const row = (s) => {
+    const last = s.points.at(-1), pts = inRange(s.points), days = Object.hasOwn(HOME, s.key), d = pts.length > 1 ? pts.at(-1).y - pts[0].y : null;
+    return `<button class="ex-row" onclick="metricOpen('${s.key}')"><span class="ex-row-main"><span class="ex-row-name">${esc(s.name)}</span><span class="ex-row-sub">${last ? `${dayWord(localKey(last.x))}${d == null ? '' : days ? ` · ${fmt(pts.reduce((a, p) => a + p.y, 0) / pts.length, s.decimals)} on average` : ` · <span style="color:${toneOf(d, s.dir, s.decimals)}">${signed(d, s.decimals)}</span> ${RANGES.find((r) => r.id === rangeId()).in}`}` : 'Nothing logged yet'}</span></span>${spark(pts)}<span class="ex-row-n"><b>${last ? fmt(last.y, s.decimals) : '–'}</b>${last && s.unit ? `<small>${esc(s.unit)}</small>` : ''}</span></button>`;
+  };
+  return `<section class="card list-card dy-list bs-follow"><div class="card-head"><h2>Also following</h2><button class="sec-link" onclick="metricNew()">Add</button></div>${cat.length ? cat.map(row).join('') : '<p class="dim fs14 bs-none">Waist, body fat, resting heart rate, mood: anything with a number. Add one, or put a measurement in with your weight.</p>'}</section>`;
+}
+function spark(points) {
+  const pts = points.slice(-40); if (pts.length < 2) return '';
+  const xs = pts.map((p) => p.x), ys = pts.map((p) => p.y), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+  const at = (p) => `${(x1 === x0 ? 50 : ((p.x - x0) / (x1 - x0)) * 100).toFixed(1)},${(y1 === y0 ? 14 : 26 - ((p.y - y0) / (y1 - y0)) * 24).toFixed(1)}`;
+  return `<svg class="bs-spark" viewBox="0 0 100 28" preserveAspectRatio="none" aria-hidden="true"><polyline points="${pts.map(at).join(' ')}"/></svg>`;
 }
 
-function _checkInCardHTML() {
-  const e = _editId != null ? state.bodyLog.find((x) => x?.id === _editId) : null;
-  const val = (v, conv = (x) => x) => (v != null && v !== '' && Number(v) > 0 ? +conv(Number(v)).toFixed(1) : '');
-  const date = e ? localKey(parseWhen(e.date)) : todayKey();
-  const lu = lenUnit();
-  const hasM = e && e.measurements && Object.keys(e.measurements).length;
-  return `
-<div class="card${e ? ' card--active' : ''}" id="bs-checkin">
-  <div class="label" style="margin-bottom:10px">${e ? 'Edit check-in' : 'Add check-in'}</div>
-  <div class="bs-form">
-    <div class="bs-form-row">
-      <label class="bs-field"><span class="label">Date</span>
-        <input type="date" id="checkin-date" class="form-input" value="${date}" max="${todayKey()}"></label>
-      <label class="bs-field"><span class="label">Weight (${wUnit()})</span>
-        <input type="number" id="checkin-weight" class="form-input" inputmode="decimal" step="0.1"
-          value="${val(e?.weight, dispW)}" placeholder="${(() => { const last = state.bodyLog.find((x) => Number(x?.weight) > 0); return last ? `last ${fmt(dispW(Number(last.weight)), 1)}` : (kgMode() ? 'e.g. 80.0' : 'e.g. 175.0'); })()}"></label>
-    </div>
-    <div class="bs-form-row">
-      <label class="bs-field"><span class="label">Body fat %</span>
-        <input type="number" id="checkin-bf" class="form-input" inputmode="decimal" step="0.1" value="${val(e?.bodyFatPct)}" placeholder="optional"></label>
-      <label class="bs-field"><span class="label">Notes</span>
-        <input type="text" id="checkin-notes" class="form-input" maxlength="200" value="${esc(e?.notes || '')}" placeholder="e.g. morning, fasted"></label>
-    </div>
-    <details${hasM ? ' open' : ''}>
-      <summary class="label bs-summary">+ Measurements (${lu})</summary>
-      <div class="measurement-grid" style="margin-top:10px">
-        ${MEASURES.map(([id, label]) => `
-          <label class="bs-field"><span class="label">${label}</span>
-            <input type="number" id="m-${id}" class="form-input" inputmode="decimal" step="0.1"
-              value="${val(e?.measurements?.[id], dispLen)}" placeholder="—"></label>`).join('')}
-      </div>
-    </details>
-    <div class="bs-actions">
-      <button class="btn btn-fire" style="flex:1" onclick="saveBodyCheckIn()">${e ? 'Update check-in' : 'Save check-in'}</button>
-      ${e ? '<button class="btn btn-ghost" onclick="bsCancelEdit()">Cancel</button>' : ''}
-    </div>
-  </div>
-</div>`;
+function historyHTML() {
+  const log = checkIns(); if (!log.length) return '';
+  const row = (e) => {
+    const m = MEASURES.filter(([id]) => okLen(e.measurements?.[id])).map(([id, l]) => `${l} ${fmt(dispLen(Number(e.measurements[id])), 1)} ${lenUnit()}`);
+    const sub = [okBF(e.bodyFatPct) ? `Body fat ${fmt(Number(e.bodyFatPct), 1)}%` : '', ...m].filter(Boolean).join(' · ');
+    return `<button class="ex-row" onclick="checkIn(${Number(e.id)})"><span class="ex-row-main"><span class="ex-row-name">${dayWord(localKey(parseWhen(e.date)))}</span>${sub ? `<span class="ex-row-sub">${sub}</span>` : ''}${e.notes ? `<span class="ex-row-sub log-note">${esc(e.notes)}</span>` : ''}</span><span class="ex-row-n"><b>${okW(e.weight) ? fmt(dispW(Number(e.weight)), 1) : '–'}</b>${okW(e.weight) ? `<small>${wUnit()}</small>` : ''}</span></button>`;
+  };
+  return `<section class="card list-card dy-list bs-hist"><div class="card-head"><h2>Check-ins</h2><span>${log.length}</span></div>${(_all ? log : log.slice(0, 8)).map(row).join('')}${log.length > 8 ? `<button class="sec-link dy-other" onclick="bodyAll()">${_all ? 'Show fewer' : `Show all ${log.length}`}</button>` : ''}</section>`;
 }
-
-function _chartHTML(primary, compare, cat) {
-  if (!cat.length) {
-    return `<div class="card tc bs-empty"><div class="dim fs13">Nothing to plot yet. Save a check-in above, or add a metric below.</div></div>`;
-  }
-  const P = seriesFor(primary);
-  const opt = (k, sel) => cat.map((s) => `<option value="${s.key}"${s.key === sel ? ' selected' : ''}>${esc(s.name)}${s.unit ? ` (${esc(s.unit)})` : ''}</option>`).join('');
-  const pts = inRange(P.points);
-  let stats = '';
-  if (pts.length) {
-    const ys = pts.map((p) => p.y);
-    const first = pts[0].y, last = pts[pts.length - 1].y;
-    const d = P.decimals;
-    stats = `
-<div class="bs-stats">
-  <div><span class="label">Latest</span><b class="mono">${fmt(last, d)}</b></div>
-  <div><span class="label">Change</span><b class="mono" style="color:${toneOf(last - first, P.dir, d)}">${pts.length > 1 ? signed(last - first, d) : '—'}</b></div>
-  <div><span class="label">Avg</span><b class="mono">${fmt(ys.reduce((a, b) => a + b, 0) / ys.length, d)}</b></div>
-  <div><span class="label">Low</span><b class="mono">${fmt(Math.min(...ys), d)}</b></div>
-  <div><span class="label">High</span><b class="mono">${fmt(Math.max(...ys), d)}</b></div>
-  <div><span class="label">Entries</span><b class="mono">${pts.length}</b></div>
-</div>`;
-  }
-  let corr = '';
-  if (compare) {
-    const C = seriesFor(compare);
-    const { n, r } = correlate(inRange(P.points), inRange(C.points));
-    if (r == null) corr = `<div class="bs-corr muted fs12">${n} shared day${n === 1 ? '' : 's'} in range — need 5 to compare ${esc(P.name)} with ${esc(C.name)}.</div>`;
-    else {
-      const a = Math.abs(+r.toFixed(2));   // judge the r we print: 0.198 shows as 0.20
-      const strength = a >= 0.7 ? 'strong' : a >= 0.4 ? 'moderate' : a >= 0.2 ? 'weak' : 'no clear';
-      const way = a < 0.2 ? '' : r > 0 ? ' — they tend to rise together' : ' — when one rises the other tends to fall';
-      corr = `<div class="bs-corr fs12"><b class="mono">r = ${r.toFixed(2)}</b> over ${n} shared days: ${strength} relationship${way}. Correlation, not cause.</div>`;
-    }
-  }
-  const custom = P.custom ? _logPanelHTML(P) : '';
-  return `
-<div class="card bs-chart-card">
-  <div class="bs-controls">
-    <label class="bs-field"><span class="label">Metric</span>
-      <select class="form-input" id="bs-primary" onchange="bsPlot(this.value)">${opt(primary, primary)}</select></label>
-    <label class="bs-field"><span class="label">Compare with</span>
-      <select class="form-input" id="bs-compare" onchange="bsCompare(this.value)"><option value="">— none —</option>${opt(compare, compare).replace(`<option value="${primary}"`, `<option disabled value="${primary}"`)}</select></label>
-  </div>
-  ${segGroup(RANGES, rangeId(), "bsSetRange('%')")}
-  ${pts.length ? `<div class="chart-wrap" style="height:260px;margin-top:12px"><canvas id="bs-chart" aria-label="${esc(P.name)} chart" role="img"></canvas></div>`
-    : `<div class="bs-nodata muted fs13">No ${esc(P.name.toLowerCase())} entries in this range${P.points.length ? ' — try a longer one' : ''}.</div>`}
-  ${stats}${corr}
-  ${custom}
-</div>`;
-}
-
-function _logPanelHTML(P) {
-  const id = P.custom;
-  const entries = (state.metricLog || []).filter((e) => e.metric === id).slice(0, 8);
-  return `
-<div class="bs-log">
-  <div class="label">Log ${esc(P.name)}</div>
-  <div class="bs-form-row">
-    <label class="bs-field"><span class="label">Date</span><input type="date" id="bs-mdate" class="form-input" value="${todayKey()}" max="${todayKey()}"></label>
-    <label class="bs-field"><span class="label">Value${P.unit ? ` (${esc(P.unit)})` : ''}</span>
-      <input type="number" id="bs-mval" class="form-input" inputmode="decimal" step="any" placeholder="0" onkeydown="if(event.key==='Enter')bsLogMetric('${id}')"></label>
-    <button class="btn btn-fire bs-logbtn" onclick="bsLogMetric('${id}')">Log</button>
-  </div>
-  ${entries.length ? `<div class="bs-entries">${entries.map((e) => `
-    <div class="bs-entry"><span class="mono muted fs12">${new Date(parseWhen(e.date)).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</span>
-      <span class="mono">${fmt(e.value, P.decimals)} ${esc(P.unit)}</span>
-      <button class="bs-x" onclick="bsDeleteMetricEntry(${e.id})" aria-label="Delete entry">✕</button></div>`).join('')}</div>` : ''}
-  <button class="btn btn-danger btn-sm" style="margin-top:10px" onclick="bsDeleteMetric('${id}')">Delete metric</button>
-</div>`;
-}
-
-function _spark(points, color) {
-  const pts = points.slice(-40);
-  if (pts.length < 2) return '<svg class="bs-spark" viewBox="0 0 100 28"></svg>';
-  const xs = pts.map((p) => p.x), ys = pts.map((p) => p.y);
-  const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
-  const sx = (x) => (x1 === x0 ? 50 : ((x - x0) / (x1 - x0)) * 100);
-  const sy = (y) => (y1 === y0 ? 14 : 26 - ((y - y0) / (y1 - y0)) * 24);
-  return `<svg class="bs-spark" viewBox="0 0 100 28" preserveAspectRatio="none" aria-hidden="true">
-    <polyline fill="none" stroke="${color}" stroke-width="1.5" vector-effect="non-scaling-stroke" points="${pts.map((p) => `${sx(p.x).toFixed(1)},${sy(p.y).toFixed(1)}`).join(' ')}"/></svg>`;
-}
-
-function _metricsGridHTML(cat, primary) {
-  const cards = cat.map((s) => {
-    const pts = inRange(s.points);
-    const last = s.points.length ? s.points[s.points.length - 1].y : null;
-    const delta = pts.length > 1 ? pts[pts.length - 1].y - pts[0].y : null;
-    const on = s.key === primary ? ' is-on' : '';
-    return `
-<button class="bs-metric${on}" onclick="bsPlot('${s.key}')" aria-pressed="${!!on}">
-  <span class="bs-metric-head"><span class="label">${esc(s.name)}</span>${s.custom ? '<span class="tag t-fire bs-tag">custom</span>' : ''}</span>
-  <span class="bs-metric-val"><b class="mono">${fmt(last, s.decimals)}</b> <span class="muted fs11">${esc(s.unit)}</span></span>
-  <span class="mono fs11" style="color:${toneOf(delta, s.dir, s.decimals)}">${delta != null ? `${signed(delta, s.decimals)} in range`
-    : pts.length ? '1 entry in range' : s.points.length ? 'None in range' : 'No entries yet'}</span>
-  ${_spark(pts, s.key === primary ? 'var(--fire)' : 'var(--steel)')}
-</button>`;
-  }).join('');
-  return `<div class="bs-metrics">${cards}
-  <button class="bs-metric bs-add" onclick="bsToggleAdd()" aria-expanded="${_addOpen}"><span class="bs-add-plus">＋</span><span class="label">Add metric</span>
-    <span class="muted fs11">Resting HR, steps, HRV, mood…</span></button>
-</div>
-${_addOpen ? _addMetricHTML() : ''}`;
-}
-
-function _addMetricHTML() {
-  const have = new Set(Object.values(state.metricDefs || {}).map((d) => d.name.toLowerCase()));
-  return `
-<div class="card bs-addform" id="bs-addform">
-  <div class="label" style="margin-bottom:8px">Quick add</div>
-  <div class="seg">${PRESETS.map((p, i) => have.has(p.name.toLowerCase()) ? ''
-    : `<button class="seg-btn" onclick="bsAddPreset(${i})">${esc(p.name)}</button>`).join('')}</div>
-  <div class="label" style="margin:16px 0 8px">Or make your own</div>
-  <div class="bs-form-row">
-    <label class="bs-field"><span class="label">Name</span><input type="text" id="bs-mname" class="form-input" maxlength="40" placeholder="e.g. Grip strength"></label>
-    <label class="bs-field"><span class="label">Unit</span><input type="text" id="bs-munit" class="form-input" maxlength="12" placeholder="e.g. kg"></label>
-    <label class="bs-field"><span class="label">Better when</span>
-      <select id="bs-mdir" class="form-input"><option value="up">Higher</option><option value="down">Lower</option><option value="none">Neither</option></select></label>
-  </div>
-  <div class="bs-actions"><button class="btn btn-fire" onclick="bsAddMetric()">Create metric</button>
-    <button class="btn btn-ghost" onclick="bsToggleAdd()">Cancel</button></div>
-</div>`;
-}
-
-function _historyHTML() {
-  const log = state.bodyLog.filter((e) => e && Number.isFinite(parseWhen(e.date)));
-  if (!log.length) return '';
-  const used = MEASURES.filter(([id]) => log.some((e) => okLen(e.measurements?.[id])));
-  const rows = _showAll ? log : log.slice(0, 15);
-  const lu = lenUnit();
-  return `
-${sectionHead('Check-in history', `${log.length} entr${log.length === 1 ? 'y' : 'ies'}`)}
-<div class="card bs-hist">
-  <table class="tbl w100">
-    <thead><tr><th>Date</th><th>Weight</th><th>BF%</th>${used.map(([, l]) => `<th>${l}</th>`).join('')}<th>Notes</th><th></th></tr></thead>
-    <tbody>${rows.map((e) => `
-      <tr${e.id === _editId ? ' class="is-editing"' : ''}>
-        <td class="mono muted fs11">${new Date(parseWhen(e.date)).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: '2-digit' })}</td>
-        <td class="mono fire">${okW(e.weight) ? fmt(dispW(Number(e.weight)), 1) : '—'}</td>
-        <td class="mono muted fs11">${okBF(e.bodyFatPct) ? fmt(Number(e.bodyFatPct), 1) : '—'}</td>
-        ${used.map(([id]) => `<td class="mono muted fs11">${okLen(e.measurements?.[id]) ? fmt(dispLen(Number(e.measurements[id])), 1) + lu : '—'}</td>`).join('')}
-        <td class="muted fs11 bs-note">${esc(e.notes || '')}</td>
-        <td class="bs-rowbtns"><button class="bs-x" onclick="bsEditCheckIn(${Number(e.id)})" aria-label="Edit check-in">✎</button><button class="bs-x" onclick="bsDeleteCheckIn(${Number(e.id)})" aria-label="Delete check-in">✕</button></td>
-      </tr>`).join('')}
-    </tbody>
-  </table>
-  ${log.length > 15 ? `<button class="btn btn-ghost btn-sm" style="margin-top:12px" onclick="bsToggleHistory()">${_showAll ? 'Show fewer' : `Show all ${log.length}`}</button>` : ''}
-</div>`;
-}
+window.bodyAll = () => { _all = !_all; cue('select'); refresh(); };
+window.bodyRange = (r) => { if (!RANGES.some((x) => x.id === r)) return; state.settings.metricsRange = r; save(); cue('select'); refresh(); document.querySelector('.bs-w .bs-range .active')?.focus({ preventScroll: true }); };
 
 // ── CHART DRAWING ────────────────────────────────────────────────────────────
 function _drawSeries(canvasId, primaryKey, compareKey, { range = true } = {}) {
@@ -581,7 +361,8 @@ function _drawSeries(canvasId, primaryKey, compareKey, { range = true } = {}) {
   }
   let xMin = pts[0].x, xMax = pts[pts.length - 1].x;
   const d = range ? rangeDays() : null;
-  if (d != null) { xMin = Math.min(xMin, Date.now() - d * DAY); xMax = Math.max(xMax, Date.now()); }
+  // The whole of the time asked for, unless the log is younger than that.
+  if (d != null) { xMin = Math.max(Date.now() - d * DAY, P.points[0].x); xMax = Math.max(xMax, Date.now()); }
   if (xMax - xMin < DAY) { xMin -= DAY; xMax += DAY; }
   if (primaryKey === 'weight' && goalLbs() != null) {
     const g = dispW(goalLbs());
@@ -609,178 +390,145 @@ function _compareColor() {
 export function drawWeightChart(canvasId) { _drawSeries(canvasId, 'weight', '', { range: false }); }
 
 export function scheduleBodyCharts() {
-  setTimeout(() => {
-    const { primary, compare } = plotKeys();
-    if (document.getElementById('bs-chart')) _drawSeries('bs-chart', primary, compare);
-  }, 0);
+  setTimeout(() => { if (el('bs-chart')) _drawSeries('bs-chart', 'weight', ''); }, 0);
 }
 
-function refreshBodyPage() {
-  const el = document.getElementById('page-body');
-  if (!el) return;
-  el.innerHTML = renderBodyStats();
-  scheduleBodyCharts();
-}
+// ── A CHECK-IN ───────────────────────────────────────────────────────────────
+let C = null;                                       // the one in the sheet: { id }
+const bad = (id, t) => { const f = el(id); f?.closest('details')?.setAttribute('open', ''); el('ck-bad').textContent = t; f?.focus(); cue('error'); };
+const numIn = (id) => { const f = el(id); return f?.validity?.badInput ? NaN : f?.value === '' || f == null ? null : parseFloat(f.value); };
+const field = (id, label, value, hint = '') => `<label class="pa-f"><span>${label}</span><input class="input" id="${id}" type="number" inputmode="decimal" step="any" min="0" value="${value ?? ''}" placeholder="${hint}"></label>`;
+const shown = (v, conv = (x) => x) => (Number(v) > 0 ? +conv(Number(v)).toFixed(1) : null);
+const dateIn = (id, day = todayKey()) => `<label class="pa-f"><span>Day</span><input class="input" type="date" id="${id}" max="${todayKey()}" value="${day}"></label>`;
+const dayOf = (id) => { const d = el(id)?.value || ''; return /^\d{4}-\d{2}-\d{2}$/.test(d) && d <= todayKey() && d >= '1990-01-01' ? d : null; };
+// Today keeps its time of day; another day is filed at its noon, so no time zone moves it.
+const stamp = (d) => (d === todayKey() ? new Date().toISOString() : new Date(noonOf(d)).toISOString());
 
-// ── HANDLERS ─────────────────────────────────────────────────────────────────
-function _bad(id, msg) {
-  const el = document.getElementById(id);
-  if (el) { el.classList.remove('input-error'); void el.offsetWidth; el.classList.add('input-error'); el.focus(); }
-  cue('error');
-  toast(msg, { type: 'danger' });
-  return false;
-}
-const _num = (id) => { const v = document.getElementById(id)?.value; return v === '' || v == null ? null : parseFloat(v); };
-
-function _dateFrom(id) {
-  const key = document.getElementById(id)?.value || todayKey();
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(key) || !Number.isFinite(parseWhen(key))) return null;
-  if (key > todayKey()) return 'future';
-  // Today keeps the real time of day; a back-dated entry is filed at local noon
-  // so no timezone can push it onto a neighbouring day.
-  return key === todayKey() ? new Date().toISOString() : new Date(parseWhen(key)).toISOString();
-}
-
-window.saveBodyCheckIn = () => {
-  const date = _dateFrom('checkin-date');
-  if (!date) return _bad('checkin-date', 'Pick a valid date');
-  if (date === 'future') return _bad('checkin-date', 'A check-in can’t be in the future');
-  const wIn = _num('checkin-weight');
-  const bf = _num('checkin-bf');
-  // Editing shows stored values rounded to one decimal in the display unit.
-  // Saving an untouched field must keep the stored number, not the rounded
-  // display one converted back — or every edit in kg/cm nudged the check-in
-  // (182.5 lbs → 182.54, 42 in → 42.01) without the person changing anything.
-  const prev = _editId != null ? state.bodyLog.find((x) => x?.id === _editId) : null;
-  const shown = (stored, conv) => (Number(stored) > 0 ? +conv(Number(stored)).toFixed(1) : null);
-  const measurements = {};
-  for (const [id, label] of MEASURES) {
-    const v = _num(`m-${id}`);
-    if (v == null) continue;
-    if (prev && v === shown(prev.measurements?.[id], dispLen)) { measurements[id] = Number(prev.measurements[id]); continue; }
-    const inch = storeLen(v);
-    if (!Number.isFinite(inch) || inch < 2 || inch > 100) return _bad(`m-${id}`, `${label} looks off — check the number (${lenUnit()})`);
-    measurements[id] = Math.round(inch * 100) / 100;
-  }
-  let weight = null;
+window.checkIn = (id = null, more = false) => {
+  const e = checkIns().find((x) => x.id === id) || null, last = checkIns().find((x) => okW(x.weight)), had = checkIns().find((x) => localKey(parseWhen(x.date)) === todayKey());
+  C = { id: e?.id ?? null };
+  sheet({ id: 'check-in', title: e ? 'Edit check-in' : more ? 'Log measurements' : 'Log weight', onClose: () => { C = null; }, body: `<div oninput="document.getElementById('ck-bad').textContent = ''"><div class="pa-form dy-pair">${field('ck-w', `Weight (${wUnit()})`, shown(e?.weight, dispW), last && !e ? fmt(dispW(Number(last.weight)), 1) : '')}${dateIn('ck-day', e ? localKey(parseWhen(e.date)) : todayKey())}</div>
+    <p class="pa-bad" id="ck-bad" role="alert"></p>
+    <details class="dy-more" ${more || e ? 'open' : ''}><summary>More: body fat, measurements, a note</summary>
+      <div class="pa-form dy-pair">${field('ck-bf', 'Body fat (%)', shown(e?.bodyFatPct))}${MEASURES.map(([m, l]) => field(`ck-${m}`, `${l} (${lenUnit()})`, shown(e?.measurements?.[m], dispLen))).join('')}</div>
+      <label class="pa-f bs-notes"><span>Note</span><input class="input" id="ck-note" maxlength="200" value="${esc(e?.notes || '')}" placeholder="Morning, before breakfast"></label></details></div>
+    ${!e && had ? '<p class="dim fs13">There is a check-in today already. What you fill in here is changed in it.</p>' : ''}${e ? '<button class="set-link pa-del" onclick="checkDelete()">Delete this check-in</button>' : ''}`,
+    foot: '<button class="btn btn-fire btn-lg w100" onclick="checkSave()">Save</button>' });
+  if (!e) el(more ? 'ck-waist' : 'ck-w')?.focus();
+};
+// What the log was, to go back to.
+const before = () => { const log = JSON.stringify(state.bodyLog); return () => { state.bodyLog = JSON.parse(log); save(); refresh(); }; };
+window.checkSave = () => {
+  if (!C) return;
+  const was = state.bodyLog.find((x) => x?.id === C.id) || null, day = dayOf('ck-day'), wIn = numIn('ck-w'), bf = numIn('ck-bf');
+  // A field left as it was keeps the number stored, not the rounded one shown.
+  let weight = null; const measurements = {};
   if (wIn != null) {
     const lbs = storeW(wIn);
-    if (!Number.isFinite(lbs) || lbs < 50 || lbs > 1000) {
-      return _bad('checkin-weight', kgMode() ? 'Weight should be between 23 and 450 kg' : 'Weight should be between 50 and 1000 lbs');
-    }
-    weight = prev && wIn === shown(prev.weight, dispW) ? Number(prev.weight) : Math.round(lbs * 100) / 100;
+    if (!(lbs >= 50 && lbs <= 1000)) return bad('ck-w', kgMode() ? 'Weight should be between 23 and 450 kg.' : 'Weight should be between 50 and 1,000 lbs.');
+    weight = was && wIn === shown(was.weight, dispW) ? Number(was.weight) : Math.round(lbs * 100) / 100;
   }
-  if (bf != null && (!Number.isFinite(bf) || bf < 2 || bf > 75)) return _bad('checkin-bf', 'Body fat should be between 2 and 75%');
-  if (weight == null && bf == null && !Object.keys(measurements).length) {
-    return _bad('checkin-weight', 'Enter a weight, body fat or at least one measurement');
+  if (!day) return bad('ck-day', 'Pick a day up to today.');
+  if (bf != null && !(bf >= 2 && bf <= 75)) return bad('ck-bf', 'Body fat should be between 2 and 75%.');
+  for (const [m, l] of MEASURES) {
+    const v = numIn(`ck-${m}`); if (v == null) continue;
+    const inch = storeLen(v); if (!(inch >= 2 && inch <= 100)) return bad(`ck-${m}`, `Check the ${l.toLowerCase()}: that is not a likely number.`);
+    measurements[m] = was && v === shown(was.measurements?.[m], dispLen) ? Number(was.measurements[m]) : Math.round(inch * 100) / 100;
   }
-  const notes = (document.getElementById('checkin-notes')?.value || '').trim();
-  const entry = { date, weight, bodyFatPct: bf ?? null, measurements, notes };
-  let ok;
-  if (_editId != null) {
-    // Keep the original time of day when the date was not changed.
-    if (prev && localKey(parseWhen(prev.date)) === localKey(parseWhen(date))) entry.date = prev.date;
-    ok = updateBodyCheckIn(_editId, entry);
-    _editId = null;
-  } else ok = addBodyCheckIn(entry);
-  cue('select');
-  toast(ok === false ? '⚠ Not saved — storage is unavailable' : '✓ Check-in saved', { type: ok === false ? 'danger' : 'green' });
-  refreshBodyPage();
+  if (weight == null && bf == null && !Object.keys(measurements).length) return bad('ck-w', 'Enter a weight, or a measurement under More.');
+  const notes = el('ck-note').value.trim(), back = before(), same = was ? null : checkIns().find((x) => localKey(parseWhen(x.date)) === day);
+  const good = was ? updateBodyCheckIn(was.id, { date: localKey(parseWhen(was.date)) === day ? was.date : stamp(day), weight, bodyFatPct: bf, measurements, notes })
+    : same ? updateBodyCheckIn(same.id, { ...(weight != null && { weight }), ...(bf != null && { bodyFatPct: bf }), measurements: { ...same.measurements, ...measurements }, ...(notes && { notes }) })
+      : addBodyCheckIn({ date: stamp(day), weight, bodyFatPct: bf, measurements, notes });
+  window.closeSheet('check-in'); cue(good === false ? 'error' : 'select'); refresh();
+  toast(good === false ? 'Not saved: storage is full' : was || same ? 'Check-in changed' : 'Check-in saved', { type: good === false ? 'danger' : 'green', action: { label: 'Undo', fn: back } });
+};
+window.checkDelete = () => {
+  if (!C) return; const back = before(); deleteBodyCheckIn(C.id);
+  window.closeSheet('check-in'); cue('select'); refresh(); toast('Check-in deleted', { action: { label: 'Undo', fn: back } });
 };
 
-window.bsEditCheckIn = (id) => {
-  _editId = id;
-  refreshBodyPage();
-  document.getElementById('bs-checkin')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+// ── THE GOAL ─────────────────────────────────────────────────────────────────
+window.weightGoal = () => {
+  const g = goalLbs();
+  sheet({ id: 'weight-goal', title: 'Goal weight', width: 420, body: `<label class="pa-f"><span>Goal (${wUnit()})</span><input class="input" id="wg" type="number" inputmode="decimal" step="any" min="0" value="${g ? shown(g, dispW) : ''}" oninput="document.getElementById('ck-bad').textContent = ''"></label><p class="pa-bad" id="ck-bad" role="alert"></p><p class="dim fs14">A line on the chart, and how far there is to go. It changes no workout and no calorie goal.</p>${g ? '<button class="set-link pa-del" onclick="weightGoalSave(true)">Remove the goal</button>' : ''}`,
+    foot: '<button class="btn btn-fire btn-lg w100" onclick="weightGoalSave()">Save</button>' });
+  el('wg').focus();
 };
-window.bsCancelEdit = () => { _editId = null; refreshBodyPage(); };
-window.bsDeleteCheckIn = async (id) => {
-  const e = state.bodyLog.find((x) => x?.id === id);
-  if (!e) return;
-  const d = new Date(parseWhen(e.date)).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-  if (!await sure(`Delete the ${d} check-in?`)) return;
-  if (_editId === id) _editId = null;
-  deleteBodyCheckIn(id);
-  toast('Check-in deleted');
-  refreshBodyPage();
-};
-window.bsToggleHistory = () => { _showAll = !_showAll; refreshBodyPage(); };
-
-window.bsSetGoal = () => {
-  const v = _num('bs-goal');
-  const lbs = v == null ? NaN : storeW(v);
-  if (!Number.isFinite(lbs) || lbs < 50 || lbs > 1000) return _bad('bs-goal', 'Enter a goal weight in ' + wUnit());
-  setGoalWeight(lbs);
-  cue('select');
-  refreshBodyPage();
-};
-window.bsClearGoal = () => { setGoalWeight(null); refreshBodyPage(); setTimeout(() => document.getElementById('bs-goal')?.focus(), 0); };
-
-window.bsSetRange = (r) => {
-  if (!RANGES.some((x) => x.id === r)) return;
-  state.settings.metricsRange = r; save(); refreshBodyPage();
-};
-window.bsPlot = (key) => {
-  if (!seriesFor(String(key))) return;
-  const cur = plotKeys();
-  state.settings.metricsPlot = [key, cur.compare === key ? '' : cur.compare];
-  save(); refreshBodyPage();
-  cue('select');
-};
-window.bsCompare = (key) => {
-  const cur = plotKeys();
-  state.settings.metricsPlot = [cur.primary, key && seriesFor(String(key)) ? key : ''];
-  save(); refreshBodyPage();
+window.weightGoalSave = (off = false) => {
+  const was = goalLbs(), v = numIn('wg'), lbs = off ? null : storeW(v);
+  if (!off && !(v != null && lbs >= 50 && lbs <= 1000)) return bad('wg', `Enter a weight in ${wUnit()}.`);
+  setGoalWeight(lbs); window.closeSheet('weight-goal'); cue('select'); refresh();
+  toast(off ? 'Goal removed' : 'Goal set', { type: off ? undefined : 'green', action: { label: 'Undo', fn: () => { setGoalWeight(was); refresh(); } } });
 };
 
-window.bsToggleAdd = () => {
-  _addOpen = !_addOpen; refreshBodyPage();
-  if (_addOpen) document.getElementById('bs-addform')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+// ── ONE THING FOLLOWED ───────────────────────────────────────────────────────
+let M = null;                                       // the sheet: { key, all }
+const HOME = { sleep: ['Sleep', 'sleep'], calories: ['Nutrition', 'nutrition'], protein: ['Nutrition', 'nutrition'], volume: ['Workouts', 'history'] };
+const beside = () => { const [k, c] = state.settings?.metricsPlot || []; return M && k === M.key && c && c !== k && seriesFor(String(c))?.points.length ? c : ''; };
+window.metricOpen = (key) => {
+  const s = seriesFor(String(key)); if (!s) return; M = { key: s.key, all: false };
+  const home = HOME[s.key], foot = s.custom ? `<button class="btn btn-fire btn-lg w100" onclick="metricValue('${s.custom}')">Log a value</button>`
+    : home ? `<button class="btn btn-secondary btn-lg w100" onclick="closeSheet('metric'); navigate('${home[1]}')">Open ${home[0]}</button>` : '<button class="btn btn-fire btn-lg w100" onclick="checkIn(null, true)">Log a measurement</button>';
+  sheet({ id: 'metric', title: esc(s.name), width: 560, body: '<div id="mt-body"></div>', foot, onClose: () => { M = null; } });
+  metricBody();
 };
-function _created(id) {
-  if (!id) return;
-  _addOpen = false;
-  state.settings.metricsPlot = [`c:${id}`, ''];
-  save();
-  refreshBodyPage();
-  toast(`✓ ${state.metricDefs[id].name} added — log your first value`, { type: 'green' });
-  setTimeout(() => { const el = document.getElementById('bs-mval'); el?.scrollIntoView({ behavior: 'smooth', block: 'center' }); el?.focus(); }, 50);
+function metricBody() {
+  const s = M && seriesFor(M.key), box = el('mt-body'); if (!s || !box) return;
+  const pts = inRange(s.points), ys = pts.map((p) => p.y), last = s.points.at(-1), d = s.decimals, cmp = beside(), others = seriesCatalog().filter((x) => x.key !== s.key && x.points.length);
+  const facts = pts.length > 1 ? [...(Object.hasOwn(HOME, s.key) ? [] : [[signed(ys.at(-1) - ys[0], d), 'Change', toneOf(ys.at(-1) - ys[0], s.dir, d)]]), [fmt(ys.reduce((a, b) => a + b, 0) / ys.length, d), 'Average'], [fmt(Math.min(...ys), d), 'Lowest'], [fmt(Math.max(...ys), d), 'Highest']] : [];
+  box.innerHTML = `${last ? `<div class="big-n">${fmt(last.y, d)}<small>${esc(s.unit)}</small></div><p class="dim fs14">${dayWord(localKey(last.x))}</p>` : `<p class="dim">Nothing yet. Log the first one, and after a few there is a line to look at.</p>`}
+  ${s.points.length > 1 ? `${rangeHTML('metricRange')}${pts.length ? `<div class="chart-wrap"><canvas id="mt-chart" role="img" aria-label="${esc(s.name)} over time"></canvas></div>` : '<p class="dim fs14">Nothing in this time. Try a longer one.</p>'}${facts.length ? factsHTML(facts) : ''}
+  ${others.length ? `<label class="pa-f bs-beside"><span>Compare with</span><select class="input" id="mt-with" onchange="metricBeside(this.value)"><option value="">Nothing</option>${others.map((o) => `<option value="${o.key}"${o.key === cmp ? ' selected' : ''}>${esc(o.name)}</option>`).join('')}</select></label>${cmp ? sideBySide(s, seriesFor(cmp)) : ''}` : ''}` : ''}
+  ${s.custom ? entriesHTML(s) : ''}`;
+  drawMetric();
 }
-window.bsAddPreset = (i) => {
-  const p = PRESETS[i];
-  if (!p || Object.values(state.metricDefs).some((d) => d.name.toLowerCase() === p.name.toLowerCase())) return;
-  _created(addMetricDef(p));
+const drawMetric = () => { if (M && el('mt-chart')) _drawSeries('mt-chart', M.key, beside()); };
+function sideBySide(a, b) {
+  const { n, r } = correlate(inRange(a.points), inRange(b.points)), x = r == null ? 0 : Math.abs(+r.toFixed(2));
+  return `<p class="fs14 bs-corr">${r == null ? `They share ${n} ${n === 1 ? 'day' : 'days'} in this time, and it takes five to compare them.` : `${x < 0.2 ? 'No clear link' : `${x >= 0.7 ? 'Strong' : x >= 0.4 ? 'Moderate' : 'Weak'} link: ${r > 0 ? 'they tend to rise together' : 'when one rises, the other tends to fall'}`}, over ${n} days (r = ${r.toFixed(2)}). That does not say one causes the other.`}</p>`;
+}
+function entriesHTML(s) {
+  const l = state.metricLog.filter((e) => e.metric === s.custom), some = M.all ? l : l.slice(0, 6);
+  return `${l.length ? `<h3 class="brief-h">Entries</h3><div class="dy-list">${some.map((e) => `<button class="ex-row" onclick="metricValue('${s.custom}', ${Number(e.id)})"><span class="ex-row-main"><span class="ex-row-name">${dayWord(localKey(parseWhen(e.date)))}</span></span><span class="ex-row-n"><b>${fmt(e.value, s.decimals)}</b><small>${esc(s.unit)}</small></span></button>`).join('')}${l.length > some.length ? `<button class="sec-link dy-other" onclick="metricAll()">Show all ${l.length}</button>` : ''}</div>` : ''}<button class="set-link pa-del" onclick="metricDrop('${s.custom}')">Stop following this</button>`;
+}
+window.metricAll = () => { if (M) { M.all = true; metricBody(); } };
+window.metricRange = (r) => { window.bodyRange(r); document.querySelector('#metric .bs-range .active')?.focus({ preventScroll: true }); };
+window.metricBeside = (k) => { if (!M) return; state.settings.metricsPlot = [M.key, k && seriesFor(String(k)) ? k : '']; save(); cue('select'); metricBody(); el('mt-with')?.focus({ preventScroll: true }); };
+const values = () => { const log = JSON.stringify(state.metricLog), defs = JSON.stringify(state.metricDefs); return () => { state.metricDefs = JSON.parse(defs); state.metricLog = JSON.parse(log); save(); refresh(); }; };
+
+let V = null;                                       // a value being written: { id, metric }
+window.metricValue = (metric, id = null) => {
+  const s = seriesFor(`c:${metric}`), e = state.metricLog.find((x) => x.id === id && x.metric === metric) || null; if (!s) return; V = { id: e?.id ?? null, metric };
+  sheet({ id: 'metric-one', title: e ? 'Edit this entry' : esc(s.name), width: 420, onClose: () => { V = null; }, body: `<div oninput="document.getElementById('ck-bad').textContent = ''"><div class="pa-form dy-pair"><label class="pa-f"><span>${esc(s.unit || 'Value')}</span><input class="input" id="mv" type="number" inputmode="decimal" step="any" value="${e ? Number(e.value) : ''}"></label>${dateIn('mv-day', e ? localKey(parseWhen(e.date)) : todayKey())}</div><p class="pa-bad" id="ck-bad" role="alert"></p></div>${e ? '<button class="set-link pa-del" onclick="metricValueSave(true)">Delete this entry</button>' : ''}`,
+    foot: '<button class="btn btn-fire btn-lg w100" onclick="metricValueSave()">Save</button>' });
+  el('mv').focus();
 };
-window.bsAddMetric = () => {
-  const name = (document.getElementById('bs-mname')?.value || '').trim();
-  if (!name) return _bad('bs-mname', 'Give the metric a name');
-  // Compare the name as it will be STORED: cleaning turns " into ″, so a raw
-  // comparison let the same name be created twice.
-  const key = cleanText(name, 40).toLowerCase();
-  if (Object.values(state.metricDefs).some((d) => d.name.toLowerCase() === key)) return _bad('bs-mname', 'You already track a metric with that name');
-  _created(addMetricDef({ name, unit: (document.getElementById('bs-munit')?.value || '').trim(),
-    dir: document.getElementById('bs-mdir')?.value || 'none', decimals: 1 }));
+window.metricValueSave = (off = false) => {
+  if (!V) return; const v = numIn('mv'), day = dayOf('mv-day'), was = state.metricLog.find((x) => x.id === V.id);
+  if (!off) { if (v == null || !(Math.abs(v) < 1e7)) return bad('mv', 'Enter a number.'); if (!day) return bad('mv-day', 'Pick a day up to today.'); }
+  const back = values(); if (was) deleteMetricEntry(was.id);
+  const good = off || addMetricEntry(V.metric, v, was && localKey(parseWhen(was.date)) === day ? was.date : stamp(day));
+  window.closeSheet('metric-one'); cue('select'); refresh();
+  toast(good === false ? 'Not saved: storage is full' : off ? 'Entry deleted' : was ? 'Entry changed' : 'Logged', { type: good === false ? 'danger' : off ? undefined : 'green', action: { label: 'Undo', fn: back } });
 };
-window.bsLogMetric = (id) => {
-  const v = _num('bs-mval');
-  if (v == null || !Number.isFinite(v) || Math.abs(v) >= 1e7) return _bad('bs-mval', 'Enter a number');
-  const date = _dateFrom('bs-mdate');
-  if (!date) return _bad('bs-mdate', 'Pick a valid date');
-  if (date === 'future') return _bad('bs-mdate', 'That date is in the future');
-  const ok = addMetricEntry(id, v, date);
-  cue('select');
-  toast(ok ? '✓ Logged' : '⚠ Not saved', { type: ok ? 'green' : 'danger' });
-  refreshBodyPage();
-  setTimeout(() => document.getElementById('bs-mval')?.focus(), 0);
-};
-window.bsDeleteMetricEntry = (id) => { deleteMetricEntry(id); refreshBodyPage(); };
-window.bsDeleteMetric = async (id) => {
-  const d = state.metricDefs[id];
-  if (!d) return;
+window.metricDrop = async (id) => {
+  const d = Object.hasOwn(state.metricDefs, id) && state.metricDefs[id]; if (!d) return;
   const n = state.metricLog.filter((e) => e.metric === id).length;
-  if (!await sure(`Delete “${d.name}”${n ? ` and its ${n} logged value${n === 1 ? '' : 's'}` : ''}? This can’t be undone.`)) return;
-  deleteMetricDef(id);
-  state.settings.metricsPlot = ['weight', ''];
-  save();
-  refreshBodyPage();
+  if (n && !await sure(`Stop following ${esc(d.name)}? Its ${n} ${n === 1 ? 'entry is' : 'entries are'} deleted too.`, 'Delete')) return;
+  const back = values(); deleteMetricDef(id); window.closeSheet('metric'); cue('select'); refresh(); toast(`${d.name} removed`, { action: { label: 'Undo', fn: back } });
+};
+
+// ── SOMETHING NEW TO FOLLOW ──────────────────────────────────────────────────
+const taken = (name) => Object.values(state.metricDefs).some((d) => d.name.toLowerCase() === cleanText(name, 40).toLowerCase());
+window.metricNew = () => sheet({ id: 'metric-new', title: 'Follow something', width: 480, body: `
+  <button class="ex-row" onclick="closeSheet('metric-new'); checkIn(null, true)"><span class="ex-row-main"><span class="ex-row-name">Body measurements</span><span class="ex-row-sub">Body fat, chest, waist, hips, arms, thigh, neck</span></span></button>
+  ${PRESETS.map((p, i) => (taken(p.name) ? '' : `<button class="ex-row" onclick="metricPreset(${i})"><span class="ex-row-main"><span class="ex-row-name">${p.name}</span></span><span class="ex-row-n">${p.unit}</span></button>`)).join('')}
+  <details class="dy-more"><summary>Something else</summary><div oninput="document.getElementById('ck-bad').textContent = ''"><label class="pa-f"><span>Name</span><input class="input" id="mn" maxlength="40" placeholder="Grip strength" autocomplete="off"></label><div class="pa-form dy-pair bs-own"><label class="pa-f"><span>Unit</span><input class="input" id="mn-unit" maxlength="12" placeholder="kg" autocapitalize="off" autocomplete="off"></label><label class="pa-f"><span>Better when it is</span><select class="input" id="mn-dir"><option value="up">Higher</option><option value="down">Lower</option><option value="none">Neither</option></select></label></div><p class="pa-bad" id="ck-bad" role="alert"></p><button class="btn btn-secondary btn-lg w100" onclick="metricOwn()">Add it</button></div></details>` });
+const made = (id) => { if (!id) return; window.closeSheet('metric-new'); cue('select'); refresh(); window.metricOpen(`c:${id}`); window.metricValue(id); };
+window.metricPreset = (i) => { const p = PRESETS[i]; if (p && !taken(p.name)) made(addMetricDef(p)); };
+window.metricOwn = () => {
+  const name = el('mn').value.trim(); if (!cleanText(name, 40).trim()) return bad('mn', 'Give it a name.');
+  if (taken(name)) return bad('mn', 'You already follow something with that name.');
+  made(addMetricDef({ name, unit: el('mn-unit').value.trim(), dir: el('mn-dir').value, decimals: 1 }));
 };

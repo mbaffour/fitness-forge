@@ -18,6 +18,14 @@ const COLORS = Object.defineProperties({}, {
 
 const chartInstances = new Map();
 
+// Chart.js arrives after the page does; a chart asked for before that is drawn when it lands.
+const _waiting = new Map();
+function chartLater(fn, args) {
+  if (!_waiting.size) document.querySelector('script[src*="chart.umd"]')?.addEventListener('load', () => { const l = [..._waiting.values()]; _waiting.clear(); l.forEach((f) => f()); }, { once: true });
+  _waiting.set(args[0], () => fn(...args));
+  return null;
+}
+
 function destroyIfExists(canvasId) {
   if (chartInstances.has(canvasId)) {
     chartInstances.get(canvasId).destroy();
@@ -232,7 +240,7 @@ function withAlpha(c, a) {
 //   kind 'goal'  — dashed horizontal reference
 export function initMetricChart(canvasId, { datasets = [], xMin, xMax } = {}) {
   ensureDefaults();
-  if (!window.Chart) return null;
+  if (!window.Chart) return chartLater(initMetricChart, arguments);
   destroyIfExists(canvasId);
   const canvas = document.getElementById(canvasId);
   if (!canvas) return null;
@@ -289,7 +297,7 @@ export function initMetricChart(canvasId, { datasets = [], xMin, xMax } = {}) {
 // labels/data prepared by analytics.js in the user's display unit.
 export function initVolumeBarChart(canvasId, labels, data, unitLabel = 'lbs') {
   ensureDefaults();
-  if (!window.Chart) return;
+  if (!window.Chart) return chartLater(initVolumeBarChart, arguments);
   destroyIfExists(canvasId);
   const canvas = document.getElementById(canvasId);
   if (!canvas) return;
@@ -314,7 +322,7 @@ export function initVolumeBarChart(canvasId, labels, data, unitLabel = 'lbs') {
 // null where nothing was logged, so a gap stays a gap.
 export function initDailyChart(canvasId, days, { fmt, tick, note, goal = null, color = 'fire' }) {
   ensureDefaults();
-  if (!window.Chart) return;
+  if (!window.Chart) return chartLater(initDailyChart, arguments);
   destroyIfExists(canvasId);
   const canvas = document.getElementById(canvasId); if (!canvas) return;
   const data = days.map((d) => d.v), goals = days.map((d) => d.goal ?? goal), now = data.findLastIndex((v) => v != null);
@@ -334,7 +342,7 @@ export function initDailyChart(canvasId, days, { fmt, tick, note, goal = null, c
 // `weeks` from byWeek() in engine/past.js; `toUnit` turns metres into `unit`.
 export function initDistanceChart(canvasId, weeks, { toUnit, unit }) {
   ensureDefaults();
-  if (!window.Chart) return;
+  if (!window.Chart) return chartLater(initDistanceChart, arguments);
   destroyIfExists(canvasId);
   const canvas = document.getElementById(canvasId);
   if (!canvas) return;
@@ -353,7 +361,7 @@ export function initDistanceChart(canvasId, weeks, { toUnit, unit }) {
 // ── WEEKLY WORKOUT FREQUENCY BAR CHART ──
 export function initWeeklyFrequencyChart(canvasId, sessions) {
   ensureDefaults();
-  if (!window.Chart) return;
+  if (!window.Chart) return chartLater(initWeeklyFrequencyChart, arguments);
   destroyIfExists(canvasId);
   const canvas = document.getElementById(canvasId);
   if (!canvas) return;
@@ -397,7 +405,7 @@ export function initWeeklyFrequencyChart(canvasId, sessions) {
 // ── ANALYTICS 4-IN-1 TREND CHART ──
 export function initAnalyticsTrendChart(canvasId, { labels, sleepScores, rpeValues, nutritionPcts, fastingPcts }) {
   ensureDefaults();
-  if (!window.Chart) return;
+  if (!window.Chart) return chartLater(initAnalyticsTrendChart, arguments);
   destroyIfExists(canvasId);
   const canvas = document.getElementById(canvasId);
   if (!canvas) return;
@@ -472,7 +480,7 @@ export function toggleChartSeries(canvasId, datasetIndex) {
 // Something measured along a route: pace, speed or height by distance.
 export function initRouteChart(canvasId, labels, data, { color = 'fire', reverse = false, fmt, tick, rest, note }) {
   ensureDefaults();
-  if (!window.Chart) return;
+  if (!window.Chart) return chartLater(initRouteChart, arguments);
   destroyIfExists(canvasId);
   const canvas = document.getElementById(canvasId); if (!canvas) return;
   const lo = Math.min(...data), hi = Math.max(...data), pad = Math.max((hi - lo) * 0.15, hi * 0.01);

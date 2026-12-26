@@ -937,3 +937,13 @@ export function getCalisthenicsExercises(level) {
     )
     .map(([id,ex]) => ({ id, ...ex }));
 }
+
+// ── THE WRITTEN STEPS ────────────────────────────────────────────────────────
+// Four fifths of the library's size, and read only on an exercise's own page, so
+// they come once the app is up. Steps written for this app are never replaced.
+let _cues = null, _cuesIn = false;
+export const cuesMissing = (id) => !_cuesIn && EXERCISES[id]?.source === 'free-exercise-db' && !EXERCISES[id].cues?.length;
+export const loadCues = () => (_cues ||= import('./exercises-library-cues.js').then(({ LIBRARY_CUES }) => {
+  for (const [id, cues] of Object.entries(LIBRARY_CUES)) { const ex = EXERCISES[id]; if (ex?.source === 'free-exercise-db' && !ex.cues?.length) ex.cues = cues; }
+  return (_cuesIn = true);
+}).catch(() => { _cues = null; return false; }));          // offline on a first visit: asked for again

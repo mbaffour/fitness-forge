@@ -320,7 +320,7 @@ export function showExerciseModal(ex) {
 
   const overlay = document.createElement('div');
   overlay.className = 'modal-overlay';
-  overlay.id = 'ex-modal';
+  overlay.id = 'ex-modal'; overlay.dataset.ex = ex.id || '';
 
   overlay.innerHTML = `
 <div class="modal" onclick="event.stopPropagation()">

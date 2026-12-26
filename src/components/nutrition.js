@@ -5,7 +5,7 @@
 //   from what this person has logged before; there is no food database here.
 // ═══════════════════════════════════════════
 
-import { state, nutritionDay, addFoodEntry, removeFoodEntry, updateFoodEntry, logWater, localDateStr, save, burnNow, burnFormula, burnRead, burnOffer, setBurn, burnLater, toDisplayWeight, weightUnitLabel } from '../store.js';
+import { state, nutritionDay, addFoodEntry, addFoodEntries, removeFoodEntry, saveMeal, deleteMeal, updateFoodEntry, logWater, localDateStr, save, burnNow, burnFormula, burnRead, burnOffer, setBurn, burnLater, toDisplayWeight, weightUnitLabel } from '../store.js';
 import { initDailyChart } from './charts.js';
 import { pageHeader, sheet, toast, icon, dayWord } from './ui.js';
 import { cue } from './feedback.js';
@@ -14,7 +14,7 @@ const esc = (v) => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').
 const MEALS = ['Breakfast', 'Lunch', 'Dinner', 'Snack', 'Pre-Workout', 'Post-Workout'];
 const mealWord = (m) => ({ 'Pre-Workout': 'Before training', 'Post-Workout': 'After training', Snack: 'Snacks' })[m] || m;
 const KEYS = ['calories', 'protein', 'carbs', 'fat'], GLASSES = 8;
-const num = (v, dp = 0) => (Number(v) || 0).toLocaleString('en-US', { maximumFractionDigits: dp });
+const FMT = [0, 1].map((dp) => new Intl.NumberFormat('en-US', { maximumFractionDigits: dp })), num = (v, dp = 0) => FMT[dp].format(Number(v) || 0);
 const refresh = () => window.refreshCurrentPage?.();
 const today = () => localDateStr();
 const shift = (d, n) => { const x = new Date(`${d}T12:00`); x.setDate(x.getDate() + n); return localDateStr(x); };
@@ -86,10 +86,13 @@ const waterHTML = (d) => `<section class="card nu-water"><div><h2>Water</h2><p>$
 const macroText = (e) => [['protein', 'protein'], ['carbs', 'carbs'], ['fat', 'fat']].filter(([k]) => Number(e[k]) > 0).map(([k, l]) => `${num(e[k])} g ${l}`).join(' · ');
 const sum = (l, k) => l.reduce((a, e) => a + (Number(e[k]) || 0), 0);
 function mealsHTML(d) {
-  if (!d.entries.length) return `<section class="card empty-next"><p>${d.calories > 0 ? 'Only the totals were kept for this day.' : `Nothing logged ${day() === today() ? 'yet today' : 'on this day'}. Log a food once and it is one tap the next time.`}</p></section>`;
+  if (!d.entries.length) {
+    const was = nutritionDay(shift(day(), -1)).entries, n = was.length;
+    return `<section class="card empty-next"><p>${d.calories > 0 ? 'Only the totals were kept for this day.' : `Nothing logged ${day() === today() ? 'yet today' : 'on this day'}. ${n > 1 ? `${day() === today() ? 'Yesterday' : 'The day before'} had ${n} foods, ${num(sum(was, 'calories'))} kcal.` : 'Log a food once and it is one tap the next time.'}`}</p>${n > 1 && !(d.calories > 0) ? `<button class="btn btn-secondary" onclick="dayCopy('${shift(day(), -1)}', '${day()}')">Copy ${day() === today() ? 'yesterday' : 'the day before'}</button>` : ''}</section>`;
+  }
   const by = new Map(MEALS.map((m) => [m, []]));
   for (const e of [...d.entries].reverse()) { const m = e.meal || 'Snack'; if (!by.has(m)) by.set(m, []); by.get(m).push(e); }
-  return [...by].filter(([, l]) => l.length).map(([m, l]) => `<section class="card list-card dy-list nu-meal"><div class="card-head"><h2>${esc(mealWord(m))}</h2><span>${num(sum(l, 'calories'))} kcal</span></div>${l.map((e) => `<button class="ex-row" onclick="foodEdit(${e.id})"><span class="ex-row-main"><span class="ex-row-name">${esc(e.name || 'Food item')}</span>${macroText(e) ? `<span class="ex-row-sub">${macroText(e)}</span>` : ''}</span><span class="ex-row-n"><b>${num(e.calories)}</b></span></button>`).join('')}</section>`).join('');
+  return [...by].filter(([, l]) => l.length).map(([m, l]) => `<section class="card list-card dy-list nu-meal"><div class="card-head"><h2>${esc(mealWord(m))}</h2><span>${num(sum(l, 'calories'))} kcal</span></div>${l.map((e) => `<button class="ex-row" onclick="foodEdit(${e.id})"><span class="ex-row-main"><span class="ex-row-name">${esc(e.name || 'Food item')}</span>${macroText(e) ? `<span class="ex-row-sub">${macroText(e)}</span>` : ''}</span><span class="ex-row-n"><b>${num(e.calories)}</b></span></button>`).join('')}${l.length > 1 && !mealLike(l) ? `<button class="sec-link nu-keep" onclick="mealKeep(${Number(l[0].id)})">Save as a meal</button>` : ''}</section>`).join('') + (day() === today() ? '' : `<button class="btn btn-secondary btn-lg w100" onclick="dayCopy('${day()}', '${today()}')">Copy this day to today</button>`);
 }
 
 // Two weeks up to today, one thing at a time.
@@ -157,16 +160,21 @@ function drawList() {
   const box = el('fd-list'); if (!box || !F) return;
   const q = plain(F.q);
   if (q) {
-    const w = q.split(' '), hits = _list.filter((f) => w.every((x) => f.key.includes(x))).sort((a, b) => b.key.startsWith(q) - a.key.startsWith(q) || b.usual - a.usual);
-    box.innerHTML = `${hits.slice(0, 40).map(pickHTML).join('')}<button class="ex-row fd-row" onclick="foodNew(true)"><span class="ex-row-main"><span class="ex-row-name">New food: ${esc(F.q.trim())}</span><span class="ex-row-sub">${hits.length ? 'Not one of these' : 'You have not logged this before'}</span></span><span class="fd-add" aria-hidden="true">+</span></button>`;
+    const w = q.split(' '), meals = byMeal().filter((m) => w.every((x) => plain(m.name).includes(x))), hits = _list.filter((f) => w.every((x) => f.key.includes(x))).sort((a, b) => b.key.startsWith(q) - a.key.startsWith(q) || b.usual - a.usual);
+    box.innerHTML = `${meals.map(mealRow).join('')}${hits.slice(0, 40).map(pickHTML).join('')}<button class="ex-row fd-row" onclick="foodNew(true)"><span class="ex-row-main"><span class="ex-row-name">New food: ${esc(F.q.trim())}</span><span class="ex-row-sub">${hits.length ? 'Not one of these' : 'You have not logged this before'}</span></span><span class="fd-add" aria-hidden="true">+</span></button>`;
     return;
   }
   const usual = _list.filter((f) => f.usual > 0).sort((a, b) => b.usual - a.usual).slice(0, 8), rest = _list.filter((f) => !usual.includes(f)), copy = before(), has = nutritionDay(day()).entries.some((e) => (e.meal || 'Snack') === F.meal);
-  const same = copy.length && !has ? `<button class="ex-row fd-row" onclick="foodSame()"><span class="ex-row-main"><span class="ex-row-name">Same as ${day() === today() ? 'yesterday' : 'the day before'}</span><span class="ex-row-sub">${num(sum(copy, 'calories'))} kcal · ${esc([...copy].reverse().map((e) => e.name).join(', '))}</span></span><span class="fd-add" aria-hidden="true">+</span></button>` : '';
+  const same = copy.length && !has && !mealLike(copy) ? `<button class="ex-row fd-row" onclick="foodSame()"><span class="ex-row-main"><span class="ex-row-name">Same as ${day() === today() ? 'yesterday' : 'the day before'}</span><span class="ex-row-sub">${num(sum(copy, 'calories'))} kcal · ${esc([...copy].reverse().map((e) => e.name).join(', '))}</span></span><span class="fd-add" aria-hidden="true">+</span></button>` : '';
   const more = rest.slice(0, 40);
-  box.innerHTML = `${same}${usual.length ? `<h3 class="brief-h">${F.meal === 'Snack' ? 'Usual snacks' : ['Breakfast', 'Lunch', 'Dinner'].includes(F.meal) ? `Usual for ${F.meal.toLowerCase()}` : `Usual ${small(mealWord(F.meal)).toLowerCase()}`}</h3>${usual.map(pickHTML).join('')}` : ''}
+  const kept = byMeal(), few = kept.slice(0, 4);
+  box.innerHTML = `${same}${few.length ? `<div class="fd-h"><h3 class="brief-h">Your meals</h3><button class="sec-link" onclick="mealList()">${kept.length > few.length ? `All ${kept.length}` : 'Edit'}</button></div>${few.map(mealRow).join('')}` : ''}${usual.length ? `<h3 class="brief-h">${F.meal === 'Snack' ? 'Usual snacks' : ['Breakfast', 'Lunch', 'Dinner'].includes(F.meal) ? `Usual for ${F.meal.toLowerCase()}` : `Usual ${small(mealWord(F.meal)).toLowerCase()}`}</h3>${usual.map(pickHTML).join('')}` : ''}
     ${more.length ? `<h3 class="brief-h">${usual.length ? 'Everything else, newest first' : 'Logged before'}</h3>${more.map(pickHTML).join('')}` : ''}${rest.length > more.length ? `<p class="dim fs13">Search for the other ${rest.length - more.length}.</p>` : ''}`;
 }
+// Meals that were saved, the ones for this time of day first.
+const byMeal = () => [...state.meals].sort((a, b) => (b.meal === F.meal) - (a.meal === F.meal));
+const foodsOf = (l) => l.map((e) => e.name).join(', ');
+const mealRow = (m) => { const n = F.did[`meal ${m.id}`]; return `<button class="ex-row fd-row" onclick="mealAdd(${m.id})" aria-label="Add ${esc(m.name)}, ${num(sum(m.items, 'calories') * F.x)} kcal"><span class="ex-row-main"><span class="ex-row-name">${esc(m.name)}</span><span class="ex-row-sub">${num(sum(m.items, 'calories') * F.x)} kcal · ${esc(foodsOf(m.items))}</span></span><span class="fd-add${n ? ' is-on' : ''}" aria-hidden="true">${n ? (n > 1 ? `✓ ${n}` : '✓') : '+'}</span></button>`; };
 window.foodFind = (q) => { if (!F) return; F.q = String(q).slice(0, 60); drawList(); };
 window.foodMeal = (m) => { if (!F) return; F.meal = m; _list = foodsFrom(state.nutritionLog, m); drawList(); };
 window.foodDay = (d) => { if (!F || !/^\d{4}-\d{2}-\d{2}$/.test(d) || d < '1990-01-01') return; _day = d >= today() ? null : d; el('fd-day').value = day(); refresh(); drawList(); };
@@ -187,8 +195,51 @@ window.foodAdd = (i) => {
 };
 window.foodSame = () => {
   if (!F) return; const l = before(); if (!l.length) return;
-  kept([...l].reverse().map((e) => addFoodEntry({ ...e, meal: F.meal }, day()).id), `${mealWord(F.meal)} added, ${l.length} ${l.length === 1 ? 'food' : 'foods'}`);
+  kept(addFoodEntries([...l].reverse().map((e) => ({ ...e, meal: F.meal })), day()).map((e) => e.id), `${mealWord(F.meal)} added, ${l.length} ${l.length === 1 ? 'food' : 'foods'}`);
 };
+
+window.mealAdd = (id) => {
+  const m = F && state.meals.find((x) => x.id === id); if (!m) return;
+  const key = `meal ${id}`, ids = addFoodEntries(m.items.map((f) => ({ ...times(f, F.x), meal: F.meal })), day()).map((e) => e.id), at = el('food').querySelector('.modal-body'), y = at.scrollTop;
+  F.did[key] = (F.did[key] || 0) + 1; if (F.x !== 1) window.foodX(1);
+  kept(ids, `${m.name} added, ${ids.length} ${ids.length === 1 ? 'food' : 'foods'}`, key);
+  at.scrollTop = y; el('fd-list').querySelector(`[onclick="mealAdd(${id})"]`)?.focus({ preventScroll: true });
+};
+// A whole day again, each food at its own meal.
+window.dayCopy = (from, to) => {
+  const l = nutritionDay(from).entries; if (!l.length) return;
+  const had = nutritionDay(to).entries.length, items = addFoodEntries([...l].reverse(), to), on = day(); if (to !== on) _day = to === today() ? null : to;
+  cue('select'); refresh(); window.scrollTo(0, 0);
+  toast(`${items.length} foods copied${to === today() ? ' to today' : ''}${had ? ', beside what was there' : ''}`, { type: 'green', action: { label: 'Undo', fn: () => { items.forEach((e) => removeFoodEntry(e.id, to)); _day = on === today() ? null : on; refresh(); } } });
+};
+
+// ── MEALS, SAVED ────────────────────────────────────────────────────────────
+// The same foods, whatever their order: already kept, so it is not offered again.
+const sig = (l) => l.map((e) => `${plain(e.name)} ${Math.round(e.calories)}`).sort().join('|');
+const mealLike = (l) => state.meals.some((m) => sig(m.items) === sig(l));
+let K = null;   // the meal in the sheet: { id, meal, items }
+function mealSheet(name) {
+  sheet({ id: 'meal-one', title: K.id ? 'Edit meal' : 'Save as a meal', width: 480, onClose: () => { K = null; }, body: `<label class="pa-f"><span>Name</span><input class="input" id="ml-name" maxlength="60" value="${esc(name)}" autocomplete="off" oninput="document.getElementById('fd-bad').textContent = ''"></label><p class="pa-bad" id="fd-bad" role="alert"></p><div id="ml-items"></div>${K.id ? '<button class="set-link pa-del" onclick="mealDelete()">Delete this meal</button>' : '<p class="dim fs14">It goes to the top when you log food, and adds everything in one tap.</p>'}`,
+    foot: '<button class="btn btn-fire btn-lg w100" onclick="mealSave()">Save</button>' });
+  mealItems();
+}
+const mealItems = () => { el('ml-items').innerHTML = K.items.map((e, i) => `<div class="log-row"><span class="ex-row-main"><span class="ex-row-name">${esc(e.name)}</span><span class="ex-row-sub">${num(e.calories)} kcal${macroText(e) ? ` · ${macroText(e)}` : ''}</span></span>${K.items.length > 1 ? `<button class="bs-x" aria-label="Leave out ${esc(e.name)}" onclick="mealOut(${i})">✕</button>` : ''}</div>`).join(''); };
+window.mealKeep = (id) => {
+  const one = nutritionDay(day()).entries.find((e) => e.id === id); if (!one) return;
+  const m = one.meal || 'Snack', items = nutritionDay(day()).entries.filter((e) => (e.meal || 'Snack') === m).reverse(); if (!items.length) return;
+  K = { id: null, meal: m, items: items.map((e) => ({ ...e })) }; mealSheet(items.map((e) => e.name.split(/,| and | with /)[0]).slice(0, 2).map((x, i) => (i ? x[0].toLowerCase() + x.slice(1) : x)).join(' and ').slice(0, 60)); el('ml-name').select?.();
+};
+window.mealEdit = (id) => { const m = state.meals.find((x) => x.id === id); if (!m) return; K = { id, meal: m.meal, items: m.items.map((e) => ({ ...e })) }; mealSheet(m.name); };
+window.mealOut = (i) => { if (!K || K.items.length < 2) return; K.items.splice(i, 1); cue('select'); mealItems(); };
+const mealsAgain = () => { refresh(); drawList(); if (el('meals')) el('ml-list').innerHTML = mealListHTML(); };
+window.mealSave = () => {
+  const name = K && el('ml-name').value.trim(); if (K && !plain(name)) { el('fd-bad').textContent = 'Give it a name.'; el('ml-name').focus(); return cue('error'); } if (!K) return;
+  const was = K.id, undo = saveMeal({ ...K, name }); window.closeSheet('meal-one'); cue('select'); mealsAgain();
+  toast(was ? 'Meal changed' : `${name} saved`, { type: 'green', action: { label: 'Undo', fn: () => { undo?.(); mealsAgain(); } } });
+};
+window.mealDelete = () => { if (!K?.id) return; const undo = deleteMeal(K.id); window.closeSheet('meal-one'); cue('select'); if (!state.meals.length) window.closeSheet('meals'); mealsAgain(); toast('Meal deleted', { action: { label: 'Undo', fn: () => { undo(); mealsAgain(); } } }); };
+const mealListHTML = () => state.meals.map((m) => `<button class="ex-row" onclick="mealEdit(${m.id})"><span class="ex-row-main"><span class="ex-row-name">${esc(m.name)}</span><span class="ex-row-sub">${esc(foodsOf(m.items))}</span></span><span class="ex-row-n">${num(sum(m.items, 'calories'))} kcal</span></button>`).join('');
+window.mealList = () => sheet({ id: 'meals', title: 'Your meals', width: 480, body: `<div id="ml-list">${mealListHTML()}</div>`, foot: '<button class="btn btn-secondary btn-lg w100" onclick="closeSheet(\'meals\')">Done</button>' });
 
 // ── A FOOD, WRITTEN ─────────────────────────────────────────────────────────
 const cell = (id, label, v, max) => `<label class="pa-f"><span>${label}</span><input class="input" id="${id}" type="number" inputmode="decimal" min="0" max="${max}" step="any" value="${v ? Number(v) : ''}"></label>`;
