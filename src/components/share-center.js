@@ -15,7 +15,9 @@ import { summary, trainingWeek, weekOf, enabled, TIERS, _internals } from '../en
 import { estimateOneRepMax, carriesOwnWeight } from '../engine/overload.js';
 import { strength, bandOf } from '../engine/muscle-progress.js';
 import { markers } from '../engine/coach.js';
-import { paintFigure } from './analytics.js';
+import { paintFigure, shapeOf, shapeMode, filmWeeks, weekName, whenData, pushPullData } from './analytics.js';
+import { chartOf, drawChart, shapeConfig } from './charts.js';
+import { PARTS, tilt } from '../engine/graphs.js';
 import { openPicture, previewPicture, shade, heading, numbers, drawFacts, factsHeight, workoutSpec, bestSet } from './photo-share.js';
 import { reviewSpec } from './review.js';
 import { routeSpec } from './run-tracker.js';
@@ -155,6 +157,87 @@ export function calendarSpec() {
       }); } };
 }
 
+// ── GRAPHS ──────────────────────────────────────────────────────────────────
+// Any chart in the app, as it is now on the page: the same one drawn larger,
+// with its numbers underneath and as a spreadsheet. A body measurement keeps its
+// figures to itself until it is told to show them.
+const plain = (h) => String(h ?? '').replace(/<[^>]*>/g, '').trim(), num1 = (v, dec = 1) => (+v).toLocaleString('en-US', { maximumFractionDigits: dec });
+const isoDay = (v) => (typeof v === 'string' ? v : localDateStr(new Date(v)));
+function chartSpec(id) {
+  const c = chartOf(id), cfg = c?.$cfg; if (!cfg) return null;
+  const o = cfg.options.plugins.readout, own = !!o.own, cv = c.canvas, box_ = cv.closest('.card, .rt-charts, .sheet'), head = cv.closest('.sheet')?.querySelector('.modal-title') || (cv.closest('.rt-charts') ? [...box_.querySelectorAll('h3')].findLast((h) => h.compareDocumentPosition(cv) & 4) : box_?.querySelector('h2'));
+  const sets = cfg.data.datasets.map((d, k) => ({ d, k })).filter(({ d, k }) => c.isDatasetVisible(k) && d.data.length), main = sets.filter(({ d }) => !d._ref && d._kind !== 'goal').map((x) => x.d), radar = cfg.type === 'radar';
+  let title = plain(head?.textContent) || plain(cv.getAttribute('aria-label')) || 'My graph'; if (main.length === 1 && main[0].label && !radar && id === 'an-weeks') title = `${main[0].label} by week`;
+  const days = o.time ? main.flatMap((d) => d.data.map((q) => q.x)) : (o.keys || []).filter((k) => !Number.isNaN(Date.parse(isoDay(k)))).map((k) => new Date(/^\d{4}-\d\d-\d\d$/.test(k) ? `${k}T12:00` : k).getTime());
+  const sub = radar ? plain(o.note) : days.length ? `${short(Math.min(...days))} to ${short(Math.max(...days))}` : plain(o.note);
+  const say = (d, v) => (o.fmt ? plain(o.fmt(v)) : `${num1(v, d._dec ?? o.dec ?? 0)}${d._unit ? ` ${d._unit}` : o.unit || ''}`);
+  const stats = (p) => {
+    if (radar) { const l = main[0].data.map((v, i) => [cfg.data.labels[i], v]).sort((a, b) => b[1] - a[1]); return [[l[0][0], plain(o.fmt(l[0][1]))], [l.at(-1)[0], plain(o.fmt(l.at(-1)[1]))]]; }
+    if (o.time) return main.filter((d) => d._kind !== 'raw').slice(0, 3).map((d) => { const a = d.data[0].y, b = d.data.at(-1).y, x = b - a; return p.o.numbers || !own ? [`${d.label}, latest`, num1(b, d._dec), d._unit] : [`${d.label}, change`, `${x > 0 ? '+' : x < 0 ? '−' : ''}${num1(Math.abs(x), d._dec)}`, d._unit]; });
+    if (main.length > 1) return main.slice(0, 4).map((d) => [d.label, String(num1(d.data.findLast((v) => v != null) ?? 0))]);
+    const d = main[0], l = d.data.filter((v) => v != null), fin = o.partial ? l.slice(0, -1) : l, use = fin.length ? fin : l; if (!use.length) return [];
+    return [['Average', say(d, use.reduce((a, v) => a + v, 0) / use.length)], o.low ? ['Fastest', say(d, Math.min(...l))] : ['Highest', say(d, Math.max(...l))]].map(([a, t]) => { const m = t.match(/^([\d.,:]+)\s+(.+)$/); return m ? [a, m[1], m[2]] : [a, t]; });
+  };
+  const rows = () => {
+    const name = (d) => `${d.label || title}${d._unit || o.unit ? ` (${(d._unit || o.unit).trim()})` : ''}`;
+    if (o.time) { const l = sets.map((x) => x.d).filter((d) => d._kind !== 'goal'), at = new Map(); l.forEach((d, i) => d.data.forEach((q) => { const k = isoDay(q.x); if (!at.has(k)) at.set(k, Array(l.length).fill('')); at.get(k)[i] = Math.round(q.y * 100) / 100; })); return [['Date', ...l.map(name)], ...[...at].sort((a, b) => (a[0] < b[0] ? -1 : 1)).map(([k, v]) => [k, ...v])]; }
+    const l = sets.map((x) => x.d).filter((d) => !d._mark && !(d._ref && !radar)); return [[radar ? 'Muscle' : days.length ? (o.partial ? 'Week from' : 'Date') : 'At', ...l.map(name)], ...cfg.data.labels.map((x, i) => [o.keys?.[i] != null ? (radar ? o.keys[i] : isoDay(o.keys[i])) : x, ...l.map((d) => (d.data[i] == null ? '' : Math.round(d.data[i] * 100) / 100))])];
+  };
+  return { name: (title.toLowerCase().match(/[a-z0-9]+/g) || ['graph']).slice(0, 5).join('-'), title: 'Share this graph', opts: { numbers: !own }, checks: () => (own ? [['numbers', 'Show the numbers, not only the change']] : []), sticker: () => (radar ? 1180 : 900), rows,
+    draw: (p) => card(p, { title, sub, stats: stats(p), all: 0.52 }, (r) => { const key = main.length > 1 || (radar && sets.some((x) => x.d.borderDash)) ? 56 : 0; if (key) keyLine(p, r, radar ? sets.filter((x) => !x.d._mark).map((x) => x.d) : main); drawChart(p, { ...r, y: r.y + key, h: r.h - key }, cfg, { numbers: p.o.numbers }); }) };
+}
+// Which line is which.
+function keyLine(p, r, sets) {
+  let x = r.x; const room = r.w / sets.length - 24;
+  for (const d of sets) { p.ctx.fillStyle = Array.isArray(d.backgroundColor) ? p.fire : d.borderColor || p.fire; p.ctx.beginPath(); p.ctx.arc(x + 10, r.y + 14, 10, 0, 7); p.ctx.fill(); x += 34 + p.text(d.label.split(',')[0], x + 32, r.y + 26, { px: 32, min: 24, color: p.ink2, max: room }) + 36; }
+}
+window.chartOut = (id) => { cue('select'); let s = null; try { s = id === 'an-radar' ? shapeSpec(shapeMode()) : chartSpec(id); } catch (e) { console.warn('[forge] graph', e); } open(s); };
+
+export function shapeSpec(first) {
+  const made = { strength: shapeOf('strength'), sets: shapeOf('sets') }, can = ['strength', 'sets'].filter((k) => made[k]?.o.labels.length >= 3 && made[k].o.now.some((v) => v > 0)); if (!can.length || !window.Chart) return null;
+  return { name: 'shape', title: 'Share your shape', opts: { of: can.includes(first) ? first : can[0] }, groups: () => (can.length > 1 ? [{ label: 'Show', k: 'of', items: [['strength', 'Strength'], ['sets', 'Sets this week']] }] : []), sticker: () => 1180, rows: () => [['Muscle', ...can.map((k) => (k === 'strength' ? 'Strength score' : 'Sets this week'))], ...made[can[0]].rows.map((m) => [m.label, ...can.map((k) => { const x = made[k].rows.find((q) => q.id === m.id); return x ? x.score ?? x.done : ''; })])],
+    draw: (p) => { const { o, s } = made[p.o.of], cfg = shapeConfig(o), str = p.o.of === 'strength';
+      card(p, { title: str ? 'My strength, muscle by muscle' : 'My week, muscle by muscle', sub: str ? 'For my weight, age and sex. The ring is an intermediate lifter' : 'The ring is enough for the week', stats: str ? [['Score', String(s.overall)], ...(s.change ? [['Four weeks', `${s.change > 0 ? '+' : '−'}${Math.abs(s.change)}`]] : [])] : [['Muscles there', String(o.still), `of ${o.labels.length}`]] }, (r) => {
+        const l = cfg.data.datasets.filter((d) => !d._mark), k = l.length > 1 ? 56 : 0; if (k) keyLine(p, r, l); drawChart(p, { ...r, y: r.y + k, h: r.h - k }, cfg);
+      }); } };
+}
+// One small body a week, or this one front and back.
+export function filmSpec() {
+  const l = filmWeeks(26), full = l.filter((w) => w.sets); if (!full.length) return null; const last = full.at(-1), most = full.reduce((a, w) => (w.sets > a.sets ? w : a));
+  const many = full.length > 2;
+  return { name: 'weeks', title: 'Share your weeks', opts: { style: many ? 'all' : 'one' }, groups: () => (many ? [{ label: 'Show', k: 'style', items: [['all', 'Every week'], ['one', last === l.at(-1) ? 'This week' : 'Last week trained']] }] : []), sticker: () => 1180, rows: () => { const ids = [...new Set(l.flatMap((w) => Object.keys(w.done)))]; return [['Week from', 'Sets', ...ids.map((id) => id.replace('_', ' '))], ...l.map((w) => [w.key, w.sets, ...ids.map((id) => Math.round((w.done[id] || 0) * 2) / 2)])]; },
+    draw: (p) => { const one = p.o.style === 'one', { ctx } = p;
+      card(p, { title: one ? weekName(last.key, last === l.at(-1)) : `${l.length} weeks of training`, sub: one ? 'The brighter, the more sets' : `Since ${short(`${l[0].key}T12:00`)}`, stats: one ? [['Sets', String(last.sets)]] : [['Sets in all', l.reduce((a, w) => a + w.sets, 0).toLocaleString('en-US')], ['Most in a week', String(most.sets)]], all: 0.5 }, (r) => {
+        const lit = (w) => Object.fromEntries(Object.entries(w.lit).map(([k, v]) => [k, 0.3 + v * 0.7])), ask = { ink: p.ink, color: p.fire, body: p.hasPhoto ? 1.7 : 1 }, ratio = 638 / 1266;
+        if (one) { const h = Math.min(r.h - 10, (r.w - 60) / 2 / ratio), w = h * ratio, x0 = r.x + (r.w - w * 2 - 60) / 2; [['Front', x0], ['Back', x0 + w + 60]].forEach(([s, x]) => paintFigure(ctx, s, x, r.y + (r.h - h) / 2, h, { ...ask, lit: lit(last) })); return; }
+        const shape = (cols) => { const rows = Math.ceil(l.length / cols), h = Math.min((r.h - 40 * rows) / rows, ((r.w - 14 * (cols - 1)) / cols) / ratio); return { cols, rows, h }; }, { cols, rows, h } = Array.from({ length: Math.min(13, l.length) }, (_, i) => shape(i + 1)).sort((a, b) => b.h - a.h)[0], w = h * ratio, gx = cols > 1 ? Math.min(60, (r.w - w * cols) / (cols - 1)) : 0, x0 = r.x + (r.w - w * cols - gx * (cols - 1)) / 2, y0 = r.y + (r.h - (h + 40) * rows) / 2;
+        l.forEach((k, i) => { const x = x0 + (i % cols) * (w + gx), y = y0 + Math.floor(i / cols) * (h + 40); paintFigure(ctx, 'Front', x, y, h, { ...ask, lit: lit(k) }); const d = new Date(`${k.key}T12:00`); if (!i || d.getDate() <= 7) p.text(d.toLocaleDateString('en-US', { month: 'short' }), x + w / 2, y + h + 26, { px: 24, align: 'center', color: p.ink2 }); });
+      }); } };
+}
+export function whenSpec() {
+  const w = whenData(); if (!w) return null;
+  return { name: 'when', title: 'Share when you train', opts: {}, sticker: () => 1000, text: () => `${w.say}.`, rows: () => [['', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'], ...w.grid.map((r, i) => [`${PARTS[i][0]}, ${PARTS[i][1]}`, ...r])],
+    draw: (p) => { const [a, b] = w.say.split(', and '); card(p, { title: a, sub: b ? `${b}` : `${plural(w.n, 'workout')} and runs`, stats: [['Counted', String(w.n)], ['Busiest day', String(Math.max(...w.days))]], all: 0.5 }, (r) => {
+      const x0 = r.x + 190, cw = (r.w - 190) / 7, ch = Math.min(cw * 1.25, (r.h - 60) / 5), y0 = r.y + (r.h - ch * 5 - 50) / 2 + 50, big = Math.min(cw, ch) * 0.46;
+      ['M', 'T', 'W', 'T', 'F', 'S', 'S'].forEach((d, i) => p.text(d, x0 + cw * (i + 0.5), y0 - 20, { px: 32, align: 'center', color: p.ink2 }));
+      w.grid.forEach((row, i) => { p.text(PARTS[i][0], r.x, y0 + ch * (i + 0.5) + 11, { px: 32, color: p.ink2, max: 180 }); row.forEach((n, k) => p.alpha(n ? 1 : 0.16, () => { p.ctx.fillStyle = n ? p.fire : p.ink; p.ctx.beginPath(); p.ctx.arc(x0 + cw * (k + 0.5), y0 + ch * (i + 0.5), n ? big * (0.28 + 0.72 * Math.sqrt(n / w.top)) : 7, 0, 7); p.ctx.fill(); })); });
+    }); } };
+}
+export function balanceSpec() {
+  const d = pushPullData(), halves = [['Upper body', d.upper], ['Lower body', d.lower]].filter(([, x]) => x.push + x.pull); if (!halves.length) return null;
+  const css = getComputedStyle(document.documentElement), tok = (k) => css.getPropertyValue(k).trim();
+  return { name: 'balance', title: 'Share your balance', opts: {}, sticker: () => (halves.length > 1 ? 1080 : 760), rows: () => [['', 'Push sets', 'Pull sets'], ...halves.map(([l, x]) => [l, x.push, x.pull])],
+    draw: (p) => card(p, { title: 'Push and pull', sub: 'Hard sets, last 28 days', stats: [['Push', String(d.upper.push + d.lower.push)], ['Pull', String(d.upper.pull + d.lower.pull)]], all: 0.5 }, (r) => {
+      const each = r.h / halves.length, { ctx } = p;
+      halves.forEach(([label, x], i) => { const cx = r.x + r.w / 2, half = r.w * 0.36, cy = r.y + each * i + each * 0.7, most = Math.max(x.push, x.pull, 1), size = (n) => Math.min(each * 0.24, 92) * (0.35 + 0.65 * Math.sqrt(n / most)), a = tilt(x.pull, x.push) * Math.PI / 180;
+        p.text(label, r.x, r.y + each * i + 34, { px: 34, w: 600 });
+        p.alpha(0.3, () => { ctx.fillStyle = p.ink; ctx.beginPath(); ctx.moveTo(cx, cy + 6); ctx.lineTo(cx + 44, cy + each * 0.22); ctx.lineTo(cx - 44, cy + each * 0.22); ctx.closePath(); ctx.fill(); });
+        ctx.save(); ctx.translate(cx, cy); ctx.rotate(a); ctx.fillStyle = p.ink; ctx.beginPath(); ctx.roundRect(-half - 60, -6, half * 2 + 120, 12, 6); ctx.fill();
+        [[-half, x.pull, tok('--steel') || p.ink, 'pull'], [half, x.push, tok('--ember') || p.fire, 'push']].forEach(([dx, n, c]) => { const s = size(n); ctx.fillStyle = c; ctx.beginPath(); ctx.arc(dx, -6 - s, s, 0, 7); ctx.fill(); }); ctx.restore();
+        [[-1, x.pull, 'pull'], [1, x.push, 'push']].forEach(([k, n, w]) => p.text(`${n} ${w}`, cx + k * half * Math.cos(a), cy + k * half * Math.sin(a) + 58, { px: 36, w: 600, align: 'center', max: 260 })); });
+    }) };
+}
+
 // ── A GOAL, BODYWEIGHT, RANK, MEDALS ────────────────────────────────────────
 export function goalSpec() {
   const c = state.coach, g = c && coachGoal(c.goal), plan = c && (state.myPlans || []).find((x) => x.id === c.planId); if (!g || !plan) return null;
@@ -225,6 +308,10 @@ const THINGS = {
   month: ['Over time', 'The month', () => reviewSpec(month())],
   year: ['Over time', 'The year', () => reviewSpec(String(new Date().getFullYear()))],
   calendar: ['Over time', 'Calendar', () => calendarSpec()],
+  shape: ['Graphs', 'Your shape', () => shapeSpec()],
+  film: ['Graphs', 'Muscles by week', () => filmSpec()],
+  when: ['Graphs', 'When you train', () => whenSpec()],
+  balance: ['Graphs', 'Push and pull', () => balanceSpec()],
   journey: ['Over time', 'The long walk', () => journeySpec()],
   heat: ['Over time', 'Everywhere I have been', () => ((state.cardioLog || []).some(routeOf) ? routeSpec('heat') : null)],
   weight: ['Over time', 'Weight trend', () => weightSpec()],

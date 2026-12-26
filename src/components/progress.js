@@ -11,7 +11,8 @@ import { liftTrends, liftLog } from '../engine/lifts.js';
 import { setTargets, weekSets } from '../engine/muscle-progress.js';
 import { weeklyGoal } from '../engine/gamify.js';
 import { regionOf } from '../data/exercises.js';
-import { initWeeklyFrequencyChart } from './charts.js';
+import { initWeeksChart, outBtn } from './charts.js';
+import { byWeek, bestOf } from '../engine/graphs.js';
 import { setsText, perHand } from './session-view.js';
 import { exThumbHTML } from './modal.js';
 import { pageHeader, sheet, toast } from './ui.js';
@@ -48,7 +49,7 @@ export function renderProgress() {
   const spans = SPANS.filter(([, , d], i) => !i || (d ? age > SPANS[i - 1][2] : age > 91)); if (!spans.some(([k]) => k === _span)) _span = '3m';
   const days = SPANS.find(([k]) => k === _span)[2], all = liftTrends(state.sessions, { from: days ? Date.now() - days * D : 0 });
   const live = all.filter((t) => Date.now() - t.last < 6 * WK), old = all.filter((t) => !live.includes(t)), up = live.filter((t) => moved(t) > 0), stuck = live.filter((t) => t.stuck && !easedAt(t.id)).slice(0, 3), n = _all ? live.length : Math.min(8, live.length);
-  setTimeout(() => { if (document.getElementById('weekly-freq-chart')) initWeeklyFrequencyChart('weekly-freq-chart', state.sessions); const g = document.querySelector('#page-progress .hm-wrap'); if (g) g.scrollLeft = g.scrollWidth; }, 0);
+  setTimeout(() => { if (document.getElementById('weekly-freq-chart')) { const w = byWeek({}, 12).map((x) => ({ ...x, n: (state.sessions || []).filter((s) => { const t = Date.parse(s?.date); return t >= x.from && t < x.to; }).length })); initWeeksChart('weekly-freq-chart', { keys: w.map((x) => x.key), data: w.map((x) => x.n), unit: 'workouts', one: 'workout', goal: weeklyGoal(), best: bestOf(w.map((x) => x.n)), change: '', name: 'Workouts' }); } const g = document.querySelector('#page-progress .hm-wrap'); if (g) g.scrollLeft = g.scrollWidth; }, 0);
   return `${pageHeader('Progress', { sub: 'Whether your lifts are going up' })}
 ${spans.length > 1 ? `<div class="seg pr-span" role="group" aria-label="Over how long">${spans.map(([k, l]) => `<button class="seg-btn${k === _span ? ' active' : ''}" aria-pressed="${k === _span}" onclick="progSpan('${k}')">${l}</button>`).join('')}</div>` : ''}
 ${live.length ? `<section class="card"><div class="big-n">${up.length}<small>of ${plural(live.length, 'lift')}</small></div><div class="big-sub">${up.length ? `going up${days && age > days ? ` over ${{ 91: 'three months', 182: 'six months', 365: 'a year' }[days]}` : ' since you started'}` : 'going up so far'}</div></section>
@@ -102,6 +103,6 @@ function heatmapHTML(age) {
     if (i % 7 === 0) { const m = d.getMonth(); months += `<span>${m !== last && d.getDate() <= 7 ? d.toLocaleDateString('en-US', { month: 'short' }) : ''}</span>`; last = m; }
     cells += `<span class="hm-cell${c ? ` l${Math.min(3, c)}` : ''}${k > key ? ' future' : ''}${k === key ? ' today' : ''}"></span>`;
   }
-  return `<section class="card"><div class="card-head"><h2>Days you trained</h2><span>${on} in ${weeks === 53 ? 'a year' : `${weeks} weeks`}</span></div>
+  return `<section class="card"><div class="card-head"><h2>Days you trained</h2><span>${on} in ${weeks === 53 ? 'a year' : `${weeks} weeks`}</span>${on >= 5 ? outBtn("shareOpen('calendar')", 'this calendar') : ''}</div>
   <div class="hm-wrap" role="img" aria-label="${plural(on, 'active day')} in the last ${weeks} weeks" tabindex="0"><div class="hm-flex"><div class="hm-dows"><span>M</span><span></span><span>W</span><span></span><span>F</span><span></span><span></span></div><div><div class="hm-grid">${cells}</div><div class="hm-months" style="--w:${weeks}">${months}</div></div></div></div></section>`;
 }

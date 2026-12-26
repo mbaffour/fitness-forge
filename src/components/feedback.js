@@ -263,6 +263,7 @@ const HAPTICS = {
   deal:       [10],
   roll:       [8, 60, 8, 50, 12, 70, 18],
   select:     [8],
+  notch:      [5],                              // a finger passing a bar: felt, never heard
   warmup:     [12],
   error:      [70, 40, 70],
   start:      [50, 40, 50, 40, 140],

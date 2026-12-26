@@ -373,7 +373,7 @@ function _drawSeries(canvasId, primaryKey, compareKey, { range = true } = {}) {
     const cp = C ? pick(compareKey === 'weight' ? trendOf(C.points) : C.points) : [];
     if (cp.length) datasets.push({ label: C.name, points: cp, color: _compareColor(), kind: 'line', axis: 'y2', unit: C.unit, decimals: C.decimals });
   }
-  initMetricChart(canvasId, { datasets, xMin, xMax });
+  initMetricChart(canvasId, { datasets, xMin, xMax, own: true });
 }
 
 // The compared series must not wear the primary's colour. Some themes alias

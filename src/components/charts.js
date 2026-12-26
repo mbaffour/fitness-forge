@@ -16,6 +16,9 @@ const COLORS = Object.defineProperties({}, {
   border: tok('--border', '#26262a'), bg: tok('--bg-2', '#17171a'), bg2: tok('--bg-3', '#212125'), text2: tok('--text-2', '#a6a6af'), text3: tok('--text-3', '#85858f'),
 });
 
+import { icon } from './ui.js';
+import { cue } from './feedback.js';
+
 const chartInstances = new Map();
 
 // Chart.js arrives after the page does; a chart asked for before that is drawn when it lands.
@@ -25,6 +28,15 @@ function chartLater(fn, args) {
   _waiting.set(args[0], () => fn(...args));
   return null;
 }
+
+// Every chart is made here, and keeps what it was made from, so the same one can
+// be drawn again, larger, for a picture.
+function make(canvasId, canvas, cfg) {
+  const chart = new Chart(canvas, cfg);
+  chart.$cfg = cfg; chartInstances.set(canvasId, chart);
+  return chart;
+}
+export const chartOf = (canvasId) => { const c = chartInstances.get(canvasId); return c?.canvas?.isConnected ? c : null; };
 
 function destroyIfExists(canvasId) {
   if (chartInstances.has(canvasId)) {
@@ -52,8 +64,8 @@ function applyGlobalDefaults() {
   Chart.defaults.scale.border.display = false;
   if (!Chart.registry.plugins.items.readout) Chart.register(readoutPlugin);
   // Bars grow in one after another, quickly; nothing moves for people who ask for that.
-  Object.assign(Chart.defaults.animation, { duration: still() ? 0 : 480, easing: 'easeOutQuart',
-    delay: (c) => (!still() && c.type === 'data' && !c.chart.$grown ? Math.min(c.dataIndex * 18, 260) : 0),
+  Object.assign(Chart.defaults.animation, { duration: still() ? 0 : 560, easing: 'easeOutBack',
+    delay: (c) => (!still() && c.type === 'data' && c.chart.config.type === 'bar' && !c.chart.$grown ? Math.min(c.dataIndex * 26, 380) : 0),
     onComplete: (c) => { c.chart.$grown = true; } });
   Chart.defaults.elements.bar.borderRadius = 6;
   Chart.defaults.elements.bar.borderSkipped = 'start';
@@ -70,6 +82,9 @@ function applyGlobalDefaults() {
   Chart.defaults.plugins.tooltip.bodyColor         = bodyColor;
   Chart.defaults.plugins.tooltip.padding           = 10;
 }
+
+// Beside every chart, and on the cards that draw their own.
+export const outBtn = (onclick, what) => `<button type="button" class="chart-out" aria-label="Share or save ${what}" onclick="${onclick}">${icon('upload')}</button>`;
 
 // ── READ-OUT ─────────────────────────────────────────────────────────────────
 // The number belongs where it can be read. A tooltip sits under the thumb that
@@ -125,13 +140,15 @@ const readoutPlugin = {
     chart.$readAt = `${idx}${live}`;
     chart.$read.innerHTML = readoutHTML(chart, idx, live);
     chart.$read.classList.toggle('is-live', live);
+    if (live && chart.$touch) cue('notch');
+    o.at?.(live ? idx : null);
   },
   afterInit(chart, a, o) {
     if (!o.on) return;
     const wrap = chart.canvas.parentElement;
-    let el = wrap.previousElementSibling;
-    if (!el?.classList.contains('chart-read')) { el = document.createElement('div'); el.className = 'chart-read'; wrap.before(el); }
-    chart.$read = el;
+    let top = wrap.previousElementSibling;
+    if (!top?.classList.contains('chart-top')) { top = document.createElement('div'); top.className = 'chart-top'; top.innerHTML = `<div class="chart-read"></div>${outBtn(`chartOut('${chart.canvas.id}')`, 'this graph')}`; wrap.before(top); }
+    chart.$read = top.firstElementChild;
     // After a touch the browser sends a pretend mouse in and straight out again,
     // which would blank the reading at once. A touch holds it, and it goes back
     // a moment after the finger lifts.
@@ -156,6 +173,11 @@ const readoutPlugin = {
       chart.$at = x; readoutPlugin._set(chart, x); chart.draw();
       return;
     }
+    if (chart.config.type === 'radar') {
+      const r = chart.scales.r, n = chart.data.labels.length, i = event.type === 'mouseout' ? null : ((Math.round((Math.atan2(event.x - r.xCenter, r.yCenter - event.y) / (2 * Math.PI)) * n) % n) + n) % n;
+      if (i !== chart.$at) { chart.$at = i; readoutPlugin._set(chart, i); chart.draw(); }
+      return;
+    }
     const hit = event.type === 'mouseout' || !inChartArea ? [] : chart.getElementsAtEventForMode(event, 'index', { intersect: false, axis: chart.options.indexAxis === 'y' ? 'y' : 'x' }, false);
     const i = hit.length ? hit[0].index : null;
     if (i === chart.$at) return;
@@ -165,7 +187,17 @@ const readoutPlugin = {
   },
   // The rest of the chart steps back, so the column being read stands out.
   afterDatasetsDraw(chart, a, o) {
+    if (o.best >= 0) {
+      const b = chart.getDatasetMeta(0).data[o.best], k = o.k || 1, { ctx } = chart;
+      if (b) { ctx.save(); ctx.fillStyle = COLORS.ember; ctx.font = `${13 * k}px Archivo, system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic'; ctx.fillText('★', b.x, b.y - 5 * k); ctx.restore(); }
+    }
     if (!o.on || chart.$at == null) return;
+    if (chart.config.type === 'radar') {
+      const { ctx } = chart, r = chart.scales.r, e = chart.getDatasetMeta(0).data[chart.$at], end = r.getPointPosition(chart.$at, r.drawingArea); if (!e) return;
+      ctx.save(); ctx.strokeStyle = COLORS.text3; ctx.lineWidth = 1; ctx.setLineDash([3, 4]); ctx.beginPath(); ctx.moveTo(r.xCenter, r.yCenter); ctx.lineTo(end.x, end.y); ctx.stroke(); ctx.setLineDash([]);
+      ctx.beginPath(); ctx.arc(e.x, e.y, 6, 0, 7); ctx.fillStyle = COLORS.fire; ctx.fill(); ctx.lineWidth = 3; ctx.strokeStyle = COLORS.bg; ctx.stroke(); ctx.restore();
+      return;
+    }
     const el = o.time ? { x: chart.scales.x.getPixelForValue(chart.$at) } : chart.getDatasetMeta(0).data[chart.$at];
     if (!el) return;
     const { ctx, chartArea: r } = chart, flat = chart.options.indexAxis === 'y';
@@ -190,18 +222,6 @@ const readoutPlugin = {
     ctx.restore();
   },
 };
-// Under a line: its own colour, fading out before the axis.
-const areaFill = (color, a = 0.24) => (c) => {
-  const r = c.chart.chartArea;
-  if (!r) return 'transparent';
-  const g = c.chart.ctx.createLinearGradient(0, r.top, 0, r.bottom);
-  g.addColorStop(0, withAlpha(color, a)); g.addColorStop(1, withAlpha(color, 0));
-  return g;
-};
-// Only the newest point is marked; the rest is the line.
-const lastDot = (c) => (c.dataIndex === c.dataset.data.length - 1 ? 4.5 : 0);
-const lineLook = (color, data) => ({ data, borderColor: color, backgroundColor: areaFill(color), pointBackgroundColor: color, pointBorderColor: COLORS.bg, pointBorderWidth: 2,
-  pointRadius: lastDot, pointHoverRadius: 0, borderWidth: 2.5, cubicInterpolationMode: 'monotone', fill: true, spanGaps: true });
 // Now in full colour, before in the same colour, quieter.
 const nowBars = (color, n) => Array.from({ length: n }, (_, i) => (i === n - 1 ? color : withAlpha(color, 0.42)));
 const read = (o) => ({ readout: { on: true, ...o }, tooltip: { enabled: false }, legend: { display: false } });
@@ -238,7 +258,7 @@ function withAlpha(c, a) {
 //   kind 'trend' — solid smoothed line
 //   kind 'line'  — plain line with points
 //   kind 'goal'  — dashed horizontal reference
-export function initMetricChart(canvasId, { datasets = [], xMin, xMax } = {}) {
+export function initMetricChart(canvasId, { datasets = [], xMin, xMax, own = false } = {}) {
   ensureDefaults();
   if (!window.Chart) return chartLater(initMetricChart, arguments);
   destroyIfExists(canvasId);
@@ -276,7 +296,7 @@ export function initMetricChart(canvasId, { datasets = [], xMin, xMax } = {}) {
   if (ds.some((d) => d.yAxisID === 'y2')) {
     scales.y2 = { position: 'right', grid: { drawOnChartArea: false }, ticks: { maxTicksLimit: 6, callback: tick('y2') } };
   }
-  const chart = new Chart(canvas, {
+  const chart = make(canvasId, canvas, {
     type: 'line',
     data: { datasets: ds },
     options: {
@@ -285,36 +305,64 @@ export function initMetricChart(canvasId, { datasets = [], xMin, xMax } = {}) {
       parsing: false,
       normalized: true,
       animation: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? false : { duration: 250 },
-      plugins: read({ time: true }),
+      plugins: read({ time: true, own }),
       scales,
     },
   });
-  chartInstances.set(canvasId, chart);
   return chart;
 }
 
-// ── WEEKLY TRAINING-VOLUME BAR CHART (v3.4) ──
-// labels/data prepared by analytics.js in the user's display unit.
-export function initVolumeBarChart(canvasId, labels, data, unitLabel = 'lbs') {
+// ── A BAR A WEEK ──
+// Finished weeks quiet, this one in full colour, the best one starred, the
+// person's own goal dashed where there is one. `at(i)` hears which bar is under
+// the finger (null when it lifts), so a page can say more about it.
+export function initWeeksChart(canvasId, { keys, data, unit = '', one, dec = 0, best = -1, goal = null, tick, at, change = 'up', name = '' }) {
   ensureDefaults();
-  if (!window.Chart) return chartLater(initVolumeBarChart, arguments);
-  destroyIfExists(canvasId);
-  const canvas = document.getElementById(canvasId);
-  if (!canvas) return;
-  const fire = cssVar('--fire') || COLORS.fire;
-  const chart = new Chart(canvas, {
+  if (!window.Chart) return chartLater(initWeeksChart, arguments);
+  const canvas = document.getElementById(canvasId); if (!canvas) return;
+  const labels = keys.map(dayLabel), n = data.length, was = chartInstances.get(canvasId);
+  const colors = nowBars(COLORS.fire, n); if (best >= 0 && best < n - 1) colors[best] = withAlpha(COLORS.fire, 0.72);
+  const cfg = {
     type: 'bar',
-    data: { labels, datasets: [{ data, backgroundColor: nowBars(fire, data.length), maxBarThickness: 42 }] },
+    data: { labels, datasets: [{ label: name, data, backgroundColor: colors, maxBarThickness: 42, borderRadius: n > 30 ? 3 : 8 },
+      ...(goal ? [{ _ref: true, label: 'Goal', type: 'line', data: Array(n).fill(goal), borderColor: COLORS.text3, borderWidth: 1.5, borderDash: [4, 4], pointRadius: 0, pointHoverRadius: 0, fill: false }] : [])] },
     options: {
       responsive: true, maintainAspectRatio: false,
-      plugins: read({ unit: ` ${unitLabel}`, noun: 'week', change: 'up', partial: true, title: (i) => (i === labels.length - 1 ? 'This week so far' : `Week of ${labels[i]}`) }),
-      scales: {
-        x: { grid: { display: false } },
-        y: { grid: { color: cssVar('--border') || COLORS.border }, ticks: { callback: v => v >= 1000 ? (v/1000) + 'k' : v } },
-      },
+      plugins: read({ unit: unit && ` ${unit}`, one: one && ` ${one}`, dec, noun: 'week', change, partial: true, best, at, keys, title: (i) => `${i === n - 1 ? 'This week so far' : `Week of ${labels[i]}`}${i === best ? ' · your best' : ''}` }),
+      scales: { x: { grid: { display: false }, ticks: { maxTicksLimit: 6 } }, y: { grid: { color: COLORS.border }, beginAtZero: true, grace: best >= 0 ? '12%' : 0, ticks: { maxTicksLimit: 5, precision: 0, callback: tick || ((v) => (v >= 1000 ? `${+(v / 1000).toFixed(1)}k` : v)) } } },
     },
-  });
-  chartInstances.set(canvasId, chart);
+  };
+  // Another measure of the same weeks: the bars move to it, instead of starting again.
+  if (was?.canvas === canvas && was.data.labels.length === n) { was.$cfg = cfg; was.$at = null; was.data = cfg.data; was.options = cfg.options; was.update(); return; }
+  destroyIfExists(canvasId); make(canvasId, canvas, cfg);
+}
+
+// ── A SHAPE ──
+// One spoke a muscle. `now` is filled, `was` is the dashed outline behind it and
+// `mark` the ring to reach. `say(i)` is the line for the spoke being touched.
+export function shapeConfig({ labels, now, was = null, mark, max, still: rest, note, fmt, say, name = 'Now', wasName = 'Before', keys }) {
+  ensureDefaults();
+  const line = (o) => ({ pointRadius: 0, pointHoverRadius: 0, fill: false, ...o });
+  return {
+    type: 'radar',
+    data: { labels, datasets: [
+      { label: name, data: now, borderColor: COLORS.fire, backgroundColor: withAlpha(COLORS.fire, 0.28), borderWidth: 2.5, pointBackgroundColor: COLORS.fire, pointRadius: 3, pointBorderWidth: 0, pointHoverRadius: 3, fill: true, borderJoinStyle: 'round' },
+      ...(was ? [line({ _ref: true, label: wasName, data: was, borderColor: COLORS.steel, borderWidth: 1.5, borderDash: [4, 4] })] : []),
+      line({ _ref: true, _mark: true, label: 'Mark', data: labels.map(() => mark), borderColor: COLORS.text3, borderWidth: 1.5 }),
+    ] },
+    options: { responsive: true, maintainAspectRatio: false, layout: { padding: 0 },
+      plugins: read({ fmt, still: rest, note, title: say, keys }),
+      scales: { r: { min: 0, max, ticks: { display: false, stepSize: max / 4 }, grid: { color: COLORS.border, circular: false }, angleLines: { color: COLORS.border }, pointLabels: { color: COLORS.text2, font: { size: 12 }, padding: 6 } } } },
+  };
+}
+export function initShapeChart(canvasId, o) {
+  if (!window.Chart) return chartLater(initShapeChart, arguments);
+  const canvas = document.getElementById(canvasId); if (!canvas) return;
+  const cfg = shapeConfig(o), was = chartInstances.get(canvasId);
+  if (was?.canvas === canvas && was.data.labels.join() === cfg.data.labels.join() && was.data.datasets.length === cfg.data.datasets.length) {
+    was.$cfg = cfg; was.$at = null; cfg.data.datasets.forEach((d, i) => Object.assign(was.data.datasets[i], d)); was.options = cfg.options; was.update(); return;
+  }
+  destroyIfExists(canvasId); make(canvasId, canvas, cfg);
 }
 
 // ── DAILY BARS ──
@@ -326,16 +374,16 @@ export function initDailyChart(canvasId, days, { fmt, tick, note, goal = null, c
   destroyIfExists(canvasId);
   const canvas = document.getElementById(canvasId); if (!canvas) return;
   const data = days.map((d) => d.v), goals = days.map((d) => d.goal ?? goal), now = data.findLastIndex((v) => v != null);
-  chartInstances.set(canvasId, new Chart(canvas, {
+  make(canvasId, canvas, {
     type: 'bar',
     data: { labels: days.map((d) => dayLabel(d.date)), datasets: [
       { data, backgroundColor: data.map((_, i) => (i === now ? COLORS[color] : withAlpha(COLORS[color], 0.42))), maxBarThickness: 34 },
       ...(goals.some(Boolean) ? [{ _ref: true, type: 'line', data: goals, borderColor: COLORS.text3, borderWidth: 1.5, borderDash: [4, 4], pointRadius: 0, pointHoverRadius: 0, fill: false, spanGaps: true }] : []),
     ] },
     options: { responsive: true, maintainAspectRatio: false,
-      plugins: read({ fmt: (v) => (v == null ? 'Nothing logged' : fmt(v)), still: data[now], note }),
+      plugins: read({ fmt: (v) => (v == null ? 'Nothing logged' : fmt(v)), still: data[now], note, keys: days.map((d) => d.date) }),
       scales: { x: { grid: { display: false } }, y: { grid: { color: COLORS.border }, beginAtZero: true, ticks: { maxTicksLimit: 5, callback: tick } } } },
-  }));
+  });
 }
 
 // ── DISTANCE BY WEEK ──
@@ -347,59 +395,15 @@ export function initDistanceChart(canvasId, weeks, { toUnit, unit }) {
   const canvas = document.getElementById(canvasId);
   if (!canvas) return;
   const labels = weeks.map((w) => dayLabel(new Date(w.t))), n = weeks.length;
-  chartInstances.set(canvasId, new Chart(canvas, {
+  make(canvasId, canvas, {
     type: 'bar',
     data: { labels, datasets: [{ label: `Distance (${unit})`, data: weeks.map((w) => Math.round(toUnit(w.distM) * 10) / 10), backgroundColor: nowBars(COLORS.fire, n) }] },
     options: {
       responsive: true, maintainAspectRatio: false,
-      plugins: read({ unit: ` ${unit}`, dec: 1, change: 'up', noun: 'week', partial: true, title: (i) => (i === n - 1 ? 'This week so far' : `Week of ${labels[i]}`) }),
+      plugins: read({ unit: ` ${unit}`, dec: 1, change: 'up', noun: 'week', partial: true, keys: weeks.map((w) => new Date(w.t)), title: (i) => (i === n - 1 ? 'This week so far' : `Week of ${labels[i]}`) }),
       scales: { x: { grid: { display: false } }, y: { grid: { color: COLORS.border }, beginAtZero: true, ticks: { maxTicksLimit: 5, callback: (v) => `${v} ${unit}` } } },
     },
-  }));
-}
-
-// ── WEEKLY WORKOUT FREQUENCY BAR CHART ──
-export function initWeeklyFrequencyChart(canvasId, sessions) {
-  ensureDefaults();
-  if (!window.Chart) return chartLater(initWeeklyFrequencyChart, arguments);
-  destroyIfExists(canvasId);
-  const canvas = document.getElementById(canvasId);
-  if (!canvas) return;
-
-  const now = new Date();
-  const weeks = Array.from({ length: 12 }, (_, i) => {
-    const start = new Date(now);
-    start.setDate(now.getDate() - (now.getDay() + 6) % 7 - (11 - i) * 7);
-    start.setHours(0, 0, 0, 0);
-    const end = new Date(start);
-    end.setDate(start.getDate() + 7);
-    return { start, end, count: 0 };
   });
-
-  sessions.forEach(s => {
-    const d = new Date(s.date);
-    for (const w of weeks) {
-      if (d >= w.start && d < w.end) { w.count++; break; }
-    }
-  });
-
-  const labels = weeks.map((w) => dayLabel(w.start));
-  const counts = weeks.map(w => w.count);
-  const colors = nowBars(COLORS.fire, counts.length);
-
-  const chart = new Chart(canvas, {
-    type: 'bar',
-    data: { labels, datasets: [{ label: 'Sessions', data: counts, backgroundColor: colors, borderRadius: 4 }] },
-    options: {
-      responsive: true, maintainAspectRatio: false,
-      plugins: read({ unit: ' workouts', one: ' workout', title: (n) => (n === 11 ? 'This week so far' : `Week of ${labels[n]}`) }),
-      scales: {
-        x: { grid: { display: false } },
-        y: { grid: { color: COLORS.border }, beginAtZero: true, ticks: { stepSize: 1 } },
-      },
-    },
-  });
-  chartInstances.set(canvasId, chart);
 }
 
 // ── ANALYTICS 4-IN-1 TREND CHART ──
@@ -410,13 +414,13 @@ export function initAnalyticsTrendChart(canvasId, { labels, sleepScores, rpeValu
   const canvas = document.getElementById(canvasId);
   if (!canvas) return;
 
-  const chart = new Chart(canvas, {
+  make(canvasId, canvas, {
     type: 'line',
     data: {
       labels,
       datasets: [
         {
-          label: 'Sleep Score',
+          label: 'Sleep',
           data: sleepScores,
           borderColor: COLORS.steel,
           backgroundColor: 'transparent',
@@ -425,7 +429,7 @@ export function initAnalyticsTrendChart(canvasId, { labels, sleepScores, rpeValu
           spanGaps: true,
         },
         {
-          label: 'RPE×10',
+          label: 'Effort',
           data: rpeValues,
           borderColor: COLORS.fire,
           backgroundColor: 'transparent',
@@ -434,7 +438,7 @@ export function initAnalyticsTrendChart(canvasId, { labels, sleepScores, rpeValu
           spanGaps: true,
         },
         {
-          label: 'Nutrition %',
+          label: 'Food',
           data: nutritionPcts,
           borderColor: COLORS.green,
           backgroundColor: 'transparent',
@@ -443,7 +447,7 @@ export function initAnalyticsTrendChart(canvasId, { labels, sleepScores, rpeValu
           spanGaps: true,
         },
         {
-          label: 'Fasting %',
+          label: 'Fasting',
           data: fastingPcts,
           borderColor: COLORS.ember,
           backgroundColor: 'transparent',
@@ -463,7 +467,6 @@ export function initAnalyticsTrendChart(canvasId, { labels, sleepScores, rpeValu
       },
     },
   });
-  chartInstances.set(canvasId, chart);
 }
 
 // ── TOGGLE CHART SERIES ──
@@ -484,12 +487,31 @@ export function initRouteChart(canvasId, labels, data, { color = 'fire', reverse
   destroyIfExists(canvasId);
   const canvas = document.getElementById(canvasId); if (!canvas) return;
   const lo = Math.min(...data), hi = Math.max(...data), pad = Math.max((hi - lo) * 0.15, hi * 0.01);
-  chartInstances.set(canvasId, new Chart(canvas, {
+  make(canvasId, canvas, {
     type: 'line',
     data: { labels, datasets: [{ data, borderColor: COLORS[color], backgroundColor: `${COLORS[color]}22`, borderWidth: 2, pointRadius: 0, pointHoverRadius: 4, tension: 0.35, fill: 'start' }] },
     options: { responsive: true, maintainAspectRatio: false, interaction: { mode: 'index', intersect: false },
-      plugins: read({ fmt, still: rest, note }),
+      plugins: read({ fmt, still: rest, note, low: reverse }),
       scales: { x: { grid: { display: false }, ticks: { maxTicksLimit: 5, maxRotation: 0 } }, y: { reverse, min: lo - pad, max: hi + pad, grid: { color: COLORS.border }, ticks: { maxTicksLimit: 4, callback: tick } } } },
-  }));
+  });
 }
 
+// ── THE SAME CHART, FOR A PICTURE ───────────────────────────────────────────
+// Drawn again at the size of the picture, with its type, lines and bars to
+// match, in the colours the picture uses (over a photo the ink is light).
+const rgb = (c) => withAlpha(c, 1).match(/\d+(?:\.\d+)?/g)?.slice(0, 3).join(',') || '';
+export function drawChart(p, r, cfg, { numbers = true } = {}) {
+  if (!window.Chart || !(r.w > 0 && r.h > 60)) return;
+  const K = 2.7, from = rgb(COLORS.fire), to = rgb(p.fire), cv = document.createElement('canvas'), ink = rgb(p.ink) || '255,255,255', dim = rgb(p.ink2) || ink;
+  const tint = (c) => (Array.isArray(c) ? c.map(tint) : typeof c !== 'string' ? c : rgb(c) === from ? withAlpha(c, 1).replace(from, to).replace(/,1\)$/, `,${/^rgba/.test(c) ? c.split(',')[3].replace(')', '') : 1})`) : c === COLORS.text3 ? `rgb(${dim})` : c);
+  const by = (v) => (typeof v === 'function' ? (c) => v(c) * K : typeof v === 'number' ? v * K : v);
+  const datasets = cfg.data.datasets.map((d) => ({ ...d, data: [...d.data], borderColor: tint(d.borderColor), backgroundColor: tint(d.backgroundColor), pointBackgroundColor: tint(d.pointBackgroundColor ?? d.backgroundColor), ...(d.pointBorderWidth ? { pointBorderColor: p.bg } : {}),
+    borderWidth: by(d.borderWidth), pointRadius: by(d.pointRadius ?? (cfg.type === 'line' ? 0 : undefined)), pointBorderWidth: by(d.pointBorderWidth), borderRadius: by(d.borderRadius ?? 6), borderDash: d.borderDash?.map((x) => x * K), maxBarThickness: 110 }));
+  const scales = Object.fromEntries(Object.entries(cfg.options.scales).map(([k, s]) => [k, k === 'r'
+    ? { ...s, grid: { ...s.grid, color: `rgba(${ink},.2)`, lineWidth: 2 }, angleLines: { color: `rgba(${ink},.2)`, lineWidth: 2 }, pointLabels: { color: `rgb(${dim})`, font: { size: 34, weight: 600 }, padding: 16 } }
+    : { ...s, border: { display: false }, grid: { ...s.grid, color: `rgba(${ink},.16)`, lineWidth: 2 }, ticks: { ...s.ticks, color: `rgb(${dim})`, font: { size: 28 }, padding: 12, maxTicksLimit: k === 'x' ? 4 : 5, maxRotation: 0, ...(k !== 'x' && !numbers ? { display: false } : {}) } }]));
+  cv.width = Math.round(r.w); cv.height = Math.round(r.h);
+  const c = new Chart(cv, { type: cfg.type, data: { labels: cfg.data.labels, datasets }, options: { ...cfg.options, scales, responsive: false, animation: false, devicePixelRatio: 1, events: [], font: { size: 28 },
+    plugins: { legend: { display: false }, tooltip: { enabled: false }, readout: { on: false, best: cfg.options.plugins.readout.best, k: K } } } });
+  p.ctx.drawImage(cv, r.x, r.y, r.w, r.h); c.destroy();
+}
