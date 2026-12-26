@@ -12,7 +12,7 @@ import { programSuggestion, programProfile } from './program-coach.js';
 // ═══════════════════════════════════════════
 
 import { state, savePlan, replaceWorkout, logSession, saveOk, recordPR, clampReps, clampSeconds, MAX_WEIGHT_LB, MAX_REPS, updateStreak, checkFirstSession, formatWeight, weightUnitLabel, toStoredWeight, toDisplayWeight, weightInputStep, todayMods, ownedToday, setExPref, setExNote, setExRest, save, easyNow, setFeel, cleanText, localDateStr } from '../store.js';
-import { detectPR, implementOf, computeSessionVolume, estimateOneRepMax, suggestAdded, carriesOwnWeight, correctStart } from '../engine/overload.js';
+import { detectPR, implementOf, computeSessionVolume, estimateOneRepMax, suggestAdded, carriesOwnWeight, correctStart, nextOnRack } from '../engine/overload.js';
 import { openPicker, closePicker } from './picker.js';
 import { warmupSets, estMinutes, altFor } from '../engine/session-fit.js';
 import { EXERCISES, isTimedMove, isStretch, subOf, regionOf, hurtOf } from '../data/exercises.js';
@@ -44,7 +44,8 @@ function isUnilateral(exId, exData) {
 // 90 s rest could last several minutes. The bar is built once and only its
 // text changes, so a tap never lands on a button that was just replaced.
 let _rest = null;   // { endAt, total, pausedLeft (ms, or null), ex, iv, shown }
-let _restGone = null;
+let _over = null;   // { ex, iv } once it has ended and nothing has been done since
+const OVER_MAX = 15 * 60000;
 
 const _restDraft = () => { if (sessionState) window.saveSessionDraft(); };
 const _restMs = () => (_rest ? (_rest.pausedLeft ?? _rest.endAt - Date.now()) : 0);
@@ -63,11 +64,13 @@ function startRestTimer(seconds, ex) {
   bar.className = 'rest-timer-bar';
   bar.setAttribute('role', 'group');
   bar.setAttribute('aria-label', 'Rest timer');
+  if (!_ask.length) _askLast(ex);
   bar.innerHTML = `
     <div class="rest-track"><i id="rest-fill"></i></div>
+    <div id="rest-ask">${_askHTML()}</div>
     <div class="rest-main">
       <div class="rest-countdown" id="rest-cd" role="timer"></div>
-      <div class="rest-text"><div class="rest-label" id="rest-state">Rest</div><div class="rest-next" id="rest-next"></div></div>
+      <div class="rest-text"><div class="rest-label"><span id="rest-state">Rest</span><span id="rest-what"></span></div><div class="rest-next" id="rest-next"></div></div>
     </div>
     <div class="rest-controls">
       <button class="rest-btn" onclick="adjustRest(-15)" aria-label="15 seconds less">−15s</button>
@@ -84,8 +87,20 @@ function startRestTimer(seconds, ex) {
 
 const _restNext = () => { const i = sessionState?.exercises.indexOf(_rest?.ex) ?? -1; return i < 0 ? '' : _nextUpLabel(i); };
 function _paintNextUp() {
-  const el = document.getElementById('rest-next');
-  if (el && _rest) el.textContent = _restNext();
+  const el = document.getElementById('rest-next'), what = document.getElementById('rest-what'), ex = _rest?.ex || _over?.ex; if (!el || !ex) return;
+  const [name, load] = _nextLoad(sessionState?.exercises.indexOf(ex) ?? -1);
+  if (what) what.textContent = name ? (_over ? `. Next: ${name}` : `, then ${name}`) : '';
+  el.textContent = load;
+}
+// What the next set is and what goes on the bar for it, as the row has it now:
+// read while walking back, without looking for the row.
+function _nextLoad(from) {
+  if (from < 0) return ['', ''];
+  const ex = _owed(from); if (!ex) return ['', 'All sets done'];
+  const i = sessionState.exercises.indexOf(ex), n = _doneSets(ex), w = !n && ex.warm?.[0];
+  if (w) return [ex.exName, `Warm-up, ${formatWeight(w.w)} × ${w.r}`];
+  const W = document.getElementById(`wi-${i}`)?.value.trim(), R = document.getElementById(`ri-${i}`)?.value.trim();
+  return [ex.exName, `Set ${n + 1}${R ? `, ${W ? `${_plain(W)} ${weightUnitLabel()} × ` : ''}${_plain(R)}${ex.timed ? ' seconds' : W ? '' : ' reps'}` : ''}`];
 }
 
 // Room for the bar: messages sit above it and the page can scroll clear of it.
@@ -111,7 +126,7 @@ function tickRest() {
 }
 
 function _restDone(overMs) {
-  const nextUp = _restNext();
+  const nextUp = _restNext(), ex = _rest.ex;
   clearInterval(_rest.iv);
   _rest = null;
   // Local notification when the app is backgrounded (opt-in). Offline-safe.
@@ -121,18 +136,22 @@ function _restDone(overMs) {
   _restoreTitle();
   const bar = document.getElementById('rest-timer-bar');
   if (!bar) return;
-  const over = Math.round(overMs / 1000);
-  bar.classList.add('is-done'); if (_aside) _paintBar();
-  bar.innerHTML = `<div class="rest-main"><div class="rest-done-flash" role="status">Rest done${over > 4 ? ` · ${_restTxt(over)}${over < 60 ? 's' : ''} ago` : ''}</div>${nextUp ? `<div class="rest-next">${nextUp}</div>` : ''}</div>`;
+  // It stays, and counts on: after a call or a chat the question is how long it
+  // has been. The next set, or its own button, takes it away.
+  const since = Date.now() - overMs, from = ex; _ask = [];
+  bar.classList.remove('urgent'); bar.classList.add('is-done');
+  bar.innerHTML = `<div class="rest-main"><div class="rest-countdown" id="rest-cd"></div><div class="rest-text"><div class="rest-label" role="status"><span class="rest-done-flash">Rest over</span><span id="rest-what"></span></div><div class="rest-next" id="rest-next"></div></div><button class="rest-shut" aria-label="Close" onclick="skipRest()">✕</button></div>`;
+  const count = () => { const cd = document.getElementById('rest-cd'), x = Math.max(0, Math.floor((Date.now() - since) / 1000)), t = `+${Math.floor(x / 60)}:${pad(x % 60)}`; if (cd && cd.textContent !== t) cd.textContent = t; if (Date.now() - since > OVER_MAX) stopRestTimer(); };
+  _over = { ex: from, iv: setInterval(count, 500) }; count(); _paintNextUp(); if (_aside) _paintBar();
   if (setting('repeat') === 'until') bar.insertAdjacentHTML('beforeend', '<div class="rest-controls"><button class="rest-btn" onclick="stopRestAlarm()">Stop the alarm</button></div>');
   _restSpace();
   let said = false;
   const say = () => { if (!said) { said = true; if (nextUp) speak(nextUp.replace(/ · /g, ', ')); } };
   // Picked the phone up long after: the bar says so, an alarm would be late news.
-  if (over > 120) { _restGone = setTimeout(stopRestTimer, 4000); return; }
-  ring(() => { say(); clearTimeout(_restGone); _restGone = setTimeout(stopRestTimer, 1200); });
+  if (overMs > 120000) return;
+  ring(say);
 }
-window.stopRestAlarm = () => { hush(); stopRestTimer(); };
+window.stopRestAlarm = () => { hush(); document.querySelector('#rest-timer-bar .rest-controls')?.remove(); _restSpace(); };
 
 // ── Tab-title countdown ──
 // When the user switches tabs mid-rest, mirror the countdown in the tab title
@@ -160,7 +179,7 @@ function stopRestTimer() {
   if (_rest) clearInterval(_rest.iv);
   _rest = null;
   clearQueue(); hush();
-  clearTimeout(_restGone);   // after hush(), which books the bar's exit
+  clearInterval(_over?.iv); _over = null;
   _restoreTitle();
   document.getElementById('rest-timer-bar')?.remove();
   document.documentElement.style.removeProperty('--rest-h');
@@ -188,7 +207,33 @@ window.adjustRest = (delta) => {
   tickRest();
 };
 window.restKeep = () => { const ex = _rest?.ex; if (!ex || !_rest.want) return; setExRest(ex.exId, _rest.want); document.getElementById('rest-keep').hidden = true; _restSpace(); cue('select'); const i = sessionState?.exercises.indexOf(ex) ?? -1; if (i >= 0) refreshExerciseBlock(i); toast(`${_restSay(_rest.want)} after ${ex.exName} from now on`); };
-window.skipRest = () => { stopRestTimer(); _restDraft(); };
+window.skipRest = () => { _ask = []; stopRestTimer(); _restDraft(); };
+
+// ── REPS LEFT ──
+// Asked about the set just done, once it is done: in the rest bar, under the
+// thumb. With no rest running (an earlier day, the last set) it is under the set.
+// In a superset the sets of one round are asked about in turn.
+let _ask = [];   // [{ ex, set }]
+let _askMore = false;
+const _canAsk = (ex, set) => !!set?.completed && !set.warmup && !set.drop && !set.timed && !sessionState?.edit && sessionState?.workoutType !== 'mobility' && !!ex;
+const _asking = () => _ask.find((x) => x.set.rir == null) || _ask.at(-1);
+function _askLast(ex) { const set = ex?.sets.findLast?.((x) => x.completed && !x.warmup && !x.drop); if (_canAsk(ex, set)) _ask = [{ ex, set }]; }
+const _rirBtns = (now, fn) => [0, 1, 2, 3, 4, 5].map((r) => `<button type="button" class="rir-btn${now === r ? ' active' : ''}" data-rir="${r}" aria-pressed="${now === r}" aria-label="${r === 5 ? '5 or more' : r} left" onclick="${fn}">${r === 5 ? '5+' : r}</button>`).join('');
+function _askHTML() {
+  const a = _asking(); if (!a || !sessionState?.exercises.includes(a.ex) || !a.ex.sets.includes(a.set)) return '';
+  const n = a.ex.sets.filter((x) => !x.warmup && !x.drop).indexOf(a.set) + 1;
+  return `<div class="rir-selector" id="rir-ask" role="group" aria-label="${a.ex.exName}, set ${n}: how many more reps you could have done"><span class="rir-cap" aria-hidden="true">${_ask.length > 1 || _owed(sessionState.exercises.indexOf(a.ex)) !== a.ex && _rest ? `${a.ex.exName}, set ${n}` : `Set ${n}`}: reps you had left</span>${_rirBtns(a.set.rir ?? null, 'rateSet(+this.dataset.rir)')}</div>`;
+}
+// With no rest bar the next question may belong to the partner's card.
+function _askBelow(but) { const i = _rest || _askMore ? -1 : sessionState.exercises.indexOf(_asking()?.ex); if (i >= 0 && i !== but) refreshExerciseBlock(i); }
+window.rateSet = (v) => {
+  const a = _asking(); if (!a) return;
+  a.set.rir = a.set.rir === v ? null : v; cue('select');
+  const i = sessionState.exercises.indexOf(a.ex); if (i >= 0) refreshExerciseBlock(i);   // a first weight follows from the answer
+  _askBelow(i);
+  const at = document.getElementById('rest-ask'); if (at) at.innerHTML = _askHTML();
+  document.querySelector(`#rir-ask [data-rir="${v}"]`)?.focus({ preventScroll: true }); _restSpace();
+};
 
 // ── SESSION BOOTSTRAP ──
 
@@ -454,7 +499,8 @@ function renderOverlay() {
   mainArea.appendChild(overlay);
   document.getElementById('session-notes').value = sessionState.notes || '';   // before anything saves the draft from it
   _bindBlocks();
-  _startSwipe(overlay);
+  _startSwipe(overlay); _bindSteps(overlay);
+  _ask = []; _askMore = false; _cur = null; _tap = null;
   document.body.classList.add('session-active', 'session-on');  // focus mode: hide nav chrome
   window.syncLayers?.();
   window.scrollTo(0, 0);   // started from low on a page — open at the header
@@ -480,7 +526,7 @@ function buildOverlayHTML() {
   <div class="session-prog" aria-hidden="true"><i id="session-prog"></i></div>
 </div>
 
-${!(state.sessions || []).length && !state.settings?.firstTip && s.workoutType !== 'mobility' ? `<div class="card sx-first" id="sx-first"><h2>Your first workout</h2><ul><li>Do a set, then tap ✓. The rest timer starts by itself.</li><li><b>Reps left</b> is how many more you could have done. Two or three is right. Answer it and the weight follows.</li><li>Tap a picture to see how it is done.</li></ul><button class="btn btn-secondary" onclick="firstTipDone()">Got it</button></div>` : ''}
+${!(state.sessions || []).length && !state.settings?.firstTip && s.workoutType !== 'mobility' ? `<div class="card sx-first" id="sx-first"><h2>Your first workout</h2><ul><li>Do a set, then tap ✓. The rest timer starts by itself.</li><li>It then asks how many <b>reps you had left</b>. Two or three is right, and the next weight follows your answer.</li><li>Tap a picture to see how it is done.</li></ul><button class="btn btn-secondary" onclick="firstTipDone()">Got it</button></div>` : ''}
 <div id="session-exercises">
   ${s.exercises.map((ex, exIdx) => renderExerciseBlock(ex, exIdx)).join('')}
 </div>
@@ -652,8 +698,10 @@ function renderExerciseBlock(ex, exIdx) {
   const groupedBelow = ex.groupId && sessionState.exercises[exIdx+1]?.groupId === ex.groupId;
   const inSuperset = !!(groupedAbove || groupedBelow);
 
+  const unit = weightUnitLabel(), impl = implementOf(ex.exId, exData);
+  const pill = (f, word, less, more) => `<div class="set-step" role="group"><button type="button" data-step="-1" data-f="${f}" aria-label="${less}">−</button><span aria-hidden="true">${word}</span><button type="button" data-step="1" data-f="${f}" aria-label="${more}">+</button></div>`;
   return `
-<section class="session-ex-block${inSuperset ? ' in-superset' : ''}${isBodyweight ? ' is-bw' : ''}" id="ex-block-${exIdx}" data-group="${ex.groupId || ''}" aria-label="${ex.exName}">
+<section class="session-ex-block${_curEx() === ex ? ' is-on' : ''}${inSuperset ? ' in-superset' : ''}${isBodyweight ? ' is-bw' : ''}" id="ex-block-${exIdx}" data-group="${ex.groupId || ''}" aria-label="${ex.exName}">
   ${inSuperset && !groupedAbove ? `<div class="superset-label">Superset</div>` : ''}
   <header class="sx-head">
     <button class="sx-open" onclick="openExDetail('${ex.exId}')" title="How to do it">
@@ -688,15 +736,17 @@ function renderExerciseBlock(ex, exIdx) {
       <button class="btn-log-set" aria-label="Log set ${doneSets + 1}" onclick="logSet(${exIdx})">✓</button>
     </div>
     <div class="set-extra">
-      <div class="rir-selector" id="rir-${exIdx}" role="group" aria-label="Reps in reserve: how many more you could have done">
-        <span class="rir-cap" aria-hidden="true">Reps left</span>
-        ${[0,1,2,3,4,5].map(r => `<button class="rir-btn" data-rir="${r}" aria-pressed="false" aria-label="${r === 5 ? '5 or more' : r} left" onclick="setRIR(${exIdx}, ${r})">${r === 5 ? '5+' : r}</button>`).join('')}
+      <div class="set-steps">
+        ${isBodyweight ? '' : pill('w', unit, 'Less weight', 'More weight')}
+        ${pill('r', ex.timed ? 'sec' : 'reps', ex.timed ? '5 seconds less' : 'One rep fewer', ex.timed ? '5 seconds more' : 'One rep more')}
+        ${ex.timed ? `<button class="sx-tool sx-time" id="tmr-${exIdx}" aria-label="Hold timer" onclick="toggleSetTimer(${exIdx})">⏱<span class="t-go">Time it</span><span class="t-on">Stop</span></button>` : ''}
+        ${isBodyweight || own || /dumbbell|kettlebell|cable|band/.test(impl) ? '' : `<button class="sx-tool" title="Plate calculator" aria-label="Plate calculator" onclick="openPlateCalc(document.getElementById('wi-${exIdx}')?.value)">${icon('calculator')}</button>`}
       </div>
-      ${ex.timed ? `<button class="sx-tool" id="tmr-${exIdx}" title="Hold timer" aria-label="Hold timer" onclick="toggleSetTimer(${exIdx})">⏱</button>` : ''}
-      ${isBodyweight || own ? '' : `<button class="sx-tool" title="Plate calculator" aria-label="Plate calculator" onclick="openPlateCalc(document.getElementById('wi-${exIdx}')?.value)">${icon('calculator')}</button>`}
+      ${impl === 'barbell' && !isBodyweight ? `<p class="set-side" id="sd-${exIdx}">${_sideSay(nextW)}</p>` : ''}
     </div>
   </div>
   ${Array.from({ length: doneSets < ex.targetSets ? upcoming + (dropping ? 1 : 0) : 0 }, (_, k) => `<div class="set-grid set-next"><span>${doneSets + (dropping ? 1 : 2) + k}</span><span class="set-prevcell">${prevCell(doneSets + (dropping ? 0 : 1) + k)}</span>${isBodyweight ? '' : `<span>${(dropping ? toDisplayWeight(lastSet.weight) : nextW) || '–'}</span>`}<span>${nextR || ex.targetReps}${ex.timed ? 's' : ''}</span><i></i></div>`).join('')}` : ''}
+  ${!_rest && !_askMore && _asking()?.ex === ex ? _askHTML() : ''}
   <div class="sx-adds"><button class="sx-add" onclick="removeSet(${exIdx})"><span aria-hidden="true">−</span> Remove set</button><button class="sx-add" onclick="addSetRow(${exIdx})">${icon('plus')} Add set</button>${lastSet && !dropping && !isBodyweight && !ex.timed ? `<button class="sx-add" onclick="dropSet(${exIdx})">Drop set</button>` : ''}</div>
 </section>
 `;
@@ -716,6 +766,7 @@ function renderSetRow(exIdx, setIdx, set, isBodyweight, num, prev) {
     <input type="text" autocomplete="off" class="set-input" id="edit-r-${exIdx}-${setIdx}" value="${set.timed ? (set.seconds ?? '') : (set.reps ?? '')}" min="1" step="1" inputmode="numeric" aria-label="${set.timed ? 'Seconds' : 'Reps'}">
     <button class="btn-log-set" title="Save" aria-label="Save set" onclick="saveEditSet(${exIdx},${setIdx})">✓</button>
   </div>
+  ${set.timed || set.warmup || set.drop ? '' : `<div class="rir-selector" role="group" aria-label="Reps you had left"><span class="rir-cap" aria-hidden="true">Reps you had left</span>${_rirBtns(set.rir ?? null, 'editRIR(this)')}</div>`}
   <input class="set-note-in" id="edit-n-${exIdx}-${setIdx}" value="${_plain(set.note)}" maxlength="120" placeholder="Note on this set" aria-label="Note on this set" onkeydown="if(event.key==='Enter')saveEditSet(${exIdx},${setIdx})">
   <button class="set-bin" onclick="deleteSet(${exIdx},${setIdx})">${icon('trash-2')} Delete this set</button>
 </div>`;
@@ -742,8 +793,8 @@ window.warmDone = (exIdx, k) => {
   ex.warm.splice(k, 1);
   _setDone();
   ex.sets.push({ setNum: ex.sets.length + 1, weight: w.w, reps: w.r, seconds: null, timed: false, perSide: !!ex.unilateral, warmup: true, rir: null, completed: true, timestamp: Date.now() });
-  cue('warmup');
-  refreshExerciseBlock(exIdx);
+  cue('warmup'); if (_over) stopRestTimer();
+  refreshExerciseBlock(exIdx); _showNext(false);
 };
 window.warmSkip = (exIdx) => { const ex = sessionState?.exercises[exIdx]; if (ex) { ex.warm = []; refreshExerciseBlock(exIdx); _saveDraft(); } };
 
@@ -849,16 +900,83 @@ window.dropSet = (exIdx, on = true) => {
 };
 const _doneSets = (ex) => ex.sets.filter((s) => s.completed && !s.warmup && !s.drop).length;
 
-window.setRIR = (exIdx, rir) => {
-  document.querySelectorAll(`#rir-${exIdx} .rir-btn`).forEach(btn => {
-    const on = parseInt(btn.dataset.rir) === rir;
-    btn.classList.toggle('active', on);
-    btn.setAttribute('aria-pressed', String(on));
-  });
-  // Store pending RIR
-  const block = document.getElementById(`ex-block-${exIdx}`);
-  if (block) block.dataset.pendingRir = rir;
+window.editRIR = (btn) => { const was = btn.classList.contains('active'); btn.parentElement.querySelectorAll('.rir-btn').forEach((b) => { const on = b === btn && !was; b.classList.toggle('active', on); b.setAttribute('aria-pressed', String(on)); }); cue('select'); };
+
+// ── ONE EXERCISE AT A TIME ──
+// The one being done has the buttons under its row; the others are only listed.
+let _cur = null;
+const _owes = (ex) => _doneSets(ex) < ex.targetSets;
+// In a superset the one furthest behind; then this one, those below it, and any skipped above.
+const _owed = (from) => {
+  const l = sessionState?.exercises || [], g = l[from]?.groupId, round = g ? l.filter((e) => e.groupId === g && _owes(e)) : [];
+  if (round.length) return round.reduce((a, e) => (_doneSets(e) < _doneSets(a) ? e : a));
+  return [...l.slice(from), ...l.slice(0, from)].find(_owes) || null;
 };
+const _curEx = () => { const l = sessionState?.exercises || []; if (!_cur || !l.includes(_cur)) _cur = l.find(_owes) || l[0] || null; return _cur; };
+// `keep` stays where it is on the screen while others open and close around it.
+function _setCur(ex, keep = null) {
+  if (!ex || _cur === ex) return;
+  const ov = document.getElementById('active-session-overlay'), y = keep?.getBoundingClientRect().top;
+  _cur = ex;
+  document.querySelectorAll('.session-ex-block').forEach((b) => b.classList.toggle('is-on', b._ex === ex));
+  if (keep?.isConnected && ov) ov.scrollTop += keep.getBoundingClientRect().top - y;
+}
+// The next set, brought into the space between the header and the rest bar,
+// and left alone when it is there already.
+function _showNext(moved) {
+  const ov = document.getElementById('active-session-overlay'); if (!ov || _aside || !sessionState) return;
+  const i = sessionState.exercises.indexOf(_curEx()), block = document.getElementById(`ex-block-${i}`), done = !sessionState.exercises.some(_owes);
+  const row = done ? ov.querySelector('.session-end') : document.getElementById(`next-set-${i}`); if (!row) return;
+  const top = ov.querySelector('.session-bar').getBoundingClientRect().bottom + 12, floor = innerHeight - Math.max(16, document.getElementById('rest-timer-bar')?.offsetHeight || 0) - 12;
+  const first = done ? row : moved ? block : block.querySelector('.set-warms') || row, a = first.getBoundingClientRect().top, z = row.getBoundingClientRect().bottom;
+  if (a >= top - 12 && z <= floor + 12) return;
+  const d = Math.max((done ? a : block.getBoundingClientRect().top) - top, z - floor);
+  ov.scrollBy({ top: d, behavior: reducedMotion() ? 'auto' : 'smooth' });
+}
+
+// ── LESS AND MORE ──
+// The steps are weights that exist: the next dumbbell, the next plates they own.
+const _sideWords = (side) => { const n = {}; side.forEach((p) => { n[p] = (n[p] || 0) + 1; }); return Object.keys(n).map(Number).sort((a, b) => b - a).map((p) => (n[p] > 1 ? `${n[p]} × ${p}` : `${p}`)).join(' + '); };
+function _sideSay(v) {
+  const w = parseFloat(String(v ?? '').replace(',', '.')), unit = _unit(), bar = BARS[unit].includes(_pcBar) ? _pcBar : BARS[unit][0];
+  if (!(w >= bar) || w > 1500) return '';
+  const { total, side } = _load(w, bar); if (Math.abs(total - w) > 0.01) return '';
+  return side.length ? `Each side: ${_sideWords(side)}` : 'Just the bar';
+}
+function _paintSide(i) { const el = document.getElementById(`sd-${i}`); if (el) el.textContent = _sideSay(document.getElementById(`wi-${i}`)?.value); }
+function _step(btn) {
+  const block = btn.closest('.session-ex-block'), ex = block?._ex; if (!ex) return;
+  const i = sessionState.exercises.indexOf(ex), dir = Number(btn.dataset.step), el = document.getElementById(`${btn.dataset.f}i-${i}`); if (!el) return;
+  const v = parseFloat(el.value.replace(',', '.')) || 0;
+  if (btn.dataset.f === 'r') { const by = ex.timed ? 5 : 1; if (_setTimer?.ex === ex) window.toggleSetTimer(i); el.value = Math.min(ex.timed ? 3600 : MAX_REPS, Math.max(by, ex.timed ? (dir > 0 ? Math.floor(v / 5) + 1 : Math.ceil(v / 5) - 1) * 5 : v + dir)); }
+  else {
+    const impl = implementOf(ex.exId, EXERCISES[ex.exId]), bar = BARS[_unit()][0]; let to = nextOnRack(v, impl, dir);
+    if (impl === 'barbell' && !v) to = dir > 0 ? bar : 0;
+    else if (impl === 'barbell' && _own() && v >= bar) { to = v; for (let t = v + dir * 0.5; t >= bar && t <= v + 120; t += dir * 0.5) { const x = _load(t, bar).total; if (dir > 0 ? x > v : x < v) { to = x; break; } } }
+    el.value = to > 0 ? to : ''; _paintSide(i);
+  }
+  cue('tick'); _paintNextUp();
+}
+// Held down it keeps going; the lift at the end is then not one more.
+function _bindSteps(ov) {
+  let h = null, ran = false;
+  const stop = () => { clearTimeout(h); clearInterval(h); h = null; };
+  ov.addEventListener('pointerdown', (e) => { const b = e.target.closest?.('[data-step]'); if (!b || e.button > 0) return; stop(); ran = false; h = setTimeout(() => { ran = true; _step(b); h = setInterval(() => (b.isConnected ? _step(b) : stop()), 110); }, 450); });
+  for (const t of ['pointerup', 'pointercancel', 'pointerleave', 'scroll']) ov.addEventListener(t, stop, { passive: true });
+  ov.addEventListener('contextmenu', (e) => { if (e.target.closest?.('[data-step]')) e.preventDefault(); });
+  ov.addEventListener('click', (e) => { const b = e.target.closest?.('[data-step]'); if (!b) return; if (!ran || !e.detail) _step(b); ran = false; });
+  ov.addEventListener('input', (e) => { const m = /^wi-(\d+)$/.exec(e.target.id || ''); if (m) _paintSide(m[1]); if (/^[wr]i-/.test(e.target.id || '')) _paintNextUp(); });
+  // A second tap in the same place, straight after a set, is the same tap: by
+  // then something else is under the thumb.
+  ov.addEventListener('click', (e) => {
+    const again = _tap && e.detail && e.timeStamp - _tap.t < 350 && Math.hypot(e.clientX - _tap.x, e.clientY - _tap.y) < 40;
+    if (again) { e.stopPropagation(); e.preventDefault(); return; }
+    const b = e.target.closest?.('.btn-log-set, .btn-warm'); _tap = b && e.detail ? { t: e.timeStamp, x: e.clientX, y: e.clientY } : null;
+    const at = e.target.closest?.('.set-input-row, .set-warms, .sx-adds'), block = at?.closest('.session-ex-block'); if (block?._ex && _owes(block._ex)) _setCur(block._ex, at);
+  }, true);
+  ov.addEventListener('focusin', (e) => { const at = e.target.closest?.('.set-input-row'), ex = at?.closest('.session-ex-block')?._ex; if (ex && e.target.matches('input')) _setCur(ex, at); });
+}
+let _tap = null;
 
 // Warm-up toggle for the pending set (excluded from volume + PRs).
 window.toggleWarmup = (exIdx) => {
@@ -894,31 +1012,16 @@ window.toggleSetTimer = (exIdx) => {
 };
 function _stopSetTimer() { if (_setTimer) { clearInterval(_setTimer.iv); _setTimer = null; } }
 
-// The next exercise in the same superset group that still owes sets, else null.
+// The partner to go straight to: further down the same superset and a set
+// behind. After the last one of a round there is a rest, then the first again.
 function _nextInSuperset(exIdx) {
-  const ex = sessionState.exercises[exIdx];
-  if (!ex?.groupId) return null;
-  for (let j = exIdx + 1; j < sessionState.exercises.length; j++) {
-    const e = sessionState.exercises[j];
-    if (e.groupId !== ex.groupId) break;
-    if (_doneSets(e) < e.targetSets) return j;
-  }
-  // wrap to the first group member if this was the last member
-  for (let j = 0; j < exIdx; j++) {
-    const e = sessionState.exercises[j];
-    if (e.groupId === ex.groupId && _doneSets(e) < e.targetSets) return j;
-  }
+  const l = sessionState.exercises, ex = l[exIdx]; if (!ex?.groupId) return null;
+  for (let j = exIdx + 1; j < l.length && l[j].groupId === ex.groupId; j++) if (_owes(l[j]) && _doneSets(l[j]) < _doneSets(ex)) return j;
   return null;
 }
-
 function _nextUpLabel(exIdx) {
-  const list = sessionState.exercises;
-  const done = _doneSets;
-  // This exercise first, then the ones below it, then any skipped above.
-  for (const e of [...list.slice(exIdx), ...list.slice(0, exIdx)]) {
-    if (done(e) < e.targetSets) return `${e.exName} · set ${done(e) + 1}`;
-  }
-  return 'All sets done';
+  const ex = _owed(exIdx);
+  return ex ? `${ex.exName} · set ${_doneSets(ex) + 1}` : 'All sets done';
 }
 
 // Read a typed weight in the display unit. `null` = reject and re-prompt:
@@ -985,7 +1088,6 @@ window.logSet = (exIdx) => {
   _held.delete(ex);
   const drop       = !!ex.dropNext && !ex.timed && !isBodyweight;
   const warmup     = !drop && block?.dataset.pendingWarmup === '1';
-  const pendingRir = block?.dataset.pendingRir != null ? parseInt(block.dataset.pendingRir) : null;
 
   const setData = {
     setNum:    ex.sets.length + 1,
@@ -995,7 +1097,7 @@ window.logSet = (exIdx) => {
     timed:     !!ex.timed,
     perSide:   !!ex.unilateral,
     warmup,
-    rir:       warmup ? null : pendingRir,
+    rir:       null,
     completed: true,
     timestamp: Date.now(),
     ...(drop ? { drop: true } : {}),
@@ -1022,6 +1124,13 @@ window.logSet = (exIdx) => {
   }
   if (!wasPR && !_quickLog) cue(warmup ? 'warmup' : 'setDone');
 
+  // What comes after it: the partner in a superset, with no rest; else the rest.
+  const ss = warmup || _quickLog ? null : _nextInSuperset(exIdx);
+  if (!warmup && !_quickLog) {
+    if (!_askMore) _ask = [];
+    _askMore = ss != null; if (_canAsk(ex, setData)) _ask.push({ ex, set: setData });
+    if (ss != null) stopRestTimer(); else _restAfter(ex, exIdx);
+  } else if (_over) stopRestTimer();
   // A new input row: what was typed for this set does not carry to the next.
   const hadFocus = block?.contains(document.activeElement);
   refreshExerciseBlock(exIdx, { fresh: true });
@@ -1031,16 +1140,15 @@ window.logSet = (exIdx) => {
   // phone's own keyboard closes, since a button does not call for it.
   if (hadFocus && !_quickLog) document.querySelector(`#next-set-${exIdx} .btn-log-set`)?.focus({ preventScroll: true });
 
-  // Rest handling. Warm-ups don't trigger a rest; quick-log batches rest once at
-  // the end. In a superset, alternate to the paired exercise with no rest;
-  // otherwise start the rest timer with a "next up".
-  if (warmup || _quickLog) return;
-  const ss = _nextInSuperset(exIdx);
-  if (ss != null) {
-    cue('go');
-    scrollToExercise(ss);
-  } else _restAfter(ex, exIdx);
+  if (_quickLog) return;
+  if (ss != null) cue('go');
+  _askBelow(exIdx); _goOn(exIdx, ss);
 };
+function _goOn(exIdx, ss = null) {
+  const was = _curEx(), to = ss != null ? sessionState.exercises[ss] : _owed(exIdx);
+  if (to) _setCur(to);
+  _showNext(was !== _curEx());
+}
 // Nothing to rest for after the last set, unless the workout is being made up as it goes.
 function _restAfter(ex, exIdx) {
   const s = sessionState;
@@ -1070,8 +1178,8 @@ window.logRemainingSets = (exIdx) => {
   _quickLog = false;
   if (ex.sets.length === had) return;   // the input was rejected — nothing to rest from
   for (let i = had; i < ex.sets.length; i++) document.getElementById(`set-row-${exIdx}-${i}`)?.classList.add('is-new');
-  cue('setDone');
-  _restAfter(ex, exIdx);
+  cue('setDone'); _ask = []; _askMore = false;
+  _restAfter(ex, exIdx); _goOn(exIdx);
 };
 
 // ── EDIT / DELETE LOGGED SETS ──
@@ -1093,6 +1201,7 @@ window.saveEditSet = (exIdx, setIdx) => {
   const note = cleanText(document.getElementById(`edit-n-${exIdx}-${setIdx}`)?.value, 120);
   if (note) set.note = note; else delete set.note;
   if (set.timed) set.seconds = count; else set.reps = count;
+  const rir = document.querySelector(`#set-row-${exIdx}-${setIdx} .rir-selector`); if (rir) { const on = rir.querySelector('.active'); set.rir = on ? +on.dataset.rir : null; }
   editingSet = null;
   updateVolumeDisplay();
   refreshExerciseBlock(exIdx);
@@ -1350,12 +1459,12 @@ window.finishActiveWorkout = (opts) => {
 // A block is rebuilt whenever its sets change. What was half-typed for the
 // next set (weight, reps, reps left, warm-up) is put back afterwards; it used
 // to vanish when you deleted a set or edited one further up.
-const _pending = new WeakMap();   // exercise → { w, r, rir, wu }
+const _pending = new WeakMap();   // exercise → { w, r, wu }
 function _keepTyped(block) {
   const ex = block?._ex;
   if (!ex) return;
   const [w, r] = ['wi', 'ri'].map((k) => { const el = block.querySelector(`[id^="${k}-"]`); return el && el.value !== el.defaultValue ? el.value : null; });
-  _pending.set(ex, { w, r, rir: block.dataset.pendingRir || null, wu: block.dataset.pendingWarmup === '1' });
+  _pending.set(ex, { w, r, wu: block.dataset.pendingWarmup === '1' });
 }
 function _bindBlocks() {
   sessionState?.exercises.forEach((ex, i) => _bindBlock(ex, i));
@@ -1371,8 +1480,8 @@ function _bindBlock(ex, i) {
   const w = document.getElementById(`wi-${i}`), r = document.getElementById(`ri-${i}`);
   if (w && p.w != null) w.value = p.w;
   if (r && p.r != null) r.value = p.r;
-  if (p.rir != null) window.setRIR(i, Number(p.rir));
   if (p.wu) window.toggleWarmup(i);
+  _paintSide(i);
 }
 
 function refreshExerciseBlock(exIdx, { fresh = false } = {}) {
@@ -1400,6 +1509,7 @@ function _rebuild(change, swapped = null) {
 }
 
 function scrollToExercise(exIdx) {
+  const ex = sessionState?.exercises[exIdx]; if (ex && _owes(ex)) _setCur(ex);
   document.getElementById(`ex-block-${exIdx}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
 }
 
@@ -1521,13 +1631,12 @@ function _loadable(ex, lbs, last = 0) {
 
 function _pcOutHTML(target, bar, unit) {
   if (target < bar) return `<p class="dim fs14" style="padding:12px 0">That is less than the bar on its own (${bar} ${unit}).</p>`;
-  const { total, side } = _load(target, bar), big = PLATE_SIZES[unit][0], count = {};
-  side.forEach((p) => { count[p] = (count[p] || 0) + 1; });
+  const { total, side } = _load(target, bar), big = PLATE_SIZES[unit][0];
   const ramp = [['Empty bar', bar, 10], ['55%', total * 0.55, 5], ['70%', total * 0.7, 3], ['85%', total * 0.85, 1]].map(([l, w, r]) => [l, l === 'Empty bar' ? bar : _load(w, bar).total, r]).filter(([, w], k, a) => w < total && (!k || w > a[k - 1][1]));
   return `
   <h3 class="brief-h">Each side${Math.abs(total - target) > 0.01 ? `, for ${total} ${unit}` : ''}</h3>
   ${side.length ? `<div class="pc-bar" aria-hidden="true"><i class="pc-sleeve"></i>${side.map((p) => `<i class="pc-plate" style="height:${Math.round(34 + (p / big) * 46)}px;width:${Math.round(10 + (p / big) * 8)}px"></i>`).join('')}<i class="pc-end"></i></div>
-  <p class="pc-say">${Object.keys(count).map(Number).sort((a, b) => b - a).map((p) => (count[p] > 1 ? `${count[p]} × ${p}` : `${p}`)).join(' + ')} ${unit}</p>` : '<p class="dim fs14">Just the bar.</p>'}
+  <p class="pc-say">${_sideWords(side)} ${unit}</p>` : '<p class="dim fs14">Just the bar.</p>'}
   ${Math.abs(total - target) > 0.01 ? `<p class="dim fs14">${target} ${unit} cannot be made with ${_own() ? 'your' : 'the usual'} plates. ${total} is the closest.</p>` : ''}
   ${ramp.length ? `<h3 class="brief-h">Warming up to it</h3>${ramp.map(([l, w, r]) => `<div class="warmup-row"><span class="warmup-pct">${l}</span><span class="warmup-w">${w} ${unit}</span><span class="warmup-scheme">× ${r}</span></div>`).join('')}` : ''}`;
 }
