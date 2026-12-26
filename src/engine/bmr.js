@@ -96,3 +96,16 @@ export function cmToFtIn(cm) {
 export function ftInToCm(ft, inches) {
   return Math.round((ft * 12 + inches) * 2.54);
 }
+
+/** What the chosen goals do to the plan, in words, for the quiz and Settings. */
+export function goalNotes(goals, level, profile = null) {
+  const has = (goal, id) => [].concat(goal).includes(id);
+  const by = calorieAdjust(goals), kcal = by < 0 && profile && whyNoDeficit(profile) ? 0 : by;
+  return [
+    has(goals, 'get_stronger') && 'heavier, lower-rep main lifts',
+    has(goals, 'build_muscle') && 'extra arm and isolation work',
+    has(goals, 'lose_fat') && 'shorter rests',
+    has(goals, 'athletic') && (level === 'beginner' ? 'single-leg work' : 'single-leg work, and jumps from phase 3'),
+    kcal ? `about ${Math.abs(kcal)} calories a day ${kcal < 0 ? 'under' : 'over'} maintenance` : 'calories at maintenance',
+  ].filter(Boolean);
+}

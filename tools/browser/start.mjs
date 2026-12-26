@@ -1,0 +1,40 @@
+// The first visit: the questions come before the app does, and what happens when
+// the app is late, never comes, or the page is reloaded halfway.
+import { ok, b, W, ph, URL_, NOW, wait, S, txt, clean, end, st } from './lib.mjs';
+const shot = (p, n) => (process.env.SHOTS ? p.screenshot({ path: `${process.env.SHOTS}/${n}-${W}.png` }) : null);
+async function visit({ hash = '', main = 'hold', locale = 'en-US', state = null, draft = null, sw = 'block' } = {}) {
+  const c = await b.newContext({ viewport: { width: W, height: 844 }, isMobile: ph, hasTouch: ph, serviceWorkers: sw, locale }), p = await c.newPage(); p.errs = []; p.setDefaultTimeout(6000); p.on('pageerror', (e) => p.errs.push(e.message)); p.on('dialog', (d) => { p.errs.push('dialog'); d.dismiss(); });
+  p.asked = []; p.on('request', (r) => p.asked.push(r.url())); p.main = main; const held = new Promise((r) => { p.let = () => { p.main = 'go'; r(); }; });
+  if (main !== 'free') await p.route(/src\/main\.js/, async (r) => { if (p.main === 'fail') return r.abort(); if (p.main === 'hold') await held; return r.continue().catch(() => {}); });
+  await p.clock.install({ time: new Date(NOW) }); await p.addInitScript(([s, d]) => { if (localStorage.t) return; localStorage.t = 1; if (s) localStorage.fitness_forge_v1 = s; if (d) sessionStorage.forge_quiz = d; }, [state, draft]);
+  await p.goto(`${URL_}/index.html${hash}`, { waitUntil: 'commit' }); await p.waitForSelector('.quiz-q, .page.active', { timeout: 20000 }); return p;
+}
+const pick = async (p, ...l) => { for (const t of l) { await p.locator('.option-btn', { hasText: t }).first().click(); await wait(p, 330); } }, tap = async (p, t) => { await p.locator('button', { hasText: t }).first().click(); await wait(p, 120); };
+const answer = async (p) => { await p.fill('#text-input', 'Ada "Q" O’Neil'); await tap(p, 'Continue'); await pick(p, 'Get stronger', 'Build muscle'); await tap(p, 'Continue'); await pick(p, 'Intermediate', 'Dumbbells only', '3 days', 'Light'); };
+const q = (p) => txt(p, '.quiz-q'), up = (p) => p.waitForFunction(() => window.setTheme);
+const early = async () => {
+  const p = await visit(); ok(/call you/.test(await q(p)) && !await p.evaluate(() => window.setTheme), 'asks before the app is here'); ok(await p.locator('.onboard-logo svg').count() === 1, 'icons, no emoji'); await answer(p); ok(/bodyweight/.test(await q(p)), await q(p)); await p.fill('#num-input', '180'); await shot(p, 'st-quiz'); await tap(p, 'Build my plan');
+  ok(/Building your plan/.test(await q(p)) && !/longer/.test(await txt(p, '.quiz-wait')) && await p.locator('.hello-bar').count() === 1, 'says so while it waits'); await shot(p, 'st-wait'); p.let(); await p.waitForSelector('.rdy-list'); ok(/3 workouts a week with dumbbells/.test(await txt(p, '.rdy')), await txt(p, '.quiz-sub')); let s = await p.evaluate(async () => (await import('/src/store.js')).state); ok(s.profile.name.startsWith('Ada') && s.profile.goals.join() === 'build_muscle,get_stronger' && s.profile.weight === 180 && s.profile.level === 'intermediate', JSON.stringify(s.profile));
+  ok(!await p.evaluate(() => sessionStorage.forge_quiz), 'the answers are let go'); await tap(p, 'Look around'); await p.waitForSelector('#page-dashboard.active'); ok((await S(p)).onboarded === true, 'in'); await p.waitForFunction(() => window.Chart); await p.reload(); await p.waitForSelector('#page-dashboard.active'); ok(!await p.locator('.quiz-q').count(), 'and not asked again'); await clean(p, 'early');
+};
+const during = async () => {
+  const p = await visit(); await p.fill('#text-input', 'Half a na'); p.let(); await up(p); await wait(p, 300); ok(await p.locator('#text-input').inputValue() === 'Half a na' && await p.evaluate(() => document.activeElement.id) === 'text-input', 'typing is not disturbed when the app arrives'); ok(await p.locator('.quiz-q').count() === 1, 'one quiz'); await p.fill('#text-input', 'Bo'); await tap(p, 'Continue'); await tap(p, 'Use defaults'); await p.waitForSelector('.rdy-list'); ok(/no equipment/.test(await txt(p, '.rdy')), 'defaults'); await clean(p, 'during');
+};
+const again = async () => {
+  const p = await visit({ locale: 'en-GB' }); await answer(p); ok(await p.locator('.seg-btn.active').innerText() === 'kg', 'kilos in Britain'); await p.reload({ waitUntil: 'commit' }); await p.waitForSelector('.quiz-q'); ok(/bodyweight/.test(await q(p)), 'a reload carries on: ' + await q(p)); await p.fill('#num-input', '12'); await tap(p, 'Build my plan'); ok(/28 and 317 kg/.test(await txt(p, '#quiz-say')), 'refused, with the reason'); await p.fill('#num-input', '80'); await tap(p, 'Build my plan'); p.let(); await p.waitForSelector('.rdy-list'); const s = await p.evaluate(async () => (await import('/src/store.js')).state); ok(s.profile.weight === 176 && s.settings.weightUnit === 'kg' && s.settings.distanceUnit === 'miles' && s.profile.name.startsWith('Ada'), JSON.stringify([s.profile.weight, s.settings.weightUnit, s.settings.distanceUnit])); await clean(p, 'again');
+};
+const never = async () => {
+  const p = await visit({ main: 'fail' }); await wait(p, 200); ok(/call you/.test(await q(p)), 'still asks'); await answer(p); await tap(p, 'Skip this question'); ok(/longer than usual/.test(await txt(p, '.quiz-wait')), 'says it did not come'); await shot(p, 'st-late'); p.let(); await tap(p, 'Try again'); await p.waitForSelector('.quiz-q'); ok(/bodyweight/.test(await q(p)), 'the answers are kept'); await up(p); await tap(p, 'Skip this question'); await p.waitForSelector('.rdy-list'); ok(/with dumbbells/.test(await txt(p, '.rdy')), 'and used'); await clean(p, 'never');
+  const s = await visit(); await tap(s, 'Use defaults'); await s.clock.fastForward(16000); await wait(s, 100); ok(await s.locator('.quiz-wait .btn-fire').count() === 1, 'a way on after a long wait'); s.let(); await s.waitForSelector('.rdy-list'); await clean(s, 'slow');
+};
+const odd = async () => {
+  for (const draft of ['{', '7', '{"step":99,"answers":{}}', '{"step":1,"answers":{"goals":"x"},"unit":"<b>"}', JSON.stringify({ step: 0, answers: { name: '"><img src=x onerror=alert(1)>' } }), JSON.stringify({ step: 6, answers: { weight: '"><img src=x>', goals: ['nope', null], level: {}, equipment: 'x', daysPerWeek: 'x' } })]) { const p = await visit({ draft, main: 'free' }); await up(p); ok(!await p.locator('img[src=x]').count(), 'nothing ran'); await tap(p, 'Use defaults'); await p.waitForSelector('.rdy-list'); await clean(p, draft); }
+  let p = await visit({ main: 'free', state: JSON.stringify(st()) }); ok(await p.locator('.page.active').count() === 1 && !await p.locator('.quiz-q').count(), 'someone with training is not asked'); await clean(p, 'known');
+  p = await visit({ main: 'free', state: '{"onboarded":true,' }); ok(/call you/.test(await q(p)), 'a broken save'); await up(p); await tap(p, 'Use defaults'); await p.waitForSelector('.rdy-list'); await clean(p, 'broken');
+  p = await visit({ main: 'free', hash: '#play=abcdefghijkl' }); await up(p); await tap(p, 'Use defaults'); await tap(p, ph ? 'Look around' : 'Look around'); await wait(p, 300); ok(/damaged/.test(await p.locator('body').innerText()), 'a link is looked at after the questions'); await clean(p, 'link');
+};
+const order = async () => {
+  const p = await visit({ sw: 'allow' }); await wait(p, 400); const at = (r) => p.asked.findIndex((u) => r.test(u)); ok(at(/quiz\.js/) > -1 && at(/quiz\.js/) < at(/exercises-library\.js/) && at(/chart\.umd/) === -1, 'the question first, the charts last'); ok(!await p.evaluate(async () => !!(await navigator.serviceWorker.getRegistration())), 'the offline copy waits'); p.let(); await up(p); await p.waitForFunction(async () => !!(await navigator.serviceWorker.getRegistration())); ok(true, 'then it is made'); await p.context().close();
+};
+await Promise.all([early(), during(), again()].map((x) => x.catch((e) => ok(false, e.message.slice(0, 300))))); await Promise.all([never(), odd(), order()].map((x) => x.catch((e) => ok(false, e.message.slice(0, 300)))));
+await end('start');
