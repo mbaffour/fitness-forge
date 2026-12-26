@@ -303,7 +303,7 @@ function _deepClean(v, depth) {
     state.nutritionLog.forEach((d) => {
       d.entries = ownIds(things(d.entries));
       for (const [k, max] of [['calories', 1e5], ['protein', 1e4], ['carbs', 1e4], ['fat', 1e4], ['water', 30]]) d[k] = amount(d[k], max);
-      for (const e of d.entries) { e.name = cleanText(String(e.name ?? 'Food item'), 120); if (e.meal != null) e.meal = cleanText(String(e.meal), 30); for (const k of ['calories', 'protein', 'carbs', 'fat']) e[k] = amount(e[k], 10000); }
+      for (const e of d.entries) { e.name = cleanText(String(e.name ?? 'Food item'), 120); if (e.meal != null) e.meal = cleanText(String(e.meal), 30); for (const k of ['calories', 'protein', 'carbs', 'fat']) e[k] = amount(e[k], 10000); const amt = _cleanAmt(e.amt); if (amt) e.amt = amt; else delete e.amt; }
     });
     // A sleep entry from an import, an older build or a hand-edited backup can
     // lack its derived fields; the status bar then read "Sleep: undefined/100"
@@ -1173,10 +1173,18 @@ function _addMacros(day, item, sign) {
   }
 }
 
+// How much it was: so many of a unit, the grams in one (0: not known), and which food in data/foods.js.
+function _cleanAmt(a) {
+  if (!a || typeof a !== 'object') return null;
+  const n = Number(a.n), g = Number(a.g), u = typeof a.u === 'string' ? cleanText(a.u, 44).trim() : '';
+  if (!(n > 0 && n <= 10000) || !u) return null;
+  return { n: Math.round(n * 100) / 100, u, g: g > 0 && g <= 10000 ? Math.round(g * 1000) / 1000 : 0, ...(/^r?\d{5,8}$/.test(a.id) ? { id: String(a.id) } : {}) };
+}
 // A function with its own limits: the boot scrub cleans saved meals with it before the lines above have run.
 function _foodItem(entry) {
   const item = { name: cleanText(entry.name || 'Food item', 120), meal: cleanText(entry.meal || 'Snack', 30) };
   for (const [k, max] of Object.entries({ calories: 10000, protein: 1000, carbs: 1000, fat: 1000 })) item[k] = clampAmount(entry[k], max, k === 'calories' ? 0 : 1);
+  const amt = _cleanAmt(entry.amt); if (amt) item.amt = amt;
   return item;
 }
 const _insertFood = (date, item, at = 0) => {
@@ -1210,7 +1218,7 @@ export function removeFoodEntry(entryId, date = localDateStr()) {
 /** Changes one entry, and moves it when `to` is another day. → undo, or null. */
 export function updateFoodEntry(entryId, date, entry, to = date) {
   const was = _takeFood(date, entryId); if (!was) return null;
-  const now = { ...was.item, ..._foodItem(entry) };
+  const now = { ...was.item, amt: undefined, ..._foodItem(entry) };
   _insertFood(to, now, to === date ? was.at : 0);
   save();
   return () => { _takeFood(to, now.id); _insertFood(date, was.item, was.at); save(); };
@@ -1228,7 +1236,7 @@ export function addFoodEntries(list, date = localDateStr()) {
 // A function, not a const: the boot scrub runs before this line does.
 function _cleanMeal(m) {
   if (!m || typeof m !== 'object' || !Array.isArray(m.items)) return null;
-  const items = m.items.filter((e) => e && typeof e === 'object' && cleanText(e.name, 120).trim()).slice(0, 30).map((e) => { const { name, calories, protein, carbs, fat } = _foodItem(e); return { name, calories, protein, carbs, fat }; });
+  const items = m.items.filter((e) => e && typeof e === 'object' && cleanText(e.name, 120).trim()).slice(0, 30).map((e) => { const { meal, ...item } = _foodItem(e); return item; });
   if (!items.length) return null;
   return { id: Number.isSafeInteger(m.id) ? m.id : _uid(), name: cleanText(m.name, 60).trim() || 'My meal', meal: cleanText(m.meal, 40) || 'Snack', items };
 }
