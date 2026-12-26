@@ -16,7 +16,7 @@ export async function open(st = null, { day = NOW, hash = '' } = {}) {
   await p.goto(`${URL_}/index.html${hash}`, { timeout: 30000 }); await wait(p, 500); return p;
 }
 export const wait = (p, ms) => p.waitForTimeout(ms), S = (p) => p.evaluate(() => JSON.parse(localStorage.fitness_forge_v1)), txt = (p, s) => p.locator(s).first().innerText();
-export const go = async (p, x) => { await p.evaluate((v) => navigate(v), x); await wait(p, 120); };
+export const go = async (p, x) => { await p.waitForFunction(() => window.navigate); await p.evaluate((v) => navigate(v), x); await wait(p, 120); };
 export const draft = (p) => p.evaluate(() => { const d = JSON.parse(localStorage.fitness_forge_active_session || 'null'); return (d?.session || d)?.exercises; });
 export const clean = async (p, w) => { ok(!p.errs.length, `${w}: ${p.errs.join(' | ')}`); ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${w}: too wide`); await p.context().close(); };
 export const end = async (t) => { console.log(`${t} ${W}: ${n - bad}/${n}`); await b.close(); process.exit(bad ? 1 : 0); };

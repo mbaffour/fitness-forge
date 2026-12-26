@@ -84,6 +84,26 @@ export function createRun({ source = 'gps', activity = 'run', goal = { kind: 'op
   };
 }
 
+// A run read back from a draft: numbers where numbers belong, or null when
+// it cannot be carried on.
+const fin = Number.isFinite, pairs = (l, n) => (Array.isArray(l) ? l.filter((p) => Array.isArray(p) && p.length >= n && p.every(fin)) : []);
+export function cleanRun(r, now) {
+  if (!r || typeof r !== 'object' || !fin(r.t0) || r.t0 > now + 6e4 || !['gps', 'track', 'treadmill'].includes(r.source)) return null;
+  if (![r.route, r.splits, r.hist, r.laps].every(Array.isArray)) return null;
+  const n = createRun({ source: r.source, activity: r.activity, splitM: fin(r.splitM) && r.splitM >= 50 ? r.splitM : undefined, lapM: fin(r.lapM) ? r.lapM : 400, now: r.t0 }), num = (v, d = 0, hi = 1e7) => (fin(v) ? Math.max(0, Math.min(hi, v)) : d);
+  const ed = (l) => l.filter((x) => fin(x?.e) && fin(x?.d)).map((x) => ({ ...(fin(x.n) ? { n: x.n } : {}), e: x.e, d: x.d }));
+  const last = r.last && ['x', 'y', 'e'].every((k) => fin(r.last[k])) ? r.last : null, kf = r.kf && fin(r.kf.e) && [r.kf.x, r.kf.y].every((k) => k && Object.values(k).every(fin)) ? r.kf : null, origin = fin(r.origin?.lat) && fin(r.origin?.lon) && fin(r.origin?.cos) ? r.origin : null;
+  Object.assign(n, r, { activity: n.activity, maxMps: n.maxMps, accel: n.accel, splitM: n.splitM, lapM: n.lapM, goal: r.goal && typeof r.goal === 'object' ? r.goal : { kind: 'open' }, steps: null, pausedMs: num(r.pausedMs, 0, 1e12), pausedAt: fin(r.pausedAt) ? r.pausedAt : null, dist: num(r.dist),
+    last: origin && kf ? last : null, kf: origin && last ? kf : null, origin, hist: ed(r.hist), route: pairs(r.route, 4), splits: ed(r.splits), laps: r.laps.filter(fin), speed: { ...n.speed, ...(fin(r.speed?.mps) ? r.speed : {}) }, incline: clampIncline(num(Math.abs(r.incline)) * (r.incline < 0 ? -1 : 1)),
+    belt: r.source === 'treadmill' ? pairs(r.belt, 3) : [], cal: r.cal && [r.cal.k, r.cal.m, r.cal.raw].every(fin) ? r.cal : null, fixes: Object.fromEntries(['used', 'poor', 'jitter', 'jump'].map((k) => [k, num(r.fixes?.[k])])), maxAcc: num(r.maxAcc, 25, 40), lastGood: fin(r.lastGood) ? r.lastGood : null, gaps: num(r.gaps), gapSec: num(r.gapSec), stopMs: num(r.stopMs, 0, 1e12),
+    finish: fin(r.finish?.e) && fin(r.finish?.d) ? r.finish : null, hold: r.hold && fin(r.hold.x) && fin(r.hold.y) ? r.hold : null, auto: !!r.auto, autoFinish: !!r.autoFinish });
+  if (n.source === 'treadmill' && !n.belt.length) n.belt = [[0, clampSpeed(n.speed.mps), n.incline]];
+  if (n.hold && n.pausedAt == null) n.hold = null;
+  if (!(fin(r.reached?.e) && r.reached.e > 0 && fin(r.reached.d))) delete n.reached;
+  if (!fin(r.goE)) delete n.goE;
+  return n;
+}
+
 // ── INTERVALS ────────────────────────────────────────────────────────────────
 // goal: { kind: 'intervals', warm, cool (seconds, 0 for none), reps, work, rest }
 // where work and rest are { m } or { sec }.
@@ -159,12 +179,12 @@ export function stepLeft(run, now) {
 // Standing still is no counted distance for a while with fixes still arriving
 // (no fixes is a tunnel, not a stop). The clock goes back to when it began, and
 // on setting off again the first metres are counted from where it stopped.
-const STILL = { run: 8, ride: 8, walk: 20, hike: 25 };
+const STILL = { run: 16, ride: 8, walk: 20, hike: 25 };
 const lately = (run) => { const h = run.hist; return h.length > 1 && h.at(-1).e > h[0].e ? Math.max(0.6, (h.at(-1).d - h[0].d) / (h.at(-1).e - h[0].e)) : 1.4; };
 export function checkStop(run, now) {
   if (!run.auto || run.source !== 'gps' || run.steps || run.finish || run.pausedAt != null || !run.last || run.fixes.used < 3) return [];
   const e = elapsed(run, now), still = e - Math.max(run.last.e, run.goE || 0);   // counted afresh once moving again
-  if (run.lastGood == null || e - run.lastGood > 6 || still < (STILL[run.activity] || 8)) return [];
+  if (run.lastGood == null || e - run.lastGood > 6 || run.lastGood - Math.max(run.last.e, run.goE || 0) < (STILL[run.activity] || 8)) return [];   // what the fixes say, not the silence after them
   const from = Math.max(run.last.e, run.goE || 0) + Math.min(still, 5 / lately(run));
   run.pausedAt = now - (e - from) * 1000;
   run.hold = { x: run.last.x, y: run.last.y, far: 0 };
@@ -204,6 +224,7 @@ function crossings(run, e1, d1, e2, d2) {
   let next = (run.splits.length + 1) * run.splitM;
   while (next <= d2 + 1e-9) {
     if (next > d1 - 1e-9) { const s = { n: run.splits.length + 1, d: next, e: at(next) }; run.splits.push(s); ev.push({ type: 'split', ...s }); }
+    else run.splits.push({ n: run.splits.length + 1, d: next, e: d1 > 0 ? e1 * next / d1 : 0 });   // one that is missing, or this would never end
     next = (run.splits.length + 1) * run.splitM;
   }
   if (run.goal.kind === 'distance' && !run.finish && d2 >= run.goal.m - 1e-6 && d1 < run.goal.m && run.autoFinish) {
@@ -251,6 +272,7 @@ function routePoint(lat, lon, e, d, alt) {
 }
 
 // One GPS fix: { lat, lon, acc (m), t (epoch ms), alt? (m) }. Returns events.
+const BRIDGE = { run: 6.5, walk: 2.6, hike: 2.6, ride: 16 };      // m/s, a fast hour of each
 export function addFix(run, fix, now = fix.t) {
   if (run.finish || run.source !== 'gps') return [];
   if (!Number.isFinite(fix?.lat) || !Number.isFinite(fix?.lon) || Math.abs(fix.lat) > 90 || Math.abs(fix.lon) > 180) return [];
@@ -263,6 +285,18 @@ export function addFix(run, fix, now = fix.t) {
   const [zx, zy] = toLocal(run, fix.lat, fix.lon);
   const r = Math.max(9, acc * acc);
   if (run.pausedAt != null && run.hold) return moveOn(run, zx, zy, acc, fix.t);
+  // The phone was locked or in a tunnel. The way between is not known, so it is
+  // the straight line, as long as someone could have covered it on foot (or on
+  // wheels): short of the truth, where leaving it out would be far shorter.
+  if (run.pausedAt == null && run.kf && run.last && e - run.kf.e > 30) {
+    const off = e - run.kf.e, d = Math.hypot(zx - run.last.x, zy - run.last.y), from = run.last;
+    if (d > Math.max(30, 3 * acc) && d / off <= (BRIDGE[run.activity] || BRIDGE.run)) {
+      run.dist += d; run.gaps++; run.gapSec = (run.gapSec || 0) + off; run.fixes.used++;
+      run.kf = { e, x: kfInit(zx, acc), y: kfInit(zy, acc) }; run.lastGood = e; run.last = { x: zx, y: zy, e, lat: fix.lat, lon: fix.lon };
+      run.hist = [{ e, d: run.dist }]; if (run.route.length < 5000) run.route.push(routePoint(fix.lat, fix.lon, e, run.dist, fix.alt));
+      return [{ type: 'gap', sec: off, d }, ...crossings(run, from.e, run.dist - d, e, run.dist)];
+    }
+  }
   // While paused (or before the first fix) the filter re-seeds: nothing that
   // happens then may become distance.
   if (run.pausedAt != null || !run.kf || e - run.kf.e > 30) {
@@ -460,6 +494,25 @@ export function finishNow(run, now) {
   return run.finish;
 }
 
+// Carry on after a finish. The time since then was a pause. A goal that was met
+// stays met, with the time it was met in (`reached`), and the rest is open.
+export function keepGoing(run, now) {
+  const f = run.finish; if (!f) return false;
+  if (run.cal) calibrate(run, run.cal.raw);
+  const e = Math.max(f.e0 ?? f.e, run.hist.at(-1)?.e || 0, run.last?.e || 0), met = result(run).goalDone;
+  if (met) run.reached = { e: f.e, d: f.d };
+  if (met || run.steps) { run.goal = { kind: 'open' }; run.steps = null; }
+  run.finish = null; run.hold = null; run.kf = null; run.pausedAt = null; run.pausedMs = now - run.t0 - e * 1000;
+  if (run.source === 'treadmill') { run.dist = beltAt(run, e).d; }
+  return true;
+}
+// The other speeds of this treadmill run, longest used first: one tap back to each.
+export function beltSpeeds(run, now, max = 3) {
+  const e = elapsed(run, now), t = new Map();
+  run.belt.forEach(([a, v], i) => { const d = (run.belt[i + 1]?.[0] ?? e) - a; if (v > 0) t.set(v, (t.get(v) || 0) + d); });
+  return [...t].filter(([v, d]) => d >= 15 && Math.abs(v - run.speed.mps) > 0.02).sort((x, y) => y[1] - x[1]).slice(0, max).map(([v]) => v).sort((x, y) => x - y);
+}
+
 // Current pace (s per metre) over the last ~30 s, or null while there is too
 // little movement to say.
 export function currentPace(run, now) {
@@ -486,7 +539,7 @@ export function splitTimes(run) {
 export function result(run) {
   const f = run.finish || { e: 0, d: run.dist };
   return { distM: Math.round(f.d * 10) / 10, sec: Math.round(f.e * 10) / 10, paceSecPerM: f.d > 0 ? f.e / f.d : null,
-           splits: splitTimes(run), climbM: climbM(run), stopSec: Math.round((run.stopMs || 0) / 1000), ...(run.steps ? { reps: run.segs } : {}), goalDone: run.goal.kind === 'distance' ? f.d >= run.goal.m - 0.5 : run.goal.kind === 'time' ? f.e >= run.goal.sec - 0.5 : run.steps ? run.step >= run.steps.length : null };
+           splits: splitTimes(run), climbM: climbM(run), stopSec: Math.round((run.stopMs || 0) / 1000), ...(run.steps || run.segs?.length ? { reps: run.segs } : {}), ...(run.reached && run.reached.e < f.e ? { goalSec: Math.round(run.reached.e * 10) / 10 } : {}), goalDone: run.reached ? true : run.goal.kind === 'distance' ? f.d >= run.goal.m - 0.5 : run.goal.kind === 'time' ? f.e >= run.goal.sec - 0.5 : run.steps ? run.step >= run.steps.length : null };
 }
 
 // ── ROUTE ────────────────────────────────────────────────────────────────────
@@ -578,7 +631,7 @@ export function bests(entries) {
   const out = {};
   for (const e of entries || []) {
     if (!e || !e.goalDone || e.stopSec > 0 || e.goal?.kind !== 'distance' || !ALL_DISTANCES.some((d) => d.id === e.goal.id)) continue;
-    const sec = Number(e.timeSec);
+    const sec = Number(e.goalSec) > 0 ? Math.min(Number(e.goalSec), Number(e.timeSec) || Infinity) : Number(e.timeSec);      // carried on past the goal
     if (!(sec > 0)) continue;
     const key = bestKey(e.goal.id, e.source, e.activity || 'run');
     if (!out[key] || sec < out[key].sec) out[key] = { sec, date: e.date, id: e.id };
