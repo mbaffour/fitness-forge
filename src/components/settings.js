@@ -9,7 +9,7 @@ import { gymName } from './equipment.js';
 import { state, save, updateProfile, formatWeight, toDisplayWeight, toStoredWeight, weightUnitLabel, displayName, localDateStr, setGoals, setExPref, cleanText } from '../store.js';
 import { deliver, saveCSV } from './photo-share.js';
 import { weeklyGoal } from '../engine/gamify.js';
-import { buildPhaseWorkouts, buildTargets, goalNotes } from '../engine/generator.js';
+import { buildPhaseWorkouts, buildTargets, goalNotes, fewReps } from '../engine/generator.js';
 import { GOAL_OPTIONS, LEVEL_OPTIONS, EXERCISES, goalsOf, goalNames, exerciseAvailable, toItemSet } from '../data/exercises.js';
 import { amountText } from '../engine/foods.js';
 import { calcBMR, calcTDEE, calcMacros, ACTIVITY_MULTIPLIERS } from '../engine/bmr.js';
@@ -188,12 +188,13 @@ function _goalsHTML(profile) {
   // does not have. They keep their plan, but are offered a working one.
   const owned = toItemSet(profile.equipment || 'full_gym');
   const broken = Object.values(state.program?.phaseWorkouts || {}).some((ph) => Object.values(ph || {}).some((d) => Array.isArray(d?.exercises) && (!d.exercises.length || d.exercises.some((e) => EXERCISES[e?.id] && !exerciseAvailable(EXERCISES[e.id], owned, e.id)))));
-  const why = stale ? `Your workouts still follow: ${goalNames(state.program.profile).toLowerCase()}.` : 'Some of your workouts are empty or need equipment you do not have.';
+  const few = !stale && !broken && !owned.size && fewReps(state.program);
+  const why = few ? 'Your plan asks for only a few reps of easy moves in its later weeks. A new one gets harder as you do.' : stale ? `Your workouts still follow: ${goalNames(state.program.profile).toLowerCase()}.` : 'Some of your workouts are empty or need equipment you do not have.';
   return `
 <div class="goal-edit" id="goal-edit">
   <div class="seg" role="group" aria-label="Goals">${GOAL_OPTIONS.map((o) => `<button class="seg-btn ${goals.includes(o.id) ? 'active' : ''}" data-goal="${o.id}" aria-pressed="${goals.includes(o.id)}" onclick="toggleGoal('${o.id}')">${o.label}</button>`).join('')}</div>
   <p class="goal-note">${goalNotes(goals, profile.level, profile).join('; ').replace(/^./, (c) => c.toUpperCase())}.</p>
-  ${stale || broken ? `<div class="goal-stale"><p>${why} Updating them picks new exercises. Your schedule, week and history stay.</p><button class="btn btn-secondary" onclick="rebuildForGoals()">Update my workouts</button></div>` : ''}
+  ${stale || broken || few ? `<div class="goal-stale"><p>${why} Updating them picks new exercises. Your schedule, week and history stay.</p><button class="btn btn-secondary" onclick="rebuildForGoals()">Update my workouts</button></div>` : ''}
 </div>`;
 }
 function _refreshGoals(focusId) {

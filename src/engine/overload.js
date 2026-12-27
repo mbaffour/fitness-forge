@@ -4,6 +4,7 @@
 // ═══════════════════════════════════════════
 
 import { EXERCISES, forceOf, isStretch } from '../data/exercises.js';
+import { harder } from './ladders.js';
 
 // ── WEIGHTS THAT EXIST ──────────────────────────────────────────────────────
 // Everything is stored in pounds, but a person picks up what is on the rack in
@@ -543,8 +544,11 @@ export function suggestNextSet(exId, targetRepsStr, sessions, profile, scheme = 
   if (isBodyweight) {
     const best = Math.max(0, ...workingSets.map(x => x.reps || 0));
     if (signal === 'HIT_UPPER') {
-      return { weight: null, reps: targetMin, bestReps: best, signal,
-               rationale: 'Great reps — try adding weight (vest/belt) or progress to a harder variant.', isBodyweight: true };
+      // Fewer reps make sense with weight added; without any, the same again until
+      // the next one on the ladder is taken.
+      const up = harder(exId), canLoad = !!EXERCISES[exId]?.requires?.length;
+      return { weight: null, reps: canLoad ? targetMin : best, bestReps: best, signal, isBodyweight: true,
+               rationale: up ? `Ready for ${EXERCISES[up].name}.` : canLoad ? 'All of them. Time to add weight.' : 'All of them. Go slower, or add a rep.' };
     }
     if (signal === 'MISS' && prevWasAlsoMiss) {
       return { weight: null, reps: Math.max(targetMin - 2, 1), bestReps: best, signal,

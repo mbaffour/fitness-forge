@@ -17,6 +17,7 @@ import { exHurtHTML } from './hurts.js';
 import { state, save, savePlan, saveWorkoutAs, deleteSavedWorkout, ownedToday, formatWeight } from '../store.js';
 import { EXERCISES, isStretch, isStrengthExercise, isTimedMove, cuesMissing } from '../data/exercises.js';
 import { suggestNextSet, suggestAdded, carriesOwnWeight } from '../engine/overload.js';
+import { placeOf, repsAt, harder, easier } from '../engine/ladders.js';
 import { altsFor } from '../engine/session-fit.js';
 import { movementDiagram } from './movement-patterns.js';
 
@@ -264,7 +265,7 @@ const _liveOn = () => document.body.classList.contains('session-on');
 const _day = () => (_liveOn() ? [] : window.todayIds?.() || []);
 
 // What to load, from what was logged; or what to start with.
-const _repsFor = (id, ex) => (isTimedMove(id) ? '30–45s' : ex.type === 'isolation' ? '12–15' : '8–12');
+const _repsFor = (id, ex) => (placeOf(id) && !ex.requires?.length ? repsAt(id) : isTimedMove(id) ? '30–45s' : ex.type === 'isolation' ? '12–15' : '8–12');
 function numsHTML(id) {
   const ex = ex_(id); if (!ex) return '';
   const cell = (k, v, note = '') => `<div><span>${k}</span><b>${v}</b>${note ? `<small>${note}</small>` : ''}</div>`, out = [];
@@ -294,19 +295,22 @@ const howHTML = (ex, named) => `${stepsHTML(ex)}
   ${ex.exrxSlug ? `<a class="set-link ex-ref" href="https://exrx.net/${ex.exrxSlug}" target="_blank" rel="noopener">Full guide on ExRx.net ↗</a>` : ''}`;
 
 // ── INSTEAD ──
-const HOW = { same: 'Same movement', close: 'Close to it', muscle: 'Same muscle', cardio: '' };
+const HOW = { down: 'Easier', up: 'Harder', same: 'Same movement', close: 'Close to it', muscle: 'Same muscle', cardio: '' };
 const _alts = (id) => {
   const inUse = new Set(_liveOn() ? window.workoutIds?.() || [] : _day()), level = state.profile?.level || 'intermediate', own = ownedToday();
   const here = altsFor(id, { owned: own, level, used: inUse }), far = here.length ? [] : altsFor(id, { level, used: inUse });
-  return { l: here.length ? here : far, far: !here.length && far.length > 0 };
+  // On a ladder, the one below and the one above come first.
+  const step = [['down', easier(id, { owned: own, skip: [...inUse] })], ['up', harder(id, { owned: own, skip: [...inUse] })]].filter((x) => x[1]).map(([how, to]) => ({ id: to, how }));
+  const l = [...step, ...(here.length || step.length ? here : far).filter((a) => !step.some((s) => s.id === a.id))].slice(0, 6);
+  return { l, far: !here.length && !step.length && far.length > 0, step: step.length > 0 };
 };
 // Where a tap on one of them would put it: the workout under way, today's
 // session, or nowhere, in which case it only opens.
 const _place = (id) => (_liveOn() ? (window.inWorkout?.(id) ? 'live' : '') : _day().includes(id) ? 'today' : '');
 function altHTML(id) {
-  const { l, far } = _alts(id), at = _place(id);
+  const { l, far, step } = _alts(id), at = _place(id);
   if (!l.length) return '<p class="dim ex-nosteps">Nothing else in the library does the same job.</p><button class="set-link" onclick="closeExModal(true);navigate(\'library\')">Search the library</button>';
-  return `<p class="ex-say">${far ? 'With the equipment you have there is nothing close. These need more:' : at === 'live' ? 'The closest first. Swap puts it in the workout you are doing.' : at === 'today' ? 'The closest first, with the equipment you have. A swap here is for today only.' : 'The closest first, with the equipment you have.'}</p>
+  return `<p class="ex-say">${far ? 'With the equipment you have there is nothing close. These need more:' : at === 'live' ? `${step ? 'Easier and harder first, then the closest.' : 'The closest first.'} Swap puts it in the workout you are doing.` : at === 'today' ? `${step ? 'Easier and harder first, then the closest' : 'The closest first'}, with the equipment you have. A swap here is for today only.` : `${step ? 'Easier and harder first, then the closest' : 'The closest first'}, with the equipment you have.`}</p>
   <div class="ex-list">${l.map((a) => { const e = ex_(a.id), last = lastOf(a.id); return `<div class="pick-row"><button class="pl-ex-open" onclick="openExDetail('${a.id}', '${id}')">${exThumbHTML(e)}<span class="ex-row-main"><span class="ex-row-name">${e.name}</span><span class="ex-row-sub">${[HOW[a.how], equipText(a.id)].filter(Boolean).join(' · ')}</span>${last ? `<span class="ex-row-sub">Last ${setsShort(a.id, last.sets)}</span>` : ''}</span></button>${at ? `<button class="btn btn-secondary ex-use" aria-label="Swap in ${attr(e.name)}" onclick="exUse('${id}','${a.id}')">Swap</button>` : `<span class="ex-go">${icon('chevron-right')}</span>`}</div>`; }).join('')}</div>`;
 }
 window.exUse = (from, to) => {

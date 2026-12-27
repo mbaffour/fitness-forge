@@ -182,9 +182,9 @@ export const exListHTML = (list, opt = () => ({})) => `<h3 class="brief-h">Exerc
 //   today's changes and only honour "never" (the week ahead); grow: true — a
 //   planned session, so check-ins may move its sets; light: true — the plan
 //   already has an easier week, so nothing more comes off.
-export function fitToday(list, { place = true, plan = false, grow = false, light = false, have = null } = {}) {
+export function fitToday(list, { place = true, plan = false, grow = false, light = false, have = null, own = false } = {}) {
   const m = todayMods(), auto = grow && !light && state.settings?.autoSets !== false;
-  return fitSession(list, { changes: auto ? feelChanges() : null, room: auto ? roomNow(list) : null, easy: !plan && !light && !!easyNow(), owned: plan || !place ? null : m.items, have: have || (m.items && place ? m.items : getOwnedItems()),
+  return fitSession(list, { changes: auto ? feelChanges() : null, room: auto ? roomNow(list) : null, easy: !plan && !light && !!easyNow(), owned: plan || !place ? null : m.items || (own ? getOwnedItems() : null), have: have || (m.items && place ? m.items : getOwnedItems()),
     swap: plan ? null : m.swap, minutes: plan ? null : m.minutes, supersets: m.supersets, level: state.profile?.level || 'intermediate' });
 }
 // Sets to add or take from check-ins, starting again after an easier week.
