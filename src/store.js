@@ -72,7 +72,8 @@ const defaultState = {
   customExercises: {},  // { id: {name, muscle, groups[], equip[], type, diff, requires[]} } — user-created
   // ── v3.8 additions ──
   bodyMapTray: [],      // exercises stacked from the Body Map trainer, pending "Start session"
-  goalProgram: null,    // { id, startedAt, done:[] } — active curated goal program
+  goalProgram: null,    // { id, startedAt, done:[], main, on:[0–6] days, back: ms it was taken up again, seen } — the program being followed
+  heldProgram: null,    // the last one stopped or replaced before its end, to carry on with
   bodyMapSel:  [],      // muscle-group ids currently targeted on the Body Map
   challenge:   null,    // { id, startedAt, done:[dayIndex] } — active daily challenge
   // ── v3.37 additions ──
@@ -139,6 +140,7 @@ export const state = (() => {
         customExercises: parsed.customExercises,
         bodyMapTray: parsed.bodyMapTray,
         goalProgram: parsed.goalProgram ?? null,
+        heldProgram: parsed.heldProgram ?? null,
         bodyMapSel: parsed.bodyMapSel,
         challenge: parsed.challenge ?? null,
         metricDefs: parsed.metricDefs,
@@ -354,6 +356,7 @@ function _deepClean(v, depth) {
     state.easyWeek = Number.isFinite(ew?.from) && Number.isFinite(ew?.until) && ew.until > ew.from && ew.until - ew.from < 15 * 864e5 ? { from: ew.from, until: ew.until } : null;
     if (state.settings.plates) state.settings.plates = { lbs: cleanPlates(state.settings.plates.lbs, 'lbs'), kg: cleanPlates(state.settings.plates.kg, 'kg') };
     if (state.goalProgram && !isValidId(state.goalProgram.id)) state.goalProgram = null;
+    if (state.heldProgram && (!isValidId(state.heldProgram.id) || !Array.isArray(state.heldProgram.done))) state.heldProgram = null;
     // Metric ids reach inline handlers just as exercise ids do.
     state.metricDefs = cleanMetricDefs(state.metricDefs);
     state.metricLog = cleanMetricLog(state.metricLog, state.metricDefs);
@@ -482,7 +485,7 @@ function _cleanToday(m) {
   if (!m || typeof m !== 'object' || !/^\d{4}-\d{2}-\d{2}$/.test(m.date)) return null;
   const known = new Set(EQUIP_ITEMS.map((i) => i.id));
   return { date: m.date, minutes: Number.isFinite(m.minutes) && m.minutes >= 10 && m.minutes <= 180 ? Math.round(m.minutes) : null,
-           place: cleanText(m.place, 40) || null, items: Array.isArray(m.items) ? m.items.filter((i) => known.has(i)) : null, supersets: m.supersets !== false, ..._cleanSwaps(m.swap),
+           place: cleanText(m.place, 40) || null, items: Array.isArray(m.items) ? m.items.filter((i) => known.has(i)) : null, supersets: m.supersets !== false, ...(m.run === true ? { run: true } : {}), ..._cleanSwaps(m.swap),
            ...(/^[A-Z][a-z]{2,8}day$/.test(m.pick) ? { pick: m.pick, ...(m.short ? { short: true, was: Number.isFinite(m.was) ? m.was : null } : {}) } : {}) };   // a session from another day, taken today
 }
 export function todayMods() {
@@ -491,7 +494,7 @@ export function todayMods() {
 }
 export function setTodayMods(patch) {
   const m = _cleanToday({ ...todayMods(), ...patch });
-  state.todayMods = m && (m.minutes || m.items || !m.supersets || m.pick || m.swap) ? m : null;
+  state.todayMods = m && (m.minutes || m.items || !m.supersets || m.pick || m.run || m.swap) ? m : null;
   return save();
 }
 

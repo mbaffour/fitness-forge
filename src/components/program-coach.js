@@ -10,6 +10,9 @@ export function programProfile(profile = {}, bodyLog = []) {
 }
 export function programSuggestion(exId, reps, sessions, profile, context = null, fallbackMode = 'double') {
   if (!context) return suggestNextSet(exId, reps, sessions || [], profile, fallbackMode);
+  // 'lifts': the ones done for a fixed low number of reps go up in weight each
+  // time, everything beside them in reps first.
+  if (context.programProgression === 'lifts') context = { ...context, programProgression: /^[1-6]$/.test(String(reps)) ? 'linear' : 'double' };
   const history = (sessions || []).filter(s => !s.programDeload).map(s => ({
     ...s, exercises: (s.exercises || []).map(e => ({
       ...e, sets: (e.sets || []).filter(set => set.completed && !set.warmup && !set.drop),

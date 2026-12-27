@@ -7,6 +7,7 @@
 
 import { state, save, localDateStr } from '../store.js';
 import { getProgram } from '../data/programs.js';
+import { daysOf } from './programs.js';
 import { prescribedSession } from './program-tools.js';
 import { EXERCISES } from '../data/exercises.js';
 import { estMinutes } from '../engine/session-fit.js';
@@ -73,8 +74,9 @@ function draw() {
 window.calOpen = (from) => {
   const run = running(), kept = state.settings.calendar || {}; if (!run && !state.program?.splitDays?.length) return;
   const n = run?.prog.sessions.length || 3, plan = (state.program?.splitDays || []).filter((d) => d.type === 'strength').map((d) => WEEK.indexOf(d.day));
+  const by = run ? daysOf(run.gp, run.prog) : null;
   C = { from: run && (from === 'program' || (from !== 'week' && run.gp.main)) ? 'program' : state.program?.splitDays?.length ? 'week' : 'program',
-    days: plan.length === n ? plan : n > 6 ? [0, 1, 2, 3, 4, 5, 6] : n === 1 ? [dayIndex(new Date())] : daysFrom(n, 0).map((d) => WEEK.indexOf(d)),
+    days: by ? by : plan.length === n ? plan : n > 6 ? [0, 1, 2, 3, 4, 5, 6] : n === 1 ? [dayIndex(new Date())] : daysFrom(n, 0).map((d) => WEEK.indexOf(d)),
     time: isTime(kept.time) ? kept.time : '18:00', before: LEADS.some(([v]) => v === kept.before) ? kept.before : 60, weeks: 4, cardio: false };
   sheet({ id: 'cal', title: 'Add to your calendar', width: 520, body: body(), foot: '<button class="btn btn-fire btn-lg w100" onclick="calSave()">Add to calendar</button>', onClose: () => { C = null; } });
   document.querySelector('#cal .btn-fire').disabled = !events().length;

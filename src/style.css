@@ -3570,3 +3570,8 @@ button.wk-day { border: 0; background: none; padding: 2px 0; min-height: 60px; f
 .exercise-video-status:empty { display: none; } .exercise-video { margin: 0; } .exercise-video-stage:empty { display: none; } .exercise-video .video-embed { margin: 0; border: 0; }
 @media (min-width: 1000px) { .modal.ex-page { max-width: 1000px; height: min(760px, 88dvh); } .ex-page .modal-body { flex: 1; display: grid; grid-template-columns: 46% minmax(0, 1fr); gap: 32px; align-items: start; } .ex-demo { position: sticky; top: 0; } .ex-page .ex-clip video { max-height: none; } }
 @media (max-width: 999px) { .ex-page:not([data-tab="how"]) :is(.ex-demo, .ex-nums) { display: none; } .modal.ex-page { height: calc(92dvh - var(--foot, 0px)); } .ex-page .modal-body { flex: 1; } }
+
+/* ── A program's days, and how it went (v3.87) ── */
+.pg-days { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: -6px 0 16px; font-size: .9375rem; color: var(--text-2); }
+.pg-up { flex: 0 0 auto; font-size: .9375rem; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--text-2); } .pg-up.is-up { color: var(--green); }
+.pg-sofar + .dim { margin: 10px 0 18px; } .pg-held { margin-top: 14px; } .pg-other { margin-bottom: 14px; }

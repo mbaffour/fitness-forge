@@ -51,6 +51,32 @@ export function todayPlan({ split, sessions, log, since = 0, now = Date.now() })
   return { today, early: early ? done[today.day] : null, late, next, tomorrow: open(slots[i + 1]) ? slots[i + 1] : null, done };
 }
 
+// ── A PROGRAM'S OWN DAYS ──
+// Its sessions come in order, whatever the day; the days only say when one is
+// due. `on`: weekdays, Monday 0. `done`: the days one was done. A week holds as
+// many as there are days left in it when it starts, and nothing before `since`
+// is owed. On the day it is started the first one is there, whatever day that
+// is. → { due, late, next: key of the day the next one falls on, days: keys
+// still to come this week, one for each session }
+export function runDay({ on, done = [], since = 0, now = Date.now() }) {
+  const today = keyOf(now), monday = mondayOf(now), end = plus(monday, 7), first = since ? keyOf(since) : '', l = [...new Set(on)].sort((a, b) => a - b);
+  const slots = l.map((d) => plus(monday, d)).filter((k) => k >= first), n = done.filter((k) => k >= monday && k < end && k >= first).length;
+  if (first === today && !done.includes(today)) return { due: true, late: false, next: today, days: [today, ...slots.slice(1)] };
+  const left = slots.slice(n), late = !!left[0] && left[0] < today, isOn = l.includes(dayIndex(now)), doneToday = done.includes(today);
+  const due = !doneToday && !!left[0] && left[0] <= today && isOn, days = left.filter((k) => (doneToday ? k > today : k >= today));
+  return { due, late: late && !due && !doneToday, next: days[0] || plus(monday, 7 + (l[0] ?? 0)), days };
+}
+// The days a run is on: the ones chosen; else the person's own training days,
+// or from the first of them if there are more; else spread out from the day it was started.
+export function runDays(on, n, own = [], startedAt = Date.now()) {
+  const ok = (l) => Array.isArray(l) && l.length === n && new Set(l).size === n && l.every((d) => Number.isInteger(d) && d >= 0 && d < 7);
+  if (n >= 7) return [0, 1, 2, 3, 4, 5, 6];
+  // Two or three days keep a day off between them, when they are ours to pick.
+  const some = own.length <= n || n < 2 ? own : n < 4 ? daysFrom(n, own[0]).map((d) => WEEK.indexOf(d)) : daysFrom(n).map((_, j) => own[Math.round((j * (own.length - 1)) / (n - 1))]);
+  const i = dayIndex(Number.isFinite(startedAt) && startedAt > 0 ? startedAt : Date.now());
+  return [...(ok(on) ? on : ok(some) ? some : n === 1 ? [i] : daysFrom(n, i).map((d) => WEEK.indexOf(d)))].sort((a, b) => a - b);
+}
+
 // The week number moves on when a week is over and at least half its sessions
 // were done; a week off is not counted. Never past the end.
 export function advance({ week, weekOf, total, split, sessions, log, now = Date.now() }) {
