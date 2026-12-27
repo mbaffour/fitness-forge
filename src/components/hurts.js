@@ -72,7 +72,7 @@ const latest = () => [...(state.bodyLog || [])].filter((b) => b?.weight > 0).sor
 window.addOpen = () => {
   const live = document.body.classList.contains('session-on');
   sheet({ id: 'add', title: 'Add', body: `<div class="add-list">
-    ${live ? go('openWorkout()', 'dumbbell', 'Back to your workout') : go("navigate('workout')", 'dumbbell', 'Start a workout')}
+    ${live ? go('openWorkout()', 'dumbbell', 'Back to your workout') : go("navigate('train')", 'dumbbell', 'Start a workout')}
     ${live ? '' : go('pastWorkout()', 'clipboard-list', 'A workout you already did')}
     ${go('rtOpen(true)', 'person-running', 'Start a run, walk or ride')}
     ${go('logActivity()', 'clipboard-list', 'Log an activity', 'A match, a swim, a run you have done')}

@@ -5,8 +5,8 @@
 //   instant targeted workout or stack several muscles into one session.
 // ═══════════════════════════════════════════
 
-import { state, ownedToday, formatWeight, save, setMuscleFeel } from '../store.js';
-import { EXERCISES, getExercisesForItems, isStrengthExercise, isStretch, rankedForGroup, equipTags, regionOf, parentOf, subOf, targetsOf } from '../data/exercises.js';
+import { state, logWorkout, deleteWorkout, ownedToday, formatWeight, save, setMuscleFeel } from '../store.js';
+import { EXERCISES, getExercisesForItems, isStrengthExercise, isStretch, rankedForGroup, equipTags, isTimedMove, regionOf, parentOf, subOf, targetsOf } from '../data/exercises.js';
 import { renderBodyFigures } from './analytics.js';
 import { exFacts, sessionBriefHTML, sessionStatsHTML, fitNoteHTML, fitToday, forLogger, saveSession, exRowsHTML, perHand, muscleTileHTML, recoveryNow, weekNow, needNow, recLegendHTML } from './session-view.js';
 import { freshSplit, byFreshness, readyText, lastText } from '../engine/recovery.js';
@@ -32,9 +32,15 @@ const clearPicks = () => { _added = []; _left.clear(); };
 // stretches for the same muscles and builds a timed hold routine instead.
 let _mode = 'train';
 
-// Default set/rep prescription for an exercise picked off the map.
+// How hard to go, for this session only. (Freestyle's three intensities, from
+// before it became part of this page.) A small exercise is never taken to 4–6.
+const EFFORTS = [['light', 'Light', '12 to 15 reps'], ['usual', 'Usual', '8 to 15 reps'], ['heavy', 'Heavy', '4 to 6 reps on the big lifts']];
+let _effort = 'usual';
 function prescribe(ex) {
   const iso = ex.type === 'isolation';
+  if (isTimedMove(ex.id, ex)) return { sets: 3, reps: _effort === 'light' ? '20-30s' : _effort === 'heavy' ? '45-60s' : '30-45s' };
+  if (_effort === 'light') return { sets: 3, reps: '12-15' };
+  if (_effort === 'heavy') return iso ? { sets: 3, reps: '8-10' } : { sets: 4, reps: '4-6' };
   return { sets: iso ? 3 : 4, reps: iso ? '10-15' : '8-12' };
 }
 
@@ -220,7 +226,7 @@ function groupSectionHTML(groupId, picked, recs, week) {
     <div class="bm-sec">
       <div class="bm-sec-head"><span class="bm-panel-title">${g.label}</span></div>
       <div class="dim fs13 tc p-4">No exercises with your current equipment.
-        <div class="mt-3"><button class="btn btn-secondary btn-sm" onclick="navigate('equipment')">Edit equipment →</button></div>
+        <div class="mt-3"><button class="btn btn-secondary btn-sm" onclick="equipEdit()">Edit equipment</button></div>
       </div>
     </div>`;
   }
@@ -294,6 +300,7 @@ function panelHTML(recs = recoveryNow()) {
       <h2 class="bm-title">${labels}</h2>
       <button class="btn btn-ghost btn-sm" onclick="bodyMapClearSel()">Clear</button>
     </div>
+    <div class="one-of bm-effort" role="group" aria-label="How hard">${EFFORTS.map(([id, l, say]) => `<button class="seg-btn${_effort === id ? ' active' : ''}" aria-pressed="${_effort === id}" aria-label="${l}, ${say}" onclick="bodyMapEffort('${id}')">${l}</button>`).join('')}</div>
     ${session.length ? `
     ${sessionStatsHTML(session)}
     ${fitNoteHTML(fit)}
@@ -301,6 +308,7 @@ function panelHTML(recs = recoveryNow()) {
       <button class="btn btn-fire btn-lg" onclick="bodyMapStartSel()">Start workout</button>
       <button class="btn btn-secondary btn-lg" onclick="bodyMapAddSel()">Save for later</button>
     </div>
+    <button class="sec-link bm-did" onclick="bodyMapDid()">I have already done this</button>
     ${sessionBriefHTML(session, { rec: recs })}
     <h3 class="brief-h">Exercises</h3>
     <div class="ex-list">${exRowsHTML(session, (e) => ({ below: loadText(setPlan({ ...EXERCISES[e.id], id: e.id })).replace(/ × .*/, '') }))}</div>` : '<p class="dim">Nothing picked yet. Add exercises below.</p>'}
@@ -366,7 +374,7 @@ window.bodyMapTap = (groupId) => {
   rerender();
 };
 
-window.bodyMapClearSel = () => { state.bodyMapSel = []; clearPicks(); save(); rerender(); };
+window.bodyMapClearSel = () => { state.bodyMapSel = []; clearPicks(); _effort = 'usual'; save(); rerender(); };
 
 // Exercises the person put in, or took out of, the suggested session.
 window.bodyMapPick = (exId, groupId) => {
@@ -415,6 +423,14 @@ window.bodyMapStartSel = () => {
   window.startActiveWorkout(`bodymap-${chosen.join('-')}`, label, exercises, 'strength');
 };
 
+window.bodyMapEffort = (id) => { if (!EFFORTS.some((e) => e[0] === id)) return; _effort = id; cue('select'); rerender(); document.querySelector('.bm-effort .active')?.focus({ preventScroll: true }); };
+// Ticked off without its sets: it counts as a workout, not towards any lift.
+window.bodyMapDid = () => {
+  const date = new Date().toISOString(), was = sel().slice(); if (!selectedExercises().length) return;
+  logWorkout({ date, label: _selName(), type: 'strength', phase: state.currentPhase, week: state.currentWeek });
+  state.bodyMapSel = []; clearPicks(); save(); rerender();
+  toast('Workout added, without its sets', { type: 'green', action: { label: 'Undo', fn: () => { deleteWorkout(date); state.bodyMapSel = was; save(); rerender(); } } });
+};
 window.bodyMapAddSel = () => {
   const exercises = selectedExercises();
   if (exercises.length) saveSession(_selName(), exercises);
@@ -456,6 +472,9 @@ window.bodyMapStretchFor = (groups) => {
   _showAll = false;
   window.navigate('bodymap');
 };
+
+// Opens on stretches, from the Train page, with whatever was chosen before.
+window.bodyMapStretch = () => { _mode = 'stretch'; _showAll = false; window.navigate('bodymap'); };
 
 // Entry point for "train what is lagging" — the push/pull card in Analytics.
 window.bodyMapTarget = (groups) => {

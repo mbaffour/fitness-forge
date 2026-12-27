@@ -228,7 +228,7 @@ function sealedHTML() {
 let _seal = null;
 window.playOpen = (k) => {
   if (!Object.hasOwn(SEALED, k)) return; const raw = sealed(k), fit = fitToday(raw), list = fit.list;
-  if (list.length < 2) { toast(k === 'odd' ? 'You have tried everything your kit allows. Change it on the Equipment page.' : 'Not enough to go on yet'); return; }
+  if (list.length < 2) { toast(k === 'odd' ? 'You have tried everything your kit allows. Change it in Settings, under Equipment.' : 'Not enough to go on yet'); return; }
   _seal = { k, list }; cue('deal');
   sheet({ id: 'play-seal', title: SEALED[k].name, cls: 'gm-open', body: `${sessionStatsHTML(list)}${fitNoteHTML(fit)}${sessionBriefHTML(list)}${exListHTML(list)}`, foot: '<button class="btn btn-fire btn-lg w100" onclick="playSealed()">Start</button>' });
 };

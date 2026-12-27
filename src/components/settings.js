@@ -5,6 +5,7 @@
 //   choice of two is changed where it stands.
 // ═══════════════════════════════════════════
 
+import { gymName } from './equipment.js';
 import { state, save, updateProfile, formatWeight, toDisplayWeight, toStoredWeight, weightUnitLabel, displayName, localDateStr, setGoals, setExPref, cleanText } from '../store.js';
 import { deliver, saveCSV } from './photo-share.js';
 import { weeklyGoal } from '../engine/gamify.js';
@@ -77,7 +78,7 @@ ${group('You', [
     row('about', p?.name ? displayName() : 'About you', about(p)),
     row('goals', 'Goals', p ? goalNames(p) : ''),
     row('days', 'Training days', p?.daysPerWeek ? `${p.daysPerWeek} a week` : '', 'daysSheet()'),
-    row('kit', 'Equipment', equipLabel(p?.equipment), "navigate('equipment')"),
+    row('kit', 'Equipment', gymName() || equipLabel(p?.equipment), 'equipEdit()'),
     row('plan', 'Start a new plan'),
   ].join(''))}
 ${group('Workouts', [

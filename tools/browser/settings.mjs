@@ -7,7 +7,7 @@ const val = (p, id) => txt(p, `[data-row="${id}"] em`), big = (p, s) => p.evalua
   const p = await open(st()); await go(p, 'settings');
   ok(await big(p, '#page-settings') < (W < 800 ? 2300 : 1500), 'the page is short'); ok(await p.locator('#page-settings .btn-fire').count() === 0, 'nothing shouts');
   for (const id of await p.evaluate(() => [...document.querySelectorAll('#page-settings [data-row]')].map((b) => b.dataset.row))) {
-    if (['days', 'import', 'kit', 'equipment', 'gear'].includes(id)) continue; await row(p, id); const n = await p.locator('.modal-overlay').count(); ok(n === 1, `${id} opens one sheet (${n})`); ok(await p.evaluate(() => [...document.querySelectorAll('.modal-overlay :is(input, select, button)')].every((e) => e.labels?.length || e.getAttribute('aria-label') || e.innerText?.trim())), `${id}: everything has a name`); await shut(p); ok(!(await p.locator('.modal-overlay').count()), `${id} closes`);
+    if (['days', 'import', 'gear'].includes(id)) continue; await row(p, id); const n = await p.locator('.modal-overlay').count(); ok(n === 1, `${id} opens one sheet (${n})`); ok(await p.evaluate(() => [...document.querySelectorAll('.modal-overlay :is(input, select, button)')].every((e) => e.labels?.length || e.getAttribute('aria-label') || e.innerText?.trim())), `${id}: everything has a name`); await shut(p); ok(!(await p.locator('.modal-overlay').count()), `${id} closes`);
     ok(await p.evaluate((i) => document.activeElement?.dataset?.row === i, id), `${id} gives the focus back`);
   }
   await row(p, 'rest'); await p.locator('#set-rest button', { hasText: '2 min' }).first().click(); await wait(p, 350); ok((await S(p)).settings.restSeconds === 120 && /2/.test(await val(p, 'rest')), 'rest is kept and shown');

@@ -133,7 +133,7 @@ Surface steps only: `--bg` → `--bg-2` → `--bg-3` → `--bg-4`. An inset ring
 
 **Pictures:** `exThumbHTML()` shows a **photo first** (free-exercise-db), then
 the line animation, then a GIF. A move with none shows the muscle it trains
-(`muscleFigure()` in `analytics.js`), which is also the picture on Freestyle's
+(`muscleFigure()` in `analytics.js`), which is also the picture on
 muscle tiles. A new `imgKey` must be checked by eye: same lift, same equipment.
 
 **Logger table:** Set · Previous · weight · reps · check, one `.set-grid` for

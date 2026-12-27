@@ -5,7 +5,8 @@ import {
 } from './components/pages.js';
 import { renderHistory } from './components/history.js';
 import { renderProgress } from './components/progress.js';
-import { renderFreestyle } from './components/freestyle.js';
+import { reducedMotion } from './components/feedback.js';
+import { renderTrain } from './components/train.js';
 import { renderCalisthenics } from './components/calisthenics.js';
 import { renderNutrition, scheduleNutritionCharts } from './components/nutrition.js';
 import { renderBodyStats, scheduleBodyCharts } from './components/body-stats.js';
@@ -25,7 +26,6 @@ import { renderOverloadMode } from './components/overload-mode.js';
 import { renderBodyMap } from './components/body-map.js';
 import { renderStations } from './components/stations.js';
 import { renderPrograms } from './components/programs.js';
-import { renderEquipment } from './components/equipment.js';
 import { renderLibrary } from './components/library.js';
 import './components/import-workouts.js';   // registers window.openImportDialog (Settings → Import)
 import {
@@ -144,14 +144,13 @@ window.installApp = async () => {
 // and mobile tab bar.
 const PAGE_META = {
   dashboard:    { label: 'Today',        icon: '◈' },
+  train:        { label: 'Overview',     icon: '⚡' },
   workout:      { label: 'Workout',      icon: '⚡' },
   project500:   { label: 'Project 500',  icon: '🎖' },
-  overload:     { label: 'Overload',     icon: '📈' },
-  bodymap:      { label: 'Body Map',     icon: '🎯' },
+  overload:     { label: 'Full body',    icon: '📈' },
+  bodymap:      { label: 'Body map',     icon: '🎯' },
   stations:     { label: 'Stations',     icon: '🔧' },
   programs:     { label: 'Programs',     icon: '🗺' },
-  equipment:    { label: 'Equipment',    icon: '🎒' },
-  freestyle:    { label: 'Freestyle',    icon: '🔀' },
   calisthenics: { label: 'Calisthenics', icon: '🤸' },
   hiit:         { label: 'HIIT',         icon: '🔥' },
   games:        { label: 'Games',        icon: '🎯' },
@@ -179,13 +178,13 @@ const PAGE_META = {
 // sub-tabs at the top of the content, and the hubs drive the mobile tab bar.
 const HUBS = [
   { id: 'today',    label: 'Today',    icon: 'house', pages: ['dashboard'] },
-  // Train had fourteen sub-tabs in one row: on a phone, most were off-screen
-  // and nothing said what they had in common. Three sections by intent —
-  // follow a plan, build a session now, or reach for a tool.
+  // Train has too many pages for tabs: on a phone most were off-screen. Its own
+  // page (train.js) lists them all, and the sidebar groups them.
   { id: 'train',    label: 'Train',    icon: 'dumbbell', groups: [
-      { id: 'plans', label: 'Plans', pages: ['workout','coach','myplans','programs','project500','overload','schedule'] },
-      { id: 'build', label: 'Build', pages: ['bodymap','games','stations','equipment','freestyle','calisthenics','hiit'] },
-      { id: 'tools', label: 'Tools', pages: ['run','timer','library'] },
+      { label: '', pages: ['train','workout'] },
+      { label: 'Something else', pages: ['bodymap','overload','run','hiit','calisthenics','stations','games'] },
+      { label: 'Your plan', pages: ['schedule','coach','programs','myplans','project500'] },
+      { label: 'Look up and time', pages: ['library','timer'] },
     ] },
   { id: 'log',      label: 'Log',      icon: 'clipboard-list', pages: ['history','past','body','nutrition','sleep','fasting'] },
   { id: 'progress', label: 'Progress', icon: 'trending-up', pages: ['progress','analytics','review','share','achievements'] },
@@ -193,9 +192,6 @@ const HUBS = [
 ];
 
 HUBS.forEach(h => { if (h.groups) h.pages = h.groups.flatMap(g => g.pages); });
-const groupOf = (hub, pageId) => hub?.groups?.find(g => g.pages.includes(pageId)) || null;
-// The last page used in each section, so switching back returns to it.
-const _lastInGroup = {};
 
 // Sidebar groups derived from the hubs (keeps the grouped desktop sidebar).
 const NAV_GROUPS = HUBS.map(h => ({
@@ -208,14 +204,13 @@ const hubOf = (pageId) => HUBS.find(h => h.pages.includes(pageId)) || HUBS[0];
 
 const PAGES = {
   dashboard:    { render: renderDashboard    },
+  train:        { render: renderTrain        },
   workout:      { render: renderWorkout      },
   project500:   { render: renderProject500   },
   overload:     { render: renderOverloadMode },
   bodymap:      { render: renderBodyMap      },
   stations:     { render: renderStations     },
   programs:     { render: renderPrograms     },
-  equipment:    { render: renderEquipment    },
-  freestyle:    { render: renderFreestyle    },
   calisthenics: { render: renderCalisthenics },
   hiit:         { render: renderHIIT         },
   games:        { render: renderGames        },
@@ -239,25 +234,16 @@ const PAGES = {
   share:        { render: renderShare        },
 };
 
-// Sub-tab bar for the hub containing `pageId` (empty for single-page hubs).
+// Sub-tab bar for the hub containing `pageId` (none for a hub of one page, or
+// one whose own page lists the rest).
 function hubSubtabsHTML(pageId) {
   const hub = hubOf(pageId);
-  if (!hub || hub.pages.length < 2) return '';
-  const grp = groupOf(hub, pageId);
-  const pages = grp ? grp.pages : hub.pages;
-  const sections = hub.groups ? `<div class="hub-groups" role="group" aria-label="${hub.label} sections">${hub.groups.map(g => `
-    <button class="hub-group ${g === grp ? 'active' : ''}" aria-pressed="${g === grp}" onclick="gotoGroup('${hub.id}','${g.id}')">${g.label}</button>`).join('')}</div>` : '';
-  return `${sections}<div class="hub-tabs">${pages.map(id => `
+  if (hub.groups || hub.pages.length < 2) return '';
+  return `<div class="hub-tabs">${hub.pages.map(id => `
     <button class="hub-tab ${id === pageId ? 'active' : ''}"${id === pageId ? ' aria-current="page"' : ''} onclick="navigate('${id}')">${PAGE_META[id].label}</button>`).join('')}</div>`;
 }
-window.gotoGroup = (hubId, groupId) => {
-  const g = HUBS.find(h => h.id === hubId)?.groups?.find(x => x.id === groupId);
-  if (!g || g.pages.includes(currentPage)) return;
-  navigate(_lastInGroup[groupId] && g.pages.includes(_lastInGroup[groupId]) ? _lastInGroup[groupId] : g.pages[0]);
-};
 
-// The Train hub has eleven sub-tabs; on a phone the active one (HIIT, Library…)
-// sat off-screen to the right, so nothing showed where you were. Centre it.
+// On a phone the active tab can sit off-screen to the right. Centre it.
 function revealActiveSubtab() {
   const bar = document.querySelector('#hub-subtabs .hub-tabs');
   const tab = bar?.querySelector('.hub-tab.active');
@@ -380,7 +366,7 @@ function maybeFlareStreak() {
 const isPage = (id) => Object.prototype.hasOwnProperty.call(PAGES, id);
 // Pages that became part of another. Every way in goes through this first, so
 // an old link, bookmark or history entry lands there and leaves nothing behind.
-const MOVED = new Map([['cardio', 'past'], ['activity', 'past']]), nowAt = (id) => MOVED.get(id) || id;
+const MOVED = new Map([['cardio', 'past'], ['activity', 'past'], ['equipment', 'overload'], ['freestyle', 'bodymap']]), nowAt = (id) => MOVED.get(id) || id;
 const chartFor = (id) => (Object.prototype.hasOwnProperty.call(CHART_PAGES, id) ? CHART_PAGES[id] : null);
 
 // A fresh start: whatever was before is not somewhere to go back to.
@@ -422,11 +408,11 @@ function pageFromHash() {
 
 const PAGE_LABELS = {
   dashboard:    'Today',        workout:      'Workout',
-  overload:     'Overload',     bodymap:      'Body Map',
+  train:        'Train',
+  overload:     'Full body',    bodymap:      'Body map',
   project500:   'Project 500',
   stations:     'Stations',
   programs:     'Programs',
-  equipment:    'Equipment',    freestyle:    'Freestyle',
   calisthenics: 'Calisthenics',
   hiit:         'HIIT',         timer:        'Timer',
   run:          'Activity Tracker',
@@ -459,7 +445,7 @@ function updateTopbar(pageId) {
   // Pages inside a hub already show their name in the tab row and the page
   // title; the bar names the hub instead of saying it a third time.
   const hub = hubOf(pageId);
-  if (titleEl) titleEl.textContent = hub && hub.pages.length > 1 ? hub.label : (PAGE_LABELS[pageId] || 'Fitness Forge');
+  if (titleEl) titleEl.textContent = pageId === 'train' ? '' : hub && hub.pages.length > 1 ? hub.label : (PAGE_LABELS[pageId] || 'Fitness Forge');
   if (backEl)  backEl.classList.toggle('visible', _at.i > 0);
 }
 
@@ -547,7 +533,7 @@ function buildShell() {
               ${p.label}
             </button>`;
         const body = group.groups
-          ? group.groups.map(g => `<div class="nav-sub-label">${g.label}</div>${g.pages.map(id => btn({ id, ...PAGE_META[id] })).join('')}`).join('')
+          ? group.groups.map(g => `${g.label ? `<div class="nav-sub-label">${g.label}</div>` : ''}${g.pages.map(id => btn({ id, ...PAGE_META[id] })).join('')}`).join('')
           : group.pages.map(btn).join('');
         return `
         <div class="nav-group">
@@ -613,8 +599,6 @@ function navigate(pageId, pushHistory = true) {
   currentPage = pageId;
   closeSidebar();
   updateTopbar(pageId);
-  const _g = groupOf(hubOf(pageId), pageId);
-  if (_g) _lastInGroup[_g.id] = pageId;
 
   document.querySelectorAll('.page').forEach(el => el.classList.remove('active'));
   document.querySelectorAll('.nav-btn').forEach(btn => {
@@ -650,12 +634,12 @@ function navigate(pageId, pushHistory = true) {
   if (h && (document.activeElement === document.body || !document.activeElement?.isConnected)) { h.tabIndex = -1; h.focus({ preventScroll: true }); }
 }
 
-// Navigate to a hub — land on the hub's current page if already inside it,
-// otherwise its first page.
+// A hub opens on its first page. Pressed again on one of its pages it goes to
+// the top, or, in Train, back to the page that lists the others.
 function gotoHub(hubId) {
   const hub = HUBS.find(h => h.id === hubId);
   if (!hub) return;
-  if (hub.pages.includes(currentPage)) return; // already here
+  if (hub.pages.includes(currentPage) && (!hub.groups || currentPage === hub.pages[0])) { window.scrollTo({ top: 0, behavior: reducedMotion() ? 'auto' : 'smooth' }); return; }
   navigate(hub.pages[0]);
 }
 window.gotoHub = gotoHub;

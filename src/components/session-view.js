@@ -3,7 +3,7 @@
 //   One answer, drawn one way, wherever a workout appears: which muscles it
 //   trains and how recovered they are, what equipment it needs, and the
 //   exercises themselves. Used by Today, Workout, Body Map, Programs,
-//   Freestyle, Overload, Equipment, Stations and the exercise page.
+//   Full body, Stations and the exercise page.
 // ═══════════════════════════════════════════
 
 import { coachGoal } from '../data/coach-goals.js';
@@ -183,9 +183,9 @@ export const exListHTML = (list, opt = () => ({})) => `<h3 class="brief-h">Exerc
 //   today's changes and only honour "never" (the week ahead); grow: true — a
 //   planned session, so check-ins may move its sets; light: true — the plan
 //   already has an easier week, so nothing more comes off.
-export function fitToday(list, { place = true, plan = false, grow = false, light = false } = {}) {
+export function fitToday(list, { place = true, plan = false, grow = false, light = false, have = null } = {}) {
   const m = todayMods(), auto = grow && !light && state.settings?.autoSets !== false;
-  return fitSession(list, { changes: auto ? feelChanges() : null, room: auto ? roomNow(list) : null, easy: !plan && !light && !!easyNow(), owned: plan || !place ? null : m.items, have: m.items && place ? m.items : getOwnedItems(),
+  return fitSession(list, { changes: auto ? feelChanges() : null, room: auto ? roomNow(list) : null, easy: !plan && !light && !!easyNow(), owned: plan || !place ? null : m.items, have: have || (m.items && place ? m.items : getOwnedItems()),
     minutes: plan ? null : m.minutes, supersets: m.supersets, level: state.profile?.level || 'intermediate' });
 }
 // Sets to add or take from check-ins, starting again after an easier week.
@@ -321,7 +321,7 @@ window.backStart = () => {
 export function saveSession(name, list, { quiet = false } = {}) {
   const w = saveWorkoutAs(name, list);
   window.refreshCurrentPage?.();
-  if (!quiet) toast(w ? `Saved as ${w.name}` : 'Not saved: storage is full', { type: w ? 'fire' : 'danger', action: w ? { label: 'See it', fn: () => { window.navigate('workout'); setTimeout(() => document.getElementById('saved-workouts')?.scrollIntoView({ block: 'start' }), 60); } } : null });
+  if (!quiet) toast(w ? `Saved as ${w.name}` : 'Not saved: storage is full', { type: w ? 'fire' : 'danger', action: w ? { label: 'See it', fn: () => { window.navigate('train'); setTimeout(() => document.getElementById('saved-workouts')?.scrollIntoView({ block: 'start' }), 60); } } : null });
   return w;
 }
 
