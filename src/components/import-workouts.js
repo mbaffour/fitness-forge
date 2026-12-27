@@ -1,251 +1,37 @@
 // ═══════════════════════════════════════════
 //   FITNESS FORGE — Import from other apps
-//   Strong / Hevy / FitNotes CSV → sessions with
-//   sets (weights normalized to lbs), and the
-//   dialog for those plus Apple Health, Strava,
-//   GPX and TCX (parsed in engine/health-import.js).
+//   One dialog for all of them: Strong, Hevy, FitNotes and Fitbod (read in
+//   engine/csv-workouts.js), Apple Health, Strava, GPX and TCX (in
+//   engine/health-import.js). What is in the file is shown before it is added.
 // ═══════════════════════════════════════════
 
-import { state, save, recordPR, cleanText, clampWeight, clampReps, addImported, localDateStr, distUnitLabel } from '../store.js';
+import { state, save, cleanText, addImported, addLifts, savePlan, localDateStr, distUnitLabel, formatWeight } from '../store.js';
 import { EXERCISES } from '../data/exercises.js';
 import * as H from '../engine/health-import.js';
-import { toast, leave } from './ui.js';
+import * as C from '../engine/csv-workouts.js';
+import { toast, leave, sheet, icon } from './ui.js';
+import { openPicker } from './picker.js';
+import { exFacts } from './session-view.js';
 import { cue } from './feedback.js';
 import { putRoutes, dropRoute } from './vault.js';
-
-const LBS_PER_KG = 2.20462;
-
-// ── CSV PARSER (quoted fields, comma or semicolon delimiter) ──
-function _detectDelim(headerLine) {
-  const c = (headerLine.match(/,/g) || []).length;
-  const s = (headerLine.match(/;/g) || []).length;
-  return s > c ? ';' : ',';
-}
-
-function _parseCSV(text) {
-  const clean = text.replace(/^﻿/, '');           // strip BOM
-  const firstLine = clean.slice(0, clean.indexOf('\n') < 0 ? clean.length : clean.indexOf('\n'));
-  const delim = _detectDelim(firstLine);
-  const rows = [];
-  let row = [], field = '', inQ = false;
-  for (let i = 0; i < clean.length; i++) {
-    const ch = clean[i];
-    if (inQ) {
-      if (ch === '"') {
-        if (clean[i + 1] === '"') { field += '"'; i++; }
-        else inQ = false;
-      } else field += ch;
-    } else if (ch === '"') { inQ = true; }
-    else if (ch === delim) { row.push(field); field = ''; }
-    else if (ch === '\n') { row.push(field); rows.push(row); row = []; field = ''; }
-    else if (ch === '\r') { /* skip */ }
-    else field += ch;
-  }
-  if (field.length || row.length) { row.push(field); rows.push(row); }
-  return rows.filter(r => r.some(c => c.trim() !== ''));
-}
-
-const _num = (v) => { const n = parseFloat(String(v).replace(',', '.')); return isNaN(n) ? 0 : n; };
-
-// ── EXERCISE NAME MATCHING ──
-let _nameIndex = null;
-// Normalize a name for comparison: drop parenthetical equipment tags that other
-// apps append ("Bench Press (Barbell)"), then reduce to significant word tokens.
-const _STOP = new Set(['the', 'a', 'with', 'and', 'of']);
-function _tokens(s) {
-  return String(s).toLowerCase()
-    .replace(/\([^)]*\)/g, ' ')                 // strip "(Barbell)" etc.
-    .replace(/[^a-z0-9]+/g, ' ')
-    .trim().split(/\s+/).filter(w => w && !_STOP.has(w));
-}
-function _buildNameIndex() {
-  const flat = (s) => _tokens(s).join('');
-  const idx = {};      // flattened-name -> id
-  const tokMap = [];   // [{id, toks:Set}]
-  for (const [id, ex] of Object.entries(EXERCISES)) {
-    idx[flat(ex.name)] = id;
-    tokMap.push({ id, toks: new Set(_tokens(ex.name)) });
-  }
-  return { idx, tokMap, flat };
-}
-function _matchExercise(name) {
-  if (!_nameIndex) _nameIndex = _buildNameIndex();
-  const { idx, tokMap, flat } = _nameIndex;
-  const key = flat(name);
-  if (idx[key]) return idx[key];
-  for (const k in idx) if (k.includes(key) || key.includes(k)) return idx[k];
-  // Token-overlap: best Jaccard over the incoming tokens (handles word order,
-  // "Conventional Deadlift" vs "Deadlift (Barbell)").
-  const inToks = new Set(_tokens(name));
-  if (!inToks.size) return null;
-  let best = null, bestScore = 0;
-  for (const { id, toks } of tokMap) {
-    let inter = 0; for (const t of inToks) if (toks.has(t)) inter++;
-    const score = inter / (inToks.size + toks.size - inter);
-    if (score > bestScore) { bestScore = score; best = id; }
-  }
-  return bestScore >= 0.5 ? best : null;   // require solid overlap, else keep by name
-}
-
-// ── FORMAT PARSERS → normalized session list ──
-// Each returns { format, sourceUnit ('kg'|'lbs'|null), sessions:[{date,label,rows:[{exName,weight,reps,warmup}]}] }
-
-function _col(header, ...names) {
-  for (const n of names) { const i = header.indexOf(n); if (i >= 0) return i; }
-  return -1;
-}
-
-function _parseHevy(rows, header) {
-  const ci = {
-    title: _col(header, 'title'), date: _col(header, 'start_time'),
-    ex: _col(header, 'exercise_title'), w: _col(header, 'weight_kg', 'weight'),
-    reps: _col(header, 'reps'), type: _col(header, 'set_type'),
-  };
-  const out = {};
-  for (let i = 1; i < rows.length; i++) {
-    const r = rows[i];
-    const date = (r[ci.date] || '').slice(0, 10);
-    const key = `${date}|${r[ci.title] || 'Workout'}`;
-    (out[key] = out[key] || { date, label: r[ci.title] || 'Imported Workout', rows: [] }).rows.push({
-      exName: r[ci.ex] || '', weight: _num(r[ci.w]), reps: Math.round(_num(r[ci.reps])),
-      warmup: /warm/i.test(r[ci.type] || ''),
-    });
-  }
-  return { format: 'Hevy', sourceUnit: 'kg', sessions: Object.values(out) };
-}
-
-function _parseStrong(rows, header) {
-  const ci = {
-    date: _col(header, 'date'), name: _col(header, 'workout name', 'workout_name'),
-    ex: _col(header, 'exercise name', 'exercise_name'), w: _col(header, 'weight', 'weight_kg', 'weight_lb'),
-    reps: _col(header, 'reps'),
-  };
-  const out = {};
-  for (let i = 1; i < rows.length; i++) {
-    const r = rows[i];
-    const date = (r[ci.date] || '').slice(0, 10);
-    const key = `${date}|${r[ci.name] || 'Workout'}`;
-    (out[key] = out[key] || { date, label: r[ci.name] || 'Imported Workout', rows: [] }).rows.push({
-      exName: r[ci.ex] || '', weight: _num(r[ci.w]), reps: Math.round(_num(r[ci.reps])), warmup: false,
-    });
-  }
-  return { format: 'Strong', sourceUnit: null, sessions: Object.values(out) };
-}
-
-function _parseFitNotes(rows, header) {
-  const ci = { date: _col(header, 'date'), ex: _col(header, 'exercise'), w: _col(header, 'weight'), reps: _col(header, 'reps') };
-  const out = {};
-  for (let i = 1; i < rows.length; i++) {
-    const r = rows[i];
-    const date = (r[ci.date] || '').slice(0, 10);
-    (out[date] = out[date] || { date, label: 'Imported Workout', rows: [] }).rows.push({
-      exName: r[ci.ex] || '', weight: _num(r[ci.w]), reps: Math.round(_num(r[ci.reps])), warmup: false,
-    });
-  }
-  return { format: 'FitNotes', sourceUnit: null, sessions: Object.values(out) };
-}
-
-export function parseWorkoutCSV(text) {
-  const rows = _parseCSV(text);
-  if (rows.length < 2) return { format: 'unknown', sessions: [] };
-  const header = rows[0].map(h => h.trim().toLowerCase());
-  if (header.includes('exercise_title') || header.includes('start_time')) return _parseHevy(rows, header);
-  if (header.includes('set order') || header.includes('workout name') || header.includes('workout_name')) return _parseStrong(rows, header);
-  if (header.includes('exercise') && header.includes('reps')) return _parseFitNotes(rows, header);
-  return { format: 'unknown', sessions: [] };
-}
-
-// ── COMMIT PARSED DATA INTO STATE ──
-// unit: the unit the source weights are in ('kg' | 'lbs').
-export function importParsed(parsed, unit) {
-  const toLbs = (w) => unit === 'kg' ? w * LBS_PER_KG : w;
-  let sessCount = 0, setCount = 0, prCount = 0, matched = 0, unmatched = 0, skipped = 0;
-  // Re-importing the same export (or a newer one that overlaps it) used to
-  // double every session. An imported session is identified by day + label.
-  const seen = new Set(state.sessions.filter(x => x?.imported).map(x => `${String(x.date).slice(0, 10)}|${x.workoutLabel}`));
-  const usedIds = new Set([...state.sessions, ...state.workoutLog].map(x => x?.id));
-
-  for (const s of parsed.sessions) {
-    const byEx = {};
-    // A third-party file is untrusted input: names reach innerHTML, and the
-    // numbers reach volume and PRs (1e308 made volume Infinity, -500 negative).
-    const label = cleanText(s.label, 120) || 'Imported Workout';
-    for (const row of s.rows) {
-      row.exName = cleanText(String(row.exName || '').trim(), 120);
-      if (!row.exName) continue;
-      const reps = clampReps(row.reps);
-      const lbs = toLbs(row.weight);
-      // Drop, rather than clamp, a set no one lifted: "1e308" would otherwise
-      // become a 5000 lb PR that nothing could ever beat, "-500" a 0 lb set.
-      if (!reps || !Number.isFinite(lbs) || lbs < 0 || lbs > 2000) { skipped++; continue; }
-      const exId = _matchExercise(row.exName) || `imp_${row.exName.toLowerCase().replace(/[^a-z0-9]+/g, '_').slice(0, 24)}`;
-      exId.startsWith('imp_') ? unmatched++ : matched++;
-      (byEx[exId] = byEx[exId] || { exId, exName: EXERCISES[exId]?.name || row.exName, sets: [] }).sets.push({
-        weight: Math.round(clampWeight(lbs)), reps, warmup: !!row.warmup, completed: true, rir: null,
-      });
-      setCount++;
-    }
-    const exercises = Object.values(byEx);
-    if (!exercises.length) continue;
-    let vol = 0;
-    for (const ex of exercises) for (const st of ex.sets) if (!st.warmup) vol += st.weight * st.reps;
-    // Local noon of the workout's day: Date.parse('YYYY-MM-DD') is UTC
-    // midnight, which west of UTC displayed as the previous day.
-    const day = Date.parse(s.date + 'T12:00:00');
-    if (!Number.isFinite(day)) { skipped++; continue; }
-    const dateIso = new Date(day).toISOString();
-    if (seen.has(`${dateIso.slice(0, 10)}|${label}`)) { skipped++; continue; }
-    seen.add(`${dateIso.slice(0, 10)}|${label}`);
-    // Two workouts on one day shared an id, so sessionId links were ambiguous.
-    let id = day;
-    while (usedIds.has(id)) id++;
-    usedIds.add(id);
-    state.sessions.unshift({
-      id, date: dateIso,
-      workoutLabel: label, workoutType: 'strength', exercises,
-      totalVolume: vol, durationMinutes: 0, notes: `Imported from ${parsed.format}`, imported: true,
-    });
-    state.workoutLog.unshift({
-      id, date: dateIso,
-      label, type: 'strength', phase: state.currentPhase, week: state.currentWeek,
-      sessionId: id, totalVolume: vol, duration: 0, notes: `Imported from ${parsed.format}`,
-    });
-    // Record PRs from the best working set per exercise.
-    for (const ex of exercises) {
-      const best = ex.sets.filter(st => !st.warmup && st.weight > 0 && st.reps > 0).sort((a, b) => (b.weight * (1 + b.reps / 30)) - (a.weight * (1 + a.reps / 30)))[0];
-      if (best && recordPR(ex.exId, best.weight, best.reps, dateIso)) prCount++;
-    }
-    sessCount++;
-  }
-  // Everything reads these newest-first (recent sessions, "last time" ghost
-  // values, progression). Imported history was unshifted in file order, so an
-  // old Strong export landed in front of this week's training.
-  const byDateDesc = (a, b) => new Date(b.date) - new Date(a.date);
-  state.sessions.sort(byDateDesc);
-  state.workoutLog.sort(byDateDesc);
-  if (state.sessions.length > 400) state.sessions.length = 400;
-  if (state.workoutLog.length > 500) state.workoutLog.length = 500;
-  save();
-  return { sessCount, setCount, prCount, matched, unmatched, skipped };
-}
 
 // ── UI ──
 // One Import for everything: the file says what it is.
 const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const plural = (n, w) => `${n.toLocaleString()} ${w}${n === 1 ? '' : 's'}`;
-let _pendingParsed = null, _found = null, _run = 0, _undo = null, _busy = false, _prevFocus = null;
+let _sets = null, _found = null, _run = 0, _undo = null, _busy = false, _prevFocus = null;
 
 window.closeImportDialog = () => {
-  _run++; _found = _pendingParsed = _undo = null;      // a scan in progress stops at its next chunk
+  _run++; _found = _sets = _undo = null; window.closeSheet?.('imp-pick');      // a scan in progress stops at its next chunk
   document.getElementById('imp-body')?.removeAttribute('id');   // still fading out if it is opened again at once
   leave(document.getElementById('import-modal')); document.body.style.overflow = '';
   if (_prevFocus?.isConnected) _prevFocus.focus({ preventScroll: true });
 };
 
 const HOW = [
+  ['Strong, Hevy, FitNotes or Fitbod', 'Look for <b>Export</b> in that app’s settings. It makes a CSV file: save it, then choose it here. Brings every workout with its sets, warm-ups and notes, your records, and the weights to carry on from.'],
   ['Apple Health', 'On your iPhone, open <b>Health</b>, tap your picture, then <b>Export All Health Data</b>. Save the file, then choose it here. Brings workouts, weight, body fat, sleep and resting heart rate.'],
   ['Strava', 'On strava.com: <b>Settings</b>, <b>My Account</b>, <b>Download or Delete Your Account</b>, then <b>Request Your Archive</b>. Choose the zip that is emailed to you. Stop there; you do not need to delete anything. For one activity, use <b>Export GPX</b> from its menu.'],
-  ['Strong, Hevy or FitNotes', 'Export a CSV from that app. Brings your sets, reps and weights.'],
   ['Garmin and others', 'Export one activity as <b>GPX</b> or <b>TCX</b>. Coros, Komoot, Polar and most others can do the same.'],
 ];
 window.openImportDialog = () => {
@@ -275,7 +61,7 @@ window.openImportDialog = () => {
   _pickView();
   overlay.querySelector('.modal-close').focus({ preventScroll: true });
 };
-const _body = (html) => { const b = document.getElementById('imp-body'); if (b) b.innerHTML = html; };
+const _body = (html) => { const b = document.getElementById('imp-body'); if (b) { b.innerHTML = html; for (const x of [b, b.parentElement]) x.scrollTop = 0; } };
 
 function _pickView(error = '') {
   _busy = false;
@@ -297,7 +83,7 @@ const ERR = {
   'strava-columns': 'The activity list in that Strava file could not be read. Strava writes it in your account language; set Strava to English and request the archive again.',
   'too-big': 'A file in there is too big to read safely.',
   fit: 'FIT files cannot be read yet. In Strava or Garmin, use Export GPX or Export TCX instead.',
-  csv: 'That CSV was not recognized. It should come from Strong, Hevy, FitNotes or Strava.',
+  csv: 'That CSV was not recognized. It should come from Strong, Hevy, FitNotes, Fitbod or Strava.',
   old: 'This browser is too old to open zip files. Unzip it in the Files app first, then choose <b>export.xml</b>.',
   other: 'That file was not recognized. Choose an Apple Health or Strava zip, a GPX or TCX activity, or a CSV.',
 };
@@ -352,7 +138,7 @@ async function _readZip(file, progress, gone) {
   const find = (re) => z.entries.find((e) => re.test(e.name));
   const strava = find(/(^|\/)activities\.csv$/i);
   if (strava) {
-    const rows = _parseCSV(await H.textOf(await z.stream(strava, progress(strava.csize))));
+    const rows = C.parseCSV(await H.textOf(await z.stream(strava, progress(strava.csize))));
     const text = async (name) => { const e = z.entries.find((x) => x.name === name || x.name.endsWith(`/${name}`)); if (!e) return null; const s = await z.stream(e); return H.textOf(/\.gz$/i.test(name) ? s.pipeThrough(new DecompressionStream('gzip')) : s); };
     const workouts = await H.parseStrava(rows, async (n) => { const x = await text(n); const m = x && /<(?:\w+:)?(?:trkpt|Trackpoint)\b[\s\S]*?<(?:\w+:)?[tT]ime>([^<]+)</.exec(x); return m ? Date.parse(m[1]) : null; });
     return { from: 'Strava', workouts, body: [], sleep: [], rhr: [], text };
@@ -374,10 +160,10 @@ function _track(text) {
   return { from: 'File', workouts: [t.workout], one: t, body: [], sleep: [], rhr: [], text: async () => text };
 }
 async function _csv(text) {
-  const rows = _parseCSV(text), head = (rows[0] || []).map((h) => h.trim().toLowerCase());
+  const rows = C.parseCSV(text), head = (rows[0] || []).map((h) => h.trim().toLowerCase());
   if (head.includes('activity id') || head.includes('activity type')) return { from: 'Strava', workouts: await H.parseStrava(rows), body: [], sleep: [], rhr: [] };
-  const p = parseWorkoutCSV(text);
-  if (p.format === 'unknown' || !p.sessions.length) throw new Error(rows.length > 1 && head.length > 2 ? 'csv' : 'other');
+  const p = C.readWorkouts(text, { us: distUnitLabel() !== 'km' });
+  if (p.format === 'unknown' || !(p.sessions.length || p.runs.length)) throw new Error(rows.length > 1 && head.length > 2 ? 'csv' : 'other');
   return { csv: p };
 }
 
@@ -478,24 +264,93 @@ window.importAdd = async () => {
 };
 window.importUndo = () => { _undo?.(); _undo = null; _pickView(); toast('Import undone.'); window.refreshCurrentPage?.(); };
 
-// ── Strong, Hevy, FitNotes: sets, reps and weights ──
-function _csvView(parsed) {
-  _pendingParsed = parsed;
-  const sets = parsed.sessions.reduce((n, s) => n + s.rows.length, 0);
-  _body(`
-  <div class="imp-from">${parsed.format}</div>
-  <div class="imp-name">${plural(parsed.sessions.length, 'session')}, ${plural(sets, 'set')}</div>
-  <label class="label" for="import-unit">Weights in this file are in</label>
-  <select id="import-unit" class="form-input" style="width:100%;margin:6px 0 16px"><option value="lbs">Pounds (lbs)</option><option value="kg" ${parsed.sourceUnit === 'kg' ? 'selected' : ''}>Kilograms (kg)</option></select>
-  <button class="btn btn-fire btn-lg w100" onclick="confirmImport()">Add ${plural(parsed.sessions.length, 'session')}</button>
-  <button class="btn btn-ghost w100" onclick="importCancel()">Choose another file</button>`);
+// ── Strong, Hevy, FitNotes, Fitbod: every set ──
+// Names are shown beside what they were taken for. One nobody knows comes in as
+// an exercise of their own, so nothing is lost and nothing is guessed.
+const OWN = 'own', attrOf = (t) => esc(cleanText(t, 90));
+const inApp = () => (state.settings.weightUnit === 'kg' ? 'kg' : 'lbs'), kgs = (u) => (u === 'kg' ? 'kilos' : 'pounds');
+function _csvView(p) {
+  _sets = { ...p, use: p.unit || inApp(), is: Object.fromEntries(p.names.map((n) => { const m = C.matchName(n.name, EXERCISES); return [n.name, { ...n, id: m.id, near: m.near, about: m.about, sure: m.sure }]; })) };
+  _setsView();
 }
-window.confirmImport = () => {
-  if (!_pendingParsed) return;
-  const r = importParsed(_pendingParsed, document.getElementById('import-unit')?.value || 'lbs');
-  _pendingParsed = null;
+// In lbs, as everything is kept. More than 2,000 lbs is a slip, not a set.
+const lbsOf = (w, u) => (u === 'kg' ? w * 2.20462 : w);
+function _build() {
+  const p = _sets, own = {}; let sets = 0, odd = 0;
+  const sessions = p.sessions.map((s) => {
+    const by = new Map();
+    for (const r of s.rows) {
+      const it = p.is[r.name], k = it.id || `${OWN}:${r.name}`, help = C.assisted(r.name) && r.w > 0, w = help ? 0 : Math.round(lbsOf(r.w, r.u || p.use) * 1000) / 1000;
+      if (!(w <= 2000)) { odd++; continue; }
+      if (!it.id) own[r.name] ||= C.ownFrom({ ...it, name: cleanText(r.name, 80), loaded: it.loaded && !C.assisted(r.name) }, EXERCISES[it.about]);
+      if (!by.has(k)) by.set(k, { ...(it.id ? { exId: it.id } : { own: r.name }), sets: [] });
+      const note = [help ? `${r.w} ${r.u || p.use} of help` : '', cleanText(r.note, 100)].filter(Boolean).join(' · ');
+      by.get(k).sets.push({ weight: w, reps: r.reps, ...(r.reps ? {} : { seconds: r.sec, timed: true }), warmup: r.warm, ...(r.drop ? { drop: true } : {}), rir: r.rir, completed: true, ...(note ? { note } : {}) }); sets++;
+    }
+    return { start: s.start, label: s.label, min: s.min, notes: s.notes, from: p.format, exercises: [...by.values()] };
+  }).filter((s) => s.exercises.length);
+  // Cardio done between the weights belongs with the runs.
+  const last = {}, runs = p.runs.map((r) => { const start = Math.max(r.start, last[r.start] || 0); last[r.start] = start + r.sec * 1000; return { log: 'cardio', type: r.type, ...(r.activity ? { activity: r.activity } : {}), indoor: /treadmill|indoor|machine|stationary/i.test(r.name), start, sec: Math.min(r.sec, 86400), distM: Math.min(r.distM ?? r.dist * (distUnitLabel() === 'km' ? 1000 : 1609.344), 1e6), name: cleanText(r.name, 80), from: 'file' }; });
+  return { sessions, own, runs: H.newWorkouts(runs, state).fresh, sets, odd };
+}
+const nameRow = (n, i) => { const e = n.id && EXERCISES[n.id]; return `<button class="imp-n" onclick="importName(${i})"><span><b>${attrOf(n.name)}</b><small>${e ? (e.custom && e.name === n.name ? 'Your own exercise' : e.name) : 'Your own exercise'} · ${plural(n.sets, 'set')}</small></span>${icon('chevron-right')}</button>`; };
+function _setsView() {
+  const p = _sets, b = _build(), split = newLiftsOf(b), names = p.names.map((n) => p.is[n.name]), ask = names.filter((n) => !n.sure), known = names.filter((n) => n.sure), n = split.fresh.length, top = p.unit ? null : names.filter((x) => x.loaded).map((x) => ({ x, w: Math.max(...p.sessions.flatMap((s) => s.rows.filter((r) => r.name === x.name).map((r) => r.w))) })).sort((a, c) => c.w - a.w)[0];
+  const open = document.querySelector('#imp-body .imp-known')?.open, better = split.old.length, add = n - better, all = n + b.runs.length;
   _body(`
-  <div class="sum-ok">✓ Added</div><div class="imp-name">${plural(r.sessCount, 'session')}, ${plural(r.setCount, 'set')}</div>
-  <p class="imp-note">${plural(r.prCount, 'record')} found. ${plural(r.matched, 'exercise entry').replace('entrys', 'entries')} matched${r.unmatched ? `, ${r.unmatched} kept by name` : ''}.${r.skipped ? ` ${r.skipped} skipped: already here, undated or impossible numbers.` : ''}</p>
-  <button class="btn btn-fire btn-lg w100" onclick="closeImportDialog();navigate('progress')">See progress</button>`);
+  <div class="imp-from">${p.format}${p.sessions.length ? `, ${range(p.sessions, 'start')}` : ''}</div>
+  <div class="imp-name">${p.sessions.length ? `${plural(p.sessions.length, 'workout')}, ${plural(b.sets, 'set')}` : plural(p.runs.length, 'activity').replace('ys', 'ies')}</div>
+  ${split.here ? `<p class="imp-note">${split.here === p.sessions.length ? 'All of them are already here.' : `${split.here.toLocaleString()} already here, so ${add.toLocaleString()} ${add === 1 ? 'is' : 'are'} new.`}</p>` : ''}
+  ${better ? `<p class="imp-note">${plural(better, 'workout')} you brought in before will be put right: time of day, warm-ups, and lifts that were left out.</p>` : ''}
+  ${b.runs.length && p.sessions.length ? `<p class="imp-note">Also ${b.runs.length.toLocaleString()} of cardio, which goes to Activities.</p>` : ''}
+  ${top ? `<div class="label" id="imp-u">The file does not say which unit it uses. Your heaviest ${attrOf(top.x.name)} was</div><div class="seg imp-kind" role="group" aria-labelledby="imp-u">${['kg', 'lbs'].map((u) => `<button class="seg-btn ${p.use === u ? 'active' : ''}" aria-pressed="${p.use === u}" onclick="importUnit('${u}')">${top.w.toLocaleString()} ${u}</button>`).join('')}</div>` : ''}
+  ${ask.length ? `<h3 class="imp-h">${ask.length === 1 ? 'One name' : `${ask.length} names`} to check</h3><p class="imp-note">Not in this app by that name. Leave ${ask.length === 1 ? 'it and it comes' : 'them and they come'} in as your own, or tap to choose what it is.</p><div class="imp-names">${ask.map((x) => nameRow(x, p.names.findIndex((y) => y.name === x.name))).join('')}</div>` : ''}
+  ${known.length ? `<div class="imp-how"><details class="imp-known"${open ? ' open' : ''}><summary>${plural(known.length, 'exercise')} recognised</summary><div class="imp-names">${known.map((x) => nameRow(x, p.names.findIndex((y) => y.name === x.name))).join('')}</div></details></div>` : ''}
+  <div class="imp-end"><button class="btn btn-fire btn-lg w100" id="imp-go" onclick="importSets()" ${all ? '' : 'disabled'}>${all ? (add ? `Add ${plural(add, 'workout')}` : better ? `Put ${plural(better, 'workout')} right` : `Add ${b.runs.length} of cardio`) : 'Nothing new to add'}</button>
+  <button class="btn btn-ghost w100" onclick="importCancel()">Choose another file</button></div>`);
+}
+const newLiftsOf = (b) => C.newLifts(b.sessions, state.sessions, state.workoutLog);
+window.importUnit = (u) => { if (!_sets) return; _sets.use = u === 'kg' ? 'kg' : 'lbs'; _setsView(); document.querySelector('#imp-body .imp-kind .active')?.focus({ preventScroll: true }); };
+// One name: the closest there are, any other, or their own.
+window.importName = (i) => {
+  const n = _sets?.is[_sets.names[i]?.name]; if (!n) return;
+  const row = (id, t, sub, on) => `<button class="imp-n" aria-pressed="${on}" onclick="importIs(${i}, '${id}')"><span><b>${t}</b><small>${sub}</small></span>${on ? icon('check') : ''}</button>`;
+  sheet({ id: 'imp-pick', title: attrOf(n.name), body: `<p class="dim fs14">${plural(n.sets, 'set')} in ${plural(n.times, 'workout')}. Which exercise is it?</p><div class="imp-names">${[...new Set([...(n.id ? [n.id] : []), ...n.near])].map((id) => row(id, EXERCISES[id].name, exFacts(id), id === n.id)).join('')}${row(OWN, 'None of these', 'Keep it as my own exercise', !n.id)}</div>`,
+    foot: `<button class="btn btn-secondary btn-lg w100" onclick="importFind(${i})">Search every exercise</button>` });
+};
+window.importIs = (i, id) => {
+  const n = _sets?.is[_sets.names[i]?.name]; if (!n) return;
+  if (id !== OWN && !Object.hasOwn(EXERCISES, id)) return;
+  n.id = id === OWN ? null : id; cue('select'); window.closeSheet('imp-pick');
+  const b = document.getElementById('imp-body'), y = [b, b?.parentElement].map((x) => x?.scrollTop); _setsView(); [b, b?.parentElement].forEach((x, k) => { if (x) x.scrollTop = y[k]; });
+};
+window.importFind = (i) => openPicker({ title: 'Which exercise is it?', one: true, on: () => new Set(), pick: (id) => { window.closeSheet('exercise-picker'); window.importIs(i, id); } });
+
+window.importSets = () => {
+  if (!_sets) return;
+  const b = _build(), p = _sets, r = addLifts(b); if (!r.ok) return _pickView('There is not enough storage left on this device for all of that. Nothing was added.');
+  _undo = r.undo; cue('achievement');
+  // The biggest lifts, to see at a glance that it is right.
+  const idOf = (n) => p.is[n]?.id || r.ids[n], ids = Object.fromEntries(p.names.map((n) => [n.name, idOf(n.name)]));
+  const best = [...new Set(p.names.map((n) => ids[n.name]))].filter((id) => state.prs[id]).slice(0, 3), days = C.routinesFrom(p.sessions, ids), swap = p.use !== inApp() && p.names.some((n) => p.is[n.name].loaded);
+  Object.assign(_sets, { days, shown: best });
+  const n = r.added + r.better;
+  _body(`
+  <div class="sum-ok">✓ Added</div><div class="imp-name">${n ? plural(n, 'workout') : `${b.runs.length} of cardio`}</div>
+  ${best.length ? `<div class="imp-best">${best.map((id) => `<div><span>${EXERCISES[id].name}</span><b>${formatWeight(state.prs[id].weight)} × ${state.prs[id].reps}</b></div>`).join('')}</div><p class="imp-note">Your best sets. The weights you are given next carry on from your last workouts.</p>` : ''}
+  ${swap ? `<div class="imp-swap"><span>That file was in ${kgs(p.use)}. This app shows ${kgs(inApp())}.</span><button class="btn btn-secondary" onclick="importShow('${p.use}')">Show ${kgs(p.use)}</button></div>` : ''}
+  ${r.brief ? `<p class="imp-note">Every set is kept for your 400 newest workouts. The ${r.brief.toLocaleString()} before that keep their date, name and total, and count for your records.</p>` : ''}
+  ${b.odd + p.skipped ? `<p class="imp-note">${plural(b.odd + p.skipped, 'line')} left out: no date, or no reps or time.</p>` : ''}
+  ${days.length ? `<h3 class="imp-h">Carry on where you were</h3><p class="imp-note">You keep coming back to ${days.length === 1 ? 'this workout' : `these ${days.length} workouts`}. Make a plan of ${days.length === 1 ? 'it' : 'them'} and the next one is on Today, with its weights.</p><div class="imp-best">${days.map((d) => `<div><span>${attrOf(d.label)}</span><em>${plural(d.exercises.length, 'exercise')}</em></div>`).join('')}</div>` : ''}
+  <div class="imp-end">${days.length ? '<button class="btn btn-fire btn-lg w100" onclick="importPlan()">Make it my plan</button>' : ''}
+  <button class="btn ${days.length ? 'btn-secondary' : 'btn-fire'} btn-lg w100" onclick="closeImportDialog();navigate('${n ? 'history' : 'past'}')">See ${n ? 'my workouts' : 'my activities'}</button>
+  <button class="btn btn-ghost w100" onclick="importUndo()">Undo</button></div>`);
+  window.refreshCurrentPage?.();
+};
+window.importShow = (u) => { state.settings.weightUnit = u === 'kg' ? 'kg' : 'lbs'; save(); const x = document.querySelector('#imp-body .imp-swap'); if (x) x.outerHTML = `<p class="imp-note">The app shows ${kgs(u)} now. You can change it in Settings.</p>`; document.querySelectorAll('#imp-body .imp-best b').forEach((b, i) => { const id = _sets?.shown?.[i]; if (id) b.textContent = `${formatWeight(state.prs[id].weight)} × ${state.prs[id].reps}`; }); window.refreshCurrentPage?.(); };
+window.importPlan = () => {
+  const p = _sets; if (!p?.days?.length) return;
+  const plan = savePlan({ name: `My ${p.format} workouts`, weeks: 12, easyEvery: 0, progress: 'double', rest: 120, days: p.days });
+  if (!plan) return toast('There is room for 20 plans. Delete one you no longer use.', { type: 'danger' });
+  window.closeImportDialog(); window.planStart(plan.id);
 };

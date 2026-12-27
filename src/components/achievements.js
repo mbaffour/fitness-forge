@@ -508,7 +508,7 @@ function _celebrate(card) { _queue.push(card); if (!_showing) _soon(); }
 let _wait = null;
 function _soon() {
   clearTimeout(_wait);
-  if (document.querySelector('.session-summary-toast') || document.body.classList.contains('session-active')) { _wait = setTimeout(_soon, 350); return; }
+  if (document.querySelector('.session-summary-toast, #import-modal') || document.body.classList.contains('session-active')) { _wait = setTimeout(_soon, 350); return; }
   if (!_showing) _next();
 }
 
@@ -756,7 +756,7 @@ function _check() {
     const badges = cards.filter((c) => c.kind === 'badge').length;
     _celebrate({ kind: 'level', newRank: !!lv?.newRank, kicker: lv ? (lv.newRank ? 'New rank' : 'Level up') : 'While you were away',
       title: lv ? lv.title : `+${n0(gained)} XP`, rankLine: G.rank.name,
-      sub: `${badges ? `${badges} badge upgrade${badges > 1 ? 's' : ''} · ` : ''}${G.daily.current}-day fire · ${n0(G.next - G.xp)} XP to level ${G.level + 1}` });
+      sub: `${badges ? `${badges} badge upgrade${badges > 1 ? 's' : ''} · ` : ''}${G.daily.current ? `${G.daily.current}-day fire · ` : ''}${n0(G.next - G.xp)} XP to level ${G.level + 1}` });
   } else if (cards.length) cards.forEach(_celebrate);
   else if (gained >= 5) _xpPip(gained);
   const changed = JSON.stringify(snap) !== JSON.stringify(seen);

@@ -16,7 +16,7 @@ A personalized fitness web app for everyone — from beginners to advanced athle
 - **In review** → Any month or year added up, with a picture to share
 - **Progress photos** → Side by side over time, kept only on your device
 - **Recovery & nutrition** → Nutrition, fasting, sleep, activity & body-stats tracking with a weekly report card
-- **Import** → Bring your history in from **Strong, Hevy or FitNotes** (CSV)
+- **Import** → Bring your history in from **Strong, Hevy, FitNotes or Fitbod** (CSV), and carry on with the same workouts as a plan
 - **Units** → Full kg / lbs support (inputs convert correctly; data stored canonically)
 - **Installable PWA** → Add to home screen, fully offline, 16 themes
 - **Your data** → One-tap backup, a copy of each of the last seven days on the device, and restore
