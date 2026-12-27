@@ -47,7 +47,7 @@ ${log.length > 5 ? `<input type="search" class="lib-search" id="hist-q" placehol
 const idsFor = (q) => { const f = findExercises({ q }); return f.guess ? new Set() : new Set([...f.here, ...f.away].slice(0, 60)); };
 function listHTML() {
   const log = state.workoutLog || [];
-  if (!log.length) return `<section class="card empty-next"><h2 class="ex-row-name">No workouts yet</h2><p class="fs14">Finish one and it stays here, with every set.</p><button class="btn btn-fire" onclick="navigate('workout')">Go to today’s workout</button></section>`;
+  if (!log.length) return `<section class="card empty-next"><h2 class="ex-row-name">No workouts yet</h2><p class="fs14">Finish one and it stays here, with every set.</p><button class="btn btn-fire" onclick="navigate('workout')">Go to today’s workout</button><p class="fs14">Used Strong, Hevy or another app before? <button class="set-link" onclick="openImportDialog()">Bring your workouts</button></p></section>`;
   if (_q.trim()) {
     const hits = findWorkouts(log, state.sessions, _q, idsFor);
     if (!hits.length) return `<section class="card empty-next"><h2 class="ex-row-name">Nothing found for “${attr(_q.trim())}”</h2><p class="fs14">Try an exercise, the name of a workout, a word from a note, or a month like “March”.</p></section>`;

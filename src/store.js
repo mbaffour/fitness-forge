@@ -12,7 +12,8 @@ import { sanitizeP500 } from './engine/project500.js';
 import { setOwnPlans } from './data/programs.js';
 import { startWeek, phaseOfWeek, firstWeekOf, mondayOf, advance, arrange, moveWorkouts } from './engine/week-plan.js';
 import { setLoadUnit, setEased, estimateOneRepMax } from './engine/overload.js';
-import { recordFrom, recordsIn } from './engine/lifts.js';
+import { recordFrom, recordsIn, liftLog } from './engine/lifts.js';
+import { newLifts } from './engine/csv-workouts.js';
 import { cleanGear, gearFor, kindOf } from './engine/past.js';
 import { cleanCoach } from './engine/coach.js';
 import { cleanPlay, cleanPlayed } from './engine/games.js';
@@ -1031,6 +1032,40 @@ export function addImported({ workouts = [], body = [], sleep = [], rhr = [], ma
   }
   if (!save()) { restore(); return { ok: false, undo: () => {}, spare: [] }; }
   return { ok: true, undo: restore, spare };
+}
+
+/**
+ * Years of sets from another app, in one save (read by engine/csv-workouts.js,
+ * named and given in lbs by the import dialog). A workout already here is left
+ * alone; one brought in before v3.86, which lost its time, its warm-ups and
+ * some of its lifts, is put right. `own` is { name: exercise } to make, and an
+ * exercise in a session names one of those with `own` in place of `exId`.
+ * → { ok, added, better, here, old, records, undo }
+ */
+export function addLifts({ sessions, own = {}, runs = [] }) {
+  const KEYS = ['sessions', 'workoutLog', 'prs', 'customExercises', 'cardioLog', 'activityLog', 'bodyLog', 'sleepLog'], before = Object.fromEntries(KEYS.map((k) => [k, state[k]])), made = {};
+  const restore = () => { Object.assign(state, before); for (const id of Object.values(made)) removeExercise(id); return save(); };
+  const { fresh, old, here } = newLifts(sessions, before.sessions, before.workoutLog);
+  state.customExercises = { ...before.customExercises };
+  const idOf = (name) => made[name] ||= (() => { const base = `custom_${cleanText(name, 80).toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '').slice(0, 24) || 'exercise'}`; let id = base, n = 2; while (state.customExercises[id]) id = `${base}_${n++}`; state.customExercises[id] = cleanCustomExercise(own[name]); upsertExercise(id, state.customExercises[id]); return id; })();
+  const taken = new Set([...before.sessions, ...before.workoutLog].map((x) => x?.id)), gone = new Set(old), dates = new Set(old.map((x) => x.date)), drop = (x) => gone.has(x) || (dates.has(x?.date) && old.some((o) => o.date === x.date && o.workoutLabel === x.label));
+  const list = fresh.map((s) => {
+    let id = s.start; while (taken.has(id)) id++; taken.add(id);
+    const by = new Map();
+    for (const e of s.exercises) { const ex = e.exId || (own[e.own] ? idOf(e.own) : null); if (!isValidId(ex)) continue; if (!by.has(ex)) by.set(ex, []); by.get(ex).push(...e.sets); }
+    const exercises = _cleanLogged([...by].map(([exId, sets]) => ({ exId, exName: EXERCISES[exId]?.name || exId, sets: sets.map((x, i) => ({ setNum: i + 1, ...x })) })));
+    return { id, date: new Date(s.start).toISOString(), workoutLabel: cleanText(s.label, 120) || 'Workout', workoutType: 'strength', exercises, totalVolume: Math.round(exercises.reduce((a, e) => a + e.sets.reduce((b, x) => b + (x.warmup ? 0 : x.weight * x.reps), 0), 0)), durationMinutes: s.min || 0, notes: cleanText(s.notes, 2000) || '', imported: true, from: cleanText(s.from, 20) };
+  }).filter((s) => s.exercises.length);
+  const every = [...list, ...before.sessions.filter((x) => !drop(x))].sort(_late);
+  // The records of all of it, also of what is too old to keep set by set.
+  state.prs = { ...before.prs }; let records = 0;
+  for (const x of old) for (const e of x.exercises || []) if (/^imp_/.test(e.exId) || _madeBy(state.prs[e.exId], x)) delete state.prs[e.exId];
+  for (const [id, log] of liftLog(every)) { const best = log.reduce((a, b) => (b.load > (a?.load || 0) ? b : a), null); if (best?.set && Math.round(best.load) > (state.prs[id]?.e1rm || 0)) { state.prs[id] = { weight: best.set.weight, reps: best.set.reps, date: best.date, e1rm: Math.round(best.load) }; records++; } }
+  state.sessions = every.slice(0, 400);
+  state.workoutLog = [...list.map((s) => ({ id: s.id, date: s.date, label: s.workoutLabel, type: 'strength', sessionId: s.id, totalVolume: s.totalVolume, duration: s.durationMinutes, notes: s.notes })), ...before.workoutLog.filter((x) => !drop(x))].sort(_late).slice(0, 1000);
+  const said = { added: list.length - old.length, better: old.length, here, records, brief: Math.max(0, every.length - 400), lost: Math.max(0, before.workoutLog.length + list.length - old.length - 1000), first: list.at(-1)?.date };
+  if (runs.length ? !addImported({ workouts: runs }).ok : !save()) { restore(); return { ok: false }; }
+  return { ok: true, ...said, ids: made, undo: restore };
 }
 
 export function addCardioEntry(entry) {
