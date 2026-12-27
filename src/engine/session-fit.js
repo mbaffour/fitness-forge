@@ -8,7 +8,7 @@
 // ═══════════════════════════════════════════
 
 import { standIns, repsFor } from './hurts.js';
-import { EXERCISES, EQUIP_ITEMS, getExercisesForItems, rankedForGroup, exerciseAvailable, subOf, prefOf, hurtOf, isStretch } from '../data/exercises.js';
+import { EXERCISES, EQUIP_ITEMS, getExercisesForItems, rankedForGroup, exerciseAvailable, subOf, prefOf, hurtOf, isStretch, isStrengthExercise, isTimedMove } from '../data/exercises.js';
 import { movementPattern } from './overload.js';
 import { applySets, easySets } from './checkin.js';
 
@@ -50,15 +50,16 @@ const BARE = {
 // The closest exercise the person can do: same muscle, then the same movement,
 // loaded if the original was, and nearest by name (a flat press for a flat
 // press, not a decline one). Ties go to the order every generator uses.
-export function altFor(id, { owned = ALL_KIT, level = 'intermediate', used = new Set() } = {}) {
+export const altFor = (id, opts) => _ranked(id, opts)[0] || null;
+function _ranked(id, { owned = ALL_KIT, level = 'intermediate', used = new Set() } = {}) {
   const ex = exOf(id), g = ex?.groups?.[0];
-  if (!g) return null;
+  if (!g) return [];
   const region = subOf(ex), pattern = movementPattern(id, ex), still = STILL.test(ex.name), kit = new Set(owned), words = wordsOf(ex.name);
   const fits = (x) => x && x.id !== id && !used.has(x.id) && prefOf(x.id) !== 'never' && !x.timed && STILL.test(x.name) === still;
   // Something hurts: only what was chosen for that, never the nearest by name.
-  if (hurtOf(id)) return standIns(id).map(exOf).find((x) => x && x.id !== id && !used.has(x.id) && prefOf(x.id) !== 'never' && exerciseAvailable(x, kit, x.id) && !(level === 'beginner' && x.diff === 'adv')) || null;
-  const bare = region === g ? (BARE[g] || []).map(exOf).find(fits) : null;
-  if (!kit.size && bare) return bare;
+  if (hurtOf(id)) return standIns(id).map(exOf).filter((x) => x && x.id !== id && !used.has(x.id) && prefOf(x.id) !== 'never' && exerciseAvailable(x, kit, x.id) && !(level === 'beginner' && x.diff === 'adv'));
+  const bare = region === g ? (BARE[g] || []).map(exOf).filter(fits) : [];
+  if (!kit.size && bare.length) return bare;
   const loaded = (x) => (x.requires || []).some((r) => r !== 'bench' && r !== 'pull_up_bar' && r !== 'resistance_bands');
   const score = (x) => {
     const p = movementPattern(x.id, x), w = wordsOf(x.name);
@@ -69,7 +70,26 @@ export function altFor(id, { owned = ALL_KIT, level = 'intermediate', used = new
   const list = rankedForGroup(getExercisesForItems(g, owned, 'advanced'), g).filter((x) => fits(x) && x.groups[0] === g && subOf(x) === region);
   // Someone new is kept off the hard versions while there is anything else.
   const easy = level === 'beginner' ? list.filter((x) => x.diff === 'beg') : level === 'intermediate' ? list.filter((x) => x.diff !== 'adv') : list;
-  return (easy.length ? easy : list).map((x, i) => [score(x) + i / 1000, x]).sort((a, b) => a[0] - b[0])[0]?.[1] || bare || null;
+  const out = (easy.length ? easy : list).map((x, i) => [score(x) + i / 1000, x]).sort((a, b) => a[0] - b[0]).map(([, x]) => x);
+  return out.length ? out : bare;
+}
+// What else would do the same job, for someone standing in front of a rack that
+// is taken: the closest first, and no more than two that need the same kit.
+// → [{ id, how: 'same' | 'close' | 'muscle' | 'cardio' }]
+export function altsFor(id, opts = {}, n = 6) {
+  const ex = exOf(id); if (!ex) return [];
+  const { owned = ALL_KIT, used = new Set() } = opts, kit = new Set(owned), region = subOf(ex);
+  let list = _ranked(id, opts);
+  const cond = (x) => !isStretch(x) && (/conditioning/i.test(x.muscle || '') || (!isStrengthExercise(x) && x.groups?.[0] !== 'core'));
+  if (cond(ex)) list = Object.keys(EXERCISES).map(exOf).filter((x) => x.id !== id && !used.has(x.id) && cond(x) && !/smr|roll/i.test(x.name) && prefOf(x.id) !== 'never' && !hurtOf(x.id) && exerciseAvailable(x, kit, x.id));
+  else if (isStretch(ex)) list = Object.keys(EXERCISES).map(exOf).filter((x) => x.id !== id && !used.has(x.id) && isStretch(x) && !/smr|foam|roll/i.test(x.name) && subOf(x) === region && prefOf(x.id) !== 'never' && !hurtOf(x.id) && exerciseAvailable(x, kit, x.id));
+  else if (!hurtOf(id) && list.length) { const bare = (BARE[ex.groups[0]] || []).map(exOf).find((x) => x && x.id !== id && !used.has(x.id) && subOf(x) === region && !hurtOf(x.id) && prefOf(x.id) !== 'never' && !STILL.test(ex.name)); if (bare) { list = list.filter((x) => x.id !== bare.id); list.splice(Math.min(n - 1, list.length), 0, bare); } }
+  const by = {}, key = (x) => (x.requires || []).filter((r) => r !== 'bench').sort().join() || 'none', out = [], rest = [];
+  // The libraries name some lifts twice. The same words with the same kit is the same lift.
+  const said = (x) => new Set(wordsOf(x.name.replace(/ies\b/g, 'y').replace(/\bbanded\b/gi, 'band'))), mine = said(ex), twin = (x, of, w) => { const a = said(x); return key(x) === key(of) && a.size > 0 && [...a].every((y) => w.has(y)) && (of === ex || a.size === w.size); };
+  for (const x of list) { const k = key(x); if (!isStretch(ex) && (twin(x, ex, mine) || out.some((o) => twin(x, o, said(o))))) continue; if ((by[k] || 0) >= 2 && !isStretch(ex)) { rest.push(x); continue; } by[k] = (by[k] || 0) + 1; out.push(x); if (out.length >= n) break; }
+  const p = movementPattern(id, ex);
+  return out.concat(rest).slice(0, n).map((x) => { const q = movementPattern(x.id, x); return { id: x.id, how: cond(ex) ? 'cardio' : hurtOf(id) || isStretch(ex) ? 'muscle' : q === p ? 'same' : kin(q, p) ? 'close' : 'muscle' }; });
 }
 
 // ── TIME ────────────────────────────────────────────────────────────────────
@@ -133,12 +153,16 @@ export function fitToTime(input, minutes, { supersets = true, more = null } = {}
 //   owned   — kit within reach today, or null to trust the plan
 //   minutes — or null for as planned
 //   changes, room — sets to add or take per muscle, from check-ins (checkin.js)
+//   swap    — { from: to } chosen for today, instead of what the plan has
 //   easy    — an easier week: the same lifts, fewer sets
-// → { list, swapped: [{ from, to, why: 'never' | 'hurt' | 'kit', area? }], dropped, cut, added, sets: [{ id, by }], easy }
-export function fitSession(list, { owned = null, have = ALL_KIT, minutes = null, supersets = true, level = 'intermediate', changes = null, room = null, easy = false } = {}) {
+// → { list, swapped: [{ from, to, why: 'own' | 'never' | 'hurt' | 'kit', area? }], dropped, cut, added, sets: [{ id, by }], easy }
+export function fitSession(list, { owned = null, have = ALL_KIT, minutes = null, supersets = true, level = 'intermediate', changes = null, room = null, easy = false, swap = null } = {}) {
   const swapped = [], dropped = [], out = [];
   const used = new Set((list || []).map((e) => e.id)), kit = owned ? new Set(owned) : null;
   for (const e of list || []) {
+    const to0 = swap && Object.hasOwn(swap, e.id) ? exOf(swap[e.id]) : null;
+    // One they chose for today, unless the session has it already.
+    if (to0 && !used.has(to0.id)) { used.add(to0.id); swapped.push({ from: e.id, to: to0.id, why: 'own' }); out.push({ ...e, id: to0.id, name: to0.name, muscle: to0.muscle, note: '', reps: isTimedMove(to0.id) === isTimedMove(e.id) ? e.reps : isTimedMove(to0.id) ? '30–45s' : '8–12' }); continue; }
     const ex = EXERCISES[e.id];
     const area = ex ? hurtOf(e.id) : null, why = !ex ? null : area ? 'hurt' : prefOf(e.id) === 'never' ? 'never' : kit && !exerciseAvailable(ex, kit, e.id) ? 'kit' : null;
     if (!why) { out.push({ ...e }); continue; }

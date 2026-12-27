@@ -9,7 +9,7 @@ A personalized fitness web app for everyone — from beginners to advanced athle
 - **My plans** → Build your own week exercise by exercise, or make any program yours; send a workout or plan as a link
 - **Check-ins** → Say how a workout went and the next one gets a set more or fewer; an easier week is offered when lifts drop
 - **Live Workout Logger** → Set-by-set logging with edit/delete, warm-up sets, **supersets**, per-side & time-based logging, a plate calculator, a rest timer, and mid-session add/remove exercises. Screen stays awake; optional local rest-timer notifications
-- **Exercise Library** → 900+ exercises (public-domain data) with cues, mistakes and demos — searchable/filterable, plus **create your own** custom exercises
+- **Exercise Library** → 1,100+ exercises with demos and steps, what to do instead when a machine is taken, and your own exercises
 - **Full body, Body map, Stations, Calisthenics, HIIT & Games**: other ways to train, for the equipment you have
 - **Strength Analytics** → Weekly training-volume trend, estimated-1RM progression, PR timeline, and a muscle map (Balance / Fatigue / Strength)
 - **Progress** → Strength benchmarks, a GitHub-style training-consistency heatmap, and per-lift charts

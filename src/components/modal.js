@@ -1,10 +1,9 @@
 // ════════════════════════════════════
-//   Exercise Detail Modal  v2.4
-//   Order: header → GIF → muscles →
-//          cues → errors → video → ref
+//   The exercise page
+//   The demo, the weight to use, then How to, Instead or Yours
 // ════════════════════════════════════
 
-import { exerciseBriefHTML, exerciseYoursHTML } from './session-view.js';
+import { exerciseBriefHTML, exerciseYoursHTML, exFacts, equipText, perHand, setsShort, lastOf } from './session-view.js';
 import { muscleFigure } from './analytics.js';
 import { GIF_BASE, EXERCISE_GIFS, GIF_ATTRIBUTION } from '../data/exercise-gifs.js';
 import { WG_BASE, WG_ATTRIBUTION, WG_ATTRIBUTION_URL, EXERCISE_ANIM } from '../data/exercise-anim.js';
@@ -12,9 +11,16 @@ import { EXERCISE_LOOPS, EXERCISE_CLIPS, EXERCISE_NEAR, LOOP_BASE, CLIP_BASE, LO
 import { exerciseVideoHTML, mountExerciseVideo } from './exercise-video.js';
 let disposeExerciseVideo = () => {};
 
-import { icon, leave } from './ui.js';
+import { icon, leave, sheet, toast, pullable, dayWord } from './ui.js';
+import { cue } from './feedback.js';
+import { exHurtHTML } from './hurts.js';
+import { state, save, savePlan, saveWorkoutAs, deleteSavedWorkout, ownedToday, formatWeight } from '../store.js';
+import { EXERCISES, isStretch, isStrengthExercise, isTimedMove, cuesMissing } from '../data/exercises.js';
+import { suggestNextSet, suggestAdded, carriesOwnWeight } from '../engine/overload.js';
+import { altsFor } from '../engine/session-fit.js';
 import { movementDiagram } from './movement-patterns.js';
 
+const attr = (x) => String(x ?? '').replace(/&/g, '&amp;').replace(/[<>]/g, '').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 const GIF_CDN = 'https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/exercises';
 
 // Real photographs — 850x567, two frames per exercise (start and end of the
@@ -219,55 +225,6 @@ window.exMediaView = (btn, view) => {
   btn.parentElement.querySelectorAll('.seg-btn').forEach((b) => { const on = b === btn; b.classList.toggle('active', on); b.setAttribute('aria-pressed', String(on)); });
 };
 
-// ── INTERACTIVE TUTORIAL ─────────────────────────────────────────────────────
-// Cues become a step-through walkthrough instead of a wall of bullets: one step
-// at a time, with the animation frame for that phase of the lift alongside.
-let _tut = { id: null, steps: [], i: 0, frames: 0, slug: '' };
-
-function tutHTML() {
-  const { steps, i, frames, slug } = _tut;
-  if (!steps.length) return '';
-  const last = i === steps.length - 1;
-  // Map the current step onto a phase of the 3-frame animation.
-  const frameIdx = frames ? Math.min(frames - 1, Math.floor((i / steps.length) * frames)) : -1;
-  const strip = frames ? `
-    <div class="tut-frames">
-      ${Array.from({ length: frames }, (_, f) => `
-        <div class="tut-frame ${f === frameIdx ? 'is-on' : ''}">
-          <img src="${WG_BASE}${slug}/frame-${f + 1}.svg" alt="Phase ${f + 1}" loading="lazy">
-          <span>${['Start', 'Middle', 'End'][f] || `Phase ${f + 1}`}</span>
-        </div>`).join('')}
-    </div>` : '';
-  // With no frames to step through, the demo at the top of the page is the
-  // picture for these steps; a second copy here only pushed them down.
-  const visual = strip;
-  return `
-    <div class="tut-head">
-      <span class="label">How to do it</span>
-      <span class="tut-count">Step ${i + 1} / ${steps.length}</span>
-    </div>
-    ${visual}
-    <div class="tut-step"><span class="tut-num">${i + 1}</span><p>${steps[i]}</p></div>
-    <div class="tut-dots">
-      ${steps.map((_, d) => `<button class="tut-dot ${d === i ? 'is-on' : ''} ${d < i ? 'is-done' : ''}" onclick="tutGo(${d})" aria-label="Step ${d + 1}"></button>`).join('')}
-    </div>
-    <div class="tut-nav">
-      <button class="btn btn-secondary btn-sm" onclick="tutStep(-1)" ${i === 0 ? 'disabled' : ''}>◀ Back</button>
-      <button class="btn btn-fire btn-sm" onclick="tutStep(1)">${last ? '✓ Got it' : 'Next ▶'}</button>
-    </div>`;
-}
-
-function renderTut() {
-  const el = document.getElementById('tut-body');
-  if (el) el.innerHTML = tutHTML();
-}
-window.tutGo   = (i) => { _tut.i = Math.max(0, Math.min(_tut.steps.length - 1, i)); renderTut(); };
-window.tutStep = (d) => {
-  const next = _tut.i + d;
-  if (next >= _tut.steps.length) { _tut.i = 0; renderTut(); return; }   // "Got it" loops back
-  window.tutGo(next);
-};
-
 // Compact still thumbnail for list rows — one image, no animation loop, so a
 // long list stays cheap. Prefers the workout-guide frame (the 157 wg_ exercises
 // have no imgKey, so a static-only thumb would be blank for them), then the GIF
@@ -296,121 +253,177 @@ export function exThumbHTML(ex) {
     onerror="this.closest('.ex-thumb')?.classList.add('ex-thumb-none');this.remove()"></span>`;
 }
 
-export function showExerciseModal(ex) {
-  // Remove any existing modal
+// ── THE EXERCISE PAGE ───────────────────────────────────────────────────────
+// Three questions someone has in front of a rack: how do I do this, what else
+// would do, and what did I do last time. Each is a tab, so
+// each answer is on the first screen.
+const TABS = [['how', 'How to'], ['alt', 'Instead'], ['you', 'Yours']];
+let _tab = 'how', _trail = [];   // _trail: the exercises this one was opened from
+const ex_ = (id) => (Object.hasOwn(EXERCISES, id) ? { id, ...EXERCISES[id] } : null);
+const _liveOn = () => document.body.classList.contains('session-on');
+const _day = () => (_liveOn() ? [] : window.todayIds?.() || []);
+
+// What to load, from what was logged; or what to start with.
+const _repsFor = (id, ex) => (isTimedMove(id) ? '30–45s' : ex.type === 'isolation' ? '12–15' : '8–12');
+function numsHTML(id) {
+  const ex = ex_(id); if (!ex) return '';
+  const cell = (k, v, note = '') => `<div><span>${k}</span><b>${v}</b>${note ? `<small>${note}</small>` : ''}</div>`, out = [];
+  const last = lastOf(id);
+  if (last) out.push(cell('Last time', setsShort(id, last.sets), dayWord(last.date)));
+  const lift = isStrengthExercise(ex), scheme = state.settings?.progression || 'double';
+  if (lift && isTimedMove(id)) { if (!last) out.push(cell('To start', '3 × 30–45 seconds')); }
+  else if (lift && !(last && scheme === 'none')) {
+    const r = _repsFor(id, ex), added = last && carriesOwnWeight(id) ? suggestAdded(id, r, state.sessions, scheme) : null;
+    const q = added || suggestNextSet(id, r, state.sessions || [], state.profile || {}, scheme), w = q.weight > 0 ? `${added ? '+' : ''}${formatWeight(q.weight)}` : '';
+    out.push(cell(last ? 'Next time' : 'To start', w ? `${w}${last ? ` × ${q.reps}` : ''}` : `${last ? q.reps : r} reps`, [w && perHand(ex) ? 'each hand' : '', !last && w ? `${r} reps` : ''].filter(Boolean).join(', ')));
+  }
+  return out.length ? `<div class="ex-nums">${out.join('')}</div>` : '';
+}
+
+function stepsHTML(ex) {
+  const l = (ex.cues || []).filter(Boolean);
+  if (l.length) return `<ol class="ex-steps" id="ex-steps">${l.map((t) => `<li>${t}</li>`).join('')}</ol>`;
+  return `<p class="dim ex-nosteps" id="ex-steps">${cuesMissing(ex.id) ? 'The written steps need a connection the first time.' : ex.custom ? 'No steps yet. Write your own under Yours.' : `No written steps for this one. ${mediaViews(ex).length ? 'Follow the demo above' : 'See the video below'}.`}</p>`;
+}
+// On a desktop the muscles go under the demo, where there is room.
+const wide = () => matchMedia('(min-width: 1000px)').matches;
+const howHTML = (ex, named) => `${stepsHTML(ex)}
+  ${ex.commonErrors?.length ? `<h3 class="brief-h">Common mistakes</h3><ul class="ex-errs">${ex.commonErrors.map((t) => `<li>${t}</li>`).join('')}</ul>` : ''}
+  ${exerciseVideoHTML(ex)}
+  ${wide() ? '' : exerciseBriefHTML(ex, named)}
+  ${ex.exrxSlug ? `<a class="set-link ex-ref" href="https://exrx.net/${ex.exrxSlug}" target="_blank" rel="noopener">Full guide on ExRx.net ↗</a>` : ''}`;
+
+// ── INSTEAD ──
+const HOW = { same: 'Same movement', close: 'Close to it', muscle: 'Same muscle', cardio: '' };
+const _alts = (id) => {
+  const inUse = new Set(_liveOn() ? window.workoutIds?.() || [] : _day()), level = state.profile?.level || 'intermediate', own = ownedToday();
+  const here = altsFor(id, { owned: own, level, used: inUse }), far = here.length ? [] : altsFor(id, { level, used: inUse });
+  return { l: here.length ? here : far, far: !here.length && far.length > 0 };
+};
+// Where a tap on one of them would put it: the workout under way, today's
+// session, or nowhere, in which case it only opens.
+const _place = (id) => (_liveOn() ? (window.inWorkout?.(id) ? 'live' : '') : _day().includes(id) ? 'today' : '');
+function altHTML(id) {
+  const { l, far } = _alts(id), at = _place(id);
+  if (!l.length) return '<p class="dim ex-nosteps">Nothing else in the library does the same job.</p><button class="set-link" onclick="closeExModal(true);navigate(\'library\')">Search the library</button>';
+  return `<p class="ex-say">${far ? 'With the equipment you have there is nothing close. These need more:' : at === 'live' ? 'The closest first. Swap puts it in the workout you are doing.' : at === 'today' ? 'The closest first, with the equipment you have. A swap here is for today only.' : 'The closest first, with the equipment you have.'}</p>
+  <div class="ex-list">${l.map((a) => { const e = ex_(a.id), last = lastOf(a.id); return `<div class="pick-row"><button class="pl-ex-open" onclick="openExDetail('${a.id}', '${id}')">${exThumbHTML(e)}<span class="ex-row-main"><span class="ex-row-name">${e.name}</span><span class="ex-row-sub">${[HOW[a.how], equipText(a.id)].filter(Boolean).join(' · ')}</span>${last ? `<span class="ex-row-sub">Last ${setsShort(a.id, last.sets)}</span>` : ''}</span></button>${at ? `<button class="btn btn-secondary ex-use" aria-label="Swap in ${attr(e.name)}" onclick="exUse('${id}','${a.id}')">Swap</button>` : `<span class="ex-go">${icon('chevron-right')}</span>`}</div>`; }).join('')}</div>`;
+}
+window.exUse = (from, to) => {
+  const at = _place(from); if (!at) return;
+  window.closeExModal(true);
+  if (at === 'live') window.swapInWorkout(from, to); else window.todaySwap(from, to);
+};
+
+// ── WHAT CAN BE DONE WITH IT ──
+function footHTML(id) {
+  const from = _trail.at(-1), pick = window.pickState?.(id);
+  if (pick) return `<button class="btn btn-fire btn-lg w100" onclick="closeExModal(true);pickOne('${id}')">${pick}</button>`;
+  if (from && _place(from) && !_place(id)) return `<button class="btn btn-fire btn-lg w100" id="ex-swap" onclick="exUse('${from}','${id}')">Do this instead</button>`;
+  if (_liveOn()) return window.inWorkout?.(id) ? '' : `<button class="btn btn-fire btn-lg w100 ex-toworkout" onclick="addToWorkout('${id}');exFoot()">Add to your workout</button>`;
+  if (_day().includes(id) || !['library', 'stations'].some((p) => document.getElementById(`page-${p}`)?.classList.contains('active'))) return '';
+  const ex = ex_(id), go = isStrengthExercise(ex) || isStretch(ex);
+  return `<div class="ex-foot2">${go ? `<button class="btn btn-secondary btn-lg" onclick="exSave('${id}')">Save to…</button><button class="btn btn-fire btn-lg" onclick="exStart('${id}')">Start with this</button>` : `<button class="btn btn-secondary btn-lg" onclick="exSave('${id}')">Save to…</button>`}</div>`;
+}
+window.exFoot = () => { const o = document.getElementById('ex-modal'), f = o?.querySelector('.sheet-foot'); if (!f) return; const h = footHTML(o.dataset.ex); f.innerHTML = h; f.hidden = !h; };
+window.exStart = (id) => {
+  const ex = ex_(id); if (!ex) return; window.closeExModal(true);
+  const st = isStretch(ex), timed = isTimedMove(id);
+  window.startActiveWorkout(`one-${Date.now()}`, ex.name, [{ id, name: ex.name, sets: st ? '2' : '3', reps: st || timed ? '30–45s' : _repsFor(id, ex), muscle: ex.muscle || '' }], st ? 'mobility' : 'strength');
+};
+// Into a saved workout, a day of a plan of their own, or a new workout.
+window.exSave = (id) => {
+  const ex = ex_(id); if (!ex) return;
+  const row = (name, note, call, has) => `<button class="ex-row" onclick="${call}"${has ? ' disabled' : ''}><span class="ex-row-main"><span class="ex-row-name">${name}</span><span class="ex-row-sub">${has ? 'Already in it' : note}</span></span>${has ? '' : `<span class="ex-go">${icon('plus')}</span>`}</button>`, n = (l) => `${l.length} exercise${l.length === 1 ? '' : 's'}`, has = (l) => l.some((e) => e.id === id);
+  sheet({ id: 'ex-save', title: 'Save to', body: `<div class="ex-list">${row('New workout', 'Starts with this one', `exSaveTo('${id}','new')`)}${state.savedWorkouts.map((w) => row(attr(w.name), n(w.exercises), `exSaveTo('${id}','w',${Number(w.id)})`, has(w.exercises))).join('')}</div>
+    ${state.myPlans.map((p) => `<h3 class="brief-h">${attr(p.name)}</h3><div class="ex-list">${p.days.map((d, i) => row(attr(d.label), n(d.exercises), `exSaveTo('${id}','${p.id}',${i})`, has(d.exercises))).join('')}</div>`).join('')}` });
+};
+window.exSaveTo = (id, to, at) => {
+  const ex = ex_(id); if (!ex) return; const e = { id, sets: 3, reps: _repsFor(id, ex) }; let name, undo;
+  if (to === 'new') { const w = saveWorkoutAs(`${ex.name} and more`, [e]); if (!w) return toast('Not saved: storage is full', { type: 'danger' }); name = w.name; undo = () => deleteSavedWorkout(w.id); }
+  else {
+    const w = to === 'w' ? state.savedWorkouts.find((x) => x.id === at) : state.myPlans.find((x) => x.id === to), l = to === 'w' ? w?.exercises : w?.days[at]?.exercises; if (!l) return;
+    if (l.length >= (to === 'w' ? 30 : 20)) return toast('That one is full');
+    const keep = () => (to === 'w' ? save() : savePlan(w)), was = l.length; l.push(e); keep(); name = to === 'w' ? w.name : w.days[at].label;
+    undo = () => { const y = to === 'w' ? state.savedWorkouts.find((x) => x.id === at) : state.myPlans.find((x) => x.id === to), q = to === 'w' ? y?.exercises : y?.days[at]?.exercises; if (q?.length > was && q.at(-1).id === id) { q.pop(); if (to === 'w') save(); else savePlan(y); } };
+  }
+  cue('select'); window.closeSheet('ex-save'); toast(`Saved to ${attr(name)}`, { action: { label: 'Undo', fn: undo } });
+};
+
+const _named = (ex) => { const m = ex.musclesFull || {}; return [['Primary', m.primary || []], ['Secondary', m.secondary || []], ['Stabilizers', m.stabilizers || []]]; };
+const youHTML = (ex) => `${exerciseYoursHTML(ex) || '<p class="dim ex-nosteps">Nothing logged yet.</p>'}${ex.custom ? `<h3 class="brief-h">Made by you</h3><div class="ex-foot2"><button class="btn btn-secondary" onclick="ownEdit('${ex.id}')">Edit it</button><button class="btn btn-secondary" onclick="ownDelete('${ex.id}')">Delete it</button></div>` : ''}`;
+const _panel = (k, ex) => (k === 'how' ? howHTML(ex, _named(ex)) : k === 'alt' ? altHTML(ex.id) : youHTML(ex));
+
+window.exTab = (k, focus = false) => {
+  const o = document.getElementById('ex-modal'), ex = o && ex_(o.dataset.ex); if (!ex || !TABS.some(([t]) => t === k)) return;
+  const moved = _tab !== k; _tab = k; o.querySelector('.ex-page').dataset.tab = k;
+  o.querySelectorAll('.ex-tabs [role=tab]').forEach((b) => { const on = b.dataset.t === k; b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1; if (on && focus) b.focus(); });
+  o.querySelectorAll('.ex-panel').forEach((q) => { q.hidden = q.dataset.t !== k; if (!q.hidden && !q.dataset.in) { q.dataset.in = '1'; q.innerHTML = _panel(k, ex); if (k === 'how') _video(o, ex); } });
+  startDemos(o); if (moved) o.querySelector('.modal-body').scrollTop = 0;
+};
+
+// The player is another site's, so it is only fetched when it comes into view.
+function _video(overlay, ex) {
+  disposeExerciseVideo(); const box = overlay.querySelector('.exercise-video'); let stop = () => {};
+  if (!box) { disposeExerciseVideo = () => {}; return; }
+  const on = () => { io?.disconnect(); stop = mountExerciseVideo(overlay, ex); };
+  const io = 'IntersectionObserver' in window ? new IntersectionObserver((e) => { if (e.some((x) => x.isIntersecting)) on(); }, { root: overlay.querySelector('.modal-body') }) : null;
+  if (io) io.observe(box.querySelector('.exercise-video-stage')); else on();
+  disposeExerciseVideo = () => { io?.disconnect(); stop(); };
+}
+
+// The written steps came after the page was opened.
+export function refreshSteps(id) {
+  const o = document.getElementById('ex-modal'), ex = ex_(id), el = o?.querySelector('#ex-steps'); if (o?.dataset.ex !== id || !ex || !el) return;
+  el.outerHTML = stepsHTML(ex);
+}
+
+// `from`: the exercise it is shown as an alternative to, to go back to.
+export function showExerciseModal(ex, { from = null, tab = 'how' } = {}) {
   disposeExerciseVideo();
-  _wasOpen = !!document.getElementById('ex-modal');
-  document.getElementById('ex-modal')?.remove();
-
-  const mf          = ex.musclesFull || {};
-  const primary     = mf.primary     || [];
-  const secondary   = mf.secondary   || [];
-  const stabilizers = mf.stabilizers || [];
-  const isCali      = ex.tags?.includes('calisthenics');
-  const wgAnim      = ex.id ? EXERCISE_ANIM[ex.id] : null;
-
-  _tut = {
-    id: ex.id,
-    steps: (ex.cues || []).filter(Boolean),
-    i: 0,
-    // The older drawings only step in where there is no moving demo above.
-    frames: demoFor(ex.id) ? 0 : wgAnim?.frames || 0,
-    slug: wgAnim?.slug || '',
-  };
-
+  const old = document.getElementById('ex-modal'); _wasOpen = !!old;
+  _trail = from && old ? (from === old.dataset.ex ? [..._trail, from] : _trail) : [];
+  old?.remove(); _tab = tab;
+  const back = ex_(_trail.at(-1)), own = !!ex_(ex.id);
   const overlay = document.createElement('div');
   overlay.className = 'modal-overlay';
   overlay.id = 'ex-modal'; overlay.dataset.ex = ex.id || '';
-
+  const foot = own ? footHTML(ex.id) : '', tabs = own ? TABS : TABS.slice(0, 1);
   overlay.innerHTML = `
-<div class="modal" onclick="event.stopPropagation()">
-
-  <!-- ── HEADER ────────────────────────── -->
+<div class="modal sheet ex-page" role="dialog" aria-modal="true" aria-labelledby="ex-modal-title">
   <div class="modal-head">
-    <div style="flex:1;min-width:0">
-      <h2 class="modal-title">${ex.name}</h2>
-      <div class="modal-sub">${[ex.type && ex.type[0].toUpperCase() + ex.type.slice(1), ex.diff === 'beg' ? 'Beginner' : ex.diff === 'int' ? 'Intermediate' : 'Advanced', isCali ? 'Calisthenics' : ''].filter(Boolean).join(' · ')}</div>
-    </div>
-    <button class="modal-close" onclick="closeExModal()" aria-label="Close">✕</button>
+    ${back ? `<button class="modal-close ex-back" onclick="exBack()" aria-label="Back to ${attr(back.name)}">${icon('chevron-left')}</button>` : ''}
+    <div class="ex-title"><h2 class="modal-title" id="ex-modal-title">${ex.name}</h2><div class="modal-sub">${exFacts(ex.id) || ex.muscle || ''}</div></div>
+    <button class="modal-close" onclick="closeExModal(true)" aria-label="Close">✕</button>
   </div>
-
+  <div class="ex-tabs" role="tablist" aria-label="About this exercise"${tabs.length < 2 ? ' hidden' : ''}>${tabs.map(([k, l]) => `<button role="tab" id="ex-t-${k}" data-t="${k}" aria-controls="ex-p-${k}" onclick="exTab('${k}')">${l}</button>`).join('')}</div>
   <div class="modal-body">
-
-    <!-- ── ANIMATED EXERCISE PREVIEW ─────── -->
-    ${exPreviewHTML(ex)}
-    ${document.body.classList.contains('session-on') && !document.body.classList.contains('session-active') ? `<button class="btn btn-secondary btn-lg w100 ex-toworkout" onclick="addToWorkout('${ex.id}')">Add to your workout</button>` : ''}
-
-    <!-- ── MUSCLES TRAINED ─────────────── -->
-    ${exerciseBriefHTML(ex, [['Primary', primary], ['Secondary', secondary], ['Stabilizers', stabilizers]])}
-    ${exerciseYoursHTML(ex)}
-
-    <!-- ── INTERACTIVE WALKTHROUGH ───── -->
-    ${_tut.steps.length ? `
-    <div class="tut card" id="tut-card"><div id="tut-body">${tutHTML()}</div></div>
-    ` : _tut.frames ? `
-    <div class="tut card">
-      <div class="tut-head"><span class="label">How to do it</span></div>
-      <div class="tut-frames">
-        ${Array.from({ length: _tut.frames }, (_, f) => `
-          <div class="tut-frame">
-            <img src="${WG_BASE}${_tut.slug}/frame-${f + 1}.svg" alt="Phase ${f + 1}" loading="lazy">
-            <span>${['Start', 'Middle', 'End'][f] || `Phase ${f + 1}`}</span>
-          </div>`).join('')}
-      </div>
-      <div class="dim fs12 tc" style="margin-top:10px">Work through the positions above, then watch a tutorial below.</div>
+    <div class="ex-demo">${exPreviewHTML(ex)}${wide() ? exerciseBriefHTML(ex, _named(ex)) : ''}</div>
+    <div class="ex-info">
+      ${own ? `<div id="ex-hurt">${exHurtHTML(ex.id)}</div>${numsHTML(ex.id)}` : ''}
+      ${tabs.map(([k]) => `<div class="ex-panel" role="tabpanel" id="ex-p-${k}" data-t="${k}" aria-labelledby="ex-t-${k}" hidden></div>`).join('')}
     </div>
-    ` : ''}
-
-    <!-- ── COMMON MISTAKES ────────────── -->
-    ${ex.commonErrors?.length ? `
-    <div class="sec-head" style="margin-bottom:12px">Common mistakes</div>
-    <div style="margin-bottom:20px">
-      ${ex.commonErrors.map(err => `
-        <div class="error-item">
-          <span style="color:var(--danger);font-size:0.9375rem;margin-top:1px;flex-shrink:0">✗</span>
-          <span>${err}</span>
-        </div>
-      `).join('')}
-    </div>
-    ` : ''}
-
-    ${exerciseVideoHTML(ex)}
-
-    <!-- ── EXRX REFERENCE ─────────────── -->
-    ${ex.exrxSlug ? `
-    <div>
-      <a href="https://exrx.net/${ex.exrxSlug}" target="_blank" rel="noopener"
-         style="display:inline-flex;align-items:center;gap:6px;font-family:var(--ff-mono);font-size:0.8rem;color:var(--steel);text-decoration:none;border:1px solid rgba(122,179,200,0.25);padding:6px 12px;border-radius:var(--r-sm);background:rgba(122,179,200,0.05);">
-        Full guide on ExRx.net ↗
-      </a>
-    </div>
-    ` : ''}
-
   </div>
-</div>
-  `;
-
-  overlay.addEventListener('click', () => closeExModal());
-  // Dialog semantics + keyboard: announce it as a modal dialog named by the
-  // exercise, move focus into it, keep Tab inside it, and hand focus back to
-  // whatever opened it on close. Opening one modal from another (a related
-  // exercise) keeps the original opener and scroll state.
-  if (!_wasOpen) {
-    _opener = document.activeElement;
-    _prevOverflow = document.body.style.overflow;
-  }
-  const dialog = overlay.querySelector('.modal');
-  dialog.setAttribute('role', 'dialog');
-  dialog.setAttribute('aria-modal', 'true');
-  const title = dialog.querySelector('.modal-head .modal-title');
-  if (title) { title.id = 'ex-modal-title'; dialog.setAttribute('aria-labelledby', 'ex-modal-title'); }
+  <div class="sheet-foot"${foot ? '' : ' hidden'}>${foot}</div>
+</div>`;
+  overlay.addEventListener('click', (e) => { if (e.target === overlay) closeExModal(true); });
+  // Opening one exercise from another keeps the first opener and scroll state.
+  if (!_wasOpen) { _opener = document.activeElement; _prevOverflow = document.body.style.overflow; }
   overlay.addEventListener('keydown', _trapTab);
+  overlay.querySelector('.ex-tabs').addEventListener('keydown', (e) => { const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key], i = tabs.findIndex(([k]) => k === _tab); if (d) { e.preventDefault(); window.exTab(tabs[(i + d + tabs.length) % tabs.length][0], true); } });
+  overlay._close = () => closeExModal(true); pullable(overlay);
   document.body.appendChild(overlay);
+  if (own) window.exTab(TABS.some(([k]) => k === tab) ? tab : 'how');
+  else { const q = overlay.querySelector('.ex-panel'); q.hidden = false; q.innerHTML = howHTML(ex, _named(ex)); _video(overlay, ex); }
   startDemos(overlay);
-  disposeExerciseVideo = mountExerciseVideo(overlay, ex);
   document.body.style.overflow = 'hidden';
-  overlay.querySelector('.modal-close')?.focus({ preventScroll: true });
+  overlay.querySelector(back ? '.ex-back' : '.ex-title + .modal-close').focus({ preventScroll: true });
 }
+window.exBack = () => {
+  const to = ex_(_trail.at(-1)); if (!to) return closeExModal(true);
+  const rest = _trail.slice(0, -1); showExerciseModal(to, { tab: 'alt' }); _trail = rest;
+  if (rest.length) { const b = ex_(rest.at(-1)), h = document.querySelector('#ex-modal .modal-head'); h.insertAdjacentHTML('afterbegin', `<button class="modal-close ex-back" onclick="exBack()" aria-label="Back to ${attr(b.name)}">${icon('chevron-left')}</button>`); window.exFoot(); }
+};
 
 let _opener = null;
 let _prevOverflow = '';
@@ -426,7 +439,10 @@ function _trapTab(e) {
   else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
 }
 
-export function closeExModal() {
+// Back and Escape go to the exercise this one was opened from; the ✕ closes it all.
+export function closeExModal(all = false) {
+  if (!all && _trail.length) return window.exBack();
+  _trail = [];
   const overlay = document.getElementById('ex-modal');
   if (!overlay) return;
   disposeExerciseVideo();
@@ -440,21 +456,8 @@ export function closeExModal() {
   _opener = null;
 }
 
-export function loadVideo(youtubeId, exId) {
-  const overlay = document.getElementById('ex-modal');
-  if (!overlay) return;
-  const previous = overlay.querySelector('.exercise-video');
-  if (!previous) return;
-  disposeExerciseVideo();
-  const wrapper = document.createElement('div');
-  wrapper.innerHTML = exerciseVideoHTML({id:exId, youtubeId});
-  previous.replaceWith(wrapper.firstElementChild);
-  disposeExerciseVideo = mountExerciseVideo(overlay, {id:exId, youtubeId});
-}
-
 // Attach to window
 window.closeExModal = closeExModal;
-window.loadVideo    = loadVideo;
 
 // ESC closes the topmost dialog. Only the exercise modal listened before, so
 // the picker, plate calculator, import, create-exercise and HIIT dialogs could
@@ -463,7 +466,6 @@ const ESC_CLOSERS = [
   ['ex-modal',            () => closeExModal()],
   ['adjust-modal',        () => window.closeAdjustToday?.()],
   ['plate-calc-modal',    () => window.closePlateCalc?.()],
-  ['create-ex-modal',     () => window.libCloseCreate?.()],
   ['import-modal',        () => window.closeImportDialog?.()],
 ];
 document.addEventListener('keydown', e => {

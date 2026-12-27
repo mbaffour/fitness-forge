@@ -68,6 +68,27 @@ ok(/press/i.test(altFor('bench_bb', { owned: ['dumbbells', 'bench'] }).name), `b
 ok(fitSession([{ id: 'gone', sets: '3' }, null].filter(Boolean)).list.length === 1, 'an unknown exercise is left alone');
 ok(fitSession(null).list.length === 0, 'nothing');
 
+// what else would do, for every exercise there is
+const { altsFor } = await import('../src/engine/session-fit.js'), { isStretch } = await import('../src/data/exercises.js');
+let none = 0;
+for (const id of Object.keys(EXERCISES)) for (const owned of [undefined, ['dumbbells'], []]) {
+  const l = altsFor(id, { owned }), ids = l.map((a) => a.id); if (!owned && !l.length) none++;
+  ok(l.length <= 6 && new Set(ids).size === ids.length && !ids.includes(id), `alternatives for ${id}`);
+  if (owned) ok(ids.every((x) => exerciseAvailable(EXERCISES[x], new Set(owned))), `${id} with ${owned}: doable`);
+  if (isStretch({ id, ...EXERCISES[id] })) ok(ids.every((x) => isStretch({ id: x, ...EXERCISES[x] })), `${id}: a stretch for a stretch`);
+}
+ok(none <= 6, `few with nothing else: ${none}`);
+ok(altsFor('bench_bb')[0].how === 'same' && altsFor('bench_bb').some((a) => !(EXERCISES[a.id].requires || []).length), 'bench: the same movement first, and one with no kit');
+ok(!altsFor('bench_bb', { used: new Set([altsFor('bench_bb')[0].id]) }).some((a) => a.id === altsFor('bench_bb')[0].id), 'not one already in the session');
+ok(altsFor('no_such').length === 0, 'an unknown one');
+
+// one chosen for today
+const pl = [{ id: 'bench_bb', name: 'B', sets: '4', reps: '6–8' }, { id: 'plank', name: 'P', sets: '3', reps: '45s' }, { id: 'row_bb', name: 'R', sets: '3', reps: '8' }], sw = (swap) => fitSession(pl, { swap });
+ok(sw({ bench_bb: 'bench_db' }).list[0].id === 'bench_db' && sw({ bench_bb: 'bench_db' }).list[0].reps === '6–8' && sw({ bench_bb: 'bench_db' }).swapped[0].why === 'own', 'swapped, same reps');
+ok(sw({ bench_bb: 'row_bb' }).list[0].id === 'bench_bb', 'not to one already there');
+ok(!/s$/.test(sw({ plank: 'bench_db' }).list[1].reps), 'seconds do not become reps');
+ok(sw({ bench_bb: 'gone' }).list[0].id === 'bench_bb' && sw({ toString: 'bench_db' }).list.length === 3, 'nonsense does nothing');
+
 // warm-ups
 const W = (w, o) => warmupSets(w, o).map((x) => `${x.w}x${x.r}`).join(' ');
 ok(W(135) === '45x10 70x5 95x3', 'bar 135: ' + W(135));

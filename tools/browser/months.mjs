@@ -27,7 +27,7 @@ const hist = (l, o = {}) => { const v = l.map((s) => ({ ...s, totalVolume: s.exe
   ok(/Leg/.test(s.workoutLog[0].label) && !/<img/.test(s.workoutLog[0].label) && s.sessions[0].workoutLabel === s.workoutLog[0].label, 'renamed, cleaned'); ok(!(await p.locator('#workout img[src=x]').count()), 'nothing injected');
   await p.keyboard.press('Escape'); await wait(p, 300); ok(!(await p.locator('#workout').count()), 'Escape closes');
   // from the exercise page
-  await call(p, () => openExDetail('bench_bb')); await wait(p, 400); await tap(p, '.ex-hist > button'); await wait(p, 300); ok(await p.locator('#workout').count() === 1, 'opened from the exercise'); await tap(p, '#workout .sure-acts .btn-secondary'); await wait(p, 400);
+  await call(p, () => openExDetail('bench_bb', null, 'you')); await wait(p, 400); await tap(p, '.ex-hist > button'); await wait(p, 300); ok(await p.locator('#workout').count() === 1, 'opened from the exercise'); await tap(p, '#workout .sure-acts .btn-secondary'); await wait(p, 400);
   ok(!(await p.locator('.modal-overlay').count()) && await p.locator('#set-row-0-0').isVisible(), 'the logger is on top'); await call(p, () => discardActiveWorkout()); s = await S(p); ok(s.sessions.length === 3, 'leaving changes nothing');
   await clean(p, 'edit');
 }
