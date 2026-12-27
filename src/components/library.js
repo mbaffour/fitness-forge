@@ -86,7 +86,7 @@ window.libOwn = () => ownSheet({ name: L.guess || !L.ids.length ? F.q : '', grou
 
 export function renderLibrary() {
   readLast();
-  requestAnimationFrame(() => document.querySelector('#lib-kinds .active')?.scrollIntoView?.({ block: 'nearest', inline: 'center' }));
+  requestAnimationFrame(() => { const a = document.querySelector('#lib-kinds .active'), k = a?.parentElement; if (k) k.scrollLeft = a.offsetLeft - k.offsetLeft - (k.clientWidth - a.offsetWidth) / 2; });   // sideways only: the page keeps its place
   return `
 ${pageHeader('Exercise Library')}
 <div class="lib-top">

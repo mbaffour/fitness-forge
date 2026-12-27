@@ -37,7 +37,7 @@ function sparkHTML(pts, up) {
 }
 const rowHTML = (t) => {
   const ex = EXERCISES[t.id], m = moved(t);
-  return `<button class="ex-row lt-row" onclick="openExDetail('${t.id}')" aria-label="${ex.name}: ${valueOf(t, t.now)}, ${m > 0 ? 'up' : m < 0 ? 'down' : 'level'} ${m ? changeOf(t).slice(1) : ''}">${exThumbHTML({ ...ex, id: t.id })}
+  return `<button class="ex-row lt-row" onclick="openExDetail('${t.id}', null, 'you')" aria-label="${ex.name}: ${valueOf(t, t.now)}, ${m > 0 ? 'up' : m < 0 ? 'down' : 'level'} ${m ? changeOf(t).slice(1) : ''}">${exThumbHTML({ ...ex, id: t.id })}
     <span class="ex-row-main"><span class="ex-row-name">${ex.name}</span><span class="ex-row-sub">${plural(t.times, 'time')}${easedAt(t.id) ? ', building back up' : ''}</span></span>${sparkHTML(t.points, m > 0)}
     <span class="ex-row-n lt-n">${valueOf(t, t.now)}<span class="${m > 0 ? 'up' : ''}">${changeOf(t)}</span></span></button>`;
 };

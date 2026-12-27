@@ -882,22 +882,11 @@ select.input { cursor: pointer; }
 
 .modal-body { padding: 24px 28px 32px; }
 
-.cue-item {
-  display: flex; gap: 10px; align-items: flex-start;
-  padding: 8px 0; border-bottom: 1px solid var(--border);
-  font-size: .875rem; line-height: 1.5;
-}
 .cue-num {
   font-family: var(--ff-mono); font-size: .75rem; color: var(--fire);
   min-width: 20px; margin-top: 2px; font-weight: 600;
 }
 
-.error-item {
-  display: flex; gap: 10px; align-items: flex-start;
-  padding: 8px 12px; background: rgba(255,68,68,0.05);
-  border: 1px solid rgba(255,68,68,0.12); border-radius: 3px; margin: 4px 0;
-  font-size: .8125rem; color: var(--text-2);
-}
 
 .video-embed {
   position: relative; padding-bottom: 56.25%; height: 0; overflow: hidden;
@@ -1850,13 +1839,6 @@ body.session-active .tabbar, body.session-active .sidebar-backdrop, body.session
 
 /* ── INTERACTIVE EXERCISE TUTORIAL ── */
 /* Tutorial button inside the live workout logger */
-.aw-tut {
-  width: 30px; height: 30px; border-radius: var(--r-md);
-  background: var(--bg-3); border: 1px solid var(--border-hi); color: var(--fire);
-  font-size: 0.8rem; cursor: pointer; line-height: 1;
-  display: inline-flex; align-items: center; justify-content: center;
-}
-@media (hover: hover) { .aw-tut:hover { background: var(--fire); color: var(--bg); border-color: var(--fire); } }
 
 /* Prominent fallback when an exercise has no embedded video */
 .vid-search {
@@ -2904,7 +2886,7 @@ body.session-active .mobile-topbar, body.session-active .stats-strip { display: 
 .rt-chip b { font-size: .9375rem; font-weight: 600; color: var(--text); } .rt-chip.is-on { background: var(--text); color: var(--bg); } .rt-chip.is-on b { color: var(--bg); }
 
 .bm-panel, .bm-tray, .bm-empty { margin-top: 12px; } .lib-card { border: 0; border-radius: 14px; background: var(--bg-2); } @media (hover: hover) { .lib-card:hover { background: var(--bg-3); } }
-.error-item { background: none; border: 0; padding: 8px 0; margin: 0; font-size: .875rem; border-radius: 0; } .error-item + .error-item { border-top: 1px solid var(--border); }
+
 .p5-note { border: 0; border-radius: 12px; background: var(--bg-3); }
 .btn-backup { border: 0; border-radius: 14px; background: var(--bg-3); } .label.is-strong { color: var(--text); }
 .gm-quest-ic { border: 0; background: var(--bg-3); border-radius: 10px; } .gm-quest.is-done .gm-quest-ic { background: color-mix(in srgb, var(--green) 16%, transparent); } .gm-week-dots i { border: 0; background: var(--bg-4); } .gm-week-dots i.on { background: var(--fire); } .gm-bar-anim i::after { display: none; }
@@ -3113,7 +3095,7 @@ body:has(.pic-ov) .forge-toast { z-index: 10001; bottom: calc(100px + env(safe-a
 /* A dialog whose main button stays in view (sheet() in ui.js). */
 .sheet-ov { z-index: 10000; } .modal.sheet { display: flex; flex-direction: column; overflow: hidden; } .sheet .modal-head { padding-bottom: 10px; border: 0; } .sheet .modal-body { overflow-y: auto; min-height: 0; padding-top: 4px; } .sheet-foot { flex: none; padding: 12px 20px calc(14px + env(safe-area-inset-bottom, 0px)); border-top: 1px solid var(--border); }
 /* A message goes above an open sheet, clear of its buttons and the keyboard. */
-body:has(.sheet-ov:not(.is-leaving)) .forge-toast { z-index: 10001; top: calc(8px + env(safe-area-inset-top, 0px)); bottom: auto; } body:has(.sheet-ov) .modal-overlay:not(.sheet-ov):not(.pic-ov) { z-index: 10000; }
+body:has(.sheet-ov:not(.is-leaving), #ex-modal:not(.is-leaving)) .forge-toast { z-index: 10001; top: calc(8px + env(safe-area-inset-top, 0px)); bottom: auto; } body:has(.sheet-ov) .modal-overlay:not(.sheet-ov):not(.pic-ov) { z-index: 10000; }
 .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .keep-note { margin: 14px 0 0; padding: 12px 14px; border-radius: 12px; background: var(--bg-3); font-size: .875rem; }
 /* One thing worth asking about, on Today */
