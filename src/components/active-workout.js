@@ -4,6 +4,7 @@ import { plateSet, loadFor, PLATE_SIZES, BARS } from '../engine/plates.js';
 import { couldBeSore, trainedIn, breakNow, sayGap } from '../engine/checkin.js';
 import { summary as gamifySummary, enabled as gamifyEnabled, levelFor } from '../engine/gamify.js';
 import { getProgram } from '../data/programs.js';
+import { runSayHTML } from './programs.js';
 import { completedProgramKey } from './program-tools.js';
 import { programSuggestion, programProfile } from './program-coach.js';
 // ═══════════════════════════════════════════
@@ -1829,7 +1830,7 @@ function showSessionSummary(session, persisted = true, xpBefore = null, lastMin 
   toast.setAttribute('aria-label', 'Workout summary');
   toast.innerHTML = `
 <div class="sum-head">${persisted ? '<span class="sum-ok">✓ Saved' + (session.past ? ' under ' + new Date(session.date).toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' }) : '') + '</span>' : '<span class="sum-bad">Not saved: storage is full</span>'}
-  <h2 class="sum-title">${session.workoutLabel || 'Workout'}</h2>${persisted && !session.past && session.workoutType !== 'mobility' && broke ? `<p class="sum-back">Your first workout in ${sayGap(broke.days)}. That was the hard one.</p>` : ''}</div>
+  <h2 class="sum-title">${session.workoutLabel || 'Workout'}</h2>${persisted && !session.past && session.workoutType !== 'mobility' && broke ? `<p class="sum-back">Your first workout in ${sayGap(broke.days)}. That was the hard one.</p>` : ''}${persisted ? runSayHTML(session) : ''}</div>
 <div class="sum-stats">
   <div><b>${dur}</b><span>min</span></div><div><b>${sets}</b><span>set${sets === 1 ? '' : 's'}</span></div>
   ${vol > 0 ? `<div><b>${formatWeight(vol, false)}</b><span>${weightUnitLabel()}</span></div>` : ''}

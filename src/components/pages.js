@@ -15,7 +15,7 @@ import { photoLayer, pageHeader, toast, sheet, sure, icon } from './ui.js';
 import { keepCopy, backupNudgeHTML, putRoutes } from './vault.js';
 import { cleanRoute, pastList } from '../engine/past.js';
 import { activityRowHTML } from './past.js';
-import { nextSession } from './programs.js';
+import { nextSession, runDoneHTML } from './programs.js';
 import { hurtTodayHTML, hurtWords } from './hurts.js';
 import { coachTodayHTML } from './coach.js';
 import { gamesRowHTML } from './games.js';
@@ -125,7 +125,7 @@ export function renderDashboard() {
   if (!profile || !program) return '<div style="padding:40px"><p class="dim">No program found. Start onboarding.</p></div>';
   // One question at a time, and none between a person and their workout.
   const back = backNow(), easy = back ? '' : easyOfferHTML(), coach = back ? '' : coachTodayHTML(), asks = /gc-hint/.test(coach), day = _day();
-  const nudge = back || easy ? '' : oldPlanHTML() || backupNudgeHTML() || reviewNudgeHTML() || (asks && workoutLog.length > 2 ? coach : '');
+  const nudge = back || easy ? '' : runDoneHTML() || oldPlanHTML() || backupNudgeHTML() || reviewNudgeHTML() || (asks && workoutLog.length > 2 ? coach : '');
   return `
 <div class="dash">
   <div class="dash-main">
@@ -149,10 +149,10 @@ export function renderDashboard() {
 function _day() {
   const next = nextSession(), t = planNow(), isToday = (d) => localDateStr(new Date(d)) === localDateStr(), byDate = new Map((state.sessions || []).map((s) => [s?.date, s]));
   const lifts = (state.workoutLog || []).filter((l) => l?.date && l.type !== 'rest' && isToday(l.date)), side = (l) => l.type === 'mobility' || !!byDate.get(l.date)?.game;
-  const planned = !!next || t.slot?.type === 'strength', acts = pastList(state).filter((x) => isToday(x.t)), hiit = (state.hiitState?.logs || []).filter((h) => h?.date === localDateStr());
+  const up = !!next && (next.due || !!todayMods().run), planned = next ? up : t.slot?.type === 'strength', acts = pastList(state).filter((x) => isToday(x.t)), hiit = (state.hiitState?.logs || []).filter((h) => h?.date === localDateStr());
   const main = lifts.find((l) => !side(l)) || null;
   const did = main ? { log: main } : planned ? null : acts[0] ? { act: acts[0] } : hiit[0] ? { hiit: hiit[0] } : lifts[0] ? { log: lifts[0] } : null;
-  return { next, t, planned, open: planned && !did, did, lifts: lifts.filter((l) => l !== did?.log), acts: acts.filter((x) => x !== did?.act), hiit: hiit.filter((h) => h !== did?.hiit) };
+  return { next, t, planned, rest: !!next && !up && !did, open: planned && !did, did, lifts: lifts.filter((l) => l !== did?.log), acts: acts.filter((x) => x !== did?.act), hiit: hiit.filter((h) => h !== did?.hiit) };
 }
 // What else was done today, under what heads it.
 function _alsoHTML({ did, lifts, acts, hiit }) {
@@ -164,7 +164,8 @@ const _doneToday = () => (state.workoutLog || []).find((l) => l?.date && l.type 
 // The session that is up, from the same phaseWorkouts the Workout page renders,
 // and what starts it. Today and Train both show this one. A plan the person put
 // first leads with its next session, whatever the day.
-function _upNow({ next, t }) {
+function _upNow({ next, t, rest }) {
+  if (rest) return { sched: { label: 'Rest day', type: 'rest' }, fit: null, w: null, has: false, start: '' };
   const sched = next ? { label: next.session.label, type: 'strength' } : t.slot;
   const plan = next ? next.session : sched?.type === 'strength' ? state.program.phaseWorkouts?.[phaseKey(state.currentPhase)]?.[t.day] : null;
   const fit = next ? next.fit : plan?.exercises?.length ? fitToday(plan.exercises, { grow: true }) : null, w = fit ? { ...plan, exercises: fit.list } : plan, has = !!w?.exercises?.length;
@@ -181,7 +182,7 @@ function _todayCardHTML(day) {
   const doneIds = done ? (state.sessions || []).find((x) => x.date === done.date)?.exercises?.map((e) => e.exId) : null;
   const photoEx = (doneIds || (has && !did ? w.exercises.map((e) => e.id) : [])).map((id) => EXERCISES[id]).find((e) => e?.imgKey) || null;
   const title = done ? done.label : act ? esc(act.name) : hiit ? esc(hiit.type || 'HIIT') : sched?.label || 'Rest day';
-  const when = next ? `${next.prog.name} · Week ${next.week} of ${next.prog.weeks}, session ${next.index + 1} of ${next.of}` : `${now.toLocaleDateString('en-US', { weekday: 'long' })} · Week ${currentWeek} of ${program.totalWeeks}`;
+  const when = day.rest ? `${now.toLocaleDateString('en-US', { weekday: 'long' })} · ${next.prog.name}, week ${next.week} of ${next.prog.weeks}` : next ? `${next.prog.name} · Week ${next.week} of ${next.prog.weeks}, session ${next.index + 1} of ${next.of}` : `${now.toLocaleDateString('en-US', { weekday: 'long' })} · Week ${currentWeek} of ${program.totalWeeks}`;
   const stat = (v, l) => `<div><b>${v}</b><span>${l}</span></div>`;
   let stats = '', list = '', cta = '';
   if (done) {
@@ -216,7 +217,7 @@ function _todayCardHTML(day) {
   <div class="today-body">
     ${has && !did ? sessionStatsHTML(w.exercises) : stats ? `<div class="today-stats">${stats}</div>` : `<p class="dim today-note">${none ? `Everything in this workout leans on your ${hurtWords()}.` : sched?.type === 'cardio' ? 'Easy to moderate effort.' : 'Easy movement, sleep and food. The next session is stronger for it.'}</p>`}
     ${cta}
-    ${next ? '' : done ? _nextLineHTML(t) : otherSessionHTML(t, !!did)}
+    ${next ? _runLineHTML(day) : done ? _nextLineHTML(t) : otherSessionHTML(t, !!did)}
     ${list}
     ${_alsoHTML(day)}
   </div>
@@ -231,6 +232,17 @@ function _nextLineHTML(t) {
   return `<div class="today-alt"><p>${say}</p></div>`;
 }
 
+// The same for a program: its sessions come in order, on its own days.
+function _runLineHTML({ next, did, rest }) {
+  const at = new Date(`${next.next}T12:00:00`), tm = new Date(); tm.setDate(tm.getDate() + 1);
+  const on = next.next === localDateStr(tm) ? 'tomorrow' : `on ${at.toLocaleDateString('en-US', { weekday: 'long' })}`, name = next.session.label;
+  const row = (say, btn, call) => `<div class="today-alt"><p>${say}</p>${btn ? `<button class="sec-link" onclick="${call}">${btn}</button>` : ''}</div>`;
+  if (did) return row(next.due ? `${name} was planned for today. It waits until you are ready.` : `Next is ${name} ${on}.`);
+  if (rest) return row(next.late ? `${name} is still to do this week.` : `Next is ${name} ${on}.`, 'Do it today', 'runToday(true)');
+  return next.due ? '' : row('Not one of your training days.', 'Rest today', 'runToday(false)');
+}
+window.runToday = (on) => { setTodayMods({ run: !!on }); cue('select'); window.refreshCurrentPage?.(); window.scrollTo({ top: 0 }); };
+
 const _monday = (d = new Date()) => { const m = new Date(d); m.setHours(0, 0, 0, 0); m.setDate(m.getDate() - ((m.getDay() + 6) % 7)); return m; };
 
 // Monday to Sunday against the person's own goal, the same week and number the
@@ -240,9 +252,9 @@ function _weekCardHTML({ next, t }) {
   const mon = _monday(), now = dayIndex(new Date());
   const cells = WEEK.map((name, i) => {
     const d = new Date(mon); d.setDate(mon.getDate() + i);
-    const key = localDateStr(d), on = trained.has(key), plan = !next && !on && i >= now ? split.find((x) => x?.day === name && x.type === 'strength' && !t.done[name]) : null;
+    const key = localDateStr(d), on = trained.has(key), plan = next ? !on && next.days.includes(key) && { label: next.prog.name } : !on && i >= now ? split.find((x) => x?.day === name && x.type === 'strength' && !t.done[name]) : null;
     const say = `${name} ${d.getDate()}${on ? ', trained' : plan ? `, ${plan.label}` : ''}`;
-    return `<button class="wk-day ${on ? 'on' : plan ? 'plan' : ''} ${i === now ? 'today' : ''}" title="${esc(say)}" aria-label="${esc(say)}" onclick="${on ? `weekDay('${key}')` : "navigate('schedule')"}"><span>${name[0]}</span><i>${on ? '✓' : d.getDate()}</i></button>`;
+    return `<button class="wk-day ${on ? 'on' : plan ? 'plan' : ''} ${i === now ? 'today' : ''}" title="${esc(say)}" aria-label="${esc(say)}" onclick="${on ? `weekDay('${key}')` : `navigate('${next ? 'programs' : 'schedule'}')`}"><span>${name[0]}</span><i>${on ? '✓' : d.getDate()}</i></button>`;
   }).join('');
   const kg = (state.workoutLog || []).reduce((a, l) => a + (l?.totalVolume > 0 && new Date(l.date) >= mon ? l.totalVolume : 0), 0);
   const games = gamesRowHTML(), lifted = kg ? `<button class="sec-link" onclick="navigate('analytics')">${formatWeight(kg, false)} ${weightUnitLabel()} lifted</button>` : '';
@@ -285,7 +297,7 @@ export function upNextHTML() {
   const see = `<button class="btn btn-secondary btn-lg" onclick="navigate('${next ? 'programs' : 'workout'}')">See it</button>`;
   return `<section class="card tr-up"><div class="tr-top">${id ? exThumbHTML({ ...ex, id }) : ''}<div><div class="tr-when">${next && !did ? next.prog.name : t.picked && !did ? `From ${t.day}` : 'Today'}</div><h2>${title}</h2><p>${sub}</p></div></div>
   ${live ? '<button class="btn btn-fire btn-lg w100" onclick="openWorkout()">Back to your workout</button>' : did ? '' : has ? `<div class="tr-go"><button class="btn btn-fire btn-lg" onclick='${start}'>Start workout</button>${see}</div>` : sched?.type === 'cardio' ? '<button class="btn btn-fire btn-lg w100" onclick="navigate(\'run\')">Start activity</button>' : ''}
-  ${next ? '' : did ? _nextLineHTML(t) : otherSessionHTML(t, true)}</section>`;
+  ${next ? _runLineHTML(day) : did ? _nextLineHTML(t) : otherSessionHTML(t, true)}</section>`;
 }
 // Where the plan stands, in a few words.
 export const planWords = () => { const t = planNow(), l = (state.program.splitDays || []).filter((d) => d.type === 'strength'); return `Week ${state.currentWeek} of ${state.program.totalWeeks}, ${l.filter((d) => t.done[d.day]).length} of ${l.length} done this week`; };
@@ -457,7 +469,7 @@ export function renderSchedule() {
   const total = program.totalWeeks || 16, week = WEEK.map((d) => _dayInfo(d, 0)), lift = week.filter((d) => d.slot.type === 'strength'), n = lift.filter((d) => d.done).length;
   const soon = program.weekOf > keyOf(_monday()), nw = _nextWeek(), next = nw ? WEEK.map((d) => _dayInfo(d, 1)) : [], np = nw && phaseOfWeek(nw, total), lead = nextSession();
   return `${pageHeader('Schedule', { sub: program.ended ? `All ${total} weeks are done` : soon ? `Week ${currentWeek} of ${total} starts on Monday` : `Week ${currentWeek} of ${total}, ${PHASE_NAMES[currentPhase - 1].toLowerCase()} phase` })}
-${lead ? `<p class="sc-lead">Today leads with ${lead.prog.name}. These are your other workouts. <button class="sec-link" onclick="navigate('programs')">See the program</button></p>` : ''}
+${lead ? `<p class="sc-lead">Today follows ${lead.prog.name}, on ${lead.on.map((d) => WEEK[d].slice(0, 3)).join(', ')}. This is your other plan. <button class="sec-link" onclick="navigate('programs')">See the program</button></p>` : ''}
 <div class="sc-weeks">
 <section class="card list-card sc-week"><div class="card-head"><h2>This week</h2><span>${n} of ${lift.length} done</span></div>${week.map(_dayRow).join('')}</section>
 ${nw ? `<details class="card list-card sc-week hist-m" ${window.innerWidth >= 1100 ? 'open' : ''}><summary><h2>Next week</h2><span>${np !== currentPhase ? `${PHASE_NAMES[np - 1]} phase begins` : `${next.filter((d) => d.fit).length} workouts`}</span></summary>${next.map(_dayRow).join('')}</details>` : ''}
@@ -494,7 +506,7 @@ const BACKUP_KEYS = [
   'onboarded', 'profile', 'program', 'currentPhase', 'currentWeek',
   'workoutLog', 'sessions', 'cardioLog', 'nutritionLog', 'bodyLog', 'sleepLog',
   'activityLog', 'achievements', 'prs', 'customExercises', 'streak', 'settings',
-  'gymProfiles', 'activeGymId', 'goalProgram', 'challenge', 'bodyMapTray',
+  'gymProfiles', 'activeGymId', 'goalProgram', 'heldProgram', 'challenge', 'bodyMapTray',
   'bodyMapSel', 'metricDefs', 'metricLog', 'gamify', 'p500',
   // These four were missing — the list said 'fasting', a key the app never
   // writes — so restoring a backup silently dropped the whole fasting history,

@@ -26,7 +26,7 @@ export function prescribedSession(prog, index, week, profile = {}) {
   if (!session) return null;
   const beginner = !profile.level || profile.level === 'beginner';
   const deload = !!prog.deloadEvery && week % prog.deloadEvery === 0;
-  return { ...session, deload, exercises: session.exercises.map(e => ({
+  return { ...session, deload, exercises: session.exercises.filter(e => week >= (e.from || 1) && week <= (e.to || Infinity)).map(({ from, to, ...e }) => ({
     ...e,
     reps: prog.personalized ? e.role === 'hold' ? (beginner ? '20s' : '30s') : e.role === 'core' ? '8-12' : e.role === 'isolation' ? '10-15' : prog.intent === 'strength' ? (beginner ? '6-8' : '5-8') : '8-12' : e.reps,
     sets: deload ? Math.max(1, Math.ceil(e.sets / 2)) :

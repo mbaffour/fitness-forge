@@ -15,6 +15,7 @@ import { exFacts, exRowsHTML, fitToday, forLogger, sessionFactsHTML, saveSession
 import { readWorkout, SURE } from '../engine/read-workout.js';
 import { exThumbHTML } from './modal.js';
 import { openPicker, closePicker } from './picker.js';
+import { prescribedSession } from './program-tools.js';
 import { icon, pageHeader, sheet, toast } from './ui.js';
 import { cue } from './feedback.js';
 
@@ -92,7 +93,7 @@ window.planFrom = (what) => {
   } else if (what === 'saved') { p.days = state.savedWorkouts.slice(0, 7).map((w) => ({ label: w.name, exercises: strip(w.exercises) })); p.name = 'My workouts'; }
   else if (what !== 'empty') {
     const g = getProgram(what); if (!g) return;
-    p = { ...p, name: `${g.name}, mine`, weeks: g.weeks, easyEvery: g.deloadEvery || 0, progress: g.overload === 'linear' ? 'linear' : 'double', rest: g.restSeconds || 90, days: g.sessions.map((s) => ({ label: s.label, exercises: strip(s.exercises) })) };
+    p = { ...p, name: `${g.name}, mine`, weeks: g.weeks, easyEvery: g.deloadEvery || 0, progress: ['linear', 'lifts'].includes(g.overload) ? 'linear' : 'double', rest: g.restSeconds || 90, days: g.sessions.map((s, i) => ({ label: s.label, exercises: strip(prescribedSession(g, i, 1, { level: 'advanced' }).exercises) })) };
   }
   const saved = savePlan(p);
   if (!saved) return toast('There is room for 20 plans. Delete one you no longer use.', { type: 'danger' });

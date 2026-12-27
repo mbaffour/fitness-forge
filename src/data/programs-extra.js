@@ -92,12 +92,7 @@ export const EXTRA_PROGRAMS = [
   "restSeconds": 90,
   "level": "Beginner / intermediate",
   "schedule": "Three non-consecutive days, such as Monday, Wednesday and Friday. Use the same reps or time on each side when a movement is unilateral.",
-  "progression": "Start with a comfortable load or supported variation and leave about two reps in reserve. Add reps within the range before increasing load. Holds and carries use the prescribed duration; build control before choosing a heavier load. Every fourth week uses fewer sets. Stop or modify any movement that causes pain.",
-  "milestones": [
-    "Week 2 — repeat the routine with control",
-    "Week 7 — review logged technique and repetitions",
-    "Week 8 — recover and choose your next block"
-  ]
+  "progression": "Start with a comfortable load or supported variation and leave about two reps in reserve. Add reps within the range before increasing load. Holds and carries use the prescribed duration; build control before choosing a heavier load. Every fourth week uses fewer sets. Stop or modify any movement that causes pain."
 },
 {
   "id": "kb_strength_base",
@@ -191,12 +186,7 @@ export const EXTRA_PROGRAMS = [
   "restSeconds": 90,
   "level": "Beginner / intermediate",
   "schedule": "Three non-consecutive days, such as Monday, Wednesday and Friday. Use the same reps or time on each side when a movement is unilateral.",
-  "progression": "Start with a comfortable load or supported variation and leave about two reps in reserve. Add reps within the range before increasing load. Holds and carries use the prescribed duration; build control before choosing a heavier load. Every fourth week uses fewer sets. Stop or modify any movement that causes pain.",
-  "milestones": [
-    "Week 2 — repeat the routine with control",
-    "Week 7 — review logged technique and repetitions",
-    "Week 8 — recover and choose your next block"
-  ]
+  "progression": "Start with a comfortable load or supported variation and leave about two reps in reserve. Add reps within the range before increasing load. Holds and carries use the prescribed duration; build control before choosing a heavier load. Every fourth week uses fewer sets. Stop or modify any movement that causes pain."
 },
 {
   "id": "kb_engine",
@@ -285,12 +275,7 @@ export const EXTRA_PROGRAMS = [
   "deloadEvery": 4,
   "restSeconds": 90,
   "schedule": "Three non-consecutive days, such as Monday, Wednesday and Friday. Use the same reps or time on each side when a movement is unilateral.",
-  "progression": "Start with a comfortable load or supported variation and leave about two reps in reserve. Add reps within the range before increasing load. Holds and carries use the prescribed duration; build control before choosing a heavier load. Every fourth week uses fewer sets. Stop or modify any movement that causes pain.",
-  "milestones": [
-    "Week 2 — repeat the routine with control",
-    "Week 5 — review logged technique and repetitions",
-    "Week 6 — recover and choose your next block"
-  ]
+  "progression": "Start with a comfortable load or supported variation and leave about two reps in reserve. Add reps within the range before increasing load. Holds and carries use the prescribed duration; build control before choosing a heavier load. Every fourth week uses fewer sets. Stop or modify any movement that causes pain."
 },
 {
   "id": "lowimpact_floor",
@@ -384,12 +369,7 @@ export const EXTRA_PROGRAMS = [
   "restSeconds": 90,
   "level": "Beginner / intermediate",
   "schedule": "Three non-consecutive days, such as Monday, Wednesday and Friday. Use the same reps or time on each side when a movement is unilateral.",
-  "progression": "Start with a comfortable load or supported variation and leave about two reps in reserve. Add reps within the range before increasing load. Holds and carries use the prescribed duration; build control before choosing a heavier load. Every fourth week uses fewer sets. Stop or modify any movement that causes pain.",
-  "milestones": [
-    "Week 2 — repeat the routine with control",
-    "Week 5 — review logged technique and repetitions",
-    "Week 6 — recover and choose your next block"
-  ]
+  "progression": "Start with a comfortable load or supported variation and leave about two reps in reserve. Add reps within the range before increasing load. Holds and carries use the prescribed duration; build control before choosing a heavier load. Every fourth week uses fewer sets. Stop or modify any movement that causes pain."
 },
 {
   "id": "posterior_db",
@@ -483,12 +463,7 @@ export const EXTRA_PROGRAMS = [
   "restSeconds": 90,
   "level": "Beginner / intermediate",
   "schedule": "Three non-consecutive days, such as Monday, Wednesday and Friday. Use the same reps or time on each side when a movement is unilateral.",
-  "progression": "Start with a comfortable load or supported variation and leave about two reps in reserve. Add reps within the range before increasing load. Holds and carries use the prescribed duration; build control before choosing a heavier load. Every fourth week uses fewer sets. Stop or modify any movement that causes pain.",
-  "milestones": [
-    "Week 2 — repeat the routine with control",
-    "Week 7 — review logged technique and repetitions",
-    "Week 8 — recover and choose your next block"
-  ]
+  "progression": "Start with a comfortable load or supported variation and leave about two reps in reserve. Add reps within the range before increasing load. Holds and carries use the prescribed duration; build control before choosing a heavier load. Every fourth week uses fewer sets. Stop or modify any movement that causes pain."
 },
 {
   "id": "core_carry",
@@ -567,12 +542,7 @@ export const EXTRA_PROGRAMS = [
   "restSeconds": 90,
   "level": "Beginner / intermediate",
   "schedule": "Three non-consecutive days, such as Monday, Wednesday and Friday. Use the same reps or time on each side when a movement is unilateral.",
-  "progression": "Start with a comfortable load or supported variation and leave about two reps in reserve. Add reps within the range before increasing load. Holds and carries use the prescribed duration; build control before choosing a heavier load. Every fourth week uses fewer sets. Stop or modify any movement that causes pain.",
-  "milestones": [
-    "Week 2 — repeat the routine with control",
-    "Week 5 — review logged technique and repetitions",
-    "Week 6 — recover and choose your next block"
-  ]
+  "progression": "Start with a comfortable load or supported variation and leave about two reps in reserve. Add reps within the range before increasing load. Holds and carries use the prescribed duration; build control before choosing a heavier load. Every fourth week uses fewer sets. Stop or modify any movement that causes pain."
 },
 {
   "id": "mobility_reset",
@@ -651,12 +621,7 @@ export const EXTRA_PROGRAMS = [
   "deloadEvery": 4,
   "level": "Beginner / intermediate",
   "schedule": "Three non-consecutive days, such as Monday, Wednesday and Friday. Use the same reps or time on each side when a movement is unilateral.",
-  "progression": "Move gently within a comfortable range and stop before form deteriorates. Add range or control before repetitions. Week 4 reduces set count; keep every repetition unhurried. This is movement practice, not a strength test.",
-  "milestones": [
-    "Week 2 — repeat the routine with control",
-    "Week 3 — review logged technique and repetitions",
-    "Week 4 — recover and choose your next block"
-  ]
+  "progression": "Move gently within a comfortable range and stop before form deteriorates. Add range or control before repetitions. Week 4 reduces set count; keep every repetition unhurried. This is movement practice, not a strength test."
 },
 {
   "id": "balance_floor",
@@ -740,12 +705,7 @@ export const EXTRA_PROGRAMS = [
   "restSeconds": 90,
   "level": "Beginner / intermediate",
   "schedule": "Three non-consecutive days, such as Monday, Wednesday and Friday. Use the same reps or time on each side when a movement is unilateral.",
-  "progression": "Start with a comfortable load or supported variation and leave about two reps in reserve. Add reps within the range before increasing load. Holds and carries use the prescribed duration; build control before choosing a heavier load. Every fourth week uses fewer sets. Stop or modify any movement that causes pain.",
-  "milestones": [
-    "Week 2 — repeat the routine with control",
-    "Week 5 — review logged technique and repetitions",
-    "Week 6 — recover and choose your next block"
-  ]
+  "progression": "Start with a comfortable load or supported variation and leave about two reps in reserve. Add reps within the range before increasing load. Holds and carries use the prescribed duration; build control before choosing a heavier load. Every fourth week uses fewer sets. Stop or modify any movement that causes pain."
 },
 {
   "id": "shoulder_control",
@@ -829,12 +789,7 @@ export const EXTRA_PROGRAMS = [
   "restSeconds": 90,
   "level": "Beginner / intermediate",
   "schedule": "Three non-consecutive days, such as Monday, Wednesday and Friday. Use the same reps or time on each side when a movement is unilateral.",
-  "progression": "Start with a comfortable load or supported variation and leave about two reps in reserve. Add reps within the range before increasing load. Holds and carries use the prescribed duration; build control before choosing a heavier load. Every fourth week uses fewer sets. Stop or modify any movement that causes pain.",
-  "milestones": [
-    "Week 2 — repeat the routine with control",
-    "Week 5 — review logged technique and repetitions",
-    "Week 6 — recover and choose your next block"
-  ]
+  "progression": "Start with a comfortable load or supported variation and leave about two reps in reserve. Add reps within the range before increasing load. Holds and carries use the prescribed duration; build control before choosing a heavier load. Every fourth week uses fewer sets. Stop or modify any movement that causes pain."
 },
 {
   "id": "lower_leg_base",
@@ -918,12 +873,7 @@ export const EXTRA_PROGRAMS = [
   "restSeconds": 90,
   "level": "Beginner / intermediate",
   "schedule": "Three non-consecutive days, such as Monday, Wednesday and Friday. Use the same reps or time on each side when a movement is unilateral.",
-  "progression": "Start with a comfortable load or supported variation and leave about two reps in reserve. Add reps within the range before increasing load. Holds and carries use the prescribed duration; build control before choosing a heavier load. Every fourth week uses fewer sets. Stop or modify any movement that causes pain.",
-  "milestones": [
-    "Week 2 — repeat the routine with control",
-    "Week 5 — review logged technique and repetitions",
-    "Week 6 — recover and choose your next block"
-  ]
+  "progression": "Start with a comfortable load or supported variation and leave about two reps in reserve. Add reps within the range before increasing load. Holds and carries use the prescribed duration; build control before choosing a heavier load. Every fourth week uses fewer sets. Stop or modify any movement that causes pain."
 },
 
   {
@@ -938,11 +888,6 @@ export const EXTRA_PROGRAMS = [
     "level": "Adapts to your experience",
     "schedule": "Three non-consecutive days, such as Monday, Wednesday and Friday. Add easy movement or rest on the other days.",
     "progression": "Your bodyweight and experience produce a conservative first-load estimate. Treat it as a starting suggestion and adjust after a controlled first set. Beginners start with two sets in weeks 1–2. Build reps at the same load; add the smallest available increment only when every working set reaches the upper end with at least one rep in reserve. Every fourth week reduces sets and holds the last working load. Stop a set when form breaks down; use a lighter load if the lower rep target is not comfortable.",
-    "milestones": [
-      "Week 2 — calibrate loads and technique",
-      "Week 6 — compare logged strength and repetitions",
-      "Week 8 — recover and review the next block"
-    ],
     "id": "personalized_gym",
     "name": "Personalized Gym Starter",
     "icon": "🌱",
@@ -1051,11 +996,6 @@ export const EXTRA_PROGRAMS = [
     "level": "Adapts to your experience",
     "schedule": "Three non-consecutive days, such as Monday, Wednesday and Friday. Add easy movement or rest on the other days.",
     "progression": "Your bodyweight and experience produce a conservative first-load estimate. Treat it as a starting suggestion and adjust after a controlled first set. Beginners start with two sets in weeks 1–2. Build reps at the same load; add the smallest available increment only when every working set reaches the upper end with at least one rep in reserve. Every fourth week reduces sets and holds the last working load. Stop a set when form breaks down; use a lighter load if the lower rep target is not comfortable.",
-    "milestones": [
-      "Week 2 — calibrate loads and technique",
-      "Week 6 — compare logged strength and repetitions",
-      "Week 8 — recover and review the next block"
-    ],
     "id": "personalized_home",
     "name": "Personalized Home Builder",
     "icon": "🏠",
@@ -1164,11 +1104,6 @@ export const EXTRA_PROGRAMS = [
     "level": "Adapts to your experience",
     "schedule": "Three non-consecutive days, such as Monday, Wednesday and Friday. Add easy movement or rest on the other days.",
     "progression": "Your bodyweight and experience produce a conservative first-load estimate. Treat it as a starting suggestion and adjust after a controlled first set. Beginners start with two sets in weeks 1–2. Build reps at the same load; add the smallest available increment only when every working set reaches the upper end with at least one rep in reserve. Every fourth week reduces sets and holds the last working load. Stop a set when form breaks down; use a lighter load if the lower rep target is not comfortable.",
-    "milestones": [
-      "Week 2 — calibrate loads and technique",
-      "Week 6 — compare logged strength and repetitions",
-      "Week 8 — recover and review the next block"
-    ],
     "id": "personalized_strength",
     "name": "Personalized Strength Base",
     "icon": "⚡",
@@ -1357,12 +1292,7 @@ export const EXTRA_PROGRAMS = [
       }
     ],
     "schedule": "Monday A · Wednesday B · Friday C. Rest or easy movement between sessions.",
-    "progression": "Keep the same load while adding reps within the range. Once all working sets reach the upper end with clean form, add the smallest practical load and return to the lower end. Leave about two reps in reserve. Every fourth week uses roughly half the sets, keeps the last working load and avoids chasing PRs; resume normal progression after it. The logger uses your saved working sets to suggest the next target.",
-    "milestones": [
-      "Week 2 — establish repeatable working loads",
-      "Week 8 — review rep and load progress",
-      "Week 12 — recover and review your next block"
-    ]
+    "progression": "Keep the same load while adding reps within the range. Once all working sets reach the upper end with clean form, add the smallest practical load and return to the lower end. Leave about two reps in reserve. Every fourth week uses roughly half the sets, keeps the last working load and avoids chasing PRs; resume normal progression after it. The logger uses your saved working sets to suggest the next target."
   },
   {
     "id": "routine_upper_lower_4",
@@ -1491,12 +1421,7 @@ export const EXTRA_PROGRAMS = [
       }
     ],
     "schedule": "Monday Upper Strength · Tuesday Lower Strength · Thursday Upper Volume · Friday Lower Volume.",
-    "progression": "Keep the same load while adding reps within the range. Once all working sets reach the upper end with clean form, add the smallest practical load and return to the lower end. Leave about two reps in reserve. Every fourth week uses roughly half the sets, keeps the last working load and avoids chasing PRs; resume normal progression after it. The logger uses your saved working sets to suggest the next target.",
-    "milestones": [
-      "Week 2 — establish repeatable working loads",
-      "Week 8 — review rep and load progress",
-      "Week 12 — recover and review your next block"
-    ]
+    "progression": "Keep the same load while adding reps within the range. Once all working sets reach the upper end with clean form, add the smallest practical load and return to the lower end. Leave about two reps in reserve. Every fourth week uses roughly half the sets, keeps the last working load and avoids chasing PRs; resume normal progression after it. The logger uses your saved working sets to suggest the next target."
   },
   {
     "id": "routine_ppl_6",
@@ -1665,12 +1590,7 @@ export const EXTRA_PROGRAMS = [
       }
     ],
     "schedule": "Push A · Pull A · Legs A · Push B · Pull B · Legs B · Rest. Add a rest day sooner if recovery or performance drops.",
-    "progression": "Keep the same load while adding reps within the range. Once all working sets reach the upper end with clean form, add the smallest practical load and return to the lower end. Leave about two reps in reserve. Every fourth week uses roughly half the sets, keeps the last working load and avoids chasing PRs; resume normal progression after it. The logger uses your saved working sets to suggest the next target.",
-    "milestones": [
-      "Week 2 — establish repeatable working loads",
-      "Week 8 — review rep and load progress",
-      "Week 12 — recover and review your next block"
-    ]
+    "progression": "Keep the same load while adding reps within the range. Once all working sets reach the upper end with clean form, add the smallest practical load and return to the lower end. Leave about two reps in reserve. Every fourth week uses roughly half the sets, keeps the last working load and avoids chasing PRs; resume normal progression after it. The logger uses your saved working sets to suggest the next target."
   },
   {
     "id": "routine_db_4",
@@ -1791,12 +1711,7 @@ export const EXTRA_PROGRAMS = [
       }
     ],
     "schedule": "Monday Upper A · Tuesday Lower A · Thursday Upper B · Friday Lower B.",
-    "progression": "Keep the same load while adding reps within the range. Once all working sets reach the upper end with clean form, add the smallest practical load and return to the lower end. Leave about two reps in reserve. Every fourth week uses roughly half the sets, keeps the last working load and avoids chasing PRs; resume normal progression after it. The logger uses your saved working sets to suggest the next target.",
-    "milestones": [
-      "Week 2 — establish repeatable working loads",
-      "Week 4 — review rep and load progress",
-      "Week 8 — recover and review your next block"
-    ]
+    "progression": "Keep the same load while adding reps within the range. Once all working sets reach the upper end with clean form, add the smallest practical load and return to the lower end. Leave about two reps in reserve. Every fourth week uses roughly half the sets, keeps the last working load and avoids chasing PRs; resume normal progression after it. The logger uses your saved working sets to suggest the next target."
   },
   {
     "id": "routine_strength_3",
@@ -1890,12 +1805,7 @@ export const EXTRA_PROGRAMS = [
       }
     ],
     "schedule": "Monday · Wednesday · Friday, with at least one recovery day between sessions.",
-    "progression": "Keep the main lifts at five reps. Add the smallest practical load after completing the prescribed working sets with clean form; repeat a missed load, and reduce it after repeated misses. Leave about two reps in reserve. Every fourth week uses roughly half the sets, keeps the last working load and avoids chasing PRs; resume normal progression after it. The logger uses your saved working sets to suggest the next target.",
-    "milestones": [
-      "Week 2 — establish repeatable working loads",
-      "Week 4 — review rep and load progress",
-      "Week 8 — recover and review your next block"
-    ]
+    "progression": "Keep the main lifts at five reps. Add the smallest practical load after completing the prescribed working sets with clean form; repeat a missed load, and reduce it after repeated misses. Leave about two reps in reserve. Every fourth week uses roughly half the sets, keeps the last working load and avoids chasing PRs; resume normal progression after it. The logger uses your saved working sets to suggest the next target."
   },
   {
     "id": "routine_busy_2",
@@ -1966,12 +1876,7 @@ export const EXTRA_PROGRAMS = [
       }
     ],
     "schedule": "Choose two non-consecutive days, such as Tuesday and Friday.",
-    "progression": "Keep the same load while adding reps within the range. Once all working sets reach the upper end with clean form, add the smallest practical load and return to the lower end. Leave about two reps in reserve. Every fourth week uses roughly half the sets, keeps the last working load and avoids chasing PRs; resume normal progression after it. The logger uses your saved working sets to suggest the next target.",
-    "milestones": [
-      "Week 2 — establish repeatable working loads",
-      "Week 4 — review rep and load progress",
-      "Week 8 — recover and review your next block"
-    ]
+    "progression": "Keep the same load while adding reps within the range. Once all working sets reach the upper end with clean form, add the smallest practical load and return to the lower end. Leave about two reps in reserve. Every fourth week uses roughly half the sets, keeps the last working load and avoids chasing PRs; resume normal progression after it. The logger uses your saved working sets to suggest the next target."
   },
   {
     "id": "foundation_floor",
@@ -2061,12 +1966,7 @@ export const EXTRA_PROGRAMS = [
         ]
       }
     ],
-    "progression": "Train on non-consecutive days. Weeks 1–2 use two sets, weeks 3–5 use three, and week 6 returns to two. Keep two reps in reserve. Reach the top of a rep range with control before making the variation harder; holds can increase by five seconds when comfortable.",
-    "milestones": [
-      "Week 2 — establish comfortable technique",
-      "Week 5 — complete three sets with control",
-      "Week 6 — review your training habit"
-    ]
+    "progression": "Train on non-consecutive days. Weeks 1–2 use two sets, weeks 3–5 use three, and week 6 returns to two. Keep two reps in reserve. Reach the top of a rep range with control before making the variation harder; holds can increase by five seconds when comfortable."
   },
   {
     "id": "foundation_db",
@@ -2158,12 +2058,7 @@ export const EXTRA_PROGRAMS = [
         ]
       }
     ],
-    "progression": "Leave a rest day between sessions. Weeks 1–2 use two sets, weeks 3–5 use three, and week 6 uses two. Keep two reps in reserve; add the smallest available load after all sets reach the top of the rep range with steady form.",
-    "milestones": [
-      "Week 2 — repeat each movement comfortably",
-      "Week 5 — build reps or load with control",
-      "Week 6 — consolidate and review"
-    ]
+    "progression": "Leave a rest day between sessions. Weeks 1–2 use two sets, weeks 3–5 use three, and week 6 uses two. Keep two reps in reserve; add the smallest available load after all sets reach the top of the rep range with steady form."
   },
   {
     "id": "foundation_return",
@@ -2238,11 +2133,6 @@ export const EXTRA_PROGRAMS = [
         ]
       }
     ],
-    "progression": "Choose three non-consecutive days. Use two sets for weeks 1–2, three in week 3 and two in week 4. Keep three reps in reserve and rest as needed. Start within a comfortable range and add reps gradually.",
-    "milestones": [
-      "Week 1 — find your comfortable starting point",
-      "Week 3 — build consistent sessions",
-      "Week 4 — choose your next step"
-    ]
+    "progression": "Choose three non-consecutive days. Use two sets for weeks 1–2, three in week 3 and two in week 4. Keep three reps in reserve and rest as needed. Start within a comfortable range and add reps gradually."
   }
 ];
