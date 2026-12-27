@@ -79,7 +79,7 @@ window.planNew = () => {
   const row = (t, n, call) => `<button class="pl-from" onclick="${call}"><span><b>${t}</b><small>${n}</small></span>${icon('chevron-right')}</button>`;
   sheet({ id: 'plan-new', title: 'Build a plan', body: `
   ${row('Start empty', 'Three days to fill in', "planFrom('empty')")}
-  ${mine ? row('From my current workouts', `The ${mine} days on your Workout page`, "planFrom('mine')") : ''}
+  ${mine ? row('From my current workouts', `The ${mine} days of your current plan`, "planFrom('mine')") : ''}
   ${(state.savedWorkouts || []).length ? row('From my saved workouts', `${plural(Math.min(7, state.savedWorkouts.length), 'day')}, one for each`, "planFrom('saved')") : ''}
   ${row('From one of the app’s programs', 'Open it there and choose Make it mine', "closeSheet('plan-new');navigate('programs')")}` });
 };
@@ -325,6 +325,6 @@ window.sharedKeep = () => {
   if (!done) return toast(x.kind === 'plan' && state.myPlans.length >= 20 ? 'There is room for 20 plans. Delete one first.' : 'Not saved: storage is full', { type: 'danger' });
   window.closeSheet('shared'); cue('setDone');
   if (x.kind === 'plan') { _edit = null; window.navigate('myplans'); rerender(); toast(`${done.name} added`); }
-  else { window.navigate('workout'); window.refreshCurrentPage?.(); toast(`${done.name} saved`); setTimeout(() => document.getElementById('saved-workouts')?.scrollIntoView({ block: 'start' }), 60); }
+  else { window.navigate('train'); window.refreshCurrentPage?.(); toast(`${done.name} saved`); setTimeout(() => document.getElementById('saved-workouts')?.scrollIntoView({ block: 'start' }), 60); }
 };
 window.sharedStart = () => { const x = _got; if (!x) return; const list = adopt(x)(x.exercises); window.closeSheet('shared'); window.startActiveWorkout(`shared-${Date.now()}`, x.name, forLogger(fitToday(list).list), 'strength'); };

@@ -1,43 +1,44 @@
 // ═══════════════════════════════════════════
-//   FITNESS FORGE — Overload
-//   Three full-body sessions, A, B and C, done in turn. The page opens on the
-//   next one, ready to start. Equipment draws its session the same way.
+//   FITNESS FORGE — Full body
+//   Three full-body sessions, A, B and C, done in turn, for the kit there is.
+//   The page opens on the next one, ready to start. (Overload and Equipment
+//   were two pages of this until v3.83; both addresses still open it.)
 // ═══════════════════════════════════════════
 
 import { state, save, getOverloadVariant, advanceOverloadVariant, formatWeight } from '../store.js';
-import { EXERCISES, goalsOf } from '../data/exercises.js';
+import { EXERCISES, MUSCLE_GROUPS, getExercisesForItems, isStrengthExercise, goalsOf } from '../data/exercises.js';
 import { OVERLOAD_VARIANTS, buildFullBodyOverload } from '../engine/generator.js';
 import { suggestNextSet } from '../engine/overload.js';
 import { exListHTML, sessionBriefHTML, sessionStatsHTML, fitNoteHTML, fitToday, forLogger, perHand } from './session-view.js';
+import { kitNow, kitBarHTML, andList } from './equipment.js';
 import { pageHeader, icon, dayWord } from './ui.js';
 import { cue } from './feedback.js';
 
-// ── SHARED WITH EQUIPMENT ───────────────────────────────────────────────────
 // A, B or C, as one switch.
-export const abcHTML = (on, call) => `<div class="one-of" role="group" aria-label="Session">${OVERLOAD_VARIANTS.map((v, i) => `<button class="seg-btn${i === on ? ' active' : ''}" aria-pressed="${i === on}" aria-label="Session ${v.key}" onclick="${call}(${i})">${v.key}</button>`).join('')}</div>`;
+const abcHTML = (on, call) => `<div class="one-of" role="group" aria-label="Session">${OVERLOAD_VARIANTS.map((v, i) => `<button class="seg-btn${i === on ? ' active' : ''}" aria-pressed="${i === on}" aria-label="Session ${v.key}" onclick="${call}(${i})">${v.key}</button>`).join('')}</div>`;
 const loadText = (ex) => {
   const s = suggestNextSet(ex.id, ex.reps, state.sessions || [], state.profile || {}), reps = s.reps ?? ex.reps;
   return s.isBodyweight || s.weight == null ? '' : `${formatWeight(s.weight)}${perHand(EXERCISES[ex.id]) ? '/hand' : ''} × ${reps}`;
 };
-export const readyCardHTML = (fit, start, { other = '' } = {}) => `<section class="card wo-card">
+const cardHTML = (fit) => `<section class="card wo-card">
   ${sessionStatsHTML(fit.list)}
   ${fitNoteHTML(fit)}
-  ${document.body.classList.contains('session-on') ? '<button class="btn btn-fire btn-lg w100" onclick="openWorkout()">Back to your workout</button>' : `<button class="btn btn-fire btn-lg w100" onclick="${start}">Start workout</button>`}
+  ${document.body.classList.contains('session-on') ? '<button class="btn btn-fire btn-lg w100" onclick="openWorkout()">Back to your workout</button>' : '<button class="btn btn-fire btn-lg w100" onclick="overloadStart()">Start workout</button>'}
   ${sessionBriefHTML(fit.list)}
   ${exListHTML(fit.list, (ex) => ({ below: loadText(ex) }))}
-  ${other ? `<button class="btn btn-secondary w100 wo-edit" onclick="${other}">${icon('shuffle')} Other exercises</button>` : ''}
+  <button class="btn btn-secondary w100 wo-edit" onclick="overloadShuffle()">${icon('shuffle')} Other exercises</button>
 </section>`;
 
 // ── THE PAGE ────────────────────────────────────────────────────────────────
 // The plan is kept so drawing the page again does not deal new exercises.
 let _plan = null;
 function buildPlan(force = false) {
-  const p = state.profile || {}, equip = p.equipment || 'full_gym', level = p.level || 'intermediate', goal = goalsOf(p), phase = state.currentPhase || 1, variant = getOverloadVariant();
-  const key = `${equip}|${level}|${goal}|${phase}|${variant}`;
+  const p = state.profile || {}, equip = kitNow(), level = p.level || 'intermediate', goal = goalsOf(p), phase = state.currentPhase || 1, variant = getOverloadVariant();
+  const key = `${[...equip].sort()}|${level}|${goal}|${phase}|${variant}`;
   if (!force && _plan?.key === key) return _plan;
   return (_plan = { key, variant, label: OVERLOAD_VARIANTS[variant].label, exercises: buildFullBodyOverload(equip, level, goal, phase, variant) });
 }
-const lastOf = (v) => Math.max(0, ...(state.sessions || []).filter((s) => s?.workoutId === `overload-${v}`).map((s) => Date.parse(s.date) || 0));
+const lastOf = (v) => Math.max(0, ...(state.sessions || []).filter((s) => s?.workoutId === `overload-${v}` || s?.workoutId === `equipment-${v}`).map((s) => Date.parse(s.date) || 0));
 // The turn passes when a session is saved, not when it is opened: `at` is when
 // the turn came to the one that is next.
 function takeTurn() {
@@ -47,12 +48,20 @@ function takeTurn() {
   advanceOverloadVariant(); state.overloadState.at = t; save();
 }
 
+// The kit on this page is what the session is made for, so today's place has
+// nothing left to swap.
+const _fit = (plan) => fitToday(plan.exercises, { place: false, have: [...kitNow()] });
+// What is next, for the Train page.
+export const fullBodyNext = () => { takeTurn(); return OVERLOAD_VARIANTS[getOverloadVariant()].label; };
 export function renderOverloadMode() {
   takeTurn();
-  const plan = buildPlan(), fit = fitToday(plan.exercises), last = lastOf(plan.variant);
+  const plan = buildPlan(), fit = _fit(plan), last = lastOf(plan.variant), own = kitNow(), level = state.profile?.level || 'intermediate';
+  const cannot = MUSCLE_GROUPS.filter((g) => !getExercisesForItems(g.id, own, level).some(isStrengthExercise)).map((g) => g.label.toLowerCase());
   return `${pageHeader(plan.label, { sub: last ? `Last done ${lowerDay(dayWord(last))}` : 'Not done yet' })}
+${kitBarHTML()}
 ${abcHTML(plan.variant, 'overloadPick')}
-${fit.list.length ? readyCardHTML(fit, 'overloadStart()', { other: 'overloadShuffle()' }) : '<section class="card empty-next"><p class="fs14">Nothing here suits your equipment. Change it in Settings.</p><button class="btn btn-secondary" onclick="navigate(\'settings\')">Settings</button></section>'}
+${fit.list.length ? cardHTML(fit) : '<section class="card empty-next"><p class="fs14">There is no session for this kit yet. Add something to it.</p><button class="btn btn-fire" onclick="equipEdit()">Edit kit</button></section>'}
+${cannot.length ? `<p class="dim fs14 eq-cannot">This kit cannot train ${andList(cannot)}.</p>` : ''}
 <details class="card how-it"><summary>How it works${icon('chevron-right')}</summary>
   <p>Three sessions, A, B and C, take turns. Together they train every muscle. Do them on any days, best with one between.</p>
   <p>Each exercise shows a weight and reps worked out from the last time you did it. Reach them, and it asks for a little more next time.</p>
@@ -71,5 +80,5 @@ window.overloadPick = (i) => {
 };
 window.overloadStart = () => {
   const plan = buildPlan();
-  window.startActiveWorkout(`overload-${plan.variant}`, plan.label, forLogger(fitToday(plan.exercises).list), 'strength');
+  window.startActiveWorkout(`overload-${plan.variant}`, plan.label, forLogger(_fit(plan).list), 'strength');
 };

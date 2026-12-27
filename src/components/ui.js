@@ -292,7 +292,7 @@ export function startHolds() {
 // is measured on the tap and the new mark is animated from there (transform
 // only). The selection itself is already committed: interrupting this changes
 // nothing.
-const SLIDE_SEL = '.hub-tab, .hub-group, .seg-btn';
+const SLIDE_SEL = '.hub-tab, .seg-btn';
 const rowSig = (row) => [...row.children].map((c) => c.textContent.trim()).join('|');
 export function startSliders() {
   document.addEventListener('click', (e) => {

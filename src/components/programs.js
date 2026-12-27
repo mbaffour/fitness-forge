@@ -208,7 +208,7 @@ function redrawList() {
 }
 const showText = () => { const n = filteredPrograms().length; return n ? `Show ${plural(n, 'program')}` : 'Nothing matches'; };
 const filtersBody = () => `<h3 class="brief-h">Days a week</h3><div class="snd-chips" role="group" aria-label="Days a week">${['all', '2', '3', '4', '6'].map((d) => `<button class="seg-btn${_days === d ? ' active' : ''}" aria-pressed="${_days === d}" onclick="programDays('${d}')">${d === 'all' ? 'Any' : d}</button>`).join('')}</div>
-  <div class="snd-row pg-kit"><div><div class="snd-name">Only what I have kit for</div><div class="snd-note">Goes by the gym you have picked under Equipment</div></div><button class="switch" role="switch" aria-checked="${_available}" aria-label="Only what I have kit for" onclick="programAvailable(${!_available})"><i></i></button></div>`;
+  <div class="snd-row pg-kit"><div><div class="snd-name">Only what I have kit for</div><div class="snd-note">Goes by the gym picked in Settings, under Equipment</div></div><button class="switch" role="switch" aria-checked="${_available}" aria-label="Only what I have kit for" onclick="programAvailable(${!_available})"><i></i></button></div>`;
 window.programFilters = () => sheet({ id: 'pg-filters', title: 'Filters', body: filtersBody(), foot: `<button class="btn btn-fire btn-lg w100" id="pg-go" onclick="closeSheet('pg-filters')">${showText()}</button>` });
 const keepFocus = (fn) => { const at = document.activeElement?.getAttribute?.('onclick'); fn(); if (at) [...document.querySelectorAll('.sheet button, #page-programs button')].find((x) => x.getAttribute('onclick') === at)?.focus({ preventScroll: true }); };
 window.programSearch = (value) => { _query = String(value || '').slice(0, 60).trim().toLowerCase(); redrawList(); };
