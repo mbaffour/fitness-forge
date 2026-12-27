@@ -25,7 +25,7 @@ export function leave(el) {
 
 // On a phone a sheet follows the finger down and closes when let go past a
 // quarter of it, or on a flick. From its head, or from a body already at its top.
-function _pull(el) {
+export function pullable(el) {
   const card = el.querySelector('.sheet'), body = el.querySelector('.modal-body');
   let y0 = 0, x0 = 0, dy = 0, t0 = 0, on = null;     // null: not decided yet
   card.addEventListener('touchstart', (e) => {
@@ -78,7 +78,7 @@ export function sheet({ id, title, body = '', foot = '', width = 480, cls = '', 
     if (e.shiftKey && document.activeElement === f[0]) { e.preventDefault(); f.at(-1).focus(); }
     else if (!e.shiftKey && document.activeElement === f.at(-1)) { e.preventDefault(); f[0].focus(); }
   });
-  _pull(el);
+  pullable(el);
   document.body.appendChild(el); document.body.style.overflow = 'hidden';
   el.querySelector('.modal-close').focus({ preventScroll: true });
   return el;

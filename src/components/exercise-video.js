@@ -23,21 +23,20 @@ export function tutorialId(ex) {
 export function exerciseVideoHTML(ex) {
   const id = tutorialId(ex);
   return `<section class="exercise-video" aria-label="Video tutorial">
-    <div class="sec-head">${ex?.coached && id ? 'Related Technique Video' : 'Video Tutorial'}</div>
-    ${ex?.coached && id ? '<p class="pg-note">Technique reference: use the written cues for this movement’s exact variation, equipment and hold duration.</p>' : ''}
+    <h3 class="brief-h">Video with sound</h3>
+    ${ex?.coached && id ? '<p class="dim fs13">A close relative of this movement. Where they differ, go by the steps above.</p>' : ''}
     <div class="exercise-video-stage">${id ? '<div class="video-embed"><div id="exercise-youtube-player"></div></div>' : ''}</div>
-    <p class="exercise-video-status" role="status">${id ? 'Loading the in-app video player…' : 'A tutorial has not been matched for this movement yet. Paste a YouTube link below to play it here.'}</p>
+    <p class="exercise-video-status" role="status">${id ? '' : 'No video found for this one yet. Paste a YouTube link to play it here.'}</p>
     <button type="button" class="btn btn-secondary exercise-video-retry" hidden>Retry video</button>
     <details class="exercise-video-replace">
-      <summary>${id ? 'Use another tutorial' : 'Play a tutorial in the app'}</summary>
+      <summary>${id ? 'Play a different video' : 'Paste a link'}</summary>
       <form>
         <label for="exercise-video-url">YouTube video link</label>
         <input id="exercise-video-url" type="url" inputmode="url" placeholder="https://www.youtube.com/watch?v=…" aria-describedby="exercise-video-feedback">
-        <button type="submit" class="btn btn-primary">Play here</button>
+        <button type="submit" class="btn btn-secondary">Play here</button>
         <p id="exercise-video-feedback" role="status"></p>
       </form>
     </details>
-    <p class="pg-note">Videos need an internet connection. Playback stays in this window. Some video owners restrict embedded playback.</p>
   </section>`;
 }
 let apiPromise;
@@ -65,10 +64,10 @@ function youtubeAPI() {
   return apiPromise;
 }
 export function playbackError(code) {
-  if (code === 101 || code === 150) return 'This video owner has disabled playback inside other apps. Use another tutorial below.';
-  if (code === 100) return 'This video is private or unavailable. Use another tutorial below.';
-  if (code === 153) return 'YouTube could not verify this player. Retry, or use another tutorial below.';
-  return 'This tutorial could not play. Check your connection, retry, or use another tutorial below.';
+  if (code === 101 || code === 150) return 'This video owner has disabled playback inside other apps. Play a different one below.';
+  if (code === 100) return 'This video is private or unavailable. Play a different one below.';
+  if (code === 153) return 'YouTube could not verify this player. Retry, or play a different one below.';
+  return 'This tutorial could not play. Check your connection, retry, or play a different one below.';
 }
 export function mountExerciseVideo(container, ex) {
   const section = container.querySelector('.exercise-video');
@@ -89,7 +88,7 @@ export function mountExerciseVideo(container, ex) {
     stop();
     activeId = id;
     retry.hidden = true;
-    status.textContent = 'Loading the in-app video player…';
+    status.textContent = 'Loading the video…';
     stage.innerHTML = '<div class="video-embed"><div id="exercise-youtube-player"></div></div>';
     try {
       const YT = await youtubeAPI();
@@ -100,7 +99,7 @@ export function mountExerciseVideo(container, ex) {
         videoId: id,
         playerVars: { playsinline:1, rel:0, origin:window.location.origin, autoplay:0 },
         events: {
-          onReady: () => { if (disposed || turn !== generation) return; clearTimeout(readyTimer); status.textContent = 'Press Play to watch here. Fullscreen is available in the player.'; },
+          onReady: () => { if (disposed || turn !== generation) return; clearTimeout(readyTimer); status.textContent = ''; },
           onError: event => { if (disposed || turn !== generation) return; clearTimeout(readyTimer); fail(playbackError(event.data)); },
         },
       });

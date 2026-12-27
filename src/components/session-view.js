@@ -8,7 +8,6 @@
 
 import { coachGoal } from '../data/coach-goals.js';
 import { state, save, todayMods, setTodayMods, easyNow, setEasyWeek, setWeek, getOwnedItems, setExPref, setExNote, saveWorkoutAs, formatWeight, weightUnitLabel, toDisplayWeight } from '../store.js';
-import { exHurtHTML } from './hurts.js';
 import { hurtLabel } from '../engine/hurts.js';
 import { EXERCISES, EQUIP_ITEMS, LOCATION_PRESETS, ownPrefOf, equipTags, needsGym, regionOf, subOf, targetsOf } from '../data/exercises.js';
 import { recovery, readyText, lastText } from '../engine/recovery.js';
@@ -78,7 +77,7 @@ export function equipOf(id) {
   for (const t of tags) if (EXTRA[t] && !(EXTRA[t].alone && any)) out.push(EXTRA[t]);
   return out.length ? out : [needsGym(id) ? { label: 'Gym equipment', icon: 'warehouse' } : NONE];
 }
-const equipText = (id) => equipOf(id).map((e, i) => (i ? e.label.toLowerCase() : e.label)).join(' + ');
+export const equipText = (id) => equipOf(id).map((e, i) => (i ? e.label.toLowerCase() : e.label)).join(' + ');
 
 // ── MUSCLES ─────────────────────────────────────────────────────────────────
 const muscleNames = (id, n = 2) => {
@@ -186,7 +185,7 @@ export const exListHTML = (list, opt = () => ({})) => `<h3 class="brief-h">Exerc
 export function fitToday(list, { place = true, plan = false, grow = false, light = false, have = null } = {}) {
   const m = todayMods(), auto = grow && !light && state.settings?.autoSets !== false;
   return fitSession(list, { changes: auto ? feelChanges() : null, room: auto ? roomNow(list) : null, easy: !plan && !light && !!easyNow(), owned: plan || !place ? null : m.items, have: have || (m.items && place ? m.items : getOwnedItems()),
-    minutes: plan ? null : m.minutes, supersets: m.supersets, level: state.profile?.level || 'intermediate' });
+    swap: plan ? null : m.swap, minutes: plan ? null : m.minutes, supersets: m.supersets, level: state.profile?.level || 'intermediate' });
 }
 // Sets to add or take from check-ins, starting again after an easier week.
 // What the coach is building up is left to its own weekly review.
@@ -212,7 +211,7 @@ export function sessionStatsHTML(list, { adjust = true } = {}) {
 const nameOf = (id) => EXERCISES[id]?.name || 'An exercise';
 // What was changed for today, in words. Nothing changed, nothing said.
 export function fitNoteHTML(fit) {
-  const m = todayMods(), head = [m.minutes ? `${m.minutes} minutes` : '', m.items ? m.place || 'different equipment' : ''].filter(Boolean).join(', ');
+  const m = todayMods(), own = fit.swapped.some((x) => x.why === 'own'), head = [m.minutes ? `${m.minutes} minutes` : '', m.items ? m.place || 'different equipment' : '', own ? `${fit.swapped.filter((x) => x.why === 'own').length} swapped` : ''].filter(Boolean).join(', ');
   // A swap that was then left out for time is only "left out", by its own name.
   const out = new Set(fit.cut), was = Object.fromEntries(fit.swapped.map((x) => [x.to, x.from]));
   const s = fit.swapped.filter((x) => !out.has(x.to)).map((x) => `<li><b>${nameOf(x.to)}</b> for ${nameOf(x.from)}${x.why === 'never' ? ', which you never want' : x.why === 'hurt' ? `, for your ${hurtLabel(x.area).toLowerCase()}` : ''}</li>`)
@@ -246,7 +245,7 @@ function itemsFor(at) {
 }
 window.adjustToday = (p) => {
   cue('select');
-  if (!Object.keys(p).length) p = { minutes: null, items: null, place: null, supersets: true };
+  if (!Object.keys(p).length) p = { swap: null, minutes: null, items: null, place: null, supersets: true };
   if ('at' in p) { const items = itemsFor(p.at); if (!items) return; p = { ...p, items, place: typeof p.at === 'number' ? state.gymProfiles.find((g) => g.id === p.at).name : LOCATION_PRESETS.find((l) => l.id === p.at).label }; }
   if ('minutes' in p) p.short = false;   // their own choice of time now
   setTodayMods(p);
@@ -268,6 +267,15 @@ window.openAdjustToday = () => {
   document.body.appendChild(o);
   document.body.style.overflow = 'hidden';
   o.querySelector('.modal-close').focus({ preventScroll: true });
+};
+// One exercise for another, for today. `from` is what is on the list now, which
+// may itself have been swapped in.
+window.todaySwap = (from, to) => {
+  if (!EXERCISES[from] || !EXERCISES[to] || from === to) return;
+  const was = todayMods().swap || {}, src = Object.keys(was).find((k) => was[k] === from) || from, next = { ...was };
+  if (src === to) delete next[src]; else next[src] = to;
+  setTodayMods({ swap: next }); cue('select'); window.refreshCurrentPage?.();
+  toast(`${EXERCISES[to].name} today`, { action: { label: 'Undo', fn: () => { setTodayMods({ swap: was }); window.refreshCurrentPage?.(); } } });
 };
 window.closeAdjustToday = () => {
   const o = document.getElementById('adjust-modal'); if (!o) return;
@@ -344,6 +352,22 @@ export const setsText = (id, sets, max = 6) => {
   return !l.length ? 'Warm-up only' : l.some((x) => x.weight > 0 || x.timed) ? t + more : `${t}${more} reps`;
 };
 
+// The last time it was done: { date, sets }, or null.
+export function lastOf(id) {
+  for (const s of state.sessions || []) { if (s.game) continue; const sets = (s.exercises || []).filter((e) => e.exId === id).flatMap((e) => (e.sets || []).filter((x) => x?.completed && !x.warmup)); if (sets.length) return { date: s.date, sets }; }
+  return null;
+}
+
+// The same in as few words as it can be: "3 × 9 at 205", "205 × 9, 9, 8".
+export function setsShort(id, sets) {
+  const l = (sets || []).filter((x) => x?.completed && !x.warmup && !x.drop), a = l[0]; if (!a) return setsText(id, sets, 2);
+  const w = (x) => (x.weight > 0 ? x.weight : 0); if (l.some((x) => !!x.timed !== !!a.timed || w(x) !== w(a))) return setsText(id, sets, 2);
+  const n = l.map((x) => (a.timed ? x.seconds || 0 : x.reps)), one = n.every((v) => v === n[0]), u = a.timed ? 's' : '';
+  if (one && l.length > 1) return `${l.length} × ${n[0]}${u}${w(a) ? ` at ${carriesOwnWeight(id) ? '+' : ''}${formatWeight(a.weight)}` : a.timed ? '' : ' reps'}`;
+  const r = n.slice(0, 4).map((v) => v + u).join(', ') + (n.length > 4 ? `, +${n.length - 4}` : '');
+  return w(a) ? `${carriesOwnWeight(id) ? '+' : ''}${formatWeight(a.weight)} × ${r}` : a.timed ? r : `${r} reps`;
+}
+
 // Best set, the last few sessions, and which way it is going.
 let _histAll = null;
 window.exHistAll = (id) => { _histAll = id; const el = document.querySelector('.ex-yours .ex-hist'); if (!el) return; const t = document.createElement('template'); t.innerHTML = historyHTML(id); el.replaceWith(t.content.querySelector('.ex-hist')); document.getElementById('ex-hist-more')?.remove(); };
@@ -374,7 +398,7 @@ export function exerciseYoursHTML(ex) {
   return `<div class="ex-yours">${historyHTML(id)}
   <h3 class="brief-h"><label for="ex-note">Your note</label></h3>
   <textarea id="ex-note" class="ex-note" rows="2" maxlength="300" placeholder="Seat height, grip, what to watch for. It shows up in your workout." oninput="exNote('${id}', this)">${attr(state.exNotes?.[id] || '')}</textarea>
-  <div id="ex-hurt">${exHurtHTML(id)}</div><h3 class="brief-h">Suggest this</h3><div id="ex-pref">${prefHTML(id)}</div></div>`;
+  <h3 class="brief-h">Suggest this</h3><div id="ex-pref">${prefHTML(id)}</div></div>`;
 }
 
 // The exercise page: each muscle it trains with its recovery, the anatomical

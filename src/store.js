@@ -472,11 +472,16 @@ export function setFeel(sessionId, patch) {
 // ── JUST TODAY ──
 // How long there is and where the person is, for one calendar day. Tomorrow it
 // is gone, and the plan was never touched.
+// { from: to }: one exercise for another, for today only.
+function _cleanSwaps(o) {
+  const l = o && typeof o === 'object' && !Array.isArray(o) ? Object.entries(o).filter(([a, b]) => isValidId(a) && isValidId(b) && a !== b && Object.hasOwn(EXERCISES, a) && Object.hasOwn(EXERCISES, b)).slice(0, 20) : [];
+  return l.length ? { swap: Object.fromEntries(l) } : {};
+}
 function _cleanToday(m) {
   if (!m || typeof m !== 'object' || !/^\d{4}-\d{2}-\d{2}$/.test(m.date)) return null;
   const known = new Set(EQUIP_ITEMS.map((i) => i.id));
   return { date: m.date, minutes: Number.isFinite(m.minutes) && m.minutes >= 10 && m.minutes <= 180 ? Math.round(m.minutes) : null,
-           place: cleanText(m.place, 40) || null, items: Array.isArray(m.items) ? m.items.filter((i) => known.has(i)) : null, supersets: m.supersets !== false,
+           place: cleanText(m.place, 40) || null, items: Array.isArray(m.items) ? m.items.filter((i) => known.has(i)) : null, supersets: m.supersets !== false, ..._cleanSwaps(m.swap),
            ...(/^[A-Z][a-z]{2,8}day$/.test(m.pick) ? { pick: m.pick, ...(m.short ? { short: true, was: Number.isFinite(m.was) ? m.was : null } : {}) } : {}) };   // a session from another day, taken today
 }
 export function todayMods() {
@@ -485,7 +490,7 @@ export function todayMods() {
 }
 export function setTodayMods(patch) {
   const m = _cleanToday({ ...todayMods(), ...patch });
-  state.todayMods = m && (m.minutes || m.items || !m.supersets || m.pick) ? m : null;
+  state.todayMods = m && (m.minutes || m.items || !m.supersets || m.pick || m.swap) ? m : null;
   return save();
 }
 
@@ -493,26 +498,19 @@ export function addCustomExercise(ex) {
   const base = (ex.name || 'custom').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '').slice(0, 24) || 'exercise';
   let id = `custom_${base}`, n = 2;
   while (state.customExercises[id]) id = `custom_${base}_${n++}`;
-  const record = {
-    name:   cleanText(ex.name, 80) || 'Custom Exercise',
-    muscle: cleanText(ex.muscle, 60) || '',
-    groups: ex.groups || [],
-    equip:  ex.equip  || ['full_gym'],
-    requires: _customRequires(ex),
-    type:   ex.type   || 'compound',
-    diff:   ex.diff   || 'int',
-    cues:   (ex.cues || []).map((c) => cleanText(c, 200)),
-  };
-  state.customExercises[id] = record;
-  upsertExercise(id, record);
-  save();
-  return id;
+  return _putCustom(id, ex);
 }
+// Its id stays, so what was logged with it stays too.
+export function updateCustomExercise(id, patch) { return state.customExercises[id] ? _putCustom(id, { ...state.customExercises[id], ...patch }) : null; }
+function _putCustom(id, ex) { const r = state.customExercises[id] = cleanCustomExercise(ex); upsertExercise(id, r); save(); return id; }
 
+// Returns the way back.
 export function deleteCustomExercise(id) {
+  const was = state.customExercises[id]; if (!was) return null;
   delete state.customExercises[id];
   removeExercise(id);
   save();
+  return () => { if (!state.customExercises[id]) _putCustom(id, was); };
 }
 
 // ── WEIGHT UNIT (display only) ──
@@ -631,6 +629,7 @@ export function cleanCustomExercise(ex) {
     type:     ex.type === 'isolation' ? 'isolation' : 'compound',
     diff:     ['beg', 'int', 'adv'].includes(ex.diff) ? ex.diff : 'int',
     cues:     arr(ex.cues).map((c) => cleanText(c, 200)),
+    ...(typeof ex.timed === 'boolean' ? { timed: ex.timed } : {}),
   };
 }
 

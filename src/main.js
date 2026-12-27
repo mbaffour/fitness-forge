@@ -12,7 +12,7 @@ import { renderNutrition, scheduleNutritionCharts } from './components/nutrition
 import { renderBodyStats, scheduleBodyCharts } from './components/body-stats.js';
 import { renderAchievements, initGamifyCelebrations } from './components/achievements.js';
 import { summary as gamifySummary, enabled as gamifyEnabled } from './engine/gamify.js';
-import { showExerciseModal, closeExModal, loadVideo } from './components/modal.js';
+import { showExerciseModal, closeExModal, refreshSteps } from './components/modal.js';
 import { renderFasting, scheduleFastingTimer } from './components/fasting.js';
 import { renderSleep, scheduleSleepCharts } from './components/sleep.js';
 import './components/activity.js';
@@ -282,11 +282,12 @@ const CHART_PAGES = {
   run:        scheduleRunPage,
 };
 
-window.openExDetail = (exId) => {
-  const ex = EXERCISES[exId];
+// `from`: the exercise it was offered instead of. `tab`: how, alt or you.
+window.openExDetail = (exId, from = null, tab = 'how') => {
+  const ex = Object.hasOwn(EXERCISES, exId) ? EXERCISES[exId] : null;
   if (!ex) return;
-  showExerciseModal({ id: exId, ...ex });
-  if (cuesMissing(exId)) loadCues().then((ok) => { if (ok && ex.cues?.length && document.getElementById('ex-modal')?.dataset.ex === exId) showExerciseModal({ id: exId, ...ex }); });
+  showExerciseModal({ id: exId, ...ex }, { from, tab });
+  if (cuesMissing(exId)) loadCues().then((ok) => { if (ok) refreshSteps(exId); });
 };
 
 let currentPage = 'dashboard';
@@ -332,7 +333,7 @@ window.addEventListener('popstate', (e) => {
   const to = e.state && { ...e.state, page: nowAt(e.state.page) }; if (!to || !isPage(to.page)) return;    // typed into the address: hashchange has it
   const from = _at, back = to.i < from.i;
   _ys[from.i] = window.scrollY; _at = to;
-  if (back && layers().length) { const shut = closeTop(); _open = layers().length; if (!shut || to.page !== currentPage) _stay(); return; }
+  if (back && layers().length) { const had = layers().length; closeTop(); _open = layers().length; if (_open >= had || to.page !== currentPage) _stay(); return; }   // still as many: one exercise went back to another
   if (document.body.classList.contains('session-active')) {   // never swap the page under a workout
     if (back) _stay();
     return;
@@ -771,7 +772,7 @@ document.addEventListener('keydown', (e) => {
   if (!state.onboarded) return;
   e.preventDefault();
   if (currentPage !== 'library') navigate('library');
-  setTimeout(() => document.querySelector('.lib-search')?.focus(), 50);
+  setTimeout(() => document.querySelector('#page-library .lib-search')?.focus(), 50);
 });
 
 // ── DEMO THUMBNAIL CYCLING ──

@@ -553,6 +553,13 @@ ${/^p500-/.test(s.workoutId || '') ? '' : `<div class="sx-past" id="sx-past">${_
 // away as it stands, and a bar with the clock, or the rest, brings it back.
 let _aside = null;   // { y, unit } while it is put away
 window.inWorkout = (id) => !!sessionState?.exercises.some((e) => e.exId === id);
+window.workoutIds = () => (sessionState?.exercises || []).map((e) => e.exId);
+// From the page of an exercise in the workout, to another that does the same job.
+window.swapInWorkout = (from, to) => {
+  const l = sessionState?.exercises || [], i = l.findIndex((e) => e.exId === from && _owes(e)), at = i >= 0 ? i : l.findIndex((e) => e.exId === from);
+  if (at < 0 || !EXERCISES[to]) return; if (window.inWorkout(to)) { toast('It is already in your workout'); return; }
+  _swapTo(at, to); if (_aside) { _paintBar(); _saveDraft(); }
+};
 window.leaveWorkout = (move = true) => {
   const ov = document.getElementById('active-session-overlay');
   if (!sessionState || _aside || !ov) return;

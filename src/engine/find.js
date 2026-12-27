@@ -24,22 +24,49 @@ function index() {
     hay: plain(`${x.name} ${x.muscle} ${(x.groups || []).join(' ')} ${(x.requires || []).map((r) => KIT[r] || r).join(' ')} ${(x.requires || []).length ? '' : 'bodyweight'} ${equipTags(x.id).join(' ')}`) }));
   _n = n; return _all;
 }
-export function forgetIndex() { _all = null; }
+export function forgetIndex() { _all = null; _vocab = null; }
 
-// → { here: [ids], away: [ids], guess } — `away` needs kit that is not in `owned`.
+// A word nobody wrote, put right: "bnech" → "bench". The fewest slips (a letter
+// missing, extra, wrong, or two the wrong way round), then the commonest word.
+let _vocab = null;
+function slips(a, b, max) {
+  if (Math.abs(a.length - b.length) > max) return max + 1;
+  let p2 = [], p = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const c = [i];
+    for (let j = 1; j <= b.length; j++) {
+      c[j] = Math.min(p[j] + 1, c[j - 1] + 1, p[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) c[j] = Math.min(c[j], p2[j - 2] + 1);
+    }
+    if (Math.min(...c) > max) return max + 1;
+    p2 = p; p = c;
+  }
+  return p[b.length];
+}
+function respell(w, all) {
+  if (w.length < 4 || /\d/.test(w)) return w;
+  if (!_vocab) { _vocab = new Map(); for (const r of all) for (const x of r.hay.trim().split(' ')) if (x.length > 2) _vocab.set(x, (_vocab.get(x) || 0) + 1); }
+  let best = w, at = [w.length > 6 ? 3 : 2, 0];
+  for (const [x, n] of _vocab) { if (x.startsWith(w)) return w; const d = slips(w, x, at[0]) + (x[0] === w[0] ? 0 : 0.5); if (d < at[0] || (d === at[0] && at[1] && n > at[1])) { best = x; at = [d, n]; } }
+  return best;
+}
+
+// → { here: [ids], away: [ids], guess, fixed } — `away` needs kit that is not in `owned`,
+// `fixed` is what was looked for when it was spelled another way.
 // `like` keeps to one muscle and one kind, for swapping; `first` leads the list.
 export function findExercises({ q = '', kind = 'all', owned = null, skip = null, like = null, first = null } = {}) {
-  const words = plain(q).trim().split(' ').filter(Boolean), kit = owned && new Set(owned), all = index();
+  const words = plain(q).trim().split(' ').filter(Boolean), kit = owned && new Set(owned), all = index(); let fixed = '';
   const fits = (r) => !skip?.has(r.id) && (kind === 'all' || (kind === 'stretch' || kind === 'cardio' ? r.kind === kind : r.kind === 'lift' && (r.x.groups || []).includes(kind) || r.kind !== 'lift' && words.length && (r.x.groups || []).includes(kind)))
     && (!like || words.length || kind !== like.group || (r.kind === 'stretch') === !!like.stretch);
   const one = (t, w) => t.includes(` ${w}`) || (w.length > 3 && w.endsWith('s') && t.includes(` ${w.slice(0, -1)}`));
   // Short for something, or written that way in the name itself.
   const has = (t, w) => one(t, w) || (Object.hasOwn(SAID, w) && SAID[w].split(' ').every((x) => one(t, x)));
   let rows = all.filter((r) => fits(r) && words.every((w) => has(r.hay, w))), guess = false;
+  if (words.length && !rows.length) { const right = words.map((w) => (Object.hasOwn(SAID, w) ? w : respell(w, all))); if (right.join() !== words.join()) { rows = all.filter((r) => fits(r) && right.every((w) => has(r.hay, w))); if (rows.length) { words.splice(0, words.length, ...right); fixed = right.join(' '); } } }
   if (words.length && !rows.length) { const ids = closest(q, EXERCISES, 8).filter((c) => c.score > 0.25).map((c) => c.id); rows = ids.map((id) => all.find((r) => r.id === id)).filter((r) => r && !skip?.has(r.id)); guess = rows.length > 0; }
   const score = (r) => (r.id === first ? -1e6 : 0) + (prefOf(r.id) === 'never' ? 1e5 : 0) + (r.kind === 'lift' || kind === r.kind ? 0 : 5e3) + (kind !== 'all' && r.x.groups?.[0] !== kind && r.kind === 'lift' ? 2e3 : 0)
-    + (words.length ? (words.every((w) => has(r.name, w)) ? 0 : 1e4) + (r.name.startsWith(` ${words[0]}`) ? 0 : 300) + (r.name.trim().split(' ').length - words.length) * 20 : 0) + (/conditioning/i.test(r.x.muscle || '') ? 400 : 0) + r.at;
+    + (words.length ? (words.every((w) => has(r.name, w)) ? 0 : 1e4) + (r.name.startsWith(` ${words[0]}`) ? 0 : 60) + (r.name.trim().split(' ').length - words.length) * 20 + (/^(fx|wg|wgr|ff)_/.test(r.id) ? 300 : 0) + (/ (chains|bands|powerlifting|deficit) /.test(r.name) && !/chain|band|power|defic/.test(q) ? 200 : 0) : 0)   // the usual one before its rarer versions + (/conditioning/i.test(r.x.muscle || '') ? 400 : 0) + r.at;
   if (!guess) rows = rows.map((r) => [score(r), r]).sort((a, b) => a[0] - b[0] || a[1].x.name.localeCompare(b[1].x.name)).map((x) => x[1]);
   const near = (r) => !kit || exerciseAvailable(r.x, kit, r.id);
-  return { here: rows.filter(near).map((r) => r.id), away: rows.filter((r) => !near(r)).map((r) => r.id), guess };
+  return { here: rows.filter(near).map((r) => r.id), away: rows.filter((r) => !near(r)).map((r) => r.id), guess, fixed };
 }

@@ -157,6 +157,8 @@ function _upNow({ next, t }) {
   const fit = next ? next.fit : plan?.exercises?.length ? fitToday(plan.exercises, { grow: true }) : null, w = fit ? { ...plan, exercises: fit.list } : plan, has = !!w?.exercises?.length;
   return { sched, fit, w, has, start: !has ? '' : next ? `programStartSession(${next.index}, ${next.week})` : startCall(w, t.day, state.currentPhase) };
 }
+// What is still to do today, for the page of an exercise in it.
+window.todayIds = () => { if (!state.program) return []; const d = _day(); return d.open ? (_upNow(d).w?.exercises || []).map((e) => e.id) : []; };
 function _todayCardHTML(day) {
   const { program, currentWeek } = state;
   const now = new Date();
