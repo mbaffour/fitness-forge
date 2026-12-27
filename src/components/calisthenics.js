@@ -4,9 +4,11 @@
 //   the steps towards the hard skills.
 // ════════════════════════════════════════════════
 
-import { EXERCISES, isTimedMove } from '../data/exercises.js';
+import { EXERCISES, isTimedMove, exerciseAvailable } from '../data/exercises.js';
 import { state, save } from '../store.js';
 import { estMinutes } from '../engine/session-fit.js';
+import { placeOf, repsAt } from '../engine/ladders.js';
+import { kitNow } from './equipment.js';
 import { suggestNextSet } from '../engine/overload.js';
 import { exRowHTML, sessionFactsHTML, fitToday, fitNoteHTML, forLogger } from './session-view.js';
 import { exThumbHTML } from './modal.js';
@@ -54,7 +56,7 @@ const SKILLS = [
 // Bodyweight progression IS rep progression, so the base range goes through the
 // same engine as a loaded lift: once a move is logged its target follows.
 function targetOf(id) {
-  const base = REPS[id] || '8–12 reps', sug = suggestNextSet(id, base, state.sessions || [], state.profile || {}), plain = base.replace(/ reps$| hold$/, '');
+  const base = (placeOf(id) && !EXERCISES[id].requires?.length && repsAt(id)) || REPS[id] || '8–12 reps', sug = suggestNextSet(id, base, state.sessions || [], state.profile || {}), plain = base.replace(/ reps$| hold$/, '');
   if (sug.isColdStart || sug.reps == null) return { n: plain, why: '' };
   const unit = isTimedMove(id) ? 's' : /side/.test(base) ? '/side' : '';
   // At the top of the range the engine takes reps off, because the next step is
@@ -68,7 +70,7 @@ const level = () => (_level ||= Object.hasOwn(DIFFS, state.profile?.level) ? sta
 const rounds = (n) => `${n} round${n === 1 ? '' : 's'}`;
 
 // ── CIRCUITS ────────────────────────────────────────────────────────────────
-const circuit = (c) => fitToday(c.exercises.filter((id) => EXERCISES[id]).map((id) => ({ id, name: EXERCISES[id].name, sets: String(c.rounds), reps: REPS[id] || '10 reps', muscle: EXERCISES[id].muscle })));
+const circuit = (c) => fitToday(c.exercises.filter((id) => EXERCISES[id]).map((id) => ({ id, name: EXERCISES[id].name, sets: String(c.rounds), reps: REPS[id] || '10 reps', muscle: EXERCISES[id].muscle })), { own: true });
 function circuitsHTML() {
   const now = LEVELS.findIndex(([k]) => k === level());
   return `<section class="card list-card"><div class="card-head hiit-h"><h2>Circuits</h2></div>${LEVELS.map(([k, l], i) => {
@@ -110,13 +112,14 @@ window.caliStep = (id, i) => {
 
 // ── THE PAGE ────────────────────────────────────────────────────────────────
 export function renderCalisthenics() {
+  const kit = kitNow(), has = (id) => exerciseAvailable(EXERCISES[id], kit, id); let more = 0;
   const allowed = DIFFS[level()], recent = (state.sessions || []).filter((s) => s?.workoutType === 'calisthenics').slice(0, 5), logs = new Map((state.workoutLog || []).map((l) => [l?.date, l]));
   return `${pageHeader('Calisthenics', { sub: 'Your own bodyweight, almost anywhere' })}
 <div class="cali"><div class="snd-chips" role="group" aria-label="Your level">${LEVELS.map(([k, l]) => `<button class="seg-btn${level() === k ? ' active' : ''}" aria-pressed="${level() === k}" onclick="setCaliLevel('${k}')">${l}</button>`).join('')}</div>
 ${circuitsHTML()}
 <div class="cali-cats">${CATEGORIES.map(([name, ids]) => {
-    const l = ids.filter((id) => allowed.includes(EXERCISES[id]?.diff));
-    return l.length ? `<section class="card list-card"><div class="card-head hiit-h"><h2>${name}</h2><span>next set</span></div>${l.map((id) => { const t = targetOf(id); return exRowHTML({ id }, { right: `<b>${t.n}</b>`, extra: t.why }); }).join('')}</section>` : ''; }).join('')}</div>
+    const all = ids.filter((id) => allowed.includes(EXERCISES[id]?.diff)), l = all.filter(has); more += all.length - l.length;
+    return l.length ? `<section class="card list-card"><div class="card-head hiit-h"><h2>${name}</h2><span>next set</span></div>${l.map((id) => { const t = targetOf(id); return exRowHTML({ id }, { right: `<b>${t.n}</b>`, extra: t.why }); }).join('')}</section>` : ''; }).join('')}</div>${more ? `<p class="dim cali-more">${more} more with a bar, rings or a bench. <button class="set-link" onclick="equipEdit()">Change your kit</button></p>` : ''}
 <section class="card list-card"><div class="card-head hiit-h"><h2>Skills</h2></div>${SKILLS.map(skillRow).join('')}</section>
 ${recent.length ? `<section class="card list-card"><div class="card-head hiit-h"><h2>Recent</h2></div>${recent.map((s) => logRowHTML(logs.get(s.date) || { date: s.date, label: s.workoutLabel, duration: s.durationMinutes, notes: s.notes }, { s })).join('')}</section>` : ''}</div>`;
 }

@@ -2,8 +2,8 @@ import { state, save, setPlanDays, setProgram, formatWeight, weightUnitLabel, di
 import { rankWidgetHTML } from './achievements.js';
 import { p500DashCardHTML } from './project500.js';
 import { trainingWeek } from '../engine/gamify.js';
-import { generateProgram } from '../engine/generator.js';
-import { PHASE_NAMES, PHASE_DESCS, EXERCISES } from '../data/exercises.js';
+import { generateProgram, buildPhaseWorkouts, fewReps } from '../engine/generator.js';
+import { PHASE_NAMES, PHASE_DESCS, EXERCISES, goalsOf, toItemSet } from '../data/exercises.js';
 import { logRowHTML } from './history.js';
 import { exPhotoURL, exThumbHTML } from './modal.js';
 import { exRowsHTML, exListHTML, sessionBriefHTML, sessionFactsHTML, sessionStatsHTML, fitNoteHTML, fitToday, forLogger, saveSession, easyOfferHTML, backHTML, backNow, muscleTileHTML, recoveryNow, weekNow } from './session-view.js';
@@ -61,11 +61,24 @@ function otherSessionHTML(t, quiet = false) {
   if (t.next) return row(`${t.early ? `You did today’s session on ${new Date(`${t.early}T12:00:00`).toLocaleDateString('en-US', { weekday: 'long' })}. ` : ''}Next is ${t.next.label} on ${t.next.day}.`, t.next.day, 'Do it today', true);
   return '';
 }
+const PHASE_BARE = ['', 'One more set of the main moves.', 'The same sets, and the next move up whenever you are ready.', 'The most sets of the plan.'];
 const PHASE_SAYS = ['', 'More sets than before, to build muscle.', 'Heavier weights and fewer reps.', 'The heaviest sets of the plan, for few reps.'];
+const _bare = () => !toItemSet(state.profile?.equipment || 'full_gym').size;
+// A plan with no equipment made before moves had a next one up.
+function oldPlanHTML() {
+  if (!_bare() || state.settings.bareAsked || state.program.ended || !fewReps(state.program)) return '';
+  return `<section class="card nudge" id="old-plan"><div><h2>Workouts that get harder</h2><p>With no equipment, your plan only asked for fewer reps of the same moves. A new version goes from one move to a harder one when you are ready. Your days, week and history stay.</p></div><div class="nudge-acts"><button class="btn btn-secondary" onclick="oldPlanNew()">Update my workouts</button><button class="sec-link" onclick="oldPlanNo()">Keep mine</button></div></section>`;
+}
+window.oldPlanNo = () => { state.settings.bareAsked = true; save(); window.refreshCurrentPage?.(); };
+window.oldPlanNew = () => {
+  const p = state.program, pr = state.profile, before = p.phaseWorkouts;
+  p.phaseWorkouts = buildPhaseWorkouts(pr.equipment, pr.level || 'beginner', goalsOf(pr), p.splitDays || []); save(); cue('select'); window.refreshCurrentPage?.();
+  toast('Workouts updated', { action: { label: 'Undo', fn: () => { p.phaseWorkouts = before; save(); window.refreshCurrentPage?.(); } } });
+};
 function planNoteHTML() {
   const p = state.program, total = p.totalWeeks || 16, w = state.currentWeek, ph = phaseOfWeek(w, total);
   if (p.ended) return `<section class="card nudge" id="plan-ended"><div><h2>That was all ${total} weeks</h2><p>Start again with new exercises, or pick something to work towards.</p></div><div class="nudge-acts"><button class="btn btn-secondary" onclick="planRenew()">Start a new ${total} weeks</button><button class="sec-link" onclick="navigate('coach')">See the goals</button></div></section>`;
-  return ph > 1 && ph === state.currentPhase && phaseOfWeek(w - 1, total) < ph ? `<p class="phase-note"><b>New phase, ${PHASE_NAMES[ph - 1].toLowerCase()}.</b> ${PHASE_SAYS[ph - 1]}</p>` : '';
+  return ph > 1 && ph === state.currentPhase && phaseOfWeek(w - 1, total) < ph ? `<p class="phase-note"><b>New phase, ${PHASE_NAMES[ph - 1].toLowerCase()}.</b> ${(_bare() ? PHASE_BARE : PHASE_SAYS)[ph - 1]}</p>` : '';
 }
 const _planCopy = () => JSON.parse(JSON.stringify({ program: state.program, currentPhase: state.currentPhase, currentWeek: state.currentWeek, d: state.profile.daysPerWeek }));
 const _planUndo = (b) => ({ label: 'Undo', fn: () => { const { d, ...x } = b; Object.assign(state, x); state.profile.daysPerWeek = d; save(); window.refreshCurrentPage?.(); } });
@@ -112,7 +125,7 @@ export function renderDashboard() {
   if (!profile || !program) return '<div style="padding:40px"><p class="dim">No program found. Start onboarding.</p></div>';
   // One question at a time, and none between a person and their workout.
   const back = backNow(), easy = back ? '' : easyOfferHTML(), coach = back ? '' : coachTodayHTML(), asks = /gc-hint/.test(coach), day = _day();
-  const nudge = back || easy ? '' : backupNudgeHTML() || reviewNudgeHTML() || (asks && workoutLog.length > 2 ? coach : '');
+  const nudge = back || easy ? '' : oldPlanHTML() || backupNudgeHTML() || reviewNudgeHTML() || (asks && workoutLog.length > 2 ? coach : '');
   return `
 <div class="dash">
   <div class="dash-main">

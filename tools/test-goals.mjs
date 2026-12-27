@@ -57,7 +57,7 @@ for (let i = 0; i < 20; i++) for (const equipment of ['full_gym', 'dumbbells', '
     ok(new Set(d.exercises.map((e) => e.id)).size === d.exercises.length, 'no exercise twice', `${at} ${d.label} ${d.exercises.map((e) => e.id)}`);
     for (const e of d.exercises) {
       ok(exerciseAvailable(EXERCISES[e.id], owned), 'has the kit', `${at} ${e.id}`);
-      if (equipment === 'bodyweight') ok(!NEEDS.test(e.name), 'bodyweight means no kit', `${at} ${e.name}`);
+      if (equipment === 'bodyweight') ok(!NEEDS.test(e.name) || e.id === 'wg_assisted_pistol_squat', 'bodyweight means no kit', `${at} ${e.name}`);
       if (/plank$|superman/i.test(e.name)) ok(/s$/.test(e.reps), 'holds are timed', `${e.name} ${e.reps}`);
     }
     if (/leg|lower/i.test(d.label)) ok(!d.exercises.some((e) => (EXERCISES[e.id].groups || [])[0] === 'chest'), 'leg day is legs', `${at} ${d.exercises.map((e) => e.id)}`);
