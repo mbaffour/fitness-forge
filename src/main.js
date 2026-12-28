@@ -18,7 +18,9 @@ import { renderSleep, scheduleSleepCharts } from './components/sleep.js';
 import './components/activity.js';
 import { renderPast, schedulePast } from './components/past.js';
 import { renderAnalytics, scheduleAnalyticsCharts } from './components/analytics.js';
-import { renderHIIT, scheduleHIITCharts } from './components/hiit.js';
+import { renderHIIT, scheduleHIITCharts, hiitLoads } from './components/hiit.js';
+import { challengeLoads } from './components/challenges.js';
+import { setExtraLoads } from './components/session-view.js';
 import { renderTimer, scheduleTimerPage, resumeTimer } from './components/interval-timer.js';
 import { renderProject500, scheduleP500Page } from './components/project500.js';
 import { renderRunTracker, scheduleRunPage } from './components/run-tracker.js';
@@ -138,6 +140,8 @@ window.installApp = async () => {
   _deferredInstall = null;
   refreshInstallUI();
 };
+
+setExtraLoads(() => [...hiitLoads(), ...challengeLoads()]);
 
 // ── PAGES ──
 // Per-page display metadata (label + icon), used by the sidebar, sub-tabs,

@@ -3575,3 +3575,12 @@ button.wk-day { border: 0; background: none; padding: 2px 0; min-height: 60px; f
 .pg-days { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: -6px 0 16px; font-size: .9375rem; color: var(--text-2); }
 .pg-up { flex: 0 0 auto; font-size: .9375rem; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--text-2); } .pg-up.is-up { color: var(--green); }
 .pg-sofar + .dim { margin: 10px 0 18px; } .pg-held { margin-top: 14px; } .pg-other { margin-bottom: 14px; }
+
+/* ── Daily challenges, and how hard HIIT is ── */
+.ch-ask { align-items: center; } .ch-ask b { display: block; font-size: 1rem; font-weight: 600; } .ch-ask .pl-step b { display: inline; } .ch-ask small { display: block; margin-top: 2px; font-size: .8125rem; color: var(--text-2); }
+.ch-note { margin: 10px 0 0; } .pg-now .ch-dots { margin-top: 14px; }
+.ch-day { display: grid; gap: 14px; } .ch-day .ch-note { margin: 0; } .ch-big { display: flex; align-items: baseline; gap: 10px; margin: 0; } .ch-big b { font-size: 3rem; line-height: 1; font-weight: 650; font-stretch: 110%; font-variant-numeric: tabular-nums; } .ch-big span { color: var(--text-2); }
+.ch-sets { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; } .ch-sets .sec-link { min-height: 44px; margin: 0 0 0 auto; color: var(--text-2); }
+.ch-step { margin: 0; } .ch-step b { display: flex; align-items: baseline; justify-content: center; gap: 8px; align-self: center; font-size: 2.1rem; font-weight: 650; font-stretch: 110%; font-variant-numeric: tabular-nums; } .ch-step b small { font-size: .9375rem; font-weight: 500; color: var(--text-2); } .ch-dots + .pg-say { margin-top: 16px; } .pg-now .ch-ask { margin: 14px 0; } .ch-clock { margin: 4px 0; text-align: center; font-size: 4rem; line-height: 1.1; font-weight: 650; font-stretch: 110%; font-variant-numeric: tabular-nums; } .ch-clock.is-full { color: var(--green); }
+.ch-day .ch-acts { justify-content: center; } .hiit-chg { margin: 0 0 14px; } #hiit-day .hiit-chg { margin: 10px 0 0; } #hiit-set .snd-row { margin: 14px 0; }
+#today-small h2 { margin: 12px 0 2px; font-size: 1.05rem; font-weight: 650; font-stretch: 110%; }

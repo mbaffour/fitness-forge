@@ -310,7 +310,7 @@ function _rulesHTML() {
     workout: 'Strength workout', set: 'Working set (warm-ups excluded)', pr: 'Personal record', mobility: 'Stretch / mobility session',
     cardio: 'Cardio session', hiit: 'HIIT session', activity: 'Logged activity', moveMin: 'Active minute',
     checkin: 'Weigh-in / check-in', sleep: 'Sleep logged', food: 'Food logged (per day)', protein: 'Protein target hit',
-    metric: 'Custom metric logged', fast: 'Fast completed',
+    metric: 'Custom metric logged', fast: 'Fast completed', challenge: 'Day of a daily challenge',
     assess: 'Project 500 event check', aft: 'Simulated AFT (all five events)',
     mission: 'Project 500 weekly mission', objective: 'Project 500 objective met',
   };
@@ -383,7 +383,7 @@ function _titlesHTML(G) {
     }).filter((x) => x.k >= 0).sort((a, b) => b.k - a.k).slice(0, 5).map((x) => x.t));
   return `
 <details class="card gm-titles"><summary><b>${eq ? esc(eq.name) : 'No title'}</b><span>${un.length} of ${G.titles.length} unlocked</span></summary>
-  <p class="muted fs12" style="margin:0 0 12px">Every rank, and silver or better in any badge, unlocks a title. Equip one and it shows under your name on the dashboard.</p>
+  <p class="muted fs12" style="margin:0 0 12px">Every rank, and silver or better in any badge, and every daily challenge finished, unlocks a title. Equip one and it shows under your name on the dashboard.</p>
   <div class="gm-title-grid">
     <button class="gm-title-opt ${!eq ? 'is-on' : ''}" onclick="equipTitle('')" aria-pressed="${!eq}"><span class="gm-title-name">No title</span><span class="muted fs10">Just your name</span></button>
     ${un.map((t) => `<button class="gm-title-opt ${eq?.id === t.id ? 'is-on' : ''}" onclick="equipTitle('${t.id}')" aria-pressed="${eq?.id === t.id}">
