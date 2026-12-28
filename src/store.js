@@ -75,7 +75,8 @@ const defaultState = {
   goalProgram: null,    // { id, startedAt, done:[], main, on:[0–6] days, back: ms it was taken up again, seen } — the program being followed
   heldProgram: null,    // the last one stopped or replaced before its end, to carry on with
   bodyMapSel:  [],      // muscle-group ids currently targeted on the Body Map
-  challenge:   null,    // { id, startedAt, done:[dayIndex] } — active daily challenge
+  challenge:   null,    // { id, startedAt, best, k, log, part }: the daily challenge being done (engine/challenge.js)
+  challengesPast: [],   // the ones finished or stopped, newest first: { id, at, over, best, after, log }
   // ── v3.37 additions ──
   metricDefs:  {},      // { m_id: { name, unit, dir:'up'|'down'|'none', decimals } } — user-defined metrics
   metricLog:   [],      // [{ id, metric, value, date }] — values logged against metricDefs
@@ -122,7 +123,7 @@ export const state = (() => {
       const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
       for (const k of ['workoutLog', 'sessions', 'cardioLog', 'nutritionLog', 'bodyLog',
                        'achievements', 'fastingLog', 'sleepLog', 'activityLog',
-                       'gymProfiles', 'bodyMapTray', 'bodyMapSel', 'metricLog', 'savedWorkouts', 'myPlans', 'gear', 'meals']) {
+                       'gymProfiles', 'bodyMapTray', 'bodyMapSel', 'metricLog', 'savedWorkouts', 'myPlans', 'gear', 'meals', 'challengesPast']) {
         parsed[k] = arr(parsed[k]);
       }
       for (const k of ['prs', 'customExercises', 'metricDefs', 'gamify', 'exPrefs', 'exNotes', 'exRest', 'recoveryAdj', 'eased', 'hurts']) parsed[k] = obj(parsed[k]);

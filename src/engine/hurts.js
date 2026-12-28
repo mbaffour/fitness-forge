@@ -22,16 +22,16 @@ const AREAS = {
   elbow: { label: 'Elbow', pat: ['tri_ext', 'forearm'], re: /\bdips?\b|chin[- ]?up|close[- ]grip|skull|curl(?!.*(leg|hamstring|nordic))|tricep/i, more: [...PRESS, 'curl', 'vert_pull', 'horiz_pull', 'carry'], reMore: /push[- ]?up|clean|snatch|handstand/i, not: ['leg_curl'], fine: ['str_pull'] },
   wrist: { label: 'Wrist or hand', pat: ['forearm', 'front_squat'], re: /push[- ]?up|handstand|burpee|mountain climber|clean|snatch|planche|l-sit|bear crawl|barbell curl|crow/i, more: [...PRESS, 'curl', 'carry', 'hinge', 'tri_ext', 'vert_pull', 'horiz_pull'], reMore: /plank|kettlebell/i, not: ['leg_curl'] },
   back: { label: 'Lower back', pat: ['hinge', 'hinge_light', 'squat', 'carry'], re: /bent[- ]?over|pendlay|t-bar|barbell row|sit[- ]?ups?\b|russian twist|superman|good ?morning|toes to bar|v-up|side bend|hanging leg|leg raise/i, more: ['front_squat', 'goblet', 'lunge', 'horiz_pull', 'vert_push', 'shrug', 'core_loaded', 'leg_press', 'hip_thrust'], reMore: JUMP, sub: ['lower_back'], prop: true },
-  hip: { label: 'Hip or groin', pat: ['squat', 'hinge', 'lunge', 'hip_iso'], re: /leg raise|knee raise|cossack|sumo|pistol|hip flex|copenhagen|v-up|toes to bar|wall sit/i, jump: true, more: ['front_squat', 'goblet', 'leg_press', 'hinge_light', 'hip_thrust', 'leg_curl', 'leg_ext', 'carry'], reMore: /mountain climber|sit[- ]?ups?\b|bicycle|flutter|scissor/i, sub: ['adductors'] },
-  knee: { label: 'Knee', pat: ['squat', 'front_squat', 'lunge', 'leg_ext'], re: /sissy|pistol|wall sit|cossack|nordic|duck walk|thruster/i, jump: true, more: ['goblet', 'leg_press', 'leg_curl', 'hinge', 'carry'], reMore: /mountain climber|sled|calf|kneel/i },
-  ankle: { label: 'Ankle or foot', pat: ['calf', 'lunge'], re: /calf|heel raise|\bskip|\brun(ning)?\b|jog|pistol|tibialis|cossack|lateral shuffle/i, jump: true, more: ['squat', 'front_squat', 'goblet', 'carry', 'hinge'], reMore: /sled|clean|snatch|mountain climber|step/i },
+  hip: { label: 'Hip or groin', pat: ['squat', 'hinge', 'lunge', 'hip_iso'], re: /leg raise|knee raise|cossack|sumo|pistol|hip flex|copenhagen|v-up|toes to bar|wall sit/i, jump: true, more: ['front_squat', 'goblet', 'leg_press', 'hinge_light', 'hip_thrust', 'leg_curl', 'leg_ext', 'carry'], reMore: /step-and-reach|mountain climber|sit[- ]?ups?\b|bicycle|flutter|scissor/i, sub: ['adductors'] },
+  knee: { label: 'Knee', pat: ['squat', 'front_squat', 'lunge', 'leg_ext'], re: /sissy|pistol|wall sit|cossack|nordic|duck walk|thruster/i, jump: true, more: ['goblet', 'leg_press', 'leg_curl', 'hinge', 'carry'], reMore: /step-and-reach|mountain climber|sled|calf|kneel/i },
+  ankle: { label: 'Ankle or foot', pat: ['calf', 'lunge'], re: /calf|heel raise|\bskip|\brun(ning)?\b|jog|pistol|tibialis|cossack|lateral shuffle/i, jump: true, more: ['squat', 'front_squat', 'goblet', 'carry', 'hinge'], reMore: /step-and-reach|sled|clean|snatch|mountain climber|step/i },
 };
 export const HURT_AREAS = Object.entries(AREAS).map(([id, a]) => ({ id, label: a.label }));
 export const hurtLabel = (id) => (Object.hasOwn(AREAS, id) ? AREAS[id].label : '');
 
 /** Does this movement lean on that area? level 1 a bit, 2 a lot. */
 export function loads(area, id, level = 1, ex = EXERCISES[id]) {
-  const a = Object.hasOwn(AREAS, area) ? AREAS[area] : null; if (!a || !ex || isStretch({ id, ...ex })) return false;
+  const a = Object.hasOwn(AREAS, area) ? AREAS[area] : null; if (!a || !ex || (isStretch({ id, ...ex }) && !/step-and-reach/i.test(ex.name))) return false;   // that one is a lunge on one leg, not a stretch
   const p = movementPattern(id, ex), n = ex.name || '', no = a.not?.includes(p) || a.fine?.includes(id);
   if (no) return false;
   if (a.sub?.includes(subOf({ id, ...ex }))) return true;

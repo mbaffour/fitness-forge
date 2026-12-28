@@ -63,7 +63,7 @@ const timeOf = (d) => {
 
 // Each session as { t, load: { region: hard sets } }, newest or not.
 // `flat` counts every hard set as one, for weekly totals.
-export function loads({ sessions = [], cardioLog = [], activityLog = [], exercises = {}, flat = false } = {}) {
+export function loads({ sessions = [], cardioLog = [], activityLog = [], extra = [], exercises = {}, flat = false } = {}) {
   const out = [];
   for (const s of sessions || []) {
     const t = timeOf(s?.date);
@@ -97,6 +97,16 @@ export function loads({ sessions = [], cardioLog = [], activityLog = [], exercis
     const k = Object.hasOwn(HARD, a.intensity) ? HARD[a.intensity] : 1, load = {};
     for (const [g, x] of Object.entries(map)) load[g] = x * k * (min / 10);
     out.push({ t, load, lifted: false, day: isDay(a.date) });
+  }
+  // HIIT and daily challenges, already counted as hard sets of each exercise.
+  for (const x of extra || []) {
+    const t = timeOf(x?.date), load = {}; if (t == null) continue;
+    for (const [id, k] of Object.entries(x.sets || {})) {
+      const ex = Object.hasOwn(exercises, id) ? { id, ...exercises[id] } : null, n = Math.min(20, Number(k) || 0); if (!ex || !(n > 0) || isStretch(ex)) continue;
+      const main = subOf(ex); if (main) load[main] = (load[main] || 0) + n;
+      for (const g of new Set((ex.groups || []).slice(1))) if (g !== main) load[g] = (load[g] || 0) + n * 0.5;
+    }
+    if (Object.keys(load).length) out.push({ t, load, lifted: false, day: isDay(x.date) });
   }
   return out;
 }

@@ -29,6 +29,7 @@
 import { state, localDateStr } from '../store.js';
 import { EXERCISES, targetsOf, isStretch } from '../data/exercises.js';
 import { estimateOneRepMax } from './overload.js';
+import { CHALLENGES } from '../data/programs.js';
 import { objectivesMet, objectiveDates, missionWeeks } from './project500.js';
 
 const DAY = 864e5;
@@ -82,6 +83,7 @@ export const XP = {
   protein:   [10, 1],    // protein target hit
   metric:    [5, 3],
   fast:      [20, 1],    // a completed fast
+  challenge: [15, 1],    // a day of a daily challenge
   assess:    [40, 2],    // a Project 500 event check (one or more AFT events tested)
   aft:       [150, 1],   // a full simulated Army Fitness Test
   mission:   [75, 1],    // a Project 500 weekly mission (all scheduled sessions but one)
@@ -189,11 +191,12 @@ const BADGE_TITLES = {
   p500:     ['Squared Away', 'Hard Charger', 'Five Hundred'],
   missions: ['On Task', 'Mission First', 'Never Out of Step'],
 };
-export const TITLE_ID_RE = /^(rank:[0-7]|badge:[a-z]+:[234])$/;
+export const TITLE_ID_RE = /^(rank:[0-7]|badge:[a-z]+:[234]|challenge:[a-z0-9_]{1,40})$/;
 export function titleFor(id) {
   if (typeof id !== 'string' || !TITLE_ID_RE.test(id)) return null;
   const [kind, a, t] = id.split(':');
   if (kind === 'rank') return RANKS[Number(a)]?.name || null;
+  if (kind === 'challenge') return CHALLENGES.find((c) => c.id === a)?.reward || null;
   return BADGE_TITLES[a]?.[Number(t) - 2] || null;
 }
 function titlesList(rankIndex, badges) {
@@ -204,6 +207,9 @@ function titlesList(rankIndex, badges) {
       out.push({ id: `badge:${b.id}:${tier}`, name, unlocked: b.tier >= tier, req: `${TIERS[tier - 1]} ${b.name} · ${n0(b.th[tier - 1])} ${b.unit}`, icon: b.icon });
     });
   }
+  // A daily challenge finished, all its days, is worth the title it promised.
+  const won = new Set((Array.isArray(state.challengesPast) ? state.challengesPast : []).filter((x) => x?.over === true).map((x) => x.id));
+  for (const c of CHALLENGES) { const now = state.challenge?.id === c.id && state.challenge.log?.length >= c.days; out.push({ id: `challenge:${c.id}`, name: c.reward, unlocked: won.has(c.id) || !!now, req: `Finish ${c.name}`, icon: c.icon }); }
   return out;
 }
 const n0 = (v) => Math.round(v).toLocaleString();
@@ -227,7 +233,7 @@ export function flameTier(days) {
 // ── DAY FACTS ────────────────────────────────────────────────────────────────
 function blankDay() {
   return { strength: 0, mobility: 0, cardio: 0, hiit: 0, activity: 0, sets: 0, prs: 0, moveMin: 0, cardioMin: 0, volume: 0,
-           checkin: false, sleep: false, food: 0, foodDay: false, protein: false, water: 0, metrics: 0, fast: false,
+           checkin: false, sleep: false, food: 0, foodDay: false, protein: false, water: 0, metrics: 0, fast: false, challenge: 0,
            early: 0, late: 0, regions: new Set(), assess: 0, aft: 0, mission: 0, objective: 0 };
 }
 
@@ -328,6 +334,7 @@ function collectDays() {
   }
   for (const [k, s] of metricSeen) at(k).metrics = s.size;
   for (const f of state.fastingLog || []) { const k = dayOf(f?.date); if (k && f.completed) at(k).fast = true; }
+  for (const ch of [state.challenge, ...(Array.isArray(state.challengesPast) ? state.challengesPast : [])]) for (const x of Array.isArray(ch?.log) ? ch.log : []) { const k = dayOf(x?.d); if (k) at(k).challenge++; }
   return days;
 }
 
@@ -336,7 +343,7 @@ const isActive = (d) => d && (d.strength + d.mobility + d.cardio + d.hiit + d.ac
 // yourself on a rest day — a weigh-in, a sleep or food log, a metric, a fast.
 // Lifting every day is not the goal; showing up every day is. A daily streak
 // that only training could feed would push people to train through recovery.
-const isLit = (d) => d && (isActive(d) || d.checkin || d.sleep || d.foodDay || d.metrics > 0 || d.fast);
+const isLit = (d) => d && (isActive(d) || d.checkin || d.sleep || d.foodDay || d.metrics > 0 || d.fast || d.challenge > 0);
 // A training day for the weekly goal: a workout, or a real block of activity.
 // A stretch alone keeps the daily fire lit but is not a training day.
 const isTraining = (d) => d && (d.strength + d.cardio + d.hiit + d.assess + d.aft > 0 || (d.activity > 0 && d.moveMin >= 20));
@@ -346,7 +353,7 @@ function dayXP(d) {
   return Math.round(c('workout', d.strength) + c('set', d.sets) + c('pr', d.prs) + c('mobility', d.mobility)
     + c('cardio', d.cardio) + c('hiit', d.hiit) + c('activity', d.activity) + c('moveMin', d.moveMin)
     + c('checkin', d.checkin ? 1 : 0) + c('sleep', d.sleep ? 1 : 0) + c('food', d.foodDay ? 1 : 0)
-    + c('protein', d.protein ? 1 : 0) + c('metric', d.metrics) + c('fast', d.fast ? 1 : 0)
+    + c('protein', d.protein ? 1 : 0) + c('metric', d.metrics) + c('fast', d.fast ? 1 : 0) + c('challenge', d.challenge)
     + c('assess', d.assess) + c('aft', d.aft) + c('mission', d.mission) + c('objective', d.objective));
 }
 

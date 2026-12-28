@@ -1,13 +1,16 @@
 // ═══════════════════════════════════════════
 //   FITNESS FORGE — Train → HIIT
-//   Four weeks of short, hard sessions with nothing but a floor, and circuits
-//   of your own. Today's is at the top, the week under it, and a session runs
-//   on one full screen read from the clock, like the interval timer.
+//   Four weeks of short, hard sessions with nothing but a floor, as hard and on
+//   as many days as someone wants (engine/hiit.js), and circuits of your own.
+//   Today's is at the top, the week under it, and a session runs on one full
+//   screen read from the clock, like the interval timer.
 // ═══════════════════════════════════════════
 
 import { state, save, cleanText, localDateStr, getOwnedItems } from '../store.js';
-import { EXERCISES, prefOf } from '../data/exercises.js';
-import { weekOf } from '../engine/gamify.js';
+import { EXERCISES, ownPrefOf, hurtOf } from '../data/exercises.js';
+import * as Q from '../engine/hiit.js';
+import { hurtLabel } from '../engine/hurts.js';
+import { dayChipsHTML } from './pages.js';
 import { cue, ring, hush, queueCues, clearQueue, speak, acquireWakeLock, releaseWakeLock } from './feedback.js';
 import { exThumbHTML, exPhotoURL } from './modal.js';
 import { exRowHTML } from './session-view.js';
@@ -15,69 +18,15 @@ import { openPicker } from './picker.js';
 import { loopHTML } from './games.js';
 import { icon, toast, sure, sheet, photoLayer, tickMask, dayWord } from './ui.js';
 
-// ── THE PROGRAM ─────────────────────────────────────────────────────────────
-// Every move is an exercise from the library: name, its id, seconds on and off.
-const MOVES = {
-  burpees:          ['Burpees', 'burpee', 40, 20],
-  mountainClimbers: ['Mountain climbers', 'mtn_climber', 40, 20],
-  jumpingJacks:     ['Jumping jacks', 'wg_jumping_jack', 45, 15],
-  highKnees:        ['High knees', 'wg_high_knees', 40, 20],
-  squat:            ['Squat jumps', 'jump_sq', 35, 25],
-  pushUps:          ['Push-ups', 'pushup', 40, 20],
-  plank:            ['Plank', 'plank', 45, 15],
-  jumpingLunges:    ['Jump lunges', 'fx_Scissors_Jump', 35, 25],
-  bicycleCrunches:  ['Bicycle crunches', 'wg_bicycle_crunch', 40, 20],
-  legRaises:        ['Leg raises', 'fx_Flat_Bench_Lying_Leg_Raise', 40, 20],
-  supermanHold:     ['Superman hold', 'wg_superman_hold', 30, 10],
-  inchWorms:        ['Inchworms', 'fx_Inchworm', 40, 20],
-  sprintInPlace:    ['Sprint in place', 'wg_high_knees', 30, 30],
-  lateralJumps:     ['Lateral jumps', 'wg_skater_hop', 40, 20],
-  deadBugs:         ['Dead bugs', 'deadbug', 40, 20],
-  starJumps:        ['Star jumps', 'fx_Star_Jump', 40, 20],
-};
-const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'], REST = null;
-// Name, how many minutes it is meant to take, and the moves of one round.
-const PROGRAM = [
-  { theme: 'Foundation', days: [
-    ['Full burn', 22, 'burpees mountainClimbers jumpingJacks highKnees squat pushUps'],
-    ['Core blast', 20, 'plank bicycleCrunches legRaises deadBugs supermanHold mountainClimbers'],
-    REST,
-    ['Cardio', 25, 'highKnees jumpingJacks sprintInPlace lateralJumps inchWorms'],
-    ['Power', 22, 'squat jumpingLunges burpees pushUps starJumps mountainClimbers'],
-    ['Core and control', 18, 'deadBugs plank legRaises bicycleCrunches supermanHold'],
-    REST] },
-  { theme: 'Harder', days: [
-    ['HIIT blast', 25, 'burpees sprintInPlace jumpingLunges highKnees starJumps pushUps'],
-    ['Abs', 20, 'bicycleCrunches legRaises deadBugs mountainClimbers plank supermanHold'],
-    ['Speed', 25, 'sprintInPlace lateralJumps highKnees jumpingJacks inchWorms starJumps'],
-    REST,
-    ['Lower power', 22, 'squat jumpingLunges lateralJumps highKnees starJumps'],
-    ['Full burn', 28, 'burpees mountainClimbers pushUps squat jumpingJacks highKnees legRaises'],
-    REST] },
-  { theme: 'Longer', days: [
-    ['Long burn', 26, 'jumpingJacks burpees mountainClimbers squat jumpingLunges starJumps highKnees'],
-    ['Deep core', 20, 'plank deadBugs legRaises bicycleCrunches supermanHold'],
-    ['Intervals', 25, 'sprintInPlace inchWorms lateralJumps highKnees jumpingJacks starJumps'],
-    ['Power', 22, 'squat pushUps jumpingLunges burpees mountainClimbers'],
-    REST,
-    ['Weekend burn', 30, 'burpees highKnees pushUps squat starJumps jumpingLunges mountainClimbers jumpingJacks'],
-    ['Easy core', 15, 'deadBugs plank supermanHold legRaises']] },
-  { theme: 'Peak', days: [
-    ['Peak burn', 28, 'burpees sprintInPlace jumpingLunges mountainClimbers highKnees starJumps pushUps'],
-    ['Abs', 22, 'bicycleCrunches legRaises plank deadBugs mountainClimbers supermanHold'],
-    ['Power', 25, 'squat jumpingLunges burpees lateralJumps starJumps pushUps'],
-    REST,
-    ['Sprints', 25, 'sprintInPlace highKnees lateralJumps jumpingJacks inchWorms starJumps'],
-    ['The big one', 30, 'burpees mountainClimbers squat jumpingLunges pushUps highKnees bicycleCrunches starJumps'],
-    REST] },
-];
+const { PROGRAM, DAYS, weekOf } = Q;
 const PREP = 10, GAP = 60;      // seconds to get ready, and between rounds
 
 // ── WHAT IS KEPT ────────────────────────────────────────────────────────────
 // hiitState: currentWeek 0–3, completedWorkouts { w0d1: true }, doneOn { w0d1:
 // the day }, weekOf (the Monday the week number is for), logs [{ date, type,
-// mins, cals, weight, energy, effort, notes, ts, moves? }], mine [own circuits].
-// Older saves have no doneOn, weekOf, moves or mine; a backup can hold anything.
+// mins, cals, weight, energy, effort, notes, ts, moves?, n?, lv? }], mine [own
+// circuits], set { lv, low, on: [days, Monday 0] | null }, since (the four weeks
+// were begun), over, asked. Older saves have none of the later ones; a backup can hold anything.
 const isId = (id) => typeof id === 'string' && Object.hasOwn(EXERCISES, id);
 const num = (v, lo, hi, d = lo) => { const n = Number(v); return v != null && v !== '' && Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d; };
 const int = (...a) => Math.round(num(...a));
@@ -99,12 +48,14 @@ function clean() {
     l.date = typeof l.date === 'string' ? l.date.slice(0, 10) : ''; l.type = cleanText(String(l.type ?? ''), 60) || 'HIIT'; l.notes = cleanText(String(l.notes ?? ''), 500);
     l.mins = int(l.mins, 0, 600); l.cals = int(l.cals, 0, 20000); l.energy = int(l.energy, 0, 5); l.effort = int(l.effort, 0, 5); l.weight = num(l.weight, 0, 2000, 0) || null;
     if (l.moves) { l.moves = cleanMoves(l.moves); if (!l.moves.length) delete l.moves; }
+    if (![1, 2, 3].includes(l.lv)) delete l.lv; if (l.n != null) l.n = int(l.n, 0, 400);
     l.ts = int(l.ts, 1, 1e14, 1); while (seen.has(l.ts)) l.ts++; seen.add(l.ts);     // edited and deleted by it
   }
   const own = new Set(); h.mine = (Array.isArray(h.mine) ? h.mine : []).map(cleanOwn).filter((o) => o && o.id && !own.has(o.id) && own.add(o.id)).slice(0, 20);
   // Ticks from before days were kept belong to the week they were shown under.
   const mon = weekOf(localDateStr()); if (!DAY_RE.test(h.weekOf)) h.weekOf = mon;
   for (const k of Object.keys(h.completedWorkouts)) h.doneOn[k] ||= h.weekOf;
+  h.set = Q.cleanSet(h.set); h.over = h.over === true; h.since = num(h.since, 0, 1e14, 0); h.asked = num(h.asked, 0, 1e14, 0);
   return h;
 }
 const H = () => state.hiitState;
@@ -123,21 +74,29 @@ const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 const wk = (w, d) => `w${w}d${d}`;
 const isDone = (k) => H().doneOn[k] >= weekOf(localDateStr());
 const attr = (x) => String(x ?? '').replace(/&/g, '&amp;').replace(/[<>]/g, '').replace(/"/g, '&quot;');
+// What someone chose, or what suits them until they do. Whoever was here before
+// there was a choice keeps the week as it was.
+const liftDays = () => (state.program?.splitDays || []).filter((d) => d?.type === 'strength').map((d) => DAYS.indexOf(d.day));
+const setNow = () => H().set || Q.firstSet(state.profile, liftDays(), Object.keys(H().doneOn).length > 0);
+const weekNow = (w = H().currentWeek) => Q.weekAt(w, setNow().on);
 // A week that is over moves on once half its sessions were done, else it is
-// offered again. Weeks off are not counted.
+// offered again. Weeks off are not counted, and the fourth is the last.
 function roll() {
-  const h = H(), mon = weekOf(localDateStr()); if (h.weekOf >= mon) { h.weekOf = mon; return; }
-  const all = PROGRAM[h.currentWeek].days.map((d, i) => (d ? wk(h.currentWeek, i) : null)).filter(Boolean);
-  if (all.filter((k) => h.doneOn[k] && weekOf(h.doneOn[k]) === h.weekOf).length * 2 >= all.length) h.currentWeek = (h.currentWeek + 1) % PROGRAM.length;
-  h.weekOf = mon; save();
+  const h = H(), day = localDateStr(), r = Q.rollWeek({ week: h.currentWeek, weekOf: h.weekOf, doneOn: h.doneOn, on: setNow().on, today: day }); if (h.weekOf === r.weekOf) return;
+  h.currentWeek = r.week; h.weekOf = r.weekOf; if (r.over) h.over = true; save();
 }
+const isOver = () => H().over || (H().currentWeek === 3 && weekNow().every((x) => isDone(wk(3, x.d))));
+const noOf = (id) => (ownPrefOf(id) === 'never' ? 'never' : hurtOf(id));
 const _rounds = {};      // rounds changed for one session, for as long as the app is open
 function sessionOf(w, d) {
-  const day = PROGRAM[w]?.days[d]; if (!day) return null;
-  const all = day[2].split(' ').map((k) => ({ name: MOVES[k][0], id: MOVES[k][1], work: MOVES[k][2], rest: MOVES[k][3] }));
-  const moves = all.filter((m) => prefOf(m.id) !== 'never'), list = moves.length ? moves : all, k = wk(w, d);
-  const one = all.reduce((a, m) => a + m.work + m.rest, 0) + GAP;
-  return { key: k, name: day[0], moves: list, out: moves.length ? all.filter((m) => !moves.includes(m)) : [], gap: GAP, rounds: _rounds[k] || Math.max(1, Math.round((day[1] * 60) / one)) };
+  const set = setNow(), s = Q.sessionAt(w, d, { lv: set.lv, low: set.low, no: noOf, known: isId }); if (!s) return null; const k = wk(w, d);
+  return { key: k, name: s.name, lv: set.lv, moves: s.moves.map((m) => ({ ...m, name: m.name || EXERCISES[m.id].name })), out: s.out, gap: GAP, rounds: _rounds[k] || s.rounds };
+}
+// What is not as it was written, and why.
+function changedHTML(s) {
+  const l = s.moves.filter((m) => m.why && m.why !== 'jump' && m.why !== 'level'), hurt = [...new Set([...l.map((m) => m.why), ...s.out.map(noOf)].filter((x) => x && x !== 'never'))].map((x) => hurtLabel(x).toLowerCase()), never = l.some((m) => m.why === 'never') || s.out.some((id) => noOf(id) === 'never');
+  if (!l.length && !s.out.length) return '';
+  return `<p class="dim fs13 hiit-chg">${[l.length ? `${plural(l.length, 'move')} changed` : '', s.out.length ? `${s.out.length} left out` : ''].filter(Boolean).join(' and ')} ${[hurt.length ? `because your ${hurt.join(' and ')} hurt${hurt.length > 1 ? '' : 's'}` : '', never ? `${hurt.length ? '' : 'because '}you never want ${l.length + s.out.length > 1 ? 'some of them' : 'it'}` : ''].filter(Boolean).join(', and ')}.</p>`;
 }
 const ownSession = (o) => ({ key: null, own: o.id, name: o.name, moves: o.moves.map((id) => ({ id, name: EXERCISES[id].name, work: o.work, rest: o.rest })), out: [], gap: o.rest, rounds: o.rounds });
 const phasesOf = (s) => {
@@ -163,38 +122,80 @@ const redraw = () => { const el = document.getElementById('hiit-root'); if (el) 
 const today = () => (new Date().getDay() + 6) % 7;
 
 function pageHTML() {
-  const h = H(), w = h.currentWeek, t = today(), week = PROGRAM[w];
-  const logs = h.logs.length, mine = h.mine;
-  return `${waitingHTML()}${heroHTML(w, t)}
+  const h = H(), w = h.currentWeek, t = today(), week = PROGRAM[w], set = setNow(), plan = new Map(weekNow().map((x) => [x.day, x.d]));
+  const logs = h.logs.length, mine = h.mine, over = isOver();
+  return `${waitingHTML()}${over ? endHTML() : `${heroHTML(w, t)}${offerHTML(set)}
   <section class="card list-card"><div class="card-head hiit-h"><h2>This week</h2><button class="sec-link hiit-wk" onclick="hiitWeeks()">Week ${w + 1} of ${PROGRAM.length}, ${week.theme}</button></div>
-    ${week.days.map((d, i) => dayRow(w, i, i === t)).join('')}</section>
+    ${DAYS.map((_, i) => dayRow(w, i, plan.get(i), i === t)).join('')}</section>`}
+  <section class="card list-card"><button class="pl-from" onclick="hiitSet()"><span><b>How hard, and which days</b><small>${setText(set)}</small></span>${icon('chevron-right')}</button></section>
   ${mine.length ? `<section class="card list-card"><div class="card-head hiit-h"><h2>Your own</h2></div>${mine.map((o) => { const s = ownSession(o); return `<button class="ex-row" onclick="hiitOwn(${o.id})">${exThumbHTML({ ...EXERCISES[o.moves[0]], id: o.moves[0] })}<span class="ex-row-main"><span class="ex-row-name">${o.name}</span><span class="ex-row-sub">${factsOf(s)}, ${o.work}s on, ${o.rest}s off</span></span>${icon('chevron-right')}</button>`; }).join('')}</section>` : ''}
   <section class="card list-card"><button class="pl-from" onclick="hiitOwn()"><span><b>Build your own</b><small>Any exercises, your own work, rest and rounds</small></span>${icon('chevron-right')}</button>
     <button class="pl-from" onclick="hiitPast()"><span><b>Past sessions</b><small>${logs ? `${plural(logs, 'session')}, ${last()}` : 'Each one you finish is kept here'}</small></span>${icon('chevron-right')}</button></section>`;
 }
+const setText = (s) => `${Q.LEVELS[s.lv - 1].name}, ${s.on ? s.on.map((d) => DAYS[d].slice(0, 3)).join(', ') : 'five or six days a week'}${s.low ? ', no jumping' : ''}`;
+// Two in a row that were all out, or easy, are worth a question. It is never changed by itself.
+function offerHTML(set) {
+  const h = H(), by = Q.offer(h.logs, set.lv, h.asked); if (!by) return ''; const to = Q.LEVELS[set.lv - 1 + by];
+  return `<section class="card nudge" id="hiit-offer"><div><h2>${by > 0 ? 'Ready for harder?' : 'A bit less?'}</h2><p>${by > 0 ? 'The last two were easy.' : 'The last two took everything.'} ${to.name} is ${to.say}.</p></div><div class="nudge-acts"><button class="btn btn-secondary" onclick="hiitMove(${by})">Change to ${to.name.toLowerCase()}</button><button class="sec-link" onclick="hiitMove(0)">Keep it</button></div></section>`;
+}
+const snap = () => JSON.parse(JSON.stringify((({ currentWeek, completedWorkouts, doneOn, weekOf: m, set, since, over, asked }) => ({ currentWeek, completedWorkouts, doneOn, weekOf: m, set, since, over, asked }))(H())));
+const back = (b) => ({ label: 'Undo', fn: () => { Object.assign(H(), b); save(); redraw(); } });
+window.hiitMove = (by) => { const h = H(), b = snap(), s = setNow(); h.asked = Date.now(); if (by) h.set = { ...s, lv: int(s.lv + by, 1, 3) }; save(); cue('select'); redraw(); if (by) toast(`Now ${Q.LEVELS[h.set.lv - 1].name.toLowerCase()}`, { action: back(b) }); };
+// All four weeks: what they came to, and going again.
+function endHTML() {
+  const h = H(), from = h.since || 0, l = h.logs.filter((x) => x.ts >= from && x.lv), lv = setNow().lv, up = lv < 3, fire = NOW ? 'btn-secondary' : 'btn-fire';
+  return `<section class="card today-card" id="hiit-end"><div class="today-top"><div class="today-id"><div class="today-when"><span class="today-done">✓ Completed</span></div><h1 class="hero-title">All four weeks</h1></div></div><div class="today-body">${l.length ? `<div class="today-stats"><div><b>${l.length}</b><span>${l.length === 1 ? 'session' : 'sessions'}</span></div><div><b>${l.reduce((a, x) => a + x.mins, 0)}</b><span>min</span></div></div>` : ''}
+    <button class="btn ${fire} btn-lg w100" onclick="hiitAgain(${up ? 1 : 0})">Go again${up ? `, ${Q.LEVELS[lv].name.toLowerCase()}` : ''}</button>${up ? '<div class="hiit-under"><button class="sec-link" onclick="hiitAgain(0)">Go again as it was</button></div>' : ''}</div></section>`;
+}
+window.hiitAgain = (by) => { const h = H(), b = snap(), s = setNow(); Object.assign(h, { currentWeek: 0, completedWorkouts: {}, doneOn: {}, weekOf: weekOf(localDateStr()), over: false, since: Date.now(), asked: Date.now(), set: { ...s, on: s.on || Q.pickDays(5, []), lv: int(s.lv + by, 1, 3) } }); save(); cue('start'); redraw(); window.scrollTo(0, 0); toast('Week 1 again', { action: back(b) }); };
+
+// ── HOW HARD, AND WHICH DAYS ────────────────────────────────────────────────
+let C = null;
+function setBody() {
+  const n = C.on.length, ok = n >= Q.MIN && n <= Q.MAX;
+  return `<h3 class="brief-h">How hard</h3><div class="snd-chips" role="group" aria-label="How hard">${Q.LEVELS.map((l) => `<button class="seg-btn${C.lv === l.id ? ' active' : ''}" aria-pressed="${C.lv === l.id}" onclick="hiitLv(${l.id})">${l.name}</button>`).join('')}</div><p class="dim fs14 ch-note">${Q.LEVELS[C.lv - 1].say[0].toUpperCase() + Q.LEVELS[C.lv - 1].say.slice(1)}${C.lv === 1 ? ', shorter sessions, and push-ups from the knees' : ''}.</p>
+  <div class="snd-row"><div><div class="snd-name">No jumping</div><div class="snd-note">Quieter, and kinder to knees and neighbours</div></div><button class="switch" role="switch" aria-checked="${C.low}" aria-label="No jumping" onclick="hiitLow()"><i></i></button></div>
+  <h3 class="brief-h">Which days</h3>${dayChipsHTML(C.on.map((d) => DAYS[d]), 'hiitOn7')}<p class="keep-note" aria-live="polite">${ok ? `${n} sessions a week.${n > 3 ? ' That is a lot of hard work beside lifting. Three is plenty for most people.' : ''}` : `Pick ${Q.MIN} to ${Q.MAX} days.`}</p>`;
+}
+const setDraw = () => { redrawBody('hiit-set', setBody()); const b = document.querySelector('#hiit-set .sheet-foot .btn'); if (b) b.disabled = C.on.length < Q.MIN || C.on.length > Q.MAX; };
+window.hiitSet = () => { const s = setNow(); C = { lv: s.lv, low: s.low, on: s.on ? [...s.on] : weekNow().map((x) => x.day).slice(0, Q.MAX) }; sheet({ id: 'hiit-set', title: 'How hard, and which days', body: setBody(), onClose: () => { C = null; }, foot: '<button class="btn btn-fire btn-lg w100" onclick="hiitSetSave()">Save</button>' }); };
+window.hiitLv = (n) => { if (!C) return; C.lv = n; cue('select'); redrawBody('hiit-set', setBody(), `[onclick="hiitLv(${n})"]`); };
+window.hiitLow = () => { if (!C) return; C.low = !C.low; cue('select'); setDraw(); };
+window.hiitOn7 = (d) => { if (!C) return; const i = DAYS.indexOf(d); C.on = (C.on.includes(i) ? C.on.filter((x) => x !== i) : [...C.on, i]).sort((a, b) => a - b); cue('select'); setDraw(); };
+window.hiitSetSave = () => { if (!C) return; const b = snap(), s = Q.cleanSet(C); if (!s.on) return; H().set = s; H().asked = Date.now(); for (const k of Object.keys(_rounds)) delete _rounds[k]; save(); window.closeSheet('hiit-set'); redraw(); window.refreshCurrentPage?.(); toast('Changed', { action: back(b) }); };
+
+/** For Today: the session due now, or done, once someone has begun. */
+export function hiitRowHTML() {
+  const h = clean(); roll(); const lately = h.logs.some((l) => l.lv && Date.now() - l.ts < 14 * 864e5); if (!lately || isOver()) return '';
+  const x = weekNow().find((y) => y.day === today()), s = x && sessionOf(h.currentWeek, x.d); if (!s?.moves.length || isDone(s.key)) return '';
+  return `<button class="ex-row" onclick="hiitDay(${h.currentWeek}, ${x.d})">${exThumbHTML({ ...EXERCISES[s.moves[0].id], id: s.moves[0].id })}<span class="ex-row-main"><span class="ex-row-name">HIIT, ${s.name.toLowerCase()}</span><span class="ex-row-sub">${factsOf(s)}</span></span>${icon('chevron-right')}</button>`;
+}
+/** What sessions asked of the muscles, for recovery. */
+export const hiitLoads = () => (Array.isArray(H()?.logs) ? H().logs : []).slice(0, 12).map((l) => ({ date: l?.date, sets: Q.setsOf(l) })).filter((x) => x.sets);
 const sorted = () => [...H().logs].sort((a, b) => b.date.localeCompare(a.date) || b.ts - a.ts);
 const last = () => { const d = dayWord(sorted()[0]?.date); return d ? `last ${/^(Today|Yesterday)$/.test(d) ? d.toLowerCase() : `on ${d}`}` : 'no date'; };
 
 function heroHTML(w, t) {
-  const h = H(), s = sessionOf(w, t), done = s && isDone(s.key), days = PROGRAM[w].days;
-  // Rested or done: the next one still to do, or one from earlier this week.
-  const left = days.map((d, i) => i).filter((i) => days[i] && !isDone(wk(w, i))), other = left.find((i) => i > t) ?? left.find((i) => i < t);
-  const show = s && !done ? s : null, pic = s ? photoOf(s) : null, start = NOW ? 'btn-secondary' : 'btn-fire';
+  // The very first is there whatever day it is. After that, today's; else the
+  // next one still to do, or one from earlier this week.
+  const h = H(), plan = weekNow(w), new_ = w === 0 && !Object.keys(h.doneOn).length, at = new_ ? plan[0] : plan.find((x) => x.day === t), s = at ? sessionOf(w, at.d) : null, done = s && isDone(s.key);
+  const left = plan.filter((x) => !isDone(wk(w, x.d))), other = left.find((x) => x.day > t) ?? left.find((x) => x.day < t), none = s && !s.moves.length;
+  const show = s && !done && !none ? s : null, pic = s && !none ? photoOf(s) : null, start = NOW ? 'btn-secondary' : 'btn-fire';
   const stat = (v, l) => `<div><b>${v}</b><span>${l}</span></div>`;
-  const alt = other == null ? '' : sessionOf(w, other);
+  const alt = other && !new_ && !none ? sessionOf(w, other.d) : null, late = other && other.day < t;
   const l = done ? h.logs.find((x) => x.date === localDateStr() && x.type === s.name) : null;
   return `<section class="card today-card${pic ? ' has-photo' : ''}"><div class="today-top">${pic ? photoLayer(exPhotoURL(pic, 0), pic.name) : ''}
-    <div class="today-id"><div class="today-when">${done ? '<span class="today-done">✓ Completed</span>' : `HIIT, ${DAYS[t]}`}</div><h1 class="hero-title">${s ? s.name : 'Rest day'}</h1></div></div>
-  <div class="today-body">${show ? `<div class="today-stats">${stat(minsOf(show), 'min')}${stat(show.moves.length, 'moves')}${stat(show.rounds, show.rounds === 1 ? 'round' : 'rounds')}</div>
-    <button class="btn ${start} btn-lg w100" onclick="hiitStart(${w}, ${t})">Start</button><div class="hiit-under"><button class="sec-link" onclick="hiitDay(${w}, ${t})">See the moves</button></div>`
-    : `<p class="dim today-note">${done ? `${l ? `${l.mins} min done. ` : ''}${alt ? '' : 'That was the last one this week.'}` : `Easy movement and sleep today.${alt ? '' : ' Every session this week is done.'}`}</p>
-    ${alt ? `<div class="today-alt"><p>${other > t ? `Next is ${alt.name} on ${DAYS[other]}.` : `${alt.name} from ${DAYS[other]} is still to do.`}</p><button class="btn btn-secondary" onclick="hiitDay(${w}, ${other})">${other > t ? 'Do it now' : 'Do it today'}</button></div>` : ''}`}</div></section>`;
+    <div class="today-id"><div class="today-when">${done ? '<span class="today-done">✓ Completed</span>' : new_ ? 'HIIT, your first session' : `HIIT, ${DAYS[t]}`}</div><h1 class="hero-title">${s ? s.name : 'Rest day'}</h1></div></div>
+  <div class="today-body">${show ? `<div class="today-stats">${stat(minsOf(show), 'min')}${stat(show.moves.length, 'moves')}${stat(show.rounds, show.rounds === 1 ? 'round' : 'rounds')}</div>${changedHTML(show)}
+    <button class="btn ${start} btn-lg w100" onclick="hiitStart(${w}, ${at.d})">Start</button><div class="hiit-under"><button class="sec-link" onclick="hiitDay(${w}, ${at.d})">See the moves</button></div>`
+    : `<p class="dim today-note">${none ? 'Everything here leans on what hurts, or is something you never want.' : done ? `${l ? `${l.mins} min done. ` : ''}${alt ? '' : 'That was the last one this week.'}` : `Easy movement and sleep today.${alt ? '' : ' Every session this week is done.'}`}</p>${none ? '<button class="btn btn-secondary btn-lg w100" onclick="bodyMapStretch()">Stretch instead</button>' : ''}
+    ${alt ? `<div class="today-alt"><p>${late ? `${alt.name} from ${DAYS[other.day]} is still to do.` : `Next is ${alt.name} on ${DAYS[other.day]}.`}</p><button class="btn btn-secondary" onclick="hiitDay(${w}, ${other.d})">${late ? 'Do it today' : 'Do it now'}</button></div>` : ''}`}</div></section>`;
 }
-function dayRow(w, i, now) {
-  const s = sessionOf(w, i), day = `<span class="hiit-dn${now ? ' is-now' : ''}">${DAYS[i].slice(0, 3)}</span>`;
+function dayRow(w, i, d, now) {
+  const s = d == null ? null : sessionOf(w, d), day = `<span class="hiit-dn${now ? ' is-now' : ''}">${DAYS[i].slice(0, 3)}</span>`;
   if (!s) return `<div class="hiit-day is-rest">${day}<span class="ex-row-main"><span class="ex-row-name">Rest</span></span></div>`;
   const done = isDone(s.key);
-  return `<button class="hiit-day" onclick="hiitDay(${w}, ${i})">${day}<span class="ex-row-main"><span class="ex-row-name">${s.name}</span><span class="ex-row-sub">${factsOf(s)}</span></span>${done ? `<span class="hiit-tick" role="img" aria-label="Done">✓</span>` : icon('chevron-right')}</button>`;
+  return `<button class="hiit-day" onclick="hiitDay(${w}, ${d})">${day}<span class="ex-row-main"><span class="ex-row-name">${s.name}</span><span class="ex-row-sub">${s.moves.length ? factsOf(s) : 'Nothing to do while it hurts'}</span></span>${done ? `<span class="hiit-tick" role="img" aria-label="Done">✓</span>` : icon('chevron-right')}</button>`;
 }
 
 // ── ONE DAY, AND WHICH WEEK ─────────────────────────────────────────────────
@@ -204,18 +205,18 @@ function dayBody() {
   const s = sessionOf(...D);
   return `<p class="dim hiit-lead">${minsOf(s)} minutes. Each move for its seconds, a short rest, and a minute between rounds.</p>
   <div class="pl-row"><span>Rounds</span>${step(s.rounds, 1, 8, 'hiitRounds', 'rounds')}</div>
-  ${s.out.length ? `<p class="dim fs13">Left out: ${s.out.map((m) => m.name.toLowerCase()).join(', ')}, which you never want.</p>` : ''}
-  <div class="ex-list">${s.moves.map((m) => exRowHTML({ id: m.id, name: m.name }, { right: `${m.work}s`, below: `rest ${m.rest}s` })).join('')}</div>`;
+  ${changedHTML(s)}
+  <div class="ex-list">${s.moves.map((m) => exRowHTML({ id: m.id, name: m.name }, { right: `${m.work}s`, below: m.rest ? `rest ${m.rest}s` : '' })).join('')}</div>`;
 }
 window.hiitDay = (w, d) => {
-  const s = sessionOf(w, d); if (!s) return; D = [w, d];
-  sheet({ id: 'hiit-day', title: `${s.name}, ${DAYS[d]}`, width: 560, body: dayBody(), onClose: () => { D = null; },
+  const s = sessionOf(w, d); if (!s?.moves.length) return; D = [w, d];
+  sheet({ id: 'hiit-day', title: s.name, width: 560, body: dayBody(), onClose: () => { D = null; },
     foot: `<button class="btn btn-fire btn-lg w100" onclick="hiitStart(${w}, ${d})">${isDone(s.key) ? 'Do it again' : 'Start'}</button>` });
 };
-const redrawBody = (id, html) => { const b = document.querySelector(`#${id} .modal-body`); if (b) { const f = document.activeElement?.getAttribute?.('aria-label'); b.innerHTML = html; if (f) b.querySelector(`[aria-label="${CSS.escape(f)}"]:not(:disabled)`)?.focus({ preventScroll: true }); } };
+const redrawBody = (id, html, at = '') => { const b = document.querySelector(`#${id} .modal-body`); if (b && at) { b.innerHTML = html; b.querySelector(at)?.focus({ preventScroll: true }); return; } if (b) { const f = document.activeElement?.getAttribute?.('aria-label'); b.innerHTML = html; if (f) b.querySelector(`[aria-label="${CSS.escape(f)}"]:not(:disabled)`)?.focus({ preventScroll: true }); } };
 window.hiitRounds = (by) => { if (!D) return; const s = sessionOf(...D); _rounds[s.key] = int(s.rounds + by, 1, 8); cue('select'); redrawBody('hiit-day', dayBody()); redraw(); };
-window.hiitWeeks = () => sheet({ id: 'hiit-weeks', title: 'Which week', body: `<p class="dim hiit-lead">It moves on by itself once you have done half of a week.</p><div>${PROGRAM.map((p, i) => { const on = H().currentWeek === i, l = p.days.filter(Boolean); return `<button class="pl-from" aria-pressed="${on}" onclick="hiitWeek(${i})"><span><b>Week ${i + 1}, ${p.theme}</b><small>${l.length} sessions: ${l.map((d) => d[0].toLowerCase()).join(', ')}</small></span>${on ? `<span class="hiit-on-wk">✓</span>` : ''}</button>`; }).join('')}</div>` });
-window.hiitWeek = (i) => { H().currentWeek = int(i, 0, 3); save(); cue('select'); window.closeSheet('hiit-weeks'); redraw(); };
+window.hiitWeeks = () => sheet({ id: 'hiit-weeks', title: 'Which week', body: `<p class="dim hiit-lead">It moves on by itself once you have done half of a week.</p><div>${PROGRAM.map((p, i) => { const on = H().currentWeek === i, l = weekNow(i).map((x) => p.days[x.d]); return `<button class="pl-from" aria-pressed="${on}" onclick="hiitWeek(${i})"><span><b>Week ${i + 1}, ${p.theme}</b><small>${l.length} sessions: ${l.map((d) => d[0].toLowerCase()).join(', ')}</small></span>${on ? `<span class="hiit-on-wk">✓</span>` : ''}</button>`; }).join('')}</div>` });
+window.hiitWeek = (i) => { H().currentWeek = int(i, 0, 3); H().over = false; save(); cue('select'); window.closeSheet('hiit-weeks'); redraw(); };
 
 // ── YOUR OWN ────────────────────────────────────────────────────────────────
 let B = null;       // the circuit being built
@@ -310,7 +311,7 @@ function readDraft() {
   let d = null; try { d = JSON.parse(localStorage.getItem(KEEP) || 'null'); } catch { /* nothing to go back to */ }
   const s = obj(d?.s), fin = (v) => Number.isFinite(v), moves = (Array.isArray(s.moves) ? s.moves : []).filter((m) => isId(m?.id)).slice(0, 20).map((m) => ({ id: m.id, name: cleanText(String(m.name ?? ''), 60) || EXERCISES[m.id].name, work: int(m.work, 10, 120, 40), rest: int(m.rest, 0, 120, 20) }));
   if (!moves.length || !fin(d.t0) || d.t0 > Date.now()) return null;
-  const c = { key: KEY_RE.test(s.key) ? s.key : null, name: cleanText(String(s.name ?? ''), 40) || 'HIIT', moves, gap: int(s.gap, 0, 300, GAP), rounds: int(s.rounds, 1, 10, 1), out: [] };
+  const c = { key: KEY_RE.test(s.key) ? s.key : null, name: cleanText(String(s.name ?? ''), 40) || 'HIIT', moves, gap: int(s.gap, 0, 300, GAP), ...([1, 2, 3].includes(s.lv) ? { lv: s.lv } : {}), rounds: int(s.rounds, 1, 10, 1), out: [] };
   const P = phasesOf(c), r = { s: c, P, total: totalOf(P), t0: d.t0, pausedAt: fin(d.pausedAt) ? d.pausedAt : null, pausedMs: num(d.pausedMs, 0, 1e12), skipped: num(d.skipped, 0, 36000), skips: (Array.isArray(d.skips) ? d.skips : []).filter((n) => Number.isInteger(n) && n >= 0 && n < P.length), idx: -1, beeped: {} };
   if (Date.now() - r.t0 > 24 * 3600e3) return null;
   // It would have ended long ago: nobody can say it was done, so it waits,
@@ -331,7 +332,7 @@ async function begin(s) {
   const P = phasesOf(s); NOW = { s, P, total: totalOf(P), t0: Date.now(), pausedAt: null, pausedMs: 0, skipped: 0, skips: [], idx: -1, beeped: {} };
   OVER = null; cue('start'); keep(); show();
 }
-window.hiitStart = (w, d) => { const s = sessionOf(w, d); if (s) begin(s); };
+window.hiitStart = (w, d) => { const s = sessionOf(w, d); if (s?.moves.length) begin(s); };
 window.hiitAway = async () => { if (!NOW || !await sure('Throw this session away? Nothing from it is kept.', 'Throw away')) return; NOW = null; keep(); redraw(); };
 window.hiitOn = () => { if (!NOW) return; if (document.body.classList.contains('session-on')) { toast('Finish your workout first'); return; } if (NOW.pausedAt != null) resume(); show(); };
 function resume() { NOW.pausedMs += Date.now() - NOW.pausedAt; NOW.pausedAt = null; acquireWakeLock(); keep(); }
@@ -399,7 +400,8 @@ function finish(all) {
   const r = NOW, d = did(r), h = H(); clearQueue(); clearInterval(_iv); releaseWakeLock();
   if (!d.n) { NOW = null; keep(); hush(); shut(); toast('Every move was skipped, so nothing was saved'); return; }
   const mins = Math.max(1, Math.round(d.sec / 60)), ended = Math.min(Date.now(), r.t0 + r.pausedMs + r.total * 1000), date = localDateStr(new Date(ended));
-  const log = { date, type: r.s.name, mins, cals: Math.round(mins * 8.5), weight: null, notes: '', energy: 0, effort: 0, ts: stamp(), moves: d.ids }, k = r.s.key, tick_ = k && d.n * 2 >= d.of, before = was(k);
+  const log = { date, type: r.s.name, mins, cals: Math.round(mins * 8.5), weight: null, notes: '', energy: 0, effort: 0, ts: stamp(), moves: d.ids, n: d.n, ...(r.s.lv ? { lv: r.s.lv } : {}) }, k = r.s.key, tick_ = k && d.n * 2 >= d.of, before = was(k);
+  if (k && !h.set) h.set = setNow(); if (k && !h.since) h.since = r.t0;
   h.logs = [log, ...h.logs]; h.totalMins += mins; if (tick_) { h.completedWorkouts[k] = true; h.doneOn[k] = date; }
   const ok = save(); OVER = { ts: log.ts, before, k, r };
   if (ok) { NOW = null; keep(); } else { put(before, k); NOW.pausedAt ??= Math.min(Date.now(), ended - 1000); keep(); }

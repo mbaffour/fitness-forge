@@ -20,6 +20,8 @@ import { hurtTodayHTML, hurtWords } from './hurts.js';
 import { coachTodayHTML } from './coach.js';
 import { gamesRowHTML } from './games.js';
 import { reviewNudgeHTML } from './review.js';
+import { challengeRowHTML } from './challenges.js';
+import { hiitRowHTML } from './hiit.js';
 import { cue } from './feedback.js';
 
 // ── HELPERS ──
@@ -130,7 +132,7 @@ export function renderDashboard() {
 <div class="dash">
   <div class="dash-main">
     ${back ? backHTML(day.next || program.ended ? '' : `Your plan waited at week ${state.currentWeek}.`) : `${easy}${day.next ? '' : planNoteHTML()}`}${_todayCardHTML(day)}
-    ${hurtTodayHTML()}${asks ? '' : coach}
+    ${hurtTodayHTML()}${asks ? '' : coach}${back ? '' : _smallHTML()}
     ${p500DashCardHTML()}
     ${day.open ? '' : _recoveryCardHTML(!!day.did)}
   </div>
@@ -154,6 +156,8 @@ function _day() {
   const did = main ? { log: main } : planned ? null : acts[0] ? { act: acts[0] } : hiit[0] ? { hiit: hiit[0] } : lifts[0] ? { log: lifts[0] } : null;
   return { next, t, planned, rest: !!next && !up && !did, open: planned && !did, did, lifts: lifts.filter((l) => l !== did?.log), acts: acts.filter((x) => x !== did?.act), hiit: hiit.filter((h) => h !== did?.hiit) };
 }
+// What someone does beside their plan: today's part of a challenge, and HIIT.
+function _smallHTML() { const l = challengeRowHTML() + hiitRowHTML(); return l ? `<section class="card list-card" id="today-small"><h2>On the side</h2>${l}</section>` : ''; }
 // What else was done today, under what heads it.
 function _alsoHTML({ did, lifts, acts, hiit }) {
   const rows = [...lifts.map((l) => logRowHTML(l)), ...acts.map(activityRowHTML), ...hiit.map((h) => `<button class="ex-row" onclick="navigate('hiit')"><span class="ex-thumb log-ic">⚡</span><span class="ex-row-main"><span class="ex-row-name">${esc(h.type || 'HIIT')}</span></span><span class="ex-row-n">${Math.round(Number(h.mins) || 0)} min</span></button>`)];
@@ -506,7 +510,7 @@ const BACKUP_KEYS = [
   'onboarded', 'profile', 'program', 'currentPhase', 'currentWeek',
   'workoutLog', 'sessions', 'cardioLog', 'nutritionLog', 'bodyLog', 'sleepLog',
   'activityLog', 'achievements', 'prs', 'customExercises', 'streak', 'settings',
-  'gymProfiles', 'activeGymId', 'goalProgram', 'heldProgram', 'challenge', 'bodyMapTray',
+  'gymProfiles', 'activeGymId', 'goalProgram', 'heldProgram', 'challenge', 'challengesPast', 'bodyMapTray',
   'bodyMapSel', 'metricDefs', 'metricLog', 'gamify', 'p500',
   // These four were missing — the list said 'fasting', a key the app never
   // writes — so restoring a backup silently dropped the whole fasting history,

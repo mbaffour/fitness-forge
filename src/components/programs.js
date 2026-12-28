@@ -7,19 +7,20 @@
 
 import { state, save, getOwnedItems, formatWeight, localDateStr } from '../store.js';
 import { EXERCISES, EQUIP_ITEMS, goalsOf } from '../data/exercises.js';
-import { PROGRAMS, PROGRAM_CATEGORIES, getProgram, CHALLENGES, getChallenge } from '../data/programs.js';
+import { PROGRAMS, PROGRAM_CATEGORIES, getProgram } from '../data/programs.js';
 import { toast, pageHeader, sheet, icon, photoLayer } from './ui.js';
 import { cue } from './feedback.js';
 import { exThumbHTML, exPhotoURL } from './modal.js';
 import { programProgress as progress, sessionKey, requiredItems, prescribedSession } from './program-tools.js';
 import { plannedWorkload } from './program-visuals.js';
-import { exListHTML, exRowHTML, sessionStatsHTML, fitToday, fitNoteHTML, forLogger, perHand } from './session-view.js';
+import { exListHTML, sessionStatsHTML, fitToday, fitNoteHTML, forLogger, perHand } from './session-view.js';
 import { estMinutes } from '../engine/session-fit.js';
 import { programSuggestion, programProfile } from './program-coach.js';
 import { WEEK, runDay, runDays } from '../engine/week-plan.js';
 import { breakNow } from '../engine/checkin.js';
 import { liftTrends } from '../engine/lifts.js';
 import { dayChipsHTML } from './pages.js';
+import { challengesHTML } from './challenges.js';
 
 let _tab = 'programs';        // programs | challenges
 let _cats = new Set();        // categories, any number; none is all
@@ -145,49 +146,6 @@ function programLoad(e, prog = null) {
   if (sug.weight == null) return '';
   const ex = EXERCISES[e.id];
   return `${formatWeight(sug.weight)}${perHand(ex) ? '/hand' : ''}`;
-}
-
-// Best set you have actually logged for a movement — reps, or seconds for a
-// timed hold. Used to anchor a challenge ramp to your real capacity.
-function personalBest(exId, unit) {
-  if (!exId) return null;
-  const timed = unit === 'seconds';
-  let best = 0;
-  for (const sess of state.sessions || []) {
-    for (const e of sess.exercises || []) {
-      if (e.exId !== exId) continue;
-      for (const set of e.sets || []) {
-        if (!set.completed || set.warmup) continue;
-        const v = timed ? (set.seconds || 0) : (set.reps || 0);
-        if (v > best) best = v;
-      }
-    }
-  }
-  return best || null;
-}
-
-// The authored ramp is one fixed curve for everyone: day 1 of the 30-day
-// push-up asks 11 reps whether you can do 5 or 40 — impossible for one person
-// and trivial for weeks for the other. Scale the author's curve to the person.
-//
-// Anchor on the FINISH, not day 1. The authored curves grow ~5x over 30 days;
-// scaling by day 1 keeps that multiple, which sent someone already doing 40
-// push-ups to a 134-rep set. Aiming the last day at ~2.2x your current best
-// gives a hard but real finish, and day 1 falls out around half of what you
-// can do today. With no history the authored numbers stand, and the card says so.
-const CHALLENGE_END_MULTIPLE = 2.2;
-
-function challengeScale(c) {
-  const best = personalBest(c.exId, c.unit);
-  if (!best) return 1;
-  const designedEnd = c.target(c.days - 1) || 1;
-  const k = (best * CHALLENGE_END_MULTIPLE) / designedEnd;
-  return Math.min(3, Math.max(0.4, k));   // one freak set must not warp the ramp
-}
-
-function challengeTarget(c, dayIdx, scale) {
-  const k = scale ?? challengeScale(c);
-  return Math.max(1, Math.round(c.target(dayIdx) * k));
 }
 
 // ── FOR YOU ─────────────────────────────────────────────────────────────────
@@ -334,69 +292,6 @@ function redrawSheet() {
 window.programAt = (i, on) => { if (_view) { if (on) _view.at = i; else if (_view.at === i) _view.at = null; } };
 window.programViewWeek = (week) => { if (!_view) return; _view.week = week; cue('select'); redrawSheet(); };
 window.programMine = (id) => { window.closeSheet('program'); if (getProgram(id)?.own) window.planEdit(id); else window.planFrom(id); };
-
-// ── CHALLENGES ───────────────────────────────────────────────────────────────
-// state.challenge = { id, startedAt, done: [dayIndex, …], last: 'YYYY-MM-DD' }
-// `last` is the day the newest one was marked; older saves have none.
-const activeChallenge = () => state.challenge || null;
-const doneDays = (ac, c) => (Array.isArray(ac.done) ? ac.done : []).filter((x) => Number.isInteger(x) && x >= 0 && x < c.days);
-const amount = (n, unit) => (unit === 'days moved' ? 'some movement' : unit === 'session' ? `${n} session${n === 1 ? '' : 's'}` : unit === 'reps' && n === 1 ? '1 rep' : `${n} ${unit}`);
-const rampText = (c) => { const k = challengeScale(c), a = challengeTarget(c, 0, k), z = challengeTarget(c, c.days - 1, k); return a === z ? `${amount(a, c.unit)} ${c.unit === 'days moved' ? 'every' : 'a'} day` : `${a} to ${amount(z, c.unit)}`; };
-function challengeNowHTML() {
-  const ac = activeChallenge(), c = ac && getChallenge(ac.id); if (!c) return '';
-  const done = doneDays(ac, c), n = done.length, over = n >= c.days, k = challengeScale(c), today = ac.last === localDateStr() && n > 0;
-  const dots = c.days <= 31 ? `<div class="ch-dots" role="img" aria-label="${n} of ${c.days} days done">${Array.from({ length: c.days }, (_, i) => `<i class="${done.includes(i) ? 'is-done' : i === n && !over ? 'is-now' : ''}"></i>`).join('')}</div>` : barHTML(Math.round((n / c.days) * 100), 'Challenge completion');
-  const head = `<div class="pg-now-top"><div><h2>${c.name}</h2><p>${over ? `All ${c.days} days done` : `${n} of ${c.days} days done`}</p></div><button class="btn btn-secondary btn-sm" onclick="challengeOpen('${c.id}')">Details</button></div>`;
-  if (over) return `<section class="card pg-now">${head}${dots}<p class="pg-say">You finished it, and earned “${c.reward}”.</p><button class="btn btn-fire btn-lg w100" onclick="challengeQuit(true)">Done</button></section>`;
-  return `<section class="card pg-now">${head}
-    <p class="ch-target"><b>${c.unit === 'days moved' ? 'Move' : `${challengeTarget(c, n, k)}<small>${c.unit}</small>`}</b><span>${today ? 'Tomorrow' : 'Today'}, day ${n + 1}</span></p>
-    ${today ? `<p class="ch-done"><span class="pg-tick">✓</span> Done for today</p><div class="ch-acts"><button class="sec-link" onclick="challengeUndo()">Not done after all</button><button class="sec-link" onclick="challengeTick()">Do day ${n + 1} now</button></div>` : '<button class="btn btn-fire btn-lg w100" onclick="challengeTick()">Mark today done</button>'}
-    ${dots}</section>`;
-}
-function challengesHTML() {
-  const now = challengeNowHTML(), ac = activeChallenge();
-  return `${now || '<p class="page-sub ch-lead">One small thing every day, a little more each time.</p>'}
-  ${now ? '<h2 class="sec-head">All challenges</h2>' : ''}<section class="card list-card">${CHALLENGES.map((c) => `<button class="log-row" onclick="challengeOpen('${c.id}')">${c.exId && EXERCISES[c.exId] ? thumb(c.exId) : `<span class="ex-thumb log-ic">${c.icon}</span>`}<span class="ex-row-main"><span class="ex-row-name">${c.name}</span><span class="ex-row-sub">${c.days} days, ${rampText(c)}</span></span>${ac?.id === c.id ? '<span class="tag">Yours now</span>' : icon('chevron-right')}</button>`).join('')}</section>`;
-}
-window.challengeOpen = (id) => {
-  const c = getChallenge(id); if (!c) return;
-  const on = activeChallenge()?.id === id, best = personalBest(c.exId, c.unit), k = challengeScale(c), ex = c.exId && EXERCISES[c.exId];
-  const marks = [...new Set([0, Math.round(c.days / 3) - 1, Math.round((c.days * 2) / 3) - 1, c.days - 1])], flat = challengeTarget(c, 0, k) === challengeTarget(c, c.days - 1, k);
-  sheet({ id: 'challenge', title: c.name, width: 520, body: `<p class="pg-lead">${c.blurb}</p>
-    <h3 class="brief-h">${flat ? `Every day for ${c.days} days` : `Over ${c.days} days`}</h3>${flat ? `<p class="pg-say">${rampText(c)[0].toUpperCase() + rampText(c).slice(1)}.</p>` : `<ul class="pg-miles">${marks.map((i) => `<li><span>Day ${i + 1}</span>${amount(challengeTarget(c, i, k), c.unit)}</li>`).join('')}</ul>`}
-    ${ex ? `<p class="dim fs14">${best ? `Built from your best set so far, ${amount(best, c.unit)}.` : `Log ${ex.name} once and the numbers fit themselves to what you can do.`} Split it into as many sets as you like.</p><div class="ex-list">${exRowHTML({ id: c.exId, name: ex.name }, { right: 'How to' })}</div>` : ''}
-    <p class="dim fs14 ch-earn">Finishing earns “${c.reward}”.</p>${on ? '<button class="quiet-danger" onclick="challengeQuit()">Stop this challenge</button>' : ''}`,
-    foot: on ? '' : `<button class="btn btn-fire btn-lg w100" onclick="challengeStart('${c.id}')">Start ${c.days} days</button>` });
-};
-const swapBack = (key, was) => ({ label: 'Undo', fn: () => { state[key] = was; save(); rerender(); } });
-window.challengeStart = (id) => {
-  const c = getChallenge(id), was = state.challenge;
-  if (!c) return;
-  window.closeSheet('challenge');
-  state.challenge = { id, startedAt: Date.now(), done: [] };
-  save(); cue('start'); rerender(); window.scrollTo(0, 0);
-  const old = was && getChallenge(was.id);
-  toast(`${c.name} started${old ? `, ${old.name} stopped` : ''}`, old ? { action: swapBack('challenge', was) } : {});
-};
-window.challengeQuit = (finished = false) => {
-  const was = state.challenge; if (!was) return;
-  window.closeSheet('challenge'); state.challenge = null; save(); rerender();
-  toast(finished ? 'Pick another one' : 'Challenge stopped', { action: swapBack('challenge', was) });
-};
-window.challengeTick = () => {
-  const ac = activeChallenge(), c = ac && getChallenge(ac.id);
-  if (!c) return;
-  const done = doneDays(ac, c); if (done.length >= c.days) return;
-  const i = done.length;
-  ac.done = Array.from({ length: i + 1 }, (_, k) => k); ac.last = localDateStr();
-  const over = ac.done.length >= c.days;
-  save(); rerender(); cue(over ? 'achievement' : 'milestone');
-  document.querySelectorAll('.ch-dots i')[i]?.classList.add('just-done');
-};
-window.challengeUndo = () => {
-  const ac = activeChallenge(), c = ac && getChallenge(ac.id); if (!c) return;
-  ac.done = doneDays(ac, c).slice(0, -1); delete ac.last; save(); cue('select'); rerender();
-};
 
 // ── HANDLERS ─────────────────────────────────────────────────────────────────
 window.programStart = (id) => {
