@@ -40,9 +40,9 @@ const fine = async (p, w, orange = 1) => { const r = await p.evaluate(() => { co
 // ── challenges ──
 {
   const p = await open(st({ challenge: null })); await go(p, 'programs'); await tap(p, '.pg-tabs .seg-btn:nth-child(2)'); await fine(p, 'challenges'); ok(await n(p, '#page-programs .log-row') === 18, 'eighteen'); await tap(p, '#page-programs .log-row'); await fine(p, 'a challenge'); await tap(p, '#challenge .btn-fire', 450);
-  await fine(p, 'a challenge running'); await tap(p, '.pg-now .btn-fire'); let s = await S(p); ok(s.challenge.done.length === 1 && s.challenge.last === '2026-12-24', 'day one'); ok(/Done for today/.test(await txt(p, '.pg-now')) && !(await n(p, '.pg-now .btn-fire')), 'once a day'); await tap(p, '.ch-acts .sec-link'); ok((await S(p)).challenge.done.length === 0, 'taken back'); await tap(p, '.pg-now .btn-fire');
+  await fine(p, 'a challenge running'); const all = async () => { await tap(p, '.pg-now .btn-fire', 400); await tap(p, '#ch-do .ch-acts .sec-link', 450); }; await all(); let s = await S(p); ok(s.challenge.log.length === 1 && s.challenge.log[0].d === '2026-12-24', 'day one'); ok(/Done for today/.test(await txt(p, '.pg-now')) && !(await n(p, '.pg-now .btn-fire')), 'once a day'); await tap(p, '.pg-now .ch-acts .sec-link'); ok((await S(p)).challenge.log.length === 0, 'taken back'); await all();
   await p.clock.setFixedTime(new Date(NOW + D)); await p.reload(); await wait(p, 700); await go(p, 'programs'); await tap(p, '.pg-tabs .seg-btn:nth-child(2)'); ok(/Today, day 2/.test(await txt(p, '.pg-now')), 'the next day');
-  await tap(p, '.pg-now .btn-secondary'); await tap(p, '#challenge .quiet-danger', 450); ok((await S(p)).challenge === null, 'stopped'); await undo(p); ok((await S(p)).challenge?.done.length === 1, 'undo'); await clean(p, 'challenges');
+  await tap(p, '.pg-now .btn-secondary'); await tap(p, '#challenge .quiet-danger', 450); ok((await S(p)).challenge === null, 'stopped'); await undo(p); ok((await S(p)).challenge?.log.length === 1, 'undo'); await clean(p, 'challenges');
   const q = await open(st({ challenge: { id: 'pushup_30', startedAt: NOW, done: [0, 1, 2] } })); await go(q, 'programs'); await q.evaluate(() => programsTab('challenges')); ok(await n(q, '.pg-now .btn-fire') <= 1, 'an older save still opens'); await clean(q, 'older challenge');
 }
 // ── schedule ──
