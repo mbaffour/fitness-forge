@@ -1,0 +1,35 @@
+// node tools/test-working.mjs — is it working? src/engine/working.js
+import { liftSignal, weightSignal, runSignal, daysSignal, answers, inTheWay } from '../src/engine/working.js';
+let n = 0, bad = 0; const ok = (c, m) => { n++; if (!c) { bad++; console.log('FAIL', m); } }, is = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m}: ${JSON.stringify(a)}`);
+const D = 864e5, NOW = 1.8e12;
+is(liftSignal([]), null, 'no lifts'); is(liftSignal([{ by: 'load', pct: 4 }, { by: 'load', pct: 0 }, { by: 'reps', diff: -2 }]), { n: 3, up: 1, down: 1 }, 'up, level, down');
+const line = (from, to, days, every = 3) => { const l = []; for (let d = days; d >= 0; d -= every) l.push({ x: NOW - d * D, y: from + (to - from) * (1 - d / days) }); return l; };
+is(weightSignal(line(180, 170, 6), { now: NOW }), null, 'six days say nothing'); is(weightSignal(line(180, 170, 84).map((p) => ({ ...p, x: p.x - 40 * D })), { now: NOW }), null, 'nor weigh-ins of long ago'); is(weightSignal([], { now: NOW }), null, 'none');
+const w = weightSignal(line(180, 170, 84), { now: NOW }); ok(Math.abs(w.change + 10) < 0.01 && w.weekly < -0.4 && w.weekly > -0.6, `ten pounds in twelve weeks: ${JSON.stringify(w)}`);
+ok(Math.abs(weightSignal([...line(180, 170, 84), ...[]].concat([]), { from: NOW - 42 * D, now: NOW }).change + 5) < 0.4, 'only the time asked for');
+const runs = (f, k = 24) => Array.from({ length: k }, (_, i) => ({ t: NOW - (1 + i * 3.5) * D, ...f(i, k) }));
+let r = runSignal(runs((i) => ({ distM: 5000, sec: 1500 + i * 8 })), { now: NOW }); ok(r.better.includes('pace') && !r.better.includes('week') && r.pace.now < r.pace.was, `faster: ${r.better}`);
+r = runSignal(runs((i, k) => ({ distM: 3000 + (k - i) * 200, sec: (3000 + (k - i) * 200) * 0.36 })), { now: NOW }); ok(r.better.includes('week') && r.better.includes('long') && !r.better.includes('pace'), `further, at the same pace: ${r.better}`);
+r = runSignal(runs(() => ({ distM: 5000, sec: 1500 })), { now: NOW }); is(r.better, [], 'the same all along'); is(runSignal(runs(() => ({ distM: 5000, sec: 1500 }), 3), { now: NOW }), null, 'three runs'); is(runSignal(runs(() => ({ distM: 0, sec: 1500 })), { now: NOW }), null, 'no distance');
+// A long slow run among short ones is not a slower runner.
+r = runSignal(runs((i) => (i % 3 === 0 ? { distM: 12000, sec: 12000 * 0.42 } : { distM: 5000, sec: 5000 * (0.32 + i * 0.001) })), { now: NOW }); ok(r.pace.distM === 5000 && r.better.includes('pace'), 'like is compared with like');
+is(daysSignal([0, 0, 1, 2, 3, 4], 3), { weeks: 3, hit: 2, avg: 3, goal: 3 }, 'counted from the first whole one'); is(daysSignal([0, 2, 3], 3), { weeks: 2, hit: 1, avg: 2.5, goal: 3 }, 'or from the first'); is(daysSignal([0, 0], 3), null, 'none');
+const W = (change, o = {}) => ({ was: 180, now: 180 + change, change, pct: change / 1.8, days: 84, weekly: change / 1.8 / 12, ...o }), days = { weeks: 12, hit: 10, avg: 3, goal: 3 }, flat = { n: 4, up: 0, down: 0 }, up = { n: 4, up: 4, down: 0 };
+const ask = (goals, o) => answers({ goals, weeks: 13, lifts: flat, weight: null, waist: null, run: null, days, care: null, ...o }).map((a) => `${a.answer}:${a.why}`).join(' ');
+for (const [goals, o, want] of [
+  [['lose_fat'], { weight: W(-11) }, 'yes:weight'], [['lose_fat'], {}, 'ask:weigh'], [['lose_fat'], { waist: -1 }, 'yes:waist'], [['lose_fat'], { weight: W(-11, { weekly: -1.6 }) }, 'partly:fast'], [['lose_fat'], { weight: W(-11, { weekly: 0 }) }, 'partly:stalled'],
+  [['lose_fat'], { weight: W(-11), lifts: { n: 4, up: 0, down: 3 } }, 'partly:lifts'], [['lose_fat'], { weight: W(0.5) }, 'no:level'], [['lose_fat'], { weight: W(4) }, 'no:gaining'], [['lose_fat'], { weight: W(-0.5), weeks: 3 }, 'early:weeks'], [['lose_fat'], { weeks: 2, weighed: 5 }, 'early:weeks'], [['lose_fat'], { weeks: 2, weight: W(-5) }, 'early:weeks'], [['lose_fat'], { weight: W(0), waist: -1 }, 'yes:waist'],
+  [['lose_fat'], { weight: W(-11), care: 'light' }, 'yes:days'], [['lose_fat'], { weight: W(-11), care: 'young', days: { weeks: 12, hit: 0, avg: 0.5, goal: 3 } }, 'no:days'],
+  [['build_muscle'], { lifts: up }, 'yes:lifts'], [['build_muscle'], { lifts: up, weight: W(-9) }, 'partly:losing'], [['build_muscle'], {}, 'no:lifts'], [['build_muscle'], { lifts: { n: 8, up: 2, down: 1 } }, 'partly:lifts'], [['build_muscle'], { lifts: null }, 'ask:lifts'], [['get_stronger'], { lifts: up, weeks: 2 }, 'early:weeks'], [['get_stronger'], { lifts: up, weight: W(-9) }, 'yes:lifts'],
+  [['lose_fat', 'build_muscle'], { weight: W(-9) }, 'yes:weight partly:holding'], [['lose_fat', 'build_muscle'], { weight: W(-9), lifts: up }, 'yes:weight yes:lifts'],
+  [['general_fitness'], {}, 'yes:days'], [['general_fitness'], { lifts: up }, 'yes:better'], [['general_fitness'], { days: { weeks: 12, hit: 1, avg: 1.5, goal: 3 } }, 'partly:days'], [['general_fitness'], { run: { better: ['pace'] }, days: { weeks: 12, hit: 1, avg: 2.8, goal: 4 } }, 'yes:better'], [['general_fitness'], { days: null }, 'ask:either'],
+  [['athletic'], { lifts: up }, 'yes:both'], [['athletic'], { lifts: up, run: { better: [] } }, 'partly:both'], [['athletic'], { run: { better: ['pace'] }, lifts: null }, 'yes:both'], [['athletic'], {}, 'no:both'], [['athletic'], { lifts: null }, 'ask:either'],
+]) is(ask(goals, o), want, `${goals} ${JSON.stringify(o)}`);
+const way = (goals, o, x) => inTheWay(answers({ goals, weeks: 13, lifts: flat, weight: null, waist: null, run: null, days, care: null, ...o }), { days, ...x });
+for (const [a, want] of [[[['build_muscle'], { lifts: up }], null], [[['build_muscle'], {}, { stuck: 'x' }], 'stuck'], [[['build_muscle'], {}, { short: ['chest'], stuck: 'x' }], 'sets'], [[['build_muscle'], {}, { sleep: 5.8, short: ['chest'] }], 'sleep'], [[['build_muscle'], {}, { sleep: 5.8, days: { weeks: 12, hit: 0, avg: 1, goal: 3 } }], 'days'],
+  [[['lose_fat'], {}], 'weigh'], [[['lose_fat'], { weight: W(0) }], 'food'], [[['lose_fat'], { weight: W(-11, { weekly: -1.6 }) }], 'fast'], [[['build_muscle'], { lifts: up, weight: W(-9) }], 'eat'], [[['lose_fat', 'build_muscle'], { weight: W(-9) }, { stuck: 'x', short: ['chest'] }], null], [[['build_muscle'], { weeks: 1 }, { stuck: 'x' }], null]]) is(way(...a), want, `in the way ${JSON.stringify(a)}`);
+// Whatever is missing, there is always an answer that can be shown.
+const goals = ['build_muscle', 'lose_fat', 'get_stronger', 'general_fitness', 'athletic'];
+for (const weeks of [0, 2.9, 5, 60]) for (const lifts of [null, flat, up, { n: 1, up: 0, down: 1 }]) for (const weight of [null, W(-11), W(0), W(6)]) for (const waist of [null, -1, 1]) for (const run of [null, { better: [] }, { better: ['pace'] }]) for (const d of [null, days]) for (const care of [null, 'young', 'light']) for (const a of answers({ goals, weeks, lifts, weight, waist, run, days: d, care })) {
+  ok(['yes', 'partly', 'no', 'early', 'ask'].includes(a.answer) && a.why, `${JSON.stringify(a)}`); if (care && a.goal === 'lose_fat') ok(['days', 'better', 'weeks', 'either'].includes(a.why), 'nothing about losing weight'); }
+console.log(`working: ${n - bad}/${n}`); process.exit(bad ? 1 : 0);

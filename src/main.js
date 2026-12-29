@@ -176,7 +176,7 @@ const PAGE_META = {
   coach:        { label: 'Coach',        icon: '🎯' },
   myplans:      { label: 'My plans',     icon: '✎' },
   analytics:    { label: 'Analytics',    icon: '◎' },
-  progress:     { label: 'Progress',     icon: '↑' },
+  progress:     { label: 'Overview',     icon: '↑' },
   settings:     { label: 'Settings',     icon: '⚙' },
 };
 
@@ -184,8 +184,8 @@ const PAGE_META = {
 // sub-tabs at the top of the content, and the hubs drive the mobile tab bar.
 const HUBS = [
   { id: 'today',    label: 'Today',    icon: 'house', pages: ['dashboard'] },
-  // Train and Log have too many pages for tabs: on a phone most were off-screen.
-  // A page of their own (train.js, log.js) lists them all, and the sidebar groups them.
+  // Train, Log and Progress have too many pages for tabs: on a phone some were off-screen.
+  // Their first page (train.js, log.js, progress.js) lists them, and the sidebar groups them.
   { id: 'train',    label: 'Train',    icon: 'dumbbell', groups: [
       { label: '', pages: ['train','workout'] },
       { label: 'Something else', pages: ['bodymap','overload','run','hiit','calisthenics','stations','games'] },
@@ -195,7 +195,9 @@ const HUBS = [
   { id: 'log',      label: 'Log',      icon: 'clipboard-list', groups: [
       { label: '', pages: ['log','history','past','nutrition','body','sleep','fasting'] },
     ] },
-  { id: 'progress', label: 'Progress', icon: 'trending-up', pages: ['progress','analytics','review','share','achievements'] },
+  { id: 'progress', label: 'Progress', icon: 'trending-up', groups: [
+      { label: '', pages: ['progress','analytics','review','share','achievements'] },
+    ] },
   { id: 'profile',  label: 'Profile',  icon: 'settings', pages: ['settings'] },
 ];
 

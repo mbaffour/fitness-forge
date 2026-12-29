@@ -67,10 +67,10 @@ export function liftTrends(sessions, { now = Date.now(), from = 0 } = {}) {
   const out = [];
   for (const [id, log] of liftLog(sessions)) {
     const ex = EXERCISES[id]; if (!ex || isStretch({ id, ...ex })) continue;
-    const by = measureOf(id, log), every = log.filter((x) => x[by] > 0 && x.t <= now).map((x) => ({ t: x.t, v: x[by] })), points = every.filter((p) => p.t >= from);
+    const by = measureOf(id, log), every = log.filter((x) => x[by] > 0 && x.t <= now).map((x) => ({ t: x.t, v: x[by], ...(by === 'load' ? { set: x.set } : {}) })), points = every.filter((p) => p.t >= from);
     if (points.length < 2) continue;
     const k = Math.min(3, Math.floor(points.length / 2)), is = top(points.slice(0, k)), was = top(points.slice(-k));
-    out.push({ id, by, times: points.length, last: points[0].t, points, now: is, was, diff: is - was, pct: was > 0 ? Math.round((is / was - 1) * 100) : 0, stuck: stuckFor(every, now) });
+    out.push({ id, by, times: points.length, last: points[0].t, points, now: is, was, diff: is - was, pct: was > 0 ? Math.round((is / was - 1) * 100) : 0, stuck: stuckFor(every, now), nowSet: points.slice(0, k).find((p) => p.v === is).set, wasSet: points.slice(-k).find((p) => p.v === was).set });
   }
   return out.sort((a, b) => b.times - a.times || b.last - a.last || a.id.localeCompare(b.id));
 }

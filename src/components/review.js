@@ -12,6 +12,10 @@ import { openPicture, drawFacts, factsHeight, setText } from './photo-share.js';
 import { icon, pageHeader } from './ui.js';
 import { EXERCISES } from '../data/exercises.js';
 import { cue } from './feedback.js';
+import { pastList } from '../engine/past.js';
+import { activityRowHTML } from './past.js';
+import { weightSummary, seriesFor } from './body-stats.js';
+import { spanWord } from './ui.js';
 
 const data = () => ({ sessions: state.sessions, workoutLog: state.workoutLog, cardioLog: state.cardioLog, activityLog: state.activityLog, hiit: state.hiitState?.logs });
 let _id = null;
@@ -19,6 +23,26 @@ const day = (k) => new Date(`${k}T12:00:00`).toLocaleDateString('en-US', { month
 const hours = (m) => (m >= 120 ? [(m / 60).toFixed(m < 600 ? 1 : 0).replace(/\.0$/, ''), 'hours'] : [String(m), 'min']);
 const dist = (mi) => { const v = toDisplayDist(mi); return (v >= 100 ? Math.round(v) : Math.round(v * 10) / 10).toLocaleString(); };
 const setOf = (l) => setText({ id: l.id, ...EXERCISES[l.id] }, l.set);
+
+// The days between, beside the ones before: what was not training. Weight is
+// the smoothed trend, so one heavy morning is not the month.
+function alsoHTML(r) {
+  const at = (k) => Date.parse(`${k}T00:00`), f1 = (v) => (+v.toFixed(1)).toLocaleString('en-US'), [a, b, c, d] = [r.period.from, r.end, r.before.from, r.before.to].map(at), rows = [];
+  const row = (page, name, sub, val, ch = '') => rows.push(`<button class="log-row" onclick="navigate('${page}')"><span class="ex-row-main"><span class="ex-row-name">${name}</span><span class="ex-row-sub">${sub}</span></span><span class="ex-row-n lt-n">${val}<span>${ch}</span></span></button>`);
+  const w = weightSummary().trend, inside = w.filter((p) => p.x >= a && p.x < b), first = w.filter((p) => p.x < a && p.x >= a - 14 * 864e5).at(-1) || inside[0], last = inside.at(-1);
+  if (last && last !== first && last.x - first.x >= 7 * 864e5) { const x = last.y - first.y; row('body', 'Weight', `From ${f1(first.y)}`, `${f1(last.y)} ${weightUnitLabel()}`, Math.abs(x) < 0.05 ? 'level' : `${x > 0 ? '+' : '−'}${f1(Math.abs(x))}`); }
+  const mean = (key, from, to, min) => { const l = (seriesFor(key)?.points || []).filter((p) => p.x >= from && p.x < to); return l.length >= min ? { n: l.length, v: l.reduce((x, p) => x + p.y, 0) / l.length } : null; };
+  const z = mean('sleep', a, b, 5), z0 = mean('sleep', c, d, 5); if (z) { const x = z0 && Math.round((z.v - z0.v) * 60); row('sleep', 'Sleep', `${z.n} nights`, spanWord(Math.round(z.v * 60)), z0 ? (x ? `${x > 0 ? '+' : '−'}${Math.abs(x)} min` : 'level') : ''); }
+  const k = mean('calories', a, b, 7), k0 = mean('calories', c, d, 7); if (k) { const x = k0 && Math.round((k.v - k0.v) / 10) * 10; row('nutrition', 'Food', `${k.n} days logged`, `${(Math.round(k.v / 10) * 10).toLocaleString('en-US')} kcal`, k0 ? (x ? `${x > 0 ? '+' : '−'}${Math.abs(x)} a day` : 'level') : 'a day'); }
+  return rows.length ? `<section class="card list-card" id="rv-also"><div class="card-head rv-h"><h2>Besides training</h2></div>${rows.join('')}</section>` : '';
+}
+// The longest and the fastest of what was done most: runs, rides or walks.
+function movesHTML(r) {
+  const at = (k) => Date.parse(`${k}T00:00`), l = pastList(state).filter((x) => x.t >= at(r.period.from) && x.t < at(r.end) && x.kind !== 'other' && x.distM > 0 && x.sec > 0), by = {}; for (const x of l) (by[x.kind] ||= []).push(x);
+  const g = Object.values(by).sort((a, b) => b.length - a.length)[0]; if (!g || g.length < 2) return '';
+  const long = g.reduce((a, x) => (x.distM > a.distM ? x : a)), fast = g.filter((x) => x.distM >= 1500).reduce((a, x) => (!a || x.sec / x.distM < a.sec / a.distM ? x : a), null), one = !fast || fast === long, name = { run: 'run', ride: 'ride', walk: 'walk', hike: 'hike' }[g[0].kind];
+  return `<section class="card list-card" id="rv-moves"><div class="card-head rv-h"><h2>${one && fast ? `Longest and fastest ${name}` : `Longest ${name}`}</h2><span>${g.length} ${name}s</span></div>${activityRowHTML(long)}${one ? '' : `</section><section class="card list-card"><div class="card-head rv-h"><h2>Fastest ${name}</h2></div>${activityRowHTML(fast)}`}</section>`;
+}
 
 export function renderReview() {
   const has = periodsWith(data()), head = pageHeader('In review', { sub: 'What a month or a year of training adds up to' });
@@ -32,22 +56,23 @@ export function renderReview() {
   const diff = (a, b, up = true) => { if (!was || !(b > 0)) return ''; const p = Math.round((a / b - 1) * 100); return p === 0 ? '<em>same</em>' : `<em class="${p > 0 && up ? 'up' : ''}">${p > 0 ? '+' : '−'}${Math.abs(p)}%</em>`; };
   const tile = (v, u, l, d) => `<div class="rv-tile"><div class="big-n">${v}${u ? `<small>${u}</small>` : ''}</div><div class="big-sub">${l} ${d}</div></div>`;
   const [h, hu] = hours(now.minutes);
-  const top = r.muscles.slice(0, 3);
+  const top = r.muscles.slice(0, 3), shown = new Set(r.records.slice(0, 8).map((l) => l.id)), rest = r.lifts.filter((l) => !shown.has(l.id));   // a record is not listed twice
   const cal = year ? '' : (() => {
-    const [y, m] = _id.split('-').map(Number), n = new Date(y, m, 0).getDate(), lead = (new Date(y, m - 1, 1).getDay() + 6) % 7, on = new Set(r.trainedOn), t = localDateStr(), wk = new Set((state.workoutLog || []).map((l) => localDateStr(new Date(l.date))));
-    return `<div class="rv-cal" role="group" aria-label="${now.days} active days">${['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((x) => `<span class="rv-dow">${x}</span>`).join('')}${'<i></i>'.repeat(lead)}${Array.from({ length: n }, (_, i) => { const k = `${_id}-${String(i + 1).padStart(2, '0')}`; return wk.has(k) ? `<button class="on" onclick="histDay('${k}')" aria-label="${day(k)}: open the workout">${i + 1}</button>` : `<b class="${on.has(k) ? 'on' : k > t ? 'later' : ''}">${i + 1}</b>`; }).join('')}</div>`;
+    const [y, m] = _id.split('-').map(Number), n = new Date(y, m, 0).getDate(), lead = (new Date(y, m - 1, 1).getDay() + 6) % 7, on = new Set(r.trainedOn), t = localDateStr(), wk = new Set((state.workoutLog || []).map((l) => localDateStr(new Date(l.date)))), did = new Map(pastList(state).map((x) => [localDateStr(new Date(x.t)), x]));
+    return `<div class="rv-cal" role="group" aria-label="${now.days} active days">${['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((x) => `<span class="rv-dow">${x}</span>`).join('')}${'<i></i>'.repeat(lead)}${Array.from({ length: n }, (_, i) => { const k = `${_id}-${String(i + 1).padStart(2, '0')}`; return wk.has(k) ? `<button class="on" onclick="histDay('${k}')" aria-label="${day(k)}: open the workout">${i + 1}</button>` : on.has(k) && did.has(k) ? `<button class="on" onclick="pastOpen('${did.get(k).log}', ${did.get(k).id})" aria-label="${day(k)}: open the activity">${i + 1}</button>` : `<b class="${on.has(k) ? 'on' : k > t ? 'later' : ''}">${i + 1}</b>`; }).join('')}</div>`;
   })();
   const peak = r.bars ? Math.max(1, ...r.bars.map((b) => b.n)) : 1;
   return `${head}${nav}
   <section class="card"><div class="card-head"><h2>${now.days} active day${now.days === 1 ? '' : 's'}</h2><span>${was ? `${was.days} ${by}` : r.running ? 'So far' : ''}</span></div>
     ${year ? `<div class="rv-bars" role="img" aria-label="Active days each month: ${r.bars.map((b, i) => `${new Date(2000, i).toLocaleDateString('en-US', { month: 'long' })} ${b.n}`).join(', ')}">${r.bars.map((b, i) => `<button onclick="reviewShow('${_id}-${String(i + 1).padStart(2, '0')}')" ${b.n ? '' : 'disabled'} aria-label="${new Date(2000, i).toLocaleDateString('en-US', { month: 'long' })}, ${b.n} days"><span>${b.n || ''}</span><i style="height:${Math.round((b.n / peak) * 100)}%"></i><em>${b.label}</em></button>`).join('')}</div>` : cal}</section>
-  <section class="card rv-tiles">${tile(now.workouts, '', now.workouts === 1 ? 'workout' : 'workouts', diff(now.workouts, was?.workouts))}${tile(h, hu, 'moving', diff(now.minutes, was?.minutes))}
+  <section class="card rv-tiles">${now.workouts ? tile(now.workouts, '', now.workouts === 1 ? 'workout' : 'workouts', diff(now.workouts, was?.workouts)) : ''}${now.active ? tile(now.active, '', now.active === 1 ? 'activity' : 'activities', diff(now.active, was?.active)) : ''}${tile(h, hu, 'moving', diff(now.minutes, was?.minutes))}
     ${now.volume > 0 ? tile(formatWeight(now.volume, false), weightUnitLabel(), 'lifted', diff(now.volume, was?.volume)) : ''}${now.sets ? tile(now.sets.toLocaleString(), '', 'sets', diff(now.sets, was?.sets)) : ''}${now.miles >= 0.1 ? tile(dist(now.miles), distUnitLabel(), 'covered', diff(now.miles, was?.miles)) : ''}${r.records.length ? tile(r.records.length, '', r.records.length === 1 ? 'record' : 'records', '') : ''}</section>
   ${was ? `<p class="dim fs13 rv-than">Compared with ${than}.</p>` : ''}
   ${r.records.length ? `<section class="card list-card"><div class="card-head rv-h"><h2>Records</h2><span>${r.records.length}</span></div>${r.records.slice(0, 8).map((l) => exRowHTML(l, { extra: `${day(l.date)}, estimated max up ${l.gain < 1 ? 'under 1' : l.gain}%`, right: `<b class="rv-rec">${setOf(l)}</b>` })).join('')}</section>` : ''}
   ${top.length ? `<section class="card"><div class="card-head"><h2>Trained most</h2></div><div class="rv-mus">${top.map((m) => `<button class="mt" onclick="bodyMapTarget(['${m.id}'])" aria-label="${m.label}, ${m.sets} sets">${muscleFigure(m.id)}<span class="mt-name">${m.label}</span><span class="mt-note">${m.sets} sets</span></button>`).join('')}</div>
     ${r.muscles.length > 3 ? `<p class="dim fs14">Least: ${r.muscles.slice(-2).map((m) => `${m.label.toLowerCase()} (${m.sets})`).join(', ')}</p>` : ''}</section>` : ''}
-  ${r.lifts.length ? `<section class="card list-card"><div class="card-head rv-h"><h2>Best of ${year ? _id : r.period.name.split(' ')[0]}</h2></div>${r.lifts.slice(0, year ? 10 : 6).map((l) => exRowHTML(l, { extra: `${l.times} time${l.times === 1 ? '' : 's'}`, right: setOf(l), below: day(l.date) })).join('')}</section>` : ''}
+  ${movesHTML(r)}${alsoHTML(r)}
+  ${rest.length ? `<section class="card list-card"><div class="card-head rv-h"><h2>${r.records.length ? 'Other lifts' : `Best of ${year ? _id : r.period.name.split(' ')[0]}`}</h2></div>${rest.slice(0, year ? 10 : 6).map((l) => exRowHTML(l, { extra: `${l.times} time${l.times === 1 ? '' : 's'}`, right: setOf(l), below: day(l.date) })).join('')}</section>` : ''}
   ${r.partial ? '<p class="dim fs13 rv-than">Sets, muscles and lifts come from your newest 400 workouts, so this one is missing some.</p>' : ''}
   <button class="btn btn-fire btn-lg w100" onclick="reviewPicture()">Share a picture</button>`;
 }
@@ -58,7 +83,7 @@ export function reviewSpec(id) {
   const [h, hu] = hours(r.now.minutes), v = r.now.volume;
   const F = { title: r.period.name, when: '', sub: `${r.now.days} active days${r.records.length ? `, ${r.records.length} record${r.records.length === 1 ? '' : 's'}` : ''}`, muscles: r.muscles.map((m) => ({ ...m })), prs: r.records.slice(0, 3).map((l) => ({ name: l.name, best: setOf(l) })),
     lifts: r.lifts.slice(0, 10).map((l) => ({ name: l.name, n: l.times, unit: 'time', best: setOf(l), pr: l.record })),
-    stats: (o) => [...(o.weights && v > 0 ? [['Lifted', v >= 1e5 ? `${Math.round(Number(formatWeight(v, false).replace(/\D/g, '')) / 1000).toLocaleString()}k` : formatWeight(v, false), weightUnitLabel()]] : []), ['Workouts', String(r.now.workouts)], ['Moving', h, hu], ...(!(o.weights && v > 0) && r.now.sets ? [['Sets', r.now.sets.toLocaleString()]] : [])] };
+    stats: (o) => [...(o.weights && v > 0 ? [['Lifted', v >= 1e5 ? `${Math.round(Number(formatWeight(v, false).replace(/\D/g, '')) / 1000).toLocaleString()}k` : formatWeight(v, false), weightUnitLabel()]] : []), r.now.workouts ? ['Workouts', String(r.now.workouts)] : ['Activities', String(r.now.active)], ['Moving', h, hu], ...(!(o.weights && v > 0) && r.now.sets ? [['Sets', r.now.sets.toLocaleString()]] : []), ...(!(v > 0) && r.now.miles >= 0.1 ? [['Covered', dist(r.now.miles), distUnitLabel()]] : [])] };
   const styles = [['numbers', 'Numbers'], ...(F.muscles.length ? [['muscles', 'Muscles']] : []), ...(F.lifts.length ? [['lifts', 'Best lifts']] : [])];
   return { name: r.period.kind === 'year' ? 'year' : 'month', title: `Share ${r.period.name}`, opts: { style: 'numbers', weights: true }, groups: () => [{ label: 'Show', k: 'style', items: styles }], checks: () => (v > 0 ? [['weights', 'Show the weights']] : []), sticker: (o) => factsHeight(o, F), draw: (p) => drawFacts(p, F) };
 }

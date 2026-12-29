@@ -1,21 +1,30 @@
 // ═══════════════════════════════════════════
 //   FITNESS FORGE — Progress
-//   Are your lifts going up? Each one over the time you choose, the ones that
-//   have stopped with what can be done about it, and the days you trained.
-//   The working out is engine/lifts.js.
+//   Is it working? An answer for each goal the person has (engine/working.js),
+//   what it rests on and what is likeliest in the way. Then every lift and run
+//   over the time you choose, the lifts that have stopped, and the days trained.
 // ═══════════════════════════════════════════
 
-import { state, easeLift, formatWeight, toDisplayWeight, weightUnitLabel, localDateStr } from '../store.js';
-import { EXERCISES } from '../data/exercises.js';
+import { state, easeLift, formatWeight, toDisplayWeight, weightUnitLabel, distUnitLabel, localDateStr } from '../store.js';
+import { EXERCISES, goalsOf } from '../data/exercises.js';
 import { liftTrends, liftLog } from '../engine/lifts.js';
+import { liftSignal, weightSignal, runSignal, daysSignal, answers, inTheWay } from '../engine/working.js';
+import { pastList } from '../engine/past.js';
+import { M_PER_MI } from '../engine/run-tracker.js';
+import { whyNoDeficit } from '../engine/bmr.js';
+import { programProfile } from './program-coach.js';
+import { weightSummary, seriesFor } from './body-stats.js';
+import { trainingWeeks } from './analytics.js';
+import { rateText } from './run-tracker.js';
 import { breakNow, sayGap } from '../engine/checkin.js';
 import { setTargets, weekSets } from '../engine/muscle-progress.js';
 import { weeklyGoal } from '../engine/gamify.js';
 import { regionOf } from '../data/exercises.js';
 import { outBtn } from './charts.js';
 import { setsText, perHand } from './session-view.js';
+import { setText } from './photo-share.js';
 import { exThumbHTML } from './modal.js';
-import { pageHeader, sheet, toast, icon } from './ui.js';
+import { pageHeader, sheet, toast, icon, spanWord } from './ui.js';
 import { cue } from './feedback.js';
 
 const D = 864e5, WK = 7 * D, plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
@@ -35,34 +44,101 @@ function sparkHTML(pts, up) {
   const xy = l.map((p, i) => `${(2 + (b > a ? (p.t - a) / (b - a) : i / Math.max(1, l.length - 1)) * 60).toFixed(1)},${(hi > lo ? 25 - ((p.v - lo) / (hi - lo)) * 22 : 14).toFixed(1)}`);
   return `<svg class="lt-spark${up ? ' up' : ''}" viewBox="0 0 64 28" aria-hidden="true"><polyline points="${xy.join(' ')}"/></svg>`;
 }
+// The sets themselves, first and now: an estimated max is not what anyone lifted.
+const fromTo = (t) => { const a = t.wasSet, b = t.nowSet, f = (x) => setText({ id: t.id, ...EXERCISES[t.id] }, x).replace(/ (lbs|kg)\b/, ''); return t.by === 'load' && a && b && moved(t) ? `${f(a)} to ${f(b)}` : plural(t.times, 'time'); };
 const rowHTML = (t) => {
   const ex = EXERCISES[t.id], m = moved(t);
   return `<button class="ex-row lt-row" onclick="openExDetail('${t.id}', null, 'you')" aria-label="${ex.name}: ${valueOf(t, t.now)}, ${m > 0 ? 'up' : m < 0 ? 'down' : 'level'} ${m ? changeOf(t).slice(1) : ''}">${exThumbHTML({ ...ex, id: t.id })}
-    <span class="ex-row-main"><span class="ex-row-name">${ex.name}</span><span class="ex-row-sub">${plural(t.times, 'time')}${easedAt(t.id) ? ', building back up' : ''}</span></span>${sparkHTML(t.points, m > 0)}
+    <span class="ex-row-main"><span class="ex-row-name">${ex.name}</span><span class="ex-row-sub">${fromTo(t)}${easedAt(t.id) ? ', building back up' : ''}</span></span>${sparkHTML(t.points, m > 0)}
     <span class="ex-row-n lt-n">${valueOf(t, t.now)}<span class="${m > 0 ? 'up' : ''}">${changeOf(t)}</span></span></button>`;
 };
 
+// ── IS IT WORKING? ──────────────────────────────────────────────────────────
+const DOING = { build_muscle: 'Building muscle', lose_fat: 'Losing fat', get_stronger: 'Getting stronger', general_fitness: 'General fitness', athletic: 'Athletic performance' };
+const WORD = { yes: 'Yes', partly: 'Partly', no: 'Not yet', early: 'Too early', ask: 'Can’t tell' };
+const f1 = (v) => (+Math.abs(v).toFixed(1)).toLocaleString('en-US'), unitM = () => (distUnitLabel() === 'km' ? 1000 : M_PER_MI), far = (m, d = 1) => `${+(m / unitM()).toFixed(d)} ${distUnitLabel()}`;
+const paceBy = (kind, was, now) => { const s = Math.round((was - now) * unitM()); return kind === 'ride' ? `${f1((1 / now - 1 / was) * 3600 / unitM())} ${distUnitLabel() === 'km' ? 'km/h' : 'mph'}` : `${Math.floor(Math.abs(s) / 60)}:${String(Math.abs(s) % 60).padStart(2, '0')}`; };
+const KIND = { run: ['runs', 'Your running'], ride: ['rides', 'Your riding'], walk: ['walks', 'Your walking'], hike: ['hikes', 'Your hiking'] };
+
+function look(from, trends, age) {
+  const now = Date.now(), prof = programProfile(state.profile || {}, state.bodyLog || []), W = weightSummary(), waist = (seriesFor('m:waist')?.points || []).filter((p) => p.x >= from), acts = pastList(state), br = breakNow(state.sessions);
+  const moves = Object.keys(KIND).map((kind) => ({ kind, s: runSignal(acts.filter((x) => x.kind === kind), { from, now }) })).filter((x) => x.s).sort((a, b) => b.s.n - a.s.n);
+  const since = Math.max(from, br?.since || 0), n = Math.min(53, Math.ceil(Math.min(age, (now - since) / D) / 7)), inches = weightUnitLabel() === 'kg' ? 2.54 : 1;
+  const nights = seriesFor('sleep').points.filter((p) => p.x > now - 28 * D), sets = weekSets(state.sessions, now - 4 * WK), range = setTargets(prof, weeklyGoal());
+  return { W, goals: goalsOf(prof), weeks: age / 7, lifts: liftSignal(trends), weight: weightSignal(W.trend, { from, now }), weighed: W.trend.length, waist: waist.length > 1 && waist.at(-1).x - waist[0].x >= 14 * D ? (waist.at(-1).y - waist[0].y) / inches : null, waistNow: waist.at(-1)?.y,
+    moves, run: moves[0]?.s || null, days: n >= 1 ? daysSignal(trainingWeeks(n + 1).slice(0, -1).map((w) => w.days), weeklyGoal()) : null, care: whyNoDeficit(prof), sleep: nights.length >= 7 ? nights.reduce((a, p) => a + p.y, 0) / nights.length : null,
+    short: [...new Set(trends.filter((t) => moved(t) <= 0).map((t) => EXERCISES[t.id].groups?.[0]))].filter((id) => range[id]).map((id) => [id, range[id]]).map(([id, [lo]]) => ({ id, lo, got: (sets[id] || 0) / 4 })).filter((x) => x.got < x.lo - 1).sort((a, b) => a.got / a.lo - b.got / b.lo).slice(0, 2) };
+}
+function sayAnswer(a, s, over) {
+  const l = s.lifts, w = s.weight, u = weightUnitLabel(), lift = l && `${l.up === l.n && l.n > 1 ? `All ${l.n}` : l.up || 'None'} of your ${l.up === l.n && l.n > 1 ? '' : `${l.n} `}lifts went up`.replace(/^None of your 1 lifts/, 'The one lift you repeat has not gone up:').replace(/^1 of your 1 lifts went/, 'The one lift you repeat went').replace(/: went up$/, ''), by = w && `${f1(w.change)} ${u}`, m = s.moves[0];
+  const best = m?.s.better[0] === 'pace' ? `your ${KIND[m.kind][0]} of about ${far(m.s.pace.distM)} are ${paceBy(m.kind, m.s.pace.was, m.s.pace.now)}${m.kind === 'ride' ? '' : ` a ${distUnitLabel() === 'km' ? 'kilometre' : 'mile'}`} faster` : m?.s.better.length ? `your ${KIND[m.kind][0]} got longer` : '';
+  const days = s.days && `You trained ${f1(s.days.avg)} day${f1(s.days.avg) === '1' ? '' : 's'} a week, and your goal is ${s.days.goal}`;
+  const held = l ? (l.up / l.n >= 0.5 ? `, and ${l.up === l.n ? (l.n > 1 ? `all ${l.n}` : 'the one') : `${l.up} of ${l.n}`} lift${l.n > 1 ? 's' : ''} still went up` : ', and your lifts held') : '', eta = s.W.goal != null && s.W.toGo < 0 && s.W.eta instanceof Date ? ` At this pace you reach ${f1(s.W.goal)} ${u} around ${s.W.eta.toLocaleDateString('en-US', { month: 'long', day: 'numeric' })}.` : '';
+  if (a.answer === 'early') return a.goal === 'lose_fat' && !s.care ? 'Weight moves up and down from day to day. After about four weeks it shows which way it is going.' : 'Three weeks is the least it takes to see a change. Keep logging and it will show here.';
+  if (a.goal === 'lose_fat' && !s.care) return { weigh: 'There are too few weigh-ins to say. Two or three a week are enough.', weight: `You are down ${by}${over}${held}.${eta}`, waist: `Your waist is ${f1(s.waist * (u === 'kg' ? 2.54 : 1))} ${u === 'kg' ? 'cm' : 'in'} smaller${over}.${w ? ' Your weight says less than that here.' : ''}`,
+    fast: `You are down ${by}${over}, but lately faster than 1% of your weight a week. Slower usually keeps more muscle.`, lifts: `You are down ${by}${over}, but ${l?.down} of your ${l?.n} lifts went down too.`, stalled: `You are down ${by}${over}, but level for the last three weeks.`,
+    level: `Your weight is about where it was${over ? ` ${over.replace(/^ over/, '')} ago`.replace('  ', ' ') : ''}.`.replace(/ since you started ago/, ' when you started'), gaining: `Your weight is up ${by}${over}.` }[a.why];
+  if (a.goal === 'build_muscle' || a.goal === 'get_stronger') return { lifts: a.answer === 'ask' ? 'Do the same lift in two workouts or more and it can be judged.' : `${lift}${over}.${a.goal === 'build_muscle' && a.answer === 'yes' ? ' That is the best sign of new muscle there is without a scan.' : ''}`, losing: `${lift}${over}, but you are ${by} lighter. Muscle is hard to add while losing weight.`, holding: `Your lifts held while ${by} came off. That is a good result while you eat less.` }[a.why];
+  if (a.goal === 'athletic' && a.why === 'both') return `${[l && `${lift}${over}`, m && (best || `your ${KIND[m.kind][0]} are about as fast and as long as before`)].filter(Boolean).join(', and ').replace(/^y/, 'Y')}.`;
+  if (a.why === 'either') return 'Log a few workouts or runs and it can be judged.';
+  return `${a.goal === 'lose_fat' ? (s.care === 'young' ? 'Under 18 this looks at your training, not your weight. ' : 'You are already light for your height, so this looks at your training, not your weight. ') : ''}${days}${best || a.why === 'better' ? `. ${(best || lift).replace(/^y/, 'Y')}${over}` : ''}.`;
+}
+function helpHTML(list, s) {
+  const k = inTheWay(list, s), names = s.short.map((x) => regionOf(x.id)?.label.toLowerCase()), foods = (state.nutritionLog || []).filter((d) => d?.calories > 0 && Date.parse(`${d.date}T12:00`) > Date.now() - 28 * D), kcal = foods.reduce((a, d) => a + d.calories, 0) / foods.length;
+  const x = { weigh: ['', 'Log your weight', 'checkIn()'], fast: ['A little more food slows it down.', 'See your food goal', "navigate('nutrition')"], eat: ['Food is what is missing: enough to stop losing.', 'See your food goal', "navigate('nutrition')"],
+    days: [`Days are the first thing to look at. ${s.days && s.days.goal > 1 ? 'A plan with fewer days that you keep does more than one you miss.' : ''}`, 'Change your days', "navigate('schedule')"],
+    food: foods.length < 10 ? ['Two weeks of logging your food show what you really burn, and the goal can follow that.', 'Log food', 'foodOpen()'] : [`You ate about ${(Math.round(kcal / 10) * 10).toLocaleString('en-US')} kcal on the ${foods.length} days you logged this month. The goal can be checked against your weight.`, 'See your food goal', "navigate('nutrition')"],
+    sleep: [`You slept ${spanWord(Math.round((s.sleep || 0) * 60))} a night this month. Most adults do better on seven hours or more.`, 'See your sleep', "navigate('sleep')"],
+    sets: s.short.length ? [`${names.join(' and ').replace(/^./, (c) => c.toUpperCase())} got about ${s.short.map((q) => Math.round(q.got)).filter((v, i, l) => l.indexOf(v) === i).join(' and ')} hard sets a week. About ${s.short[0].lo} is where most of the benefit starts for you.`, `Train ${names.length > 1 ? 'them' : 'it'}`, `bodyMapTarget([${s.short.map((q) => `'${q.id}'`).join(',')}])`] : null }[k];
+  return x ? `<div class="ans-do">${x[0] ? `<p>${x[0]}</p>` : ''}<button class="btn btn-secondary" onclick="${x[2]}">${x[1]}</button></div>` : '';
+}
+function answerHTML(s, over, span) {
+  const list = answers(s), l = s.lifts, w = s.weight, m = s.moves[0], u = weightUnitLabel(), aim = s.care ? 0 : s.goals.includes('lose_fat') ? -1 : 0, tile = (v, unit, say, good) => `<div class="rv-tile"><div class="big-n">${v}${unit ? `<small>${unit}</small>` : ''}</div><div class="big-sub">${good ? `<span class="up">${say}</span>` : say}</div></div>`;
+  const waist = s.waist != null && Math.abs(s.waist) >= 0.1 ? s.waist * (u === 'kg' ? 2.54 : 1) : null, faster = m?.s.pace && Math.abs(m.s.pace.was - m.s.pace.now) * unitM() >= 1;
+  const cut = aim && w?.pct <= -1, lift = l && (cut && l.up / l.n < 0.5 ? tile(l.n - l.down, `of ${plural(l.n, 'lift')}`, 'held or up', !l.down) : tile(l.up, `of ${plural(l.n, 'lift')}`, 'going up', l.up > 0));
+  const tiles = [!aim && lift, w && tile(f1(w.now), u, Math.abs(w.change) < 0.05 ? 'same weight' : `${w.change < 0 ? '−' : '+'}${f1(w.change)} ${u}`, aim && Math.sign(w.change) === aim), waist != null && tile(f1(s.waistNow), u === 'kg' ? 'cm' : 'in', `waist, ${waist < 0 ? '−' : '+'}${f1(waist)}`, waist < 0 && aim), aim && lift,
+    s.days && tile(f1(s.days.avg), 'days a week', `goal ${s.days.goal}`, false), m?.s.pace && (m.s.better.includes('pace') || !l) && tile(...(/^([\d:.]+) ?(.*)$/.exec(rateText(m.kind, m.s.pace.now)) || ['', '', '']).slice(1), faster ? `${paceBy(m.kind, m.s.pace.was, m.s.pace.now)} ${m.s.pace.now < m.s.pace.was ? 'faster' : 'slower'}` : 'same pace', m.s.better.includes('pace'))].filter(Boolean).slice(0, 4);
+  return `<section class="card" id="pr-ans"><div class="card-head"><h2>Is it working?</h2><span>${span}</span></div>
+  ${list.map((a) => `<div class="ans"><h3>${DOING[a.goal]}<b class="is-${a.answer}">${WORD[a.answer]}</b></h3><p>${sayAnswer(a, s, over)}</p></div>`).join('')}
+  ${helpHTML(list, s)}${tiles.length ? `<div class="rv-tiles ans-facts">${tiles.join('')}</div>` : ''}</section>`;
+}
+// Runs, rides and walks: the pace of those of a usual length, a week, the longest.
+function movesHTML(s) {
+  return s.moves.slice(0, 2).map(({ kind, s: r }) => {
+    const row = (name, sub, val, ch, up, spark = '') => `<button class="ex-row lt-row" onclick="navigate('past')"><span class="ex-row-main"><span class="ex-row-name">${name}</span><span class="ex-row-sub">${sub}</span></span>${spark}<span class="ex-row-n lt-n">${val}<span class="${up ? 'up' : ''}">${ch}</span></span></button>`, d = (a, b) => (Math.abs(a - b) < Math.max(unitM() * 0.05, b * 0.1) ? 'level' : `${a > b ? '+' : '−'}${far(Math.abs(a - b))}`), p = r.pace, same = p && Math.abs(p.was - p.now) * unitM() < 1;
+    return `<section class="card list-card pr-moves"><div class="card-head rv-h"><h2>${KIND[kind][1]}</h2><span>${plural(r.n, KIND[kind][0].slice(0, -1))}</span></div>
+    ${p ? row(kind === 'ride' ? 'Speed' : 'Pace', `On about ${far(p.distM)}`, rateText(kind, p.now), same ? 'level' : `${paceBy(kind, p.was, p.now)} ${p.now < p.was ? 'faster' : 'slower'}`, r.better.includes('pace'), sparkHTML([...p.points].reverse(), r.better.includes('pace'))) : ''}
+    ${row('In a week', 'The last four, on average', far(r.week.now), d(r.week.now, r.week.was), r.better.includes('week'))}${row('Longest', 'In the last four weeks', far(r.long.now), d(r.long.now, r.long.was), r.better.includes('long'))}</section>`;
+  }).join('');
+}
+
 const lastDay = () => Date.now() - (breakNow(state.sessions)?.away || 0) * D;
+const SUB = 'What has changed, and what to do next';
+const MORE = [['analytics', 'chart-column', 'Analytics', 'How much you do each week, your shape, push and pull'], ['review', 'calendar', 'In review', 'A month or a year beside the one before'], ['body', 'scale', 'Body &amp; Metrics', 'Weight, measurements and photos'], ['share', 'upload', 'Share', 'A picture of any of it'], ['achievements', 'medal', 'Rank &amp; Awards', 'Your level, streaks and medals']];
+const moreHTML = () => `<section class="tr-sec"><h2 class="sec-head">Look closer</h2><div class="card list-card">${MORE.map(([p, ic, h, s]) => `<button class="ex-row" onclick="navigate('${p}')"><span class="ex-thumb tr-mark" aria-hidden="true">${icon(ic)}</span><span class="ex-row-main"><span class="ex-row-name">${h}</span><span class="ex-row-sub">${s}</span></span>${icon('chevron-right')}</button>`).join('')}</div></section>`;
 export function renderProgress() {
-  const any = (state.sessions || []).length || (state.workoutLog || []).length || (state.cardioLog || []).length;
-  if (!any) return `${pageHeader('Progress', { sub: 'Whether your lifts are going up' })}<section class="card empty-next"><h2 class="ex-row-name">Nothing logged yet</h2><p class="fs14">Two workouts with the same lift are enough to show which way it is going.</p><button class="btn btn-fire" onclick="navigate('workout')">Go to today’s workout</button></section>`;
-  const first = Math.min(...[...(state.sessions || []), ...(state.workoutLog || [])].map((s) => Date.parse(s.date)).filter(Number.isFinite), Date.now()), age = (Date.now() - first) / D;
+  const every = [...(state.sessions || []), ...(state.workoutLog || []), ...(state.cardioLog || []), ...(state.activityLog || [])], any = every.length;
+  if (!any) return `${pageHeader('Progress', { sub: SUB })}<section class="card empty-next"><h2 class="ex-row-name">Nothing logged yet</h2><p class="fs14">Three weeks of training are enough to show whether it is working.</p><button class="btn btn-fire" onclick="navigate('workout')">Go to today’s workout</button></section>${moreHTML()}`;
+  const first = Math.min(...every.map((s) => Date.parse(s?.date)).filter(Number.isFinite), Date.now()), age = (Date.now() - first) / D;
   const spans = SPANS.filter(([, , d], i) => !i || (d ? age > SPANS[i - 1][2] : age > 91)); if (!spans.some(([k]) => k === _span)) _span = '3m';
-  const days = SPANS.find(([k]) => k === _span)[2], all = liftTrends(state.sessions, { from: days ? lastDay() - days * D : 0 });
+  const days = SPANS.find(([k]) => k === _span)[2], from = days ? lastDay() - days * D : 0, all = liftTrends(state.sessions, { from });
   // Away, the lifts are judged from the last day trained, not from today.
-  const br = breakNow(state.sessions), end = lastDay();
-  const live = all.filter((t) => end - t.last < 6 * WK), old = all.filter((t) => !live.includes(t)), up = live.filter((t) => moved(t) > 0), stuck = br?.away ? [] : live.filter((t) => t.stuck && !easedAt(t.id)).slice(0, 3), n = _all ? live.length : Math.min(8, live.length);
+  const br = breakNow(state.sessions), end = lastDay(), over = days && age > days ? ` over ${{ 91: 'three months', 182: 'six months', 365: 'a year' }[days]}` : ' since you started';
+  const live = all.filter((t) => end - t.last < 6 * WK), old = all.filter((t) => !live.includes(t)), up = live.filter((t) => moved(t) > 0), s = look(from, live, age), moving = s.moves.length > 0, away = br?.away && !moving;
+  // While weight comes off on purpose, a lift that holds is doing its job.
+  const cutting = !s.care && s.goals.includes('lose_fat') && s.weight?.pct <= -1, stuck = br?.away || cutting ? [] : live.filter((t) => t.stuck && !easedAt(t.id)).slice(0, 3), n = _all ? live.length : Math.min(8, live.length);
   setTimeout(() => { const g = document.querySelector('#page-progress .hm-wrap'); if (g) g.scrollLeft = g.scrollWidth; }, 0);
-  return `${pageHeader('Progress', { sub: 'Whether your lifts are going up' })}
-${spans.length > 1 ? `<div class="seg pr-span" role="group" aria-label="Over how long">${spans.map(([k, l]) => `<button class="seg-btn${k === _span ? ' active' : ''}" aria-pressed="${k === _span}" onclick="progSpan('${k}')">${l}</button>`).join('')}</div>` : ''}
-${live.length ? `<section class="card"><div class="big-n">${up.length}<small>of ${plural(live.length, 'lift')}</small></div><div class="big-sub">${br?.away ? `were going up when you last trained, ${sayGap(br.away)} ago` : up.length ? `going up${days && age > days ? ` over ${{ 91: 'three months', 182: 'six months', 365: 'a year' }[days]}` : ' since you started'}` : 'going up so far'}</div></section>
-${stuck.length ? `<section class="card list-card"><div class="card-head rv-h"><h2>Not moving</h2></div>${stuck.map((t) => `<button class="ex-row" onclick="liftStuck('${t.id}')">${exThumbHTML({ ...EXERCISES[t.id], id: t.id })}<span class="ex-row-main"><span class="ex-row-name">${EXERCISES[t.id].name}</span><span class="ex-row-sub">No better for ${plural(t.stuck, 'week')}</span></span><span class="lt-do">What to do</span></button>`).join('')}</section>` : ''}
+  const lifts = live.length ? `${stuck.length ? `<section class="card list-card"><div class="card-head rv-h"><h2>Not moving</h2></div>${stuck.map((t) => `<button class="ex-row" onclick="liftStuck('${t.id}')">${exThumbHTML({ ...EXERCISES[t.id], id: t.id })}<span class="ex-row-main"><span class="ex-row-name">${EXERCISES[t.id].name}</span><span class="ex-row-sub">No better for ${plural(t.stuck, 'week')}</span></span><span class="lt-do">What to do</span></button>`).join('')}</section>` : ''}
 <section class="card list-card"><div class="card-head rv-h"><h2>Your lifts</h2><span>${live.some((t) => t.by === 'load') ? 'Estimated max' : ''}</span></div>${live.slice(0, n).map(rowHTML).join('')}
   ${live.length > n ? `<button class="btn btn-secondary w100 lt-more" onclick="progAll()">All ${live.length} lifts</button>` : ''}</section>`
-  : `<section class="card"><p>${all.length ? 'Nothing you did twice in the last six weeks.' : 'Do the same lift twice and it shows here, with which way it is going.'}</p></section>`}
+    : (state.sessions || []).length ? `<section class="card"><p>${all.length ? 'Nothing you did twice in the last six weeks.' : 'Do the same lift twice and it shows here, with which way it is going.'}</p></section>` : '';
+  const moves = movesHTML(s), runner = s.moves[0]?.s.n > (state.sessions || []).filter((x) => Date.parse(x?.date) >= from).length;
+  return `${pageHeader('Progress', { sub: SUB })}
+${spans.length > 1 ? `<div class="seg pr-span" role="group" aria-label="Over how long">${spans.map(([k, l]) => `<button class="seg-btn${k === _span ? ' active' : ''}" aria-pressed="${k === _span}" onclick="progSpan('${k}')">${l}</button>`).join('')}</div>` : ''}
+${away ? (live.length ? `<section class="card"><div class="big-n">${up.length}<small>of ${plural(live.length, 'lift')}</small></div><div class="big-sub">were going up when you last trained, ${sayGap(br.away)} ago</div></section>` : '') : answerHTML(s, over, days && age > days ? '' : age >= 14 ? plural(Math.floor(age / 7), 'week') : '')}
+${runner ? moves + lifts : lifts + moves}
 ${old.length ? `<details class="card list-card lt-old"><summary><h2>Not done lately</h2><span>${plural(old.length, 'lift')}</span></summary>${old.map(rowHTML).join('')}</details>` : ''}
-${heatmapHTML(age)}
-<section class="card list-card">${[["analytics", "Analytics", "How much you do each week, your shape, push and pull"], ["review", "In review", "A month or a year beside the one before"], ["body", "Body &amp; Metrics", "Weight and measurements"]].map(([p, h, s]) => `<button class="log-row" onclick="navigate('${p}')"><span class="ex-row-main"><span class="ex-row-name">${h}</span><span class="ex-row-sub">${s}</span></span>${icon('chevron-right')}</button>`).join('')}</section>`;
+${heatmapHTML(age)}${moreHTML()}`;
 }
 window.progSpan = (k) => { _span = k; _all = false; cue('select'); const y = window.scrollY; window.refreshCurrentPage?.(); window.scrollTo(0, y); };
 window.progAll = () => { _all = true; const y = window.scrollY; window.refreshCurrentPage?.(); window.scrollTo(0, y); };

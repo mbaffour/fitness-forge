@@ -1,0 +1,110 @@
+// ═══════════════════════════════════════════
+//   FITNESS FORGE — Is it working?
+//   An answer for each goal a person has, from what they logged: lifts, weight,
+//   waist, runs and days trained, and the likeliest thing in the way when the
+//   answer is no. Every limit here is a judgement, made to be hard to fool by
+//   one good or bad day. Pure: tools/test-working.mjs.
+// ═══════════════════════════════════════════
+
+const D = 864e5, WK = 7 * D, mid = (l) => { const s = [...l].sort((a, b) => a - b), k = s.length >> 1; return s.length % 2 ? s[k] : (s[k - 1] + s[k]) / 2; };
+const ok = (v) => typeof v === 'number' && Number.isFinite(v);
+
+/** Lifts from liftTrends(): how many are up, down and level. A lift is one more rep, or 1%, before it counts. */
+export function liftSignal(trends) {
+  const move = (t) => (t.by === 'load' ? t.pct : Math.round(t.diff)), n = trends.length;
+  return n ? { n, up: trends.filter((t) => move(t) > 0).length, down: trends.filter((t) => move(t) < 0).length } : null;
+}
+
+/** Weight from a smoothed trend [{ x: ms, y }], oldest first: over the time asked for, and lately. */
+export function weightSignal(trend, { from = 0, now = Date.now() } = {}) {
+  const l = trend.filter((p) => p.x >= from && p.x <= now); if (l.length < 4) return null;
+  const a = l[0], b = l.at(-1), days = (b.x - a.x) / D; if (days < 14 || now - b.x > 21 * D) return null;
+  const old = l.filter((p) => p.x <= b.x - 21 * D).at(-1) || a, wk = (b.x - old.x) / WK;
+  return { was: a.y, now: b.y, change: b.y - a.y, pct: ((b.y - a.y) / a.y) * 100, days, weekly: wk >= 1 ? ((b.y - old.y) / old.y) * 100 / wk : 0 };   // weekly: % of bodyweight, last three weeks
+}
+
+/**
+ * Runs (or rides, or walks), [{ t, sec, distM }]: the pace of those about as
+ * long as each other, the distance in a week, and the longest one.
+ */
+export function runSignal(list, { from = 0, now = Date.now() } = {}) {
+  const l = list.filter((x) => x.t >= from && x.t <= now && x.distM >= 400 && x.sec > 60).sort((a, b) => a.t - b.t); if (l.length < 4) return null;
+  const span = Math.max(l[0].t, from), weeks = (now - span) / WK; if (weeks < 3 || now - l.at(-1).t > 21 * D) return null;
+  let set = []; for (const x of l) { const s = l.filter((y) => Math.abs(y.distM / x.distM - 1) <= 0.12); if (s.length > set.length) set = s; }
+  const half = Math.min(4, weeks / 2), first = l.filter((x) => x.t < span + half * WK), last = l.filter((x) => x.t > now - half * WK), sum = (a) => a.reduce((n, x) => n + x.distM, 0) / half, far = (a) => Math.max(0, ...a.map((x) => x.distM));
+  const k = Math.min(3, set.length >> 1), rate = (a) => mid(a.map((x) => x.sec / x.distM));
+  const pace = k >= 2 ? { distM: mid(set.map((x) => x.distM)), was: rate(set.slice(0, k)), now: rate(set.slice(-k)), points: set.map((x) => ({ t: x.t, v: x.distM / x.sec })) } : null;
+  const week = { was: sum(first), now: sum(last) }, long = { was: far(first), now: far(last) };
+  const better = [pace && pace.now < pace.was * 0.985 && 'pace', week.now > week.was * 1.1 && 'week', long.now > long.was * 1.1 && 'long'].filter(Boolean);
+  return { n: l.length, pace, week, long, better };
+}
+
+/** Whole weeks behind us, oldest first, as days trained: how many reached the goal. */
+export function daysSignal(weeks, goal) {
+  const first = weeks.findIndex((n) => n > 0), l = first < 0 ? [] : weeks.slice(first); if (!l.length) return null;
+  if (l.length > 3) l.shift();   // begun on a Thursday, the first week is not a short one
+  return { weeks: l.length, hit: l.filter((n) => n >= goal).length, avg: l.reduce((a, n) => a + n, 0) / l.length, goal };
+}
+
+const enough = (d) => !!d && (d.avg >= d.goal * 0.8 || d.hit / d.weeks >= 0.7);
+/** 'yes' at half of the lifts up, 'partly' at a quarter, 'no' under it. */
+const liftAnswer = (l) => (l.up / l.n >= 0.5 ? 'yes' : l.up / l.n >= 0.25 ? 'partly' : 'no');
+
+/**
+ * s: { goals, weeks (since the first thing logged), lifts, weight, weighed (how many times), waist (inches), run, days, care: 'young'|'light'|null }
+ * → [{ goal, answer: 'yes'|'partly'|'no'|'early'|'ask', why }]
+ */
+export function answers(s) {
+  return s.goals.map((goal) => ({ goal, ...one(goal, s) }));
+}
+function one(goal, { goals, weeks, lifts, weight: w, weighed = 0, waist, run, days, care }) {
+  const down = w && w.pct <= -1, up = w && w.pct >= 1, thin = ok(waist) && waist <= -0.5;
+  if (goal === 'lose_fat' && !care) {
+    if (weeks < 3 && (w || weighed > 1)) return { answer: 'early', why: 'weeks' };   // the first weeks are mostly water
+    if (!w && !ok(waist)) return { answer: 'ask', why: 'weigh' };
+    if (down || thin) {
+      if (w && w.weekly < -1.1) return { answer: 'partly', why: 'fast' };
+      if (lifts && lifts.n >= 3 && lifts.down / lifts.n > 0.5) return { answer: 'partly', why: 'lifts' };
+      if (down && w.days >= 42 && w.weekly > -0.1) return { answer: 'partly', why: 'stalled' };
+      return { answer: 'yes', why: down ? 'weight' : 'waist' };
+    }
+    if (weeks < 4) return { answer: 'early', why: 'weeks' };
+    return { answer: 'no', why: up ? 'gaining' : 'level' };
+  }
+  if (goal === 'build_muscle' || goal === 'get_stronger') {
+    if (!lifts) return weeks < 3 ? { answer: 'early', why: 'weeks' } : { answer: 'ask', why: 'lifts' };
+    if (weeks < 3) return { answer: 'early', why: 'weeks' };
+    const a = liftAnswer(lifts);
+    if (a === 'yes') return goal === 'build_muscle' && down && !goals.includes('lose_fat') ? { answer: 'partly', why: 'losing' } : { answer: 'yes', why: 'lifts' };
+    // Holding what you lift while the weight comes off on purpose is the job done.
+    if (goals.includes('lose_fat') && !care && down && lifts.down / lifts.n <= 0.5) return { answer: 'partly', why: 'holding' };
+    return { answer: a, why: 'lifts' };
+  }
+  if (weeks < 3) return { answer: 'early', why: 'weeks' };
+  const better = !!run?.better.length, strong = lifts && liftAnswer(lifts) === 'yes';
+  if (goal === 'athletic') {
+    if (!lifts && !run) return { answer: 'ask', why: 'either' };
+    const got = [lifts && strong, run && better].filter((x) => x !== null && x !== undefined && x !== false).length, of = (lifts ? 1 : 0) + (run ? 1 : 0);
+    return { answer: got === of ? 'yes' : got ? 'partly' : lifts && liftAnswer(lifts) === 'partly' ? 'partly' : 'no', why: 'both' };
+  }
+  // General fitness, and losing weight for someone it is not meant for: turning up, and anything getting better.
+  if (!days) return { answer: 'ask', why: 'either' };
+  return enough(days) || ((better || strong) && days.avg >= days.goal * 0.6) ? { answer: 'yes', why: better || strong ? 'better' : 'days' } : days.avg >= days.goal * 0.4 ? { answer: 'partly', why: 'days' } : { answer: 'no', why: 'days' };
+}
+
+/**
+ * What is likeliest in the way, one thing, from what is logged; null when all
+ * is well or it is too soon. sleep: hours a night or null; short: muscles under
+ * their range; stuck: a lift that has stopped.
+ */
+export function inTheWay(list, { days, sleep = null, short = [], stuck = null } = {}) {
+  const bad = list.filter((a) => ['no', 'partly', 'ask'].includes(a.answer) && a.why !== 'holding'), has = (...w) => bad.find((a) => w.includes(a.why)); if (!bad.length) return null;
+  if (has('weigh')) return 'weigh';
+  if (has('fast')) return 'fast';
+  if (has('losing')) return 'eat';
+  if (days && days.avg < days.goal * 0.75) return 'days';
+  if (has('level', 'gaining', 'stalled')) return 'food';
+  if (ok(sleep) && sleep < 6.5) return 'sleep';
+  if (!has('lifts')) return null;
+  return short.length ? 'sets' : stuck ? 'stuck' : null;
+}
