@@ -3487,7 +3487,7 @@ body.session-on:not(.session-active) .rest-timer-bar { display: none; }
 .wo-other { display: grid; gap: 12px; } .wo-other > p { margin: 0; }
 /* v3.74: a calorie goal that follows the scales, and workouts in the phone's calendar */
 .nu-how { margin-top: 12px; } .nu-say { margin: 0 0 14px; font-size: .9375rem; line-height: 1.5; color: var(--text-2); } .nu-sums { margin-bottom: 16px; } .nu-sums li { grid-template-columns: 1fr auto; font-variant-numeric: tabular-nums; } .nu-back { margin: 10px 0 6px; } #goal-how .snd-row + .dim, #cal .keep-note + .dim { margin-top: 14px; }
-#burn-offer { margin-bottom: 12px; } #burn-offer .nudge-acts { flex-wrap: wrap; }
+#burn-offer, #page-nutrition .fast-ate { margin-bottom: 12px; } #burn-offer .nudge-acts, .fast-ate .nudge-acts { flex-wrap: wrap; }
 .sc-acts .btn:nth-child(3) { grid-column: 1 / -1; } .pg-cal { margin-top: 14px; }
 .cal-time { max-width: 220px; margin-top: 18px; gap: 0; } .cal-time .brief-h { margin-top: 0; } #cal .keep-note { margin-top: 18px; }
 
@@ -3551,6 +3551,12 @@ button.wk-day { border: 0; background: none; padding: 2px 0; min-height: 60px; f
 .tr-sec .ex-row { min-height: 64px; } .tr-sec .ex-row > .ico { flex: none; color: var(--text-3); } .tr-mark { font-size: 1.25rem; color: var(--text); }
 .bm-effort { margin: 0 0 16px; } .sec-link.bm-did { display: block; min-height: 44px; margin: 4px auto 0; color: var(--text-2); } .eq-places { margin-bottom: 18px; }
 @media (min-width: 1000px) { .train { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 14px 24px; } .train > .tr-up { grid-column: 1 / -1; } .tr-go { justify-content: start; grid-template-columns: 280px auto; } }
+
+/* ── Log: one day on one page ── */
+.lg-day .ex-row { min-height: 64px; } .lg-day .ex-row-n b { font-size: .9375rem; font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; } .lg-water { cursor: default; } .lg-day .ex-row-sub { font-variant-numeric: tabular-nums; }
+.lg-add { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 10px; background: var(--bg-3); font-size: 1.125rem; }
+.lg-miss { margin: 0; font-size: .875rem; color: var(--text-2); } .lg-miss .sec-link { min-height: 44px; margin: 0; }
+.sl-more { display: flex; justify-content: center; gap: 24px; margin-top: 6px; } .sl-more .sec-link, .sl-nap { min-height: 44px; margin: 0; color: var(--text-2); } .fa-when { margin-top: 14px; } .fa-care { margin: 16px 0 0; max-width: 60ch; } .nu-low { margin: -8px 0 14px; }
 
 /* ── The Library and the exercise page (v3.84) ── */
 .lib-list { padding-block: 6px; } .lib-list .ex-row { min-height: 68px; } .lib-list .ex-thumb { width: 56px; height: 56px; } .lib-last { color: var(--text); font-variant-numeric: tabular-nums; } #lib-tail { margin-top: 12px; } #lib-results > .sec-head { margin: 16px 0 10px; } #lib-results > .lib-bar { margin-top: 12px; } .lib-none { display: grid; gap: 14px; justify-items: start; } .lib-credit { margin: 24px 0 0; font-size: .8125rem; } .lib-credit a { color: var(--text-2); }

@@ -290,6 +290,7 @@ function _deepClean(v, depth) {
       for (const k of ['bedtime', 'wakeTime']) if (k in e && !/^([01]?\d|2[0-3]):[0-5]\d$/.test(e[k])) delete e[k];
       if ('durationHours' in e) { const n = Number(e.durationHours); if (n >= 0 && n <= 24) e.durationHours = n; else delete e.durationHours; }
       for (const k of ['quality', 'feeling']) if (e[k] != null && !(e[k] >= 1 && e[k] <= 5)) delete e[k];
+      if ('nap' in e && e.nap !== true) delete e.nap;
     });
     const FAST_H = { '12:12': 12, '16:8': 16, '18:6': 18, '20:4': 20, OMAD: 23 };
     state.fastingLog = ownIds(things(state.fastingLog));
@@ -300,7 +301,7 @@ function _deepClean(v, depth) {
     });
     if (state.activeFast && state.activeFast.protocol !== '5:2') {
       const f = state.activeFast, t = new Date(f.startTime).getTime(), protocol = Object.hasOwn(FAST_H, String(f.protocol)) ? f.protocol : '16:8';
-      state.activeFast = f.startTime != null && Number.isFinite(t) && t > 0 && t < Date.now() + 6e4 ? { startTime: new Date(t).toISOString(), protocol, plannedHours: amount(f.plannedHours, 240) || FAST_H[protocol] } : null;
+      state.activeFast = f.startTime != null && Number.isFinite(t) && t > 0 && t < Date.now() + 6e4 ? { startTime: new Date(t).toISOString(), protocol, plannedHours: amount(f.plannedHours, 240) || FAST_H[protocol], ...(Number.isFinite(f.ok) ? { ok: f.ok } : {}) } : null;
     }
     if (state.settings.fasting52Days != null) state.settings.fasting52Days = [].concat(state.settings.fasting52Days).filter((d) => Number.isInteger(d) && d >= 0 && d < 7);
     state.nutritionLog = things(state.nutritionLog);
@@ -861,7 +862,7 @@ export function setGoals(goals) {
   state.profile.goal = state.profile.goals[0];
   if (state.profile.tdee) Object.assign(state.profile, calcMacros(burnNow(), state.profile.goals, _foodProfile().weight, state.profile));
   const today = state.nutritionLog.find((d) => d?.date === localDateStr());
-  if (today) today.target = _calcNutritionTarget();
+  if (today) today.target = _goalOn(today.date);
   save();
 }
 
@@ -1134,7 +1135,7 @@ const _emptyFoodDay = (date) => ({ date, calories: 0, protein: 0, carbs: 0, fat:
 export function nutritionDay(date = localDateStr()) {
   const day = state.nutritionLog.find((d) => d?.date === date) || _emptyFoodDay(date);
   // Today's goal follows the profile, which may have been filled in since breakfast.
-  return date === localDateStr() && state.profile?.tdee ? { ...day, target: _calcNutritionTarget() } : day;
+  return date === localDateStr() && state.profile?.tdee ? { ...day, target: _goalOn(date) } : day;
 }
 
 // The same day, to write to: made, in its place by date, when there is none.
@@ -1149,18 +1150,26 @@ function _foodDay(date = localDateStr()) {
     for (const k of ['calories', 'protein', 'carbs', 'fat', 'water']) {
       if (!Number.isFinite(day[k])) day[k] = 0;
     }
-    if (!day.target) day.target = _calcNutritionTarget();
+    if (!day.target) day.target = _goalOn(date);
   } else {
     day = _emptyFoodDay(date);
     const at = state.nutritionLog.findIndex((d) => !(String(d?.date || '') > date));
     state.nutritionLog.splice(at < 0 ? state.nutritionLog.length : at, 0, day);
     if (state.nutritionLog.length > NUTRITION_MAX) state.nutritionLog.length = NUTRITION_MAX;
   }
-  if (date === localDateStr() && state.profile?.tdee) day.target = _calcNutritionTarget();
+  if (date === localDateStr() && state.profile?.tdee) day.target = _goalOn(date);
   return day;
 }
 export function getTodayNutrition() { return _foodDay(); }
 
+// 5:2 is two days a week with little food. On one of those the day's goal is that,
+// and nothing else; someone young, or light already, is never given one.
+export const LOW_KCAL = 500;
+export const noLowDays = () => (state.profile ? whyNoDeficit(_foodProfile()) : null);
+export const isLowDay = (date = localDateStr()) => (state.settings?.fasting52Days || []).includes((new Date(`${date}T12:00`).getDay() + 6) % 7) && !noLowDays();
+const _goalOn = (date) => (isLowDay(date) ? { calories: LOW_KCAL, low: true } : _calcNutritionTarget());
+/** The usual goal, whatever kind of day it is. */
+export const foodGoal = () => _calcNutritionTarget();
 function _calcNutritionTarget() {
   if (!state.profile?.tdee) return { calories: 2000, protein: 150, carbs: 200, fat: 67 };
   return _goalAt(burnNow());
@@ -1496,10 +1505,11 @@ export function startFast(protocol, plannedHours) {
   save();
 }
 
-export function endFast() {
+/** Ends the running fast, now or at a moment since it began. → the entry */
+export function endFast(ms = Date.now()) {
   if (!state.activeFast) return null;
   const start  = new Date(state.activeFast.startTime);
-  const end    = new Date();
+  const end    = new Date(ms > start.getTime() && ms < Date.now() ? ms : Date.now());
   const actual = Math.max(0, parseFloat(((end - start) / 3600000).toFixed(2)));
   const entry  = {
     id: _uniqueId(state.fastingLog),
@@ -1511,12 +1521,24 @@ export function endFast() {
     actualHours: actual,
     completed: actual >= state.activeFast.plannedHours * 0.9,
   };
-  state.fastingLog.unshift(entry);
-  if (state.fastingLog.length > 200) state.fastingLog.length = 200;
+  state.fastingLog.unshift(entry); _sortFasts();
+  if (state.fastingLog.length > 400) state.fastingLog.length = 400;
   state.activeFast = null;
   save();
   return entry;
 }
+
+/** One nobody timed. → the entry, or null. */
+export function addFast({ start, end, protocol, plannedHours }) {
+  if (!(end > start) || end > Date.now()) return null;
+  const actual = parseFloat(((end - start) / 3600000).toFixed(2));
+  const entry = { id: _uniqueId(state.fastingLog), date: localDateStr(new Date(start)), protocol, plannedHours, startTime: new Date(start).toISOString(), endTime: new Date(end).toISOString(), actualHours: actual, completed: actual >= plannedHours * 0.9 };
+  state.fastingLog.push(entry); _sortFasts(); state.fastingLog.length = Math.min(400, state.fastingLog.length); save();
+  return entry;
+}
+
+/** "Still fasting": what was logged up to then did not end it. */
+export function keepFast(ms) { if (state.activeFast) { state.activeFast.ok = ms; save(); } }
 
 // Abandon the running fast without logging it — a mis-tap on Start otherwise
 // leaves a permanent 0h "Partial" row in the history.
@@ -1564,12 +1586,13 @@ export function addSleepEntry(entry) {
     if (entry.type  != null) entry.type  = cleanText(entry.type, 60);
   }
   const dur   = _calcSleepDuration(entry.bedtime, entry.wakeTime);
-  const score = _calcSleepScore(dur, _sleptWell(entry));
-  const full  = { id: _uniqueId(state.sleepLog), ...entry, durationHours: dur, score };
+  // A nap has a length and no score: half an hour is not a bad night.
+  const full  = { id: _uniqueId(state.sleepLog), ...entry, durationHours: dur, ...(entry.nap ? { nap: true } : { score: _calcSleepScore(dur, _sleptWell(entry)) }) };
   // Keep newest night first. A back-dated entry used to be unshifted to the
   // front, so the chart ran out of order and the status bar's "last sleep"
   // was whichever entry was typed last, not the latest night.
-  const at = state.sleepLog.findIndex(e => !(String(e?.date || '') > String(full.date || '')));
+  // A nap goes after the night of its day, so the first entry of a day is its night.
+  const at = state.sleepLog.findIndex(e => (String(e?.date || '') < String(full.date || '')) || (!full.nap && e?.date === full.date));
   state.sleepLog.splice(at < 0 ? state.sleepLog.length : at, 0, full);
   if (state.sleepLog.length > SLEEP_MAX) state.sleepLog.length = SLEEP_MAX;
   save();
@@ -1578,7 +1601,7 @@ export function addSleepEntry(entry) {
 
 // How well they say they slept; how they felt on waking stands in when they do not.
 const _sleptWell = (e) => e.quality || e.feeling || 3;
-const _sortSleep = () => state.sleepLog.sort((a, b) => String(b?.date || '').localeCompare(String(a?.date || '')));
+const _sortSleep = () => state.sleepLog.sort((a, b) => String(b?.date || '').localeCompare(String(a?.date || '')) || !!a?.nap - !!b?.nap);
 
 /** → undo, or null. */
 export function removeSleepEntry(id) {
@@ -1597,7 +1620,7 @@ export function updateSleepEntry(id, patch) {
   const moved = (now.bedtime || '') !== (was.bedtime || '') || (now.wakeTime || '') !== (was.wakeTime || '');
   const rest = state.sleepLog.filter((e) => e !== was);
   if (moved && now.bedtime && now.wakeTime) now.durationHours = _calcSleepDuration(now.bedtime, now.wakeTime);
-  if (moved || _sleptWell(now) !== _sleptWell(was)) { state.sleepLog = rest; now.score = _calcSleepScore(now.durationHours, _sleptWell(now)); }
+  if (!now.nap && (moved || _sleptWell(now) !== _sleptWell(was))) { state.sleepLog = rest; now.score = _calcSleepScore(now.durationHours, _sleptWell(now)); }
   state.sleepLog = [...rest, now]; _sortSleep(); save();
   return () => { state.sleepLog = state.sleepLog.map((e) => (e.id === id ? was : e)); _sortSleep(); save(); };
 }
@@ -1622,7 +1645,7 @@ function _calcSleepScore(durationHours, quality) {
 // it is, the more points. With fewer than 2 prior entries there is no baseline,
 // so award the full 10 to avoid penalising new users.
 function _calcSleepConsistency(durationHours) {
-  const recent = state.sleepLog.slice(0, 6).map(e => e.durationHours).filter(h => typeof h === 'number');
+  const recent = state.sleepLog.filter(e => !e?.nap).slice(0, 6).map(e => e.durationHours).filter(h => typeof h === 'number');
   if (recent.length < 2) return 10;
   const mean = recent.reduce((a, b) => a + b, 0) / recent.length;
   const deviation = Math.abs(durationHours - mean);

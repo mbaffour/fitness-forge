@@ -7,6 +7,7 @@ import { renderHistory } from './components/history.js';
 import { renderProgress } from './components/progress.js';
 import { reducedMotion } from './components/feedback.js';
 import { renderTrain } from './components/train.js';
+import { renderLog } from './components/log.js';
 import { renderCalisthenics } from './components/calisthenics.js';
 import { renderNutrition, scheduleNutritionCharts } from './components/nutrition.js';
 import { renderBodyStats, scheduleBodyCharts } from './components/body-stats.js';
@@ -162,6 +163,7 @@ const PAGE_META = {
   run:          { label: 'Activity Tracker', icon: '📍' },
   library:      { label: 'Library',      icon: '📚' },
   schedule:     { label: 'Schedule',     icon: '⊞' },
+  log:          { label: 'Overview',     icon: '⊕' },
   nutrition:    { label: 'Nutrition',    icon: '⊕' },
   fasting:      { label: 'Fasting',      icon: '⏱' },
   sleep:        { label: 'Sleep',        icon: '🌙' },
@@ -182,15 +184,17 @@ const PAGE_META = {
 // sub-tabs at the top of the content, and the hubs drive the mobile tab bar.
 const HUBS = [
   { id: 'today',    label: 'Today',    icon: 'house', pages: ['dashboard'] },
-  // Train has too many pages for tabs: on a phone most were off-screen. Its own
-  // page (train.js) lists them all, and the sidebar groups them.
+  // Train and Log have too many pages for tabs: on a phone most were off-screen.
+  // A page of their own (train.js, log.js) lists them all, and the sidebar groups them.
   { id: 'train',    label: 'Train',    icon: 'dumbbell', groups: [
       { label: '', pages: ['train','workout'] },
       { label: 'Something else', pages: ['bodymap','overload','run','hiit','calisthenics','stations','games'] },
       { label: 'Your plan', pages: ['schedule','coach','programs','myplans','project500'] },
       { label: 'Look up and time', pages: ['library','timer'] },
     ] },
-  { id: 'log',      label: 'Log',      icon: 'clipboard-list', pages: ['history','past','body','nutrition','sleep','fasting'] },
+  { id: 'log',      label: 'Log',      icon: 'clipboard-list', groups: [
+      { label: '', pages: ['log','history','past','nutrition','body','sleep','fasting'] },
+    ] },
   { id: 'progress', label: 'Progress', icon: 'trending-up', pages: ['progress','analytics','review','share','achievements'] },
   { id: 'profile',  label: 'Profile',  icon: 'settings', pages: ['settings'] },
 ];
@@ -222,6 +226,7 @@ const PAGES = {
   run:          { render: renderRunTracker   },
   library:      { render: renderLibrary      },
   schedule:     { render: renderSchedule     },
+  log:          { render: renderLog          },
   nutrition:    { render: renderNutrition    },
   fasting:      { render: renderFasting      },
   sleep:        { render: renderSleep        },
@@ -444,13 +449,13 @@ window.closeSidebar = () => {
   document.getElementById('sidebar-backdrop')?.classList.remove('visible');
 };
 
+const barTitle = (id) => { const hub = hubOf(id); return hub.groups && id === hub.pages[0] ? '' : hub.pages.length > 1 ? hub.label : PAGE_LABELS[id] || 'Fitness Forge'; };
 function updateTopbar(pageId) {
   const titleEl = document.getElementById('topbar-title');
   const backEl  = document.getElementById('topbar-back');
   // Pages inside a hub already show their name in the tab row and the page
   // title; the bar names the hub instead of saying it a third time.
-  const hub = hubOf(pageId);
-  if (titleEl) titleEl.textContent = pageId === 'train' ? '' : hub && hub.pages.length > 1 ? hub.label : (PAGE_LABELS[pageId] || 'Fitness Forge');
+  if (titleEl) titleEl.textContent = barTitle(pageId);
   if (backEl)  backEl.classList.toggle('visible', _at.i > 0);
 }
 
@@ -506,7 +511,7 @@ function buildShell() {
 <!-- mobile topbar -->
 <div class="mobile-topbar" id="mobile-topbar">
   <button class="topbar-back" id="topbar-back" onclick="goBack()" aria-label="Back">${icon('chevron-left')}</button>
-  <span class="topbar-title" id="topbar-title">${(hubOf(currentPage)?.pages.length > 1 ? hubOf(currentPage).label : PAGE_LABELS[currentPage]) || 'Fitness Forge'}</span>
+  <span class="topbar-title" id="topbar-title">${barTitle(currentPage)}</span>
   <button class="topbar-add" onclick="addOpen()" aria-label="Add">${icon('plus')}</button>
   <button class="topbar-hamburger" onclick="toggleSidebar()" aria-label="Open menu">${icon('menu')}</button>
 </div>
@@ -640,7 +645,7 @@ function navigate(pageId, pushHistory = true) {
 }
 
 // A hub opens on its first page. Pressed again on one of its pages it goes to
-// the top, or, in Train, back to the page that lists the others.
+// the top, or, in Train and Log, back to the page that lists the others.
 function gotoHub(hubId) {
   const hub = HUBS.find(h => h.id === hubId);
   if (!hub) return;

@@ -368,7 +368,7 @@ function _computeWeekReport(back = 0) {
   const inWeek = (e) => { const d = String(e?.date || ''); const k = /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : localDateStr(new Date(d)); return k >= a && k < b; };
   const wk = trainingWeek(a);
 
-  const sleep = state.sleepLog.filter((e) => inWeek(e) && Number(e.durationHours) > 0);
+  const sleep = state.sleepLog.filter((e) => inWeek(e) && !e.nap && Number(e.durationHours) > 0);
   const goodNights = sleep.filter((e) => e.durationHours >= 7).length;
   const scored = sleep.filter((e) => Number.isFinite(Number(e.score)));
   const sleepScore = scored.length ? Math.round(scored.reduce((t, e) => t + Number(e.score), 0) / scored.length) : null;
@@ -423,7 +423,7 @@ function _computeCorrelations() {
   // Sleep vs RPE
   if (state.sleepLog.length >= 5 && state.sessions.length >= 5) {
     const sleepByDate = {};
-    state.sleepLog.forEach(e => { sleepByDate[e.date] = e.score; });
+    state.sleepLog.forEach(e => { if (!e.nap) sleepByDate[e.date] = e.score; });
     const dayOf = (s) => (s.date ? localDateStr(new Date(s.date)) : '');
     const goodSleepSessions = state.sessions.filter(s => sleepByDate[dayOf(s)] >= 80);
     const poorSleepSessions = state.sessions.filter(s => sleepByDate[dayOf(s)] < 60 && sleepByDate[dayOf(s)] != null);
@@ -483,7 +483,7 @@ function _buildTrendData() {
     const dt = new Date(d);
     labels.push(dt.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }));
 
-    const sleepEntry = state.sleepLog.find(e => e.date === dateStr);
+    const sleepEntry = state.sleepLog.find(e => e.date === dateStr && !e.nap);
     sleepScores.push(sleepEntry ? sleepEntry.score : null);
 
     const session = state.sessions.find(s => s.date && localDateStr(new Date(s.date)) === dateStr);

@@ -6,9 +6,10 @@
 //   (data/foods.js, USDA), found and measured in engine/foods.js. All on the device.
 // ═══════════════════════════════════════════
 
-import { state, nutritionDay, addFoodEntry, addFoodEntries, removeFoodEntry, saveMeal, deleteMeal, updateFoodEntry, logWater, localDateStr, save, burnNow, burnFormula, burnRead, burnOffer, setBurn, burnLater, toDisplayWeight, weightUnitLabel } from '../store.js';
+import { state, nutritionDay, addFoodEntry, addFoodEntries, removeFoodEntry, saveMeal, deleteMeal, updateFoodEntry, logWater, localDateStr, save, burnNow, burnFormula, burnRead, burnOffer, setBurn, burnLater, foodGoal, toDisplayWeight, weightUnitLabel } from '../store.js';
 import { initDailyChart } from './charts.js';
-import { pageHeader, sheet, toast, icon, dayWord } from './ui.js';
+import { pageHeader, sheet, toast, icon, dayWord, clockWord, spanWord } from './ui.js';
+import { fastAte } from './fasting.js';
 import { cue } from './feedback.js';
 import { plain, readFoods, readQuery, findFoods, partsOf, commonFor, unitsOf, usualAmount, amountFor, amountText, isWeight, stepOf, startIn, inGrams, timesFood } from '../engine/foods.js';
 
@@ -31,7 +32,7 @@ export function renderNutrition() {
   const d = nutritionDay(day());
   return `${pageHeader('Nutrition')}
 ${dayBar()}
-${day() === today() ? offerHTML() : ''}<div class="dy-cols"><div class="dy-col">${sumHTML(d)}${waterHTML(d)}</div>
+${day() === today() ? fastHTML() || offerHTML() : ''}<div class="dy-cols"><div class="dy-col">${sumHTML(d)}${waterHTML(d)}</div>
 <div class="dy-col">${mealsHTML(d)}${chartHTML()}</div></div>`;
 }
 const dayBar = () => `<div class="nu-day"><button class="nu-step" aria-label="The day before" onclick="nuDay('${shift(day(), -1)}')">${icon('chevron-left')}</button>
@@ -43,10 +44,16 @@ function sumHTML(d) {
   // Without a profile there is no goal to hold anyone to, only what was eaten.
   const goal = state.profile?.tdee ? d.target || {} : {}, has = (k) => Number(goal[k]) > 0;
   return `<section class="card nu-sum"><div class="nu-cal"><span class="big-n">${num(d.calories)}<small>${has('calories') ? `of ${num(goal.calories)} kcal` : 'kcal'}</small></span>${has('calories') ? `<span>${left(d.calories, goal.calories, '')}</span>` : ''}</div>${has('calories') ? bar(d.calories, goal.calories, 'is-cal') : ''}
-  <div class="nu-macros">${[['Protein', 'protein'], ['Carbs', 'carbs'], ['Fat', 'fat']].map(([l, k]) => `<div><span>${l}</span><b>${num(d[k])} g</b>${has(k) ? `${bar(d[k], goal[k], `is-${k}`)}<span>${left(d[k], goal[k], ' g')}</span>` : ''}</div>`).join('')}</div>
+  ${goal.low ? '<p class="dim fs14 nu-low">A low day in your week.</p>' : ''}<div class="nu-macros">${[['Protein', 'protein'], ['Carbs', 'carbs'], ['Fat', 'fat']].map(([l, k]) => `<div><span>${l}</span><b>${num(d[k])} g</b>${has(k) ? `${bar(d[k], goal[k], `is-${k}`)}<span>${left(d[k], goal[k], ' g')}</span>` : ''}</div>`).join('')}</div>
   <button class="btn btn-fire btn-lg w100" id="nu-log" onclick="foodOpen()">Log food</button>
   ${state.profile?.tdee ? '' : '<p class="dim fs14 nu-goal">Your height, age and how active you are give you a daily goal. <button class="sec-link" onclick="setOpen(\'about\')">Add them</button></p>'}
   ${has('calories') && day() === today() ? '<button class="sec-link nu-how" onclick="goalHow()">Where this goal comes from</button>' : ''}</section>`;
+}
+
+// Food logged while a fast is running: one of the two is out of date.
+function fastHTML() {
+  const e = fastAte(); if (!e) return '';
+  return `<section class="card nudge fast-ate"><div><h2>Your fast is still running</h2><p>You logged food at ${clockWord(e.t)}, ${spanWord((e.t - Date.parse(state.activeFast.startTime)) / 6e4)} into it.</p></div><div class="nudge-acts"><button class="btn btn-secondary" onclick="fastEndNow(${e.t})">End it at ${clockWord(e.t)}</button><button class="sec-link" onclick="fastKeep(${e.t})">Still fasting</button></div></section>`;
 }
 
 // ── A GOAL THAT FOLLOWS THE SCALES ──────────────────────────────────────────
@@ -60,7 +67,7 @@ function offerHTML() {
 }
 const need = (n, w) => `${n} more ${w}${n === 1 ? '' : 's'}`;
 function howBody() {
-  const now = burnNow(), formula = burnFormula(), goal = nutritionDay().target.calories, r = burnRead(), o = burnOffer({ ask: true }), learned = !!state.burn?.kcal && now === state.burn.kcal, by = goal - now;
+  const now = burnNow(), formula = burnFormula(), goal = foodGoal().calories, r = burnRead(), o = burnOffer({ ask: true }), learned = !!state.burn?.kcal && now === state.burn.kcal, by = goal - now;
   const row = (l, v) => `<li><span>${l}</span>${v}</li>`, wants = r?.status === 'short' ? [r.needFood && need(r.needFood, 'full day') + ' of food', r.needWeighs && need(r.needWeighs, 'weigh-in'), r.needDays && `${need(r.needDays, 'day')} between the first weigh-in and the last`].filter(Boolean) : [];
   const said = !r ? '' : r.status === 'short' ? `Log your food and weigh in now and then, and the app can work out what you really burn. Still needed, within four weeks: ${wants.length ? wants.join(', ') : 'fewer gaps in the food log'}.`
     : r.status === 'noisy' ? 'Your weigh-ins jump around too much to read yet. A few more, at the same time of day, will settle it.'
@@ -79,7 +86,7 @@ window.goalHow = () => { if (state.profile?.tdee) sheet({ id: 'goal-how', title:
 window.goalUse = () => {
   const o = burnOffer({ ask: true }); if (!o) return;
   const undo = setBurn(o.to); cue('setDone'); redoHow();
-  toast(`Your goal is ${num(nutritionDay().target.calories)} kcal now`, { type: 'green', action: { label: 'Undo', fn: () => { undo(); redoHow(); } } });
+  toast(`Your goal is ${num(foodGoal().calories)} kcal now`, { type: 'green', action: { label: 'Undo', fn: () => { undo(); redoHow(); } } });
 };
 window.goalLater = () => { burnLater(); cue('select'); refresh(); toast('Kept as it is. You can look again under Where this goal comes from.', { ms: 5000 }); };
 window.goalFormula = () => { const undo = setBurn(null, { no: Date.now() }); cue('select'); redoHow(); toast('Back to the formula', { action: { label: 'Undo', fn: () => { undo(); redoHow(); } } }); };
@@ -146,7 +153,9 @@ function loadFoods() {
     .catch(() => { _asked = null; });   // offline before it was ever kept: what they logged themselves still works
 }
 
-window.foodOpen = () => {
+// From another page it opens on the day given, today if none is.
+window.foodOpen = (d = null) => {
+  if (d || !el('page-nutrition')?.classList.contains('active')) _day = d && d < today() ? d : null;
   F = { meal: mealNow(), q: '', did: {}, view: 'list', pick: null, turn: {} }; loadFoods();
   _list = foodsFrom(state.nutritionLog, F.meal);
   sheet({ id: 'food', title: 'Log food', width: 520, body: '<div id="fd-body"></div>', foot: '<div id="fd-foot"></div>', onClose: () => { F = null; setTimeout(() => el('nu-log')?.focus({ preventScroll: true }), 0); } });

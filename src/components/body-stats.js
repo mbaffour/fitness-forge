@@ -133,8 +133,8 @@ export function seriesFor(key) {
   }
   if (key === 'sleep') {
     return { key, name: 'Sleep', unit: 'h', dir: 'up', decimals: 1,
-      points: daily((state.sleepLog || []).filter((e) => Number(e?.durationHours) > 0)
-        .map((e) => ({ t: parseWhen(e.date), v: Number(e.durationHours) }))) };
+      points: daily((state.sleepLog || []).filter((e, _, l) => Number(e?.durationHours) > 0 && (!e.nap || l.some((x) => x?.date === e.date && !x.nap)))
+        .map((e) => ({ t: parseWhen(e.date), v: Number(e.durationHours) })), 'sum') };     // a nap adds to its night
   }
   if (key === 'calories' || key === 'protein') {
     return { key, name: key === 'calories' ? 'Calories' : 'Protein', unit: key === 'calories' ? 'kcal' : 'g',
@@ -405,15 +405,15 @@ const dayOf = (id) => { const d = el(id)?.value || ''; return /^\d{4}-\d{2}-\d{2
 // Today keeps its time of day; another day is filed at its noon, so no time zone moves it.
 const stamp = (d) => (d === todayKey() ? new Date().toISOString() : new Date(noonOf(d)).toISOString());
 
-window.checkIn = (id = null, more = false) => {
-  const e = checkIns().find((x) => x.id === id) || null, last = checkIns().find((x) => okW(x.weight)), had = checkIns().find((x) => localKey(parseWhen(x.date)) === todayKey());
+window.checkIn = (id = null, more = false, on = todayKey()) => {
+  const e = checkIns().find((x) => x.id === id) || null, last = checkIns().find((x) => okW(x.weight)), had = checkIns().find((x) => localKey(parseWhen(x.date)) === on);
   C = { id: e?.id ?? null };
-  sheet({ id: 'check-in', title: e ? 'Edit check-in' : more ? 'Log measurements' : 'Log weight', onClose: () => { C = null; }, body: `<div oninput="document.getElementById('ck-bad').textContent = ''"><div class="pa-form dy-pair">${field('ck-w', `Weight (${wUnit()})`, shown(e?.weight, dispW), last && !e ? fmt(dispW(Number(last.weight)), 1) : '')}${dateIn('ck-day', e ? localKey(parseWhen(e.date)) : todayKey())}</div>
+  sheet({ id: 'check-in', title: e ? 'Edit check-in' : more ? 'Log measurements' : 'Log weight', onClose: () => { C = null; }, body: `<div oninput="document.getElementById('ck-bad').textContent = ''"><div class="pa-form dy-pair">${field('ck-w', `Weight (${wUnit()})`, shown(e?.weight, dispW), last && !e ? fmt(dispW(Number(last.weight)), 1) : '')}${dateIn('ck-day', e ? localKey(parseWhen(e.date)) : on)}</div>
     <p class="pa-bad" id="ck-bad" role="alert"></p>
     <details class="dy-more" ${more || e ? 'open' : ''}><summary>More: body fat, measurements, a note</summary>
       <div class="pa-form dy-pair">${field('ck-bf', 'Body fat (%)', shown(e?.bodyFatPct))}${MEASURES.map(([m, l]) => field(`ck-${m}`, `${l} (${lenUnit()})`, shown(e?.measurements?.[m], dispLen))).join('')}</div>
       <label class="pa-f bs-notes"><span>Note</span><input class="input" id="ck-note" maxlength="200" value="${esc(e?.notes || '')}" placeholder="Morning, before breakfast"></label></details></div>
-    ${!e && had ? '<p class="dim fs13">There is a check-in today already. What you fill in here is changed in it.</p>' : ''}${e ? '<button class="set-link pa-del" onclick="checkDelete()">Delete this check-in</button>' : ''}`,
+    ${!e && had ? '<p class="dim fs13">There is a check-in on this day already. What you fill in here is changed in it.</p>' : ''}${e ? '<button class="set-link pa-del" onclick="checkDelete()">Delete this check-in</button>' : ''}`,
     foot: '<button class="btn btn-fire btn-lg w100" onclick="checkSave()">Save</button>' });
   if (!e) el(more ? 'ck-waist' : 'ck-w')?.focus();
 };
@@ -499,9 +499,9 @@ window.metricBeside = (k) => { if (!M) return; state.settings.metricsPlot = [M.k
 const values = () => { const log = JSON.stringify(state.metricLog), defs = JSON.stringify(state.metricDefs); return () => { state.metricDefs = JSON.parse(defs); state.metricLog = JSON.parse(log); save(); refresh(); }; };
 
 let V = null;                                       // a value being written: { id, metric }
-window.metricValue = (metric, id = null) => {
+window.metricValue = (metric, id = null, on = todayKey()) => {
   const s = seriesFor(`c:${metric}`), e = state.metricLog.find((x) => x.id === id && x.metric === metric) || null; if (!s) return; V = { id: e?.id ?? null, metric };
-  sheet({ id: 'metric-one', title: e ? 'Edit this entry' : esc(s.name), width: 420, onClose: () => { V = null; }, body: `<div oninput="document.getElementById('ck-bad').textContent = ''"><div class="pa-form dy-pair"><label class="pa-f"><span>${esc(s.unit || 'Value')}</span><input class="input" id="mv" type="number" inputmode="decimal" step="any" value="${e ? Number(e.value) : ''}"></label>${dateIn('mv-day', e ? localKey(parseWhen(e.date)) : todayKey())}</div><p class="pa-bad" id="ck-bad" role="alert"></p></div>${e ? '<button class="set-link pa-del" onclick="metricValueSave(true)">Delete this entry</button>' : ''}`,
+  sheet({ id: 'metric-one', title: e ? 'Edit this entry' : esc(s.name), width: 420, onClose: () => { V = null; }, body: `<div oninput="document.getElementById('ck-bad').textContent = ''"><div class="pa-form dy-pair"><label class="pa-f"><span>${esc(s.unit || 'Value')}</span><input class="input" id="mv" type="number" inputmode="decimal" step="any" value="${e ? Number(e.value) : ''}"></label>${dateIn('mv-day', e ? localKey(parseWhen(e.date)) : on)}</div><p class="pa-bad" id="ck-bad" role="alert"></p></div>${e ? '<button class="set-link pa-del" onclick="metricValueSave(true)">Delete this entry</button>' : ''}`,
     foot: '<button class="btn btn-fire btn-lg w100" onclick="metricValueSave()">Save</button>' });
   el('mv').focus();
 };

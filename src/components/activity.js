@@ -78,10 +78,9 @@ let L = null;     // { list: choices, i, all: every type shown, v: typed or fill
 const cur = () => L.list[L.i];
 const FEW = 5;
 
-window.logActivity = (key = null) => {
-  if (!document.getElementById('page-past')?.classList.contains('active')) window.navigate?.('past');
+window.logActivity = (key = null, day = '') => {
   const list = choices(pastList(state)), at = list.findIndex((t) => t.key === key);
-  L = { list, i: Math.max(0, at), all: at >= FEW, v: { hard: 'Moderate' }, own: new Set(), more: false };
+  L = { list, i: Math.max(0, at), all: at >= FEW, v: { hard: 'Moderate', ...(day ? { day } : {}) }, own: new Set(), more: false };
   fill();
   sheet({ id: 'act-log', title: 'Log an activity', body: '<div id="la-root"></div>', foot: '<button class="btn btn-fire btn-lg w100" id="la-save" onclick="logActivitySave()"></button>', onClose: () => { L = null; } });
   draw();

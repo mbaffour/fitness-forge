@@ -338,9 +338,9 @@ window.exportCSV = (type) => {
       return rows;
     },
     sleep: () => {
-      const rows = [['Date','Bedtime','WakeTime','Duration(h)','Quality','Score','Notes']];
+      const rows = [['Date','Bedtime','WakeTime','Duration(h)','Quality','Score','Notes','Nap']];
       state.sleepLog.forEach(e => {
-        rows.push([e.date, e.bedtime, e.wakeTime, e.durationHours, e.quality, e.score, e.notes || '']);
+        rows.push([e.date, e.bedtime, e.wakeTime, e.durationHours, e.quality, e.score, e.notes || '', e.nap ? 'yes' : '']);
       });
       return rows;
     },
