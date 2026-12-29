@@ -76,10 +76,10 @@ window.addOpen = () => {
     ${live ? '' : go('pastWorkout()', 'clipboard-list', 'A workout you already did')}
     ${go('rtOpen(true)', 'person-running', 'Start a run, walk or ride')}
     ${go('logActivity()', 'clipboard-list', 'Log an activity', 'A match, a swim, a run you have done')}
-    ${go("navigate('nutrition');foodOpen()", 'salad', 'Food')}
+    ${go('foodOpen()', 'salad', 'Food')}
     ${go('addWater()', 'droplet', 'A glass of water')}
     ${go('addWeight()', 'scale', 'Your weight')}
-    ${go("navigate('sleep');sleepEdit()", 'moon', 'Sleep')}
+    ${go('sleepEdit()', 'moon', 'Sleep')}
     ${go('hurtOpen()', 'bandage', 'Something hurts')}</div>` });
 };
 const glasses = () => Number(state.nutritionLog.find((d) => d?.date === localDateStr())?.water) || 0;
