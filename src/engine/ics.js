@@ -28,8 +28,8 @@ export function makeICS(events, { name = 'Workouts', before = 15, now = Date.now
 }
 
 /** Sessions in order onto the chosen weekdays (Monday 0), from `from`: a queue, not a grid. */
-export function queueDays(n, days, from) {
+export function queueDays(n, days, from, may = null) {
   const out = [], on = new Set(days); if (!on.size) return out;
-  for (let d = new Date(`${from}T12:00:00Z`), k = 0; out.length < n && k < 3700; k++, d.setUTCDate(d.getUTCDate() + 1)) if (on.has((d.getUTCDay() + 6) % 7)) out.push(d.toISOString().slice(0, 10));
+  for (let d = new Date(`${from}T12:00:00Z`), k = 0; out.length < n && k < 3700; k++, d.setUTCDate(d.getUTCDate() + 1)) { const key = d.toISOString().slice(0, 10), i = (d.getUTCDay() + 6) % 7; if (may ? may(key, i) : on.has(i)) out.push(key); }
   return out;
 }

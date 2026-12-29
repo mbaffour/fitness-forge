@@ -5,7 +5,7 @@
 //   A person's own plans (my-plans.js) run through the same page.
 // ═══════════════════════════════════════════
 
-import { state, save, getOwnedItems, formatWeight, localDateStr } from '../store.js';
+import { state, save, clearMoves, setWhen, getOwnedItems, formatWeight, localDateStr } from '../store.js';
 import { EXERCISES, EQUIP_ITEMS, goalsOf } from '../data/exercises.js';
 import { PROGRAMS, PROGRAM_CATEGORIES, getProgram } from '../data/programs.js';
 import { toast, pageHeader, sheet, icon, photoLayer } from './ui.js';
@@ -16,11 +16,12 @@ import { plannedWorkload } from './program-visuals.js';
 import { exListHTML, sessionStatsHTML, fitToday, fitNoteHTML, forLogger, perHand } from './session-view.js';
 import { estMinutes } from '../engine/session-fit.js';
 import { programSuggestion, programProfile } from './program-coach.js';
-import { WEEK, runDay, runDays } from '../engine/week-plan.js';
+import { WEEK, mondayOf, offOn, runDay, runDays } from '../engine/week-plan.js';
 import { breakNow } from '../engine/checkin.js';
 import { liftTrends } from '../engine/lifts.js';
 import { dayChipsHTML } from './pages.js';
 import { challengesHTML } from './challenges.js';
+import { looseRow } from './when.js';
 
 let _tab = 'programs';        // programs | challenges
 let _cats = new Set();        // categories, any number; none is all
@@ -67,7 +68,7 @@ function sessionToday(prog, i, week) {
 const startOf = (gp) => Number(gp?.startedAt) || Date.parse(gp?.startedAt) || 0;
 export const daysOf = (gp, prog) => runDays(gp.on, prog.sessions.length, (state.program?.splitDays || []).filter((d) => d?.type === 'strength').map((d) => WEEK.indexOf(d.day)), startOf(gp));
 const runSessions = (gp) => (state.sessions || []).filter((s) => String(s?.workoutId || '').startsWith(`program-${gp.id}-`) && Date.parse(s.date) >= startOf(gp));
-const dayWords = (gp, prog) => { const l = daysOf(gp, prog); return l.length === 7 ? 'Every day' : l.map((d) => WEEK[d].slice(0, 3)).join(', '); };
+const dayWords = (gp, prog) => { const l = daysOf(gp, prog); return state.when?.loose ? `${l.length} a week, on any days` : l.length === 7 ? 'Every day' : l.map((d) => WEEK[d].slice(0, 3)).join(', '); };
 const dateOf = (t) => new Date(t).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 // Each lift's best in the latest sessions of this run beside its first ones.
 function soFarHTML(gp, title) {
@@ -82,17 +83,18 @@ function heldHTML() {
   const x = held(); if (!x) return '';
   return `<section class="card list-card pg-held"><button class="log-row" onclick="programOpen('${x.prog.id}')">${thumb(coverOf(x.prog))}<span class="ex-row-main"><span class="ex-row-name">${x.prog.name}</span><span class="ex-row-sub">Stopped in week ${x.p.week} of ${x.prog.weeks}. Carry on when you like.</span></span>${icon('chevron-right')}</button></section>`;
 }
-const _snap = () => { const { goalProgram, heldProgram } = state; return () => { Object.assign(state, { goalProgram, heldProgram }); save(); rerender(); }; };
+const _snap = () => { const { goalProgram, heldProgram, when } = state; return () => { Object.assign(state, { goalProgram, heldProgram, when }); save(); rerender(); }; };
 window.programCarryOn = () => {
   const x = held(), back = _snap(), was = active(); if (!x) return;
   window.closeSheet?.('program'); state.heldProgram = null; if (was) keepHeld(was);
-  state.goalProgram = { ...x.h, main: true, back: Date.now() }; save(); cue('start'); _tab = 'programs'; rerender(); window.scrollTo(0, 0);
+  state.goalProgram = { ...x.h, main: true, back: Date.now() }; clearMoves('on'); save(); cue('start'); _tab = 'programs'; rerender(); window.scrollTo(0, 0);
   toast(`${x.prog.name}, week ${x.p.week}`, { action: { label: 'Undo', fn: back } });
 };
-let _on = null;
-const daysBody = (n) => `${dayChipsHTML(_on.map((d) => WEEK[d]), 'runFlip')}<p class="keep-note" aria-live="polite">${_on.length === n ? 'Its sessions come in order, one on each of these days. One you miss waits for you.' : `Pick ${n} ${n === 1 ? 'day' : 'days'}. You have ${_on.length}.`}</p>`;
+let _on = null, _loose = false;
+const daysBody = (n) => `${dayChipsHTML(_on.map((d) => WEEK[d]), 'runFlip')}<p class="keep-note" aria-live="polite">${_on.length === n ? 'Its sessions come in order, one on each of these days. One you miss waits for you.' : `Pick ${n} ${n === 1 ? 'day' : 'days'}. You have ${_on.length}.`}</p>${looseRow(_loose, 'runLoose()')}`;
+window.runLoose = () => { _loose = !_loose; cue('select'); const n = getProgram(active()?.id)?.sessions.length, el = document.querySelector('#run-days .modal-body'); if (el && n) { el.innerHTML = daysBody(n); el.querySelector('.switch').focus({ preventScroll: true }); } };
 window.runDaysSheet = () => {
-  const gp = active(), prog = gp && getProgram(gp.id); if (!prog) return; _on = daysOf(gp, prog);
+  const gp = active(), prog = gp && getProgram(gp.id); if (!prog) return; _on = daysOf(gp, prog); _loose = !!state.when?.loose;
   sheet({ id: 'run-days', title: 'Days for this program', body: daysBody(prog.sessions.length), foot: '<button class="btn btn-fire btn-lg w100" onclick="runDaysSave()">Save</button>' });
 };
 window.runFlip = (name) => {
@@ -103,8 +105,8 @@ window.runFlip = (name) => {
 };
 window.runDaysSave = () => {
   const gp = active(), prog = gp && getProgram(gp.id); if (!prog || _on.length !== prog.sessions.length) return;
-  const was = gp.on; gp.on = [..._on].sort((a, b) => a - b); save(); window.closeSheet('run-days'); window.refreshCurrentPage?.();
-  toast('Days changed', { action: { label: 'Undo', fn: () => { if (was) gp.on = was; else delete gp.on; save(); window.refreshCurrentPage?.(); } } });
+  const was = gp.on, when = state.when, same = daysOf(gp, prog).join() === [..._on].sort((a, b) => a - b).join(); if (!same) { gp.on = [..._on].sort((a, b) => a - b); clearMoves('on'); } setWhen({ loose: _loose }); window.closeSheet('run-days'); window.refreshCurrentPage?.();
+  toast('Days changed', { action: { label: 'Undo', fn: () => { if (was) gp.on = was; else delete gp.on; state.when = when; save(); window.refreshCurrentPage?.(); } } });
 };
 // What finishing one, or a week of one, adds to the workout's summary.
 export function runSayHTML(session) {
@@ -275,10 +277,10 @@ function programFoot(prog) {
   const h = !gp && held(); if (h && h.prog.id === prog.id) return `<div class="sure-acts"><button class="btn btn-secondary btn-lg" onclick="programStart('${prog.id}')">Start again</button><button class="btn btn-fire btn-lg" onclick="programCarryOn()">Carry on, week ${h.p.week}</button></div>`;
   return `<div class="sure-acts">${own}<button class="btn btn-fire btn-lg" onclick="${next >= 0 ? `programStartSession(${next}, ${p.week})` : `programStart('${prog.id}')`}">${next >= 0 ? 'Start workout' : gp ? 'Start again' : 'Start program'}</button></div>`;
 }
-window.programOpen = (id, at = null) => {
+window.programOpen = (id, at = null, week = 0) => {
   const prog = getProgram(id); if (!prog) return;
   const gp = active()?.id === id ? active() : null;
-  _view = { id, week: gp ? progress(gp, prog).week : 1, at };
+  _view = { id, week: week >= 1 && week <= prog.weeks ? week : gp ? progress(gp, prog).week : 1, at };
   const el = sheet({ id: 'program', title: prog.name, width: 620, body: programBody(prog), foot: programFoot(prog), onClose: () => { _view = null; } });
   const on = el.querySelector('.pg-weeks .active'); if (on) on.parentElement.scrollLeft = on.offsetLeft - on.parentElement.clientWidth / 2;
   if (at != null) el.querySelectorAll('.gc-day')[at]?.scrollIntoView({ block: 'start' });
@@ -300,7 +302,7 @@ window.programStart = (id) => {
   window.closeSheet?.('program');
   if (state.heldProgram?.id === id) state.heldProgram = null;
   if (was && was.id !== id) keepHeld(was);
-  state.goalProgram = { id, startedAt: Date.now(), done: [], main: true };
+  state.goalProgram = { id, startedAt: Date.now(), done: [], main: true }; clearMoves('on');
   save(); cue('start'); _tab = 'programs';
   rerender(); window.scrollTo(0, 0);
   const old = was && getProgram(was.id);
@@ -322,7 +324,21 @@ export function nextSession() {
   const i = prog.sessions.findIndex((_, k) => !isDone(gp, p.week, k)); if (i < 0) return null;
   const s = prescribedSession(prog, i, p.week, trainingProfile());
   const on = daysOf(gp, prog), since = Math.max(startOf(gp), Number(gp.back) || 0, breakNow(state.sessions)?.since || 0);
-  return { ...runDay({ on, since, done: runSessions(gp).map((x) => localDateStr(new Date(x.date))) }), on, prog, week: p.week, index: i, of: prog.sessions.length, session: s, fit: fitToday(s.exercises, { grow: true, light: s.deload }) };
+  return { ...runDay({ on, since, when: state.when, done: runSessions(gp).map((x) => localDateStr(new Date(x.date))) }), on, prog, week: p.week, index: i, of: prog.sessions.length, session: s, fit: fitToday(s.exercises, { grow: true, light: s.deload }) };
+}
+
+// Its days for the sheet that moves one.
+export const runNow = () => { const n = nextSession(); return n && { on: n.on, doneToday: runSessions(active()).some((x) => localDateStr(new Date(x.date)) === localDateStr()) }; };
+// This week and the next as they will fall: sessions in order on the days left.
+export function runWeeks() {
+  const nx = nextSession(); if (!nx) return null;
+  const gp = active(), { prog } = nx, when = state.when, mon = mondayOf(Date.now()), by = new Map(runSessions(gp).map((s) => [localDateStr(new Date(s.date)), s])), queue = [];
+  for (let w = nx.week; w <= prog.weeks; w++) prog.sessions.forEach((_, i) => { if (!isDone(gp, w, i)) queue.push({ w, i }); });
+  const key = (m, i) => { const d = new Date(`${m}T12:00:00`); d.setDate(d.getDate() + i); return localDateStr(d); }, m2 = key(mon, 7);
+  const item = (k) => { const q = queue.shift(); if (!q) return null; const s = prescribedSession(prog, q.i, q.w, trainingProfile()), there = k ? offOn(when, k)?.items || null : null, list = fitToday(s.exercises, { plan: true, there }).list; return { ...q, label: s.label, facts: `${plural(list.length, 'exercise')}, ${estMinutes(list)} min` }; };
+  if (nx.loose) return { nx, loose: true, weeks: [[...[...by].filter(([k]) => k >= mon).map(([k, s]) => ({ key: k, done: s })), ...Array.from({ length: nx.left }, () => ({ item: item() })).filter((x) => x.item)], Array.from({ length: nx.on.length }, () => ({ item: item() })).filter((x) => x.item)] };
+  const on2 = when?.weeks?.[m2]?.on || nx.on, week = (m, days) => WEEK.map((_, i) => { const k = key(m, i), done = by.get(k); return { key: k, done, off: offOn(when, k), item: !done && days(k, i) ? item(k) : null }; });
+  return { nx, weeks: [week(mon, (k) => nx.days.includes(k)), week(m2, (k, i) => on2.includes(i) && !(offOn(when, k) && !offOn(when, k).items))] };
 }
 
 window.programStartSession = (idx, week = null) => {

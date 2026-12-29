@@ -13,6 +13,7 @@ import { COACH_GOALS, SOURCES, RUN_STEPS, RUN_WEEKS, PARQ, coachGoal } from '../
 import { buildPlan, whyOf, stageOf, nextMark, markers, loggedTest, loggedSets, planSets, weekReview, applyReview, runStart, runText, runGoal, runsSince, stepsOf, weekStart, weekTicks, fastText, metresOf, secsOf, farthest, DAY_CHOICES } from '../engine/coach.js';
 import { weekSets } from '../engine/muscle-progress.js';
 import { estMinutes } from '../engine/session-fit.js';
+import { isResting, keyOf, restDays } from '../engine/week-plan.js';
 import { whyNoDeficit } from '../engine/bmr.js';
 import { getProgram } from '../data/programs.js';
 import { programProgress, sessionKey } from './program-tools.js';
@@ -59,8 +60,8 @@ function now_() {
     else { c.tests.push({ v: best, at: now }); c.test = best; plan = freshReps(g, c, plan) || plan; dirty = true; }
   }
   const away = gp && !done && last && gap >= 10 && (c.back || 0) < last;
-  if (!ask && gp && !done && away) ask = { type: 'back', gap };
-  if (!ask && gp && !done && !g.run && since.length && (since.length >= planned || now - from >= 7 * DAY)) {
+  if (!ask && gp && !done && away && !isResting(state.when, keyOf(now))) ask = { type: 'back', gap };
+  if (!ask && gp && !done && !g.run && since.length && (since.length >= planned || now - from - restDays(state.when, keyOf(from), Math.ceil((now - from) / DAY)) * DAY >= 7 * DAY)) {
     const r = weekReview(g, plan.days, { n: c.log.length + 1, planned, done: since }, { want: c.want, log: c.log });
     const shown = r.by ? applyReview(g, plan.days, r.by, c.minutes) : null;
     if (r.fewer || shown?.did.length) ask = { type: 'week', r, did: shown?.did || [], days: shown?.days };

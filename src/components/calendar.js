@@ -11,7 +11,7 @@ import { daysOf } from './programs.js';
 import { prescribedSession } from './program-tools.js';
 import { EXERCISES } from '../data/exercises.js';
 import { estMinutes } from '../engine/session-fit.js';
-import { WEEK, daysFrom, dayIndex, mondayOf, phaseOfWeek, doneThisWeek } from '../engine/week-plan.js';
+import { WEEK, daysFrom, dayIndex, mondayOf, phaseOfWeek, doneThisWeek, weekSlots, isResting } from '../engine/week-plan.js';
 import { makeICS, queueDays, isTime } from '../engine/ics.js';
 import { programProfile } from './program-coach.js';
 import { deliver } from './photo-share.js';
@@ -36,9 +36,10 @@ function programLeft() {
 function weekLeft() {
   const p = state.program, total = p.totalWeeks || 16, monday = mondayOf(Date.now()), today = localDateStr(), slots = p.splitDays || [], done = doneThisWeek(slots, state.sessions, state.workoutLog, monday), out = [];
   const start = p.weekOf > monday ? p.weekOf : monday; if (p.ended) return out;
-  for (let w = state.currentWeek, k = 0; w <= total; w++, k++) for (const [i, day] of WEEK.entries()) {
-    const date = plus(start, k * 7 + i), slot = slots.find((d) => d.day === day); if (date < today || !slot || (start === monday && !k && done[day])) continue;
-    if (slot.type === 'strength') { const plan = p.phaseWorkouts?.[`phase${phaseOfWeek(w, total)}`]?.[day]; if (plan?.exercises?.length) out.push({ uid: `week-${date}`, date, week: k, title: plan.label || slot.label, list: plan.exercises }); }
+  let wk = null;
+  for (let w = state.currentWeek, k = 0; w <= total; w++, k++) for (const i of WEEK.keys()) {
+    const mon = plus(start, k * 7), slot = (i ? wk : (wk = weekSlots(slots, state.when, mon, mon === monday ? done : {})))[i], date = slot.key; if (date < today || slot.off || (slot.type === 'strength' && !slot.open)) continue;
+    if (slot.type === 'strength') { const plan = p.phaseWorkouts?.[`phase${phaseOfWeek(w, total)}`]?.[slot.day]; if (plan?.exercises?.length) out.push({ uid: `week-${date}`, date, week: k, title: plan.label || slot.label, list: plan.exercises }); }
     else if (slot.type === 'cardio' && C.cardio) out.push({ uid: `cardio-${date}`, date, week: k, title: slot.label || 'Cardio', min: 40 });
   }
   return out;
@@ -46,7 +47,7 @@ function weekLeft() {
 // The sessions of the chosen source, dated, for as many weeks as asked.
 function events() {
   const today = localDateStr();
-  const list = C.from === 'program' ? (() => { const l = programLeft(), on = queueDays(l.length, C.days, today), end = plus(today, C.weeks * 7); return l.map((s, i) => ({ ...s, date: on[i] })).filter((s) => s.date && s.date < end); })() : weekLeft().filter((s) => s.week < C.weeks);
+  const list = C.from === 'program' ? (() => { const l = programLeft(), same = daysOf(running().gp, running().prog).join() === [...C.days].sort((a, b) => a - b).join(), on = queueDays(l.length, C.days, today, (key, i) => !isResting(state.when, key) && (same && state.when?.weeks?.[mondayOf(new Date(`${key}T12:00:00`))]?.on || C.days).includes(i)), end = plus(today, C.weeks * 7); return l.map((s, i) => ({ ...s, date: on[i] })).filter((s) => s.date && s.date < end); })() : weekLeft().filter((s) => s.week < C.weeks);
   const url = `${location.origin}${location.pathname}#dashboard`;
   // One that would have started already today is not worth a reminder.
   const now = new Date().toTimeString().slice(0, 5);

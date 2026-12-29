@@ -27,6 +27,7 @@
 //     switched off in Settings.
 
 import { state, localDateStr } from '../store.js';
+import { isResting, restDays } from './week-plan.js';
 import { EXERCISES, targetsOf, isStretch } from '../data/exercises.js';
 import { estimateOneRepMax } from './overload.js';
 import { CHALLENGES } from '../data/programs.js';
@@ -374,7 +375,7 @@ function dailyStreak(days, today) {
       if (since === 7) { bank = Math.min(2, bank + 1); since = 0; }
       for (const [n, xp] of STREAK_MILESTONES) if (streak === n) out.milestones.push({ n, xp, day: k });
       out.longest = Math.max(out.longest, streak);
-    } else if (k === today) {
+    } else if (k === today || isResting(state.when, k)) {   // time away they said beforehand: it waits
       // pending
     } else if (streak > 0 && bank > 0) {
       bank--; out.frozen.add(k);
@@ -386,6 +387,7 @@ function dailyStreak(days, today) {
 // Weekly training streak: consecutive Monday-to-Sunday weeks with at least
 // `goal` training days. The week in progress only counts once it is met, and
 // never breaks the run before it is over.
+const awayWeek = (w, goal) => { const n = restDays(state.when, w, 7); return n >= 4 || 7 - n < goal; };
 function weeklyStreak(days, today, goal) {
   const perWeek = new Map();
   for (const [k, d] of days) if (isTraining(d)) perWeek.set(weekOf(k), (perWeek.get(weekOf(k)) || 0) + 1);
@@ -397,7 +399,7 @@ function weeklyStreak(days, today, goal) {
   for (let w = weeks[0]; w <= thisWeek; w = addDays(w, 7)) {
     const met = (perWeek.get(w) || 0) >= goal;
     if (met) { run++; out.metWeeks.push(w); out.longest = Math.max(out.longest, run); }
-    else if (w !== thisWeek) run = 0;
+    else if (w !== thisWeek && !awayWeek(w, goal)) run = 0;
   }
   return { ...out, current: run };
 }
