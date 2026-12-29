@@ -86,6 +86,7 @@ export function renderBodyFigures(groups, { interactive = false, selected = null
   const g = {};
   groups.forEach(x => { g[x.id] = x; });
 
+  const reach = new Set();   // muscles that have their button already
   const figure = (regions, outline, viewBox, label) => {
     const body = outline
       ? `<path d="${outline}" fill="var(--body-skin)"/>${_head(label)}`
@@ -113,14 +114,18 @@ export function renderBodyFigures(groups, { interactive = false, selected = null
         : recovery ? `var(--rec-${grp?.status || 'fresh'})`
         : pct > 0 ? `color-mix(in srgb, var(--fire) ${Math.round(22 + pct * 70)}%, var(--body-muscle))` : 'var(--body-muscle)';
       const tap = interactive
-        ? ` class="mm-tap${isSel ? ' is-sel' : ''}" data-group="${r.group}" role="button" tabindex="0" aria-pressed="${!!isSel}" onclick="bodyMapTap('${r.group}')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();bodyMapTap('${r.group}')}"`
+        ? ` class="mm-tap${isSel ? ' is-sel' : ''}" data-group="${r.group}" onclick="bodyMapTap('${r.group}')"`
+        : '';
+      // A muscle is up to sixteen shapes. One of them is the button; the rest are only for a finger.
+      const key = interactive && !reach.has(r.group) ? ` role="button" tabindex="0" aria-pressed="${!!isSel}" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();bodyMapTap('${r.group}')}"`
         : '';
       const title = `<title>${grp?.label || r.group} — ${recovery ? `${pct}% recovered` : `${Math.round(pct * 100)}%`}</title>`;
       // The figure is drawn from a ~724×1448 viewBox into a ~200px box, so a
       // plain stroke-width:1 scales down to a fraction of a pixel and the
       // muscle separations disappear. Keep the hairline at device scale.
-      return r.paths.map(d =>
-        `<path d="${d}" fill="${fill}" data-m="${r.group}" stroke="var(--body-line)" stroke-width="1" vector-effect="non-scaling-stroke"${tap}>${title}</path>`
+      if (key) reach.add(r.group);
+      return r.paths.map((d, i) =>
+        `<path d="${d}" fill="${fill}" data-m="${r.group}" stroke="var(--body-line)" stroke-width="1" vector-effect="non-scaling-stroke"${tap}${i ? (interactive ? ' aria-hidden="true"' : '') : key || (interactive ? ' aria-hidden="true"' : '')}>${title}</path>`
       ).join('');
     }).join('');
 

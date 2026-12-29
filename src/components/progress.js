@@ -16,6 +16,7 @@ import { programProfile } from './program-coach.js';
 import { weightSummary, seriesFor } from './body-stats.js';
 import { trainingWeeks } from './analytics.js';
 import { rateText } from './run-tracker.js';
+import { wordHTML } from './words.js';
 import { keyOf, restDays } from '../engine/week-plan.js';
 import { breakNow, sayGap } from '../engine/checkin.js';
 import { setTargets, weekSets } from '../engine/muscle-progress.js';
@@ -130,7 +131,7 @@ export function renderProgress() {
   const cutting = !s.care && s.goals.includes('lose_fat') && s.weight?.pct <= -1, stuck = br?.away || cutting ? [] : live.filter((t) => t.stuck && !easedAt(t.id)).slice(0, 3), n = _all ? live.length : Math.min(8, live.length);
   setTimeout(() => { const g = document.querySelector('#page-progress .hm-wrap'); if (g) g.scrollLeft = g.scrollWidth; }, 0);
   const lifts = live.length ? `${stuck.length ? `<section class="card list-card"><div class="card-head rv-h"><h2>Not moving</h2></div>${stuck.map((t) => `<button class="ex-row" onclick="liftStuck('${t.id}')">${exThumbHTML({ ...EXERCISES[t.id], id: t.id })}<span class="ex-row-main"><span class="ex-row-name">${EXERCISES[t.id].name}</span><span class="ex-row-sub">No better for ${plural(t.stuck, 'week')}</span></span><span class="lt-do">What to do</span></button>`).join('')}</section>` : ''}
-<section class="card list-card"><div class="card-head rv-h"><h2>Your lifts</h2><span>${live.some((t) => t.by === 'load') ? 'Estimated max' : ''}</span></div>${live.slice(0, n).map(rowHTML).join('')}
+<section class="card list-card"><div class="card-head rv-h"><h2>Your lifts</h2><span>${live.some((t) => t.by === 'load') ? wordHTML('max', 'Estimated max') : ''}</span></div>${live.slice(0, n).map(rowHTML).join('')}
   ${live.length > n ? `<button class="btn btn-secondary w100 lt-more" onclick="progAll()">All ${live.length} lifts</button>` : ''}</section>`
     : (state.sessions || []).length ? `<section class="card"><p>${all.length ? 'Nothing you did twice in the last six weeks.' : 'Do the same lift twice and it shows here, with which way it is going.'}</p></section>` : '';
   const moves = movesHTML(s), runner = s.moves[0]?.s.n > (state.sessions || []).filter((x) => Date.parse(x?.date) >= from).length;

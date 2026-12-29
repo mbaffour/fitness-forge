@@ -53,9 +53,12 @@ const themeTile = ([id, name, bg, card, a, b, c], scene) => {
 const equipLabel = (v) => { const t = String(v || '').replace(/_/g, ' ').trim(); return t ? t[0].toUpperCase() + t.slice(1) : ''; };
 
 // Every size in the app is in rem, so it all follows the root (main.js).
-const TEXT_SIZES = [[100, 'Normal'], [112, 'Large'], [125, 'Larger'], [137, 'Largest']];
-const textHTML = () => choice(TEXT_SIZES.map(([v, l]) => [String(v), `<b style="font-size:${v}%;font-weight:600">${l}</b>`]), String(state.settings?.textSize || 100), 'setText');
-window.setText = (v) => { state.settings.textSize = TEXT_SIZES.some(([n]) => n === Number(v)) ? Number(v) : 100; save(); window.applyText(); cue('select'); const b = document.querySelector('#set-text .modal-body'); if (b) b.innerHTML = textHTML(); };
+const TEXT_SIZES = [[100, 'Normal'], [112, 'Large'], [125, 'Larger'], [137, 'Largest'], [160, 'Huge']];
+const textNow = () => state.settings?.textSize || (window.phoneText?.() ? 0 : 100);
+const textHTML = () => `${choice([...(window.phoneText?.() ? [['0', 'As on this phone', 'Follows the text size in the phone’s own settings']] : []), ...TEXT_SIZES.map(([v, l]) => [String(v), `<b style="font-size:${v}%;font-weight:600">${l}</b>`])], String(textNow()), 'setText')}
+  <div style="margin-top:14px">${flip('Stronger contrast', 'Brighter small text and lines around things', window.moreContrast(), `setContrast(${!window.moreContrast()})`)}</div>`;
+window.setContrast = (on) => { state.settings.contrast = !!on; save(); window.applyText(); cue('select'); const b = document.querySelector('#set-text .modal-body'); if (b) { b.innerHTML = textHTML(); b.querySelector('.switch, [role="switch"]')?.focus({ preventScroll: true }); } };
+window.setText = (v) => { state.settings.textSize = TEXT_SIZES.some(([n]) => n === Number(v)) ? Number(v) : undefined; save(); window.applyText(); cue('select'); const b = document.querySelector('#set-text .modal-body'); if (b) { b.innerHTML = textHTML(); b.querySelector('[aria-checked="true"]')?.focus({ preventScroll: true }); } };
 
 // ── THE PAGE ──
 const row = (id, name, value = '', go = `setOpen('${id}')`, cls = '') => `<button class="set-go ${cls}" data-row="${id}" onclick="${go}"><span>${name}</span><em>${value}</em>${icon('chevron-right')}</button>`;
@@ -92,9 +95,10 @@ ${group('Workouts', [
 ${group('App', [
     row('sound', 'Sound and alarms', S.sound === false ? 'Off' : ALARMS[setting('alarm')]?.name || ''),
     row('theme', 'Theme', themeName()),
-    row('text', 'Text size', (TEXT_SIZES.find(([v]) => v === (S.textSize || 100)) || TEXT_SIZES[0])[1]),
+    row('text', 'Text and contrast', (textNow() ? (TEXT_SIZES.find(([v]) => v === textNow()) || TEXT_SIZES[0])[1] : 'As on this phone')),
     two('Weight', [['lbs', 'lbs'], ['kg', 'kg']], S.weightUnit === 'kg' ? 'kg' : 'lbs', 'setWeightUnit'),
     two('Distance', [['miles', 'mi'], ['km', 'km']], S.distanceUnit === 'km' ? 'km' : 'miles', 'setDistanceUnit'),
+    row('words', 'What the words mean', '', 'wordOpen()'),
     row('week', 'Weekly goal', `${weeklyGoal()} day${weeklyGoal() === 1 ? '' : 's'}`),
     flip('Rank and awards', 'Levels, daily goals, medals and streak cards', S.gamify !== false, `setGamify(${S.gamify === false})`),
     installable() ? row('install', 'Put it on your home screen') : '',
@@ -112,7 +116,7 @@ const open = (o) => sheet({ ...o, onClose: () => { o.onClose?.(); again(); setTi
 const choice = (list, cur, fn) => `<div class="set-pick" role="radiogroup">${list.map(([v, l, note]) => `<button role="radio" aria-checked="${v === cur}" onclick="${fn}('${v}')"><span>${l}${note ? `<small>${note}</small>` : ''}</span>${v === cur ? '<b aria-hidden="true">✓</b>' : ''}</button>`).join('')}</div>`;
 
 const SHEETS = {
-  text: () => open({ row: 'text', id: 'set-text', title: 'Text size', body: textHTML() }),
+  text: () => open({ row: 'text', id: 'set-text', title: 'Text and contrast', body: textHTML() }),
   about: () => open({ row: 'about', id: 'set-about', title: 'About you', body: aboutHTML(), foot: '<button class="btn btn-fire btn-lg w100" onclick="saveBMR()">Save</button>' }),
   goals: () => state.profile && open({ row: 'goals', id: 'set-goals', title: 'Goals', body: `<p class="dim fs14" style="margin-bottom:14px">Pick as many as you like.</p>${_goalsHTML(state.profile)}` }),
   plan: () => open({ row: 'plan', id: 'set-plan', title: 'Start a new plan', body: `<p class="dim fs14" style="margin-bottom:8px">It takes the place of the plan on Today. Your history stays.</p>${[['coach', 'Let the coach build one', 'For a muscle, a look or an ability'], ['onboard', 'Answer the questions again', 'Goals, days and equipment, from the start'], ['programs', 'Pick a program', 'Written plans with an end'], ['builder', 'Set it up by hand', 'Choose the split yourself']].map(([go, l, n]) => `<button class="set-go is-two" onclick="closeSheet('set-plan');navigate('${go}')"><span>${l}<small>${n}</small></span>${icon('chevron-right')}</button>`).join('')}` }),

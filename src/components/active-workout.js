@@ -19,7 +19,8 @@ import { placeOf, repsAt, moveFor, firstSetSays } from '../engine/ladders.js';
 import { warmupSets, estMinutes, altFor } from '../engine/session-fit.js';
 import { EXERCISES, isTimedMove, isStretch, subOf, regionOf, hurtOf } from '../data/exercises.js';
 import { cue, ring, hush, queueCues, clearQueue, speak, setting, acquireWakeLock, releaseWakeLock, notify, countUp, reducedMotion } from './feedback.js';
-import { toast, hideToast, icon, leave, sheet, sure } from './ui.js';
+import { toast, hideToast, icon, leave, sheet, sure, announce } from './ui.js';
+import { wordHTML } from './words.js';
 
 let sessionState = null;  // current in-progress session
 let timerInterval = null;
@@ -224,7 +225,7 @@ const _rirBtns = (now, fn) => [0, 1, 2, 3, 4, 5].map((r) => `<button type="butto
 function _askHTML() {
   const a = _asking(); if (!a || !sessionState?.exercises.includes(a.ex) || !a.ex.sets.includes(a.set)) return '';
   const n = a.ex.sets.filter((x) => !x.warmup && !x.drop).indexOf(a.set) + 1;
-  return `<div class="rir-selector" id="rir-ask" role="group" aria-label="${a.ex.exName}, set ${n}: how many more reps you could have done"><span class="rir-cap" aria-hidden="true">${_ask.length > 1 || _owed(sessionState.exercises.indexOf(a.ex)) !== a.ex && _rest ? `${a.ex.exName}, set ${n}` : `Set ${n}`}: reps you had left</span>${_rirBtns(a.set.rir ?? null, 'rateSet(+this.dataset.rir)')}</div>`;
+  return `<div class="rir-selector" id="rir-ask" role="group" aria-label="${a.ex.exName}, set ${n}: how many more reps you could have done"><button class="rir-cap word" onclick="wordOpen('left')" title="What is that?">${_ask.length > 1 || _owed(sessionState.exercises.indexOf(a.ex)) !== a.ex && _rest ? `${a.ex.exName}, set ${n}` : `Set ${n}`}: reps you had left</button>${_rirBtns(a.set.rir ?? null, 'rateSet(+this.dataset.rir)')}</div>`;
 }
 // With no rest bar the next question may belong to the partner's card.
 function _askBelow(but) { const i = _rest || _askMore ? -1 : sessionState.exercises.indexOf(_asking()?.ex); if (i >= 0 && i !== but) refreshExerciseBlock(i); }
@@ -714,13 +715,13 @@ function renderExerciseBlock(ex, exIdx) {
   const pill = (f, word, less, more) => `<div class="set-step" role="group"><button type="button" data-step="-1" data-f="${f}" aria-label="${less}">−</button><span aria-hidden="true">${word}</span><button type="button" data-step="1" data-f="${f}" aria-label="${more}">+</button></div>`;
   return `
 <section class="session-ex-block${_curEx() === ex ? ' is-on' : ''}${inSuperset ? ' in-superset' : ''}${isBodyweight ? ' is-bw' : ''}" id="ex-block-${exIdx}" data-group="${ex.groupId || ''}" aria-label="${ex.exName}">
-  ${inSuperset && !groupedAbove ? `<div class="superset-label">Superset</div>` : ''}
+  ${inSuperset && !groupedAbove ? `<div class="superset-label">${wordHTML('superset', 'Superset')}</div>` : ''}
   <header class="sx-head">
-    <button class="sx-open" onclick="openExDetail('${ex.exId}')" title="How to do it">
+    <h2 class="sx-h"><button class="sx-open" onclick="openExDetail('${ex.exId}')" title="How to do it">
       ${exThumbHTML({ id: ex.exId, ...(EXERCISES[ex.exId] || {}) })}
       <span class="ex-row-main"><span class="ex-row-name">${ex.exName}</span>
         <span class="ex-row-sub">${exFacts(ex.exId)}</span>${ex.unilateral || pr ? `<span class="ex-row-sub">${[ex.unilateral ? 'Per side' : '', pr ? `Best ${formatWeight(pr.weight, false)} × ${pr.reps}` : ''].filter(Boolean).join(' · ')}</span>` : ''}</span>
-    </button>
+    </button></h2>
     <button class="sx-more" aria-label="More for ${ex.exName}" aria-haspopup="dialog" onclick="toggleExMenu(${exIdx})">${icon('ellipsis')}</button>
   </header>
   <div id="sx-own-${exIdx}">${_noteHTML(ex, exIdx)}</div>
@@ -728,7 +729,7 @@ function renderExerciseBlock(ex, exIdx) {
   ${rung ? `<p class="sx-note sx-rung">${rung.say} <button class="set-link" onclick="swapInWorkout('${ex.exId}','${rung.to}')">Do ${EXERCISES[rung.to].name}${doneSets ? ' for the rest' : ' instead'}</button></p>` : advice ? `<p class="sx-note">${advice}</p>` : ''}
   ${cuesHTML}
 
-  <div class="set-rows-header set-grid">
+  <div class="set-rows-header set-grid" aria-hidden="true">
     <span>Set</span><span>Previous</span>${isBodyweight ? '' : `<span>${own ? '+ ' : ''}${weightUnitLabel()}</span>`}<span>${ex.timed ? 'Seconds' : ex.unilateral ? 'Reps/side' : 'Reps'}</span><span></span>
   </div>
 
@@ -741,11 +742,11 @@ function renderExerciseBlock(ex, exIdx) {
   <div class="set-input-row${dropping ? ' is-drop' : ''}" id="next-set-${exIdx}">
     ${dropping ? '<p class="drop-say">Drop set: lighter, straight away, as many as you can</p>' : ''}
     <div class="set-grid">
-      ${dropping ? '<span class="set-num set-d" aria-label="Drop set">D</span>' : `<button class="warmup-toggle" id="wu-${exIdx}" data-n="${doneSets + 1}" aria-pressed="false" title="Mark as a warm-up (left out of volume and records)" aria-label="Set ${doneSets + 1}, mark as warm-up" onclick="toggleWarmup(${exIdx})">${doneSets + 1}</button>`}
-      ${dropping ? `<button class="set-link" onclick="dropSet(${exIdx}, false)">Cancel</button>` : `<span class="set-prevcell">${prevCell(doneSets)}</span>`}
-      ${isBodyweight ? '' : `<input type="text" autocomplete="off" class="set-input" id="wi-${exIdx}" placeholder="${toDisplayWeight(suggestion.weight) || ''}" min="0" step="${weightInputStep()}" value="${nextW}" aria-label="Weight in ${weightUnitLabel()}, set ${doneSets + 1}" inputmode="decimal" onkeydown="if(event.key==='Enter')logSet(${exIdx})">`}
-      <input type="text" autocomplete="off" class="set-input" id="ri-${exIdx}" placeholder="${ex.timed ? '30' : (suggestion.reps || ex.targetReps.split('–')[0] || 8)}" min="1" step="1" value="${nextR}" aria-label="${ex.timed ? 'Seconds' : 'Reps'}, set ${doneSets + 1}" inputmode="numeric" onkeydown="if(event.key==='Enter')logSet(${exIdx})">
-      <button class="btn-log-set" aria-label="Log set ${doneSets + 1}" onclick="logSet(${exIdx})">✓</button>
+      ${dropping ? '<span class="set-num set-d" aria-label="Drop set">D</span>' : `<button class="warmup-toggle" id="wu-${exIdx}" data-n="${doneSets + 1}" aria-pressed="false" title="Mark as a warm-up (left out of volume and records)" aria-label="Set ${doneSets + 1} of ${ex.exName}, mark as warm-up" onclick="toggleWarmup(${exIdx})">${doneSets + 1}</button>`}
+      ${dropping ? `<button class="set-link" onclick="dropSet(${exIdx}, false)">Cancel</button>` : `<span class="set-prevcell">${prevSets.length ? '<span class="sr-only">Last time </span>' : ''}${prevCell(doneSets)}</span>`}
+      ${isBodyweight ? '' : `<input type="text" autocomplete="off" class="set-input" id="wi-${exIdx}" placeholder="${toDisplayWeight(suggestion.weight) || ''}" min="0" step="${weightInputStep()}" value="${nextW}" aria-label="Weight in ${weightUnitLabel()}, set ${doneSets + 1}, ${ex.exName}" inputmode="decimal" onkeydown="if(event.key==='Enter')logSet(${exIdx})">`}
+      <input type="text" autocomplete="off" class="set-input" id="ri-${exIdx}" placeholder="${ex.timed ? '30' : (suggestion.reps || ex.targetReps.split('–')[0] || 8)}" min="1" step="1" value="${nextR}" aria-label="${ex.timed ? 'Seconds' : 'Reps'}, set ${doneSets + 1}, ${ex.exName}" inputmode="numeric" onkeydown="if(event.key==='Enter')logSet(${exIdx})">
+      <button class="btn-log-set" aria-label="Log set ${doneSets + 1}, ${ex.exName}" onclick="logSet(${exIdx})">✓</button>
     </div>
     <div class="set-extra">
       <div class="set-steps">
@@ -757,9 +758,9 @@ function renderExerciseBlock(ex, exIdx) {
       ${impl === 'barbell' && !isBodyweight ? `<p class="set-side" id="sd-${exIdx}">${_sideSay(nextW)}</p>` : ''}
     </div>
   </div>
-  ${Array.from({ length: doneSets < ex.targetSets ? upcoming + (dropping ? 1 : 0) : 0 }, (_, k) => `<div class="set-grid set-next"><span>${doneSets + (dropping ? 1 : 2) + k}</span><span class="set-prevcell">${prevCell(doneSets + (dropping ? 0 : 1) + k)}</span>${isBodyweight ? '' : `<span>${(dropping ? toDisplayWeight(lastSet.weight) : nextW) || '–'}</span>`}<span>${nextR || ex.targetReps}${ex.timed ? 's' : ''}</span><i></i></div>`).join('')}` : ''}
+  ${upcoming && doneSets < ex.targetSets ? `<span class="sr-only">Then ${upcoming} more set${upcoming === 1 ? '' : 's'}</span>` : ''}${Array.from({ length: doneSets < ex.targetSets ? upcoming + (dropping ? 1 : 0) : 0 }, (_, k) => `<div class="set-grid set-next" aria-hidden="true"><span>${doneSets + (dropping ? 1 : 2) + k}</span><span class="set-prevcell">${prevCell(doneSets + (dropping ? 0 : 1) + k)}</span>${isBodyweight ? '' : `<span>${(dropping ? toDisplayWeight(lastSet.weight) : nextW) || '–'}</span>`}<span>${nextR || ex.targetReps}${ex.timed ? 's' : ''}</span><i></i></div>`).join('')}` : ''}
   ${!_rest && !_askMore && _asking()?.ex === ex ? _askHTML() : ''}
-  <div class="sx-adds"><button class="sx-add" onclick="removeSet(${exIdx})"><span aria-hidden="true">−</span> Remove set</button><button class="sx-add" onclick="addSetRow(${exIdx})">${icon('plus')} Add set</button>${lastSet && !dropping && !isBodyweight && !ex.timed ? `<button class="sx-add" onclick="dropSet(${exIdx})">Drop set</button>` : ''}</div>
+  <div class="sx-adds"><button class="sx-add" onclick="removeSet(${exIdx})" aria-label="Remove set, ${ex.exName}"><span aria-hidden="true">−</span> Remove set</button><button class="sx-add" onclick="addSetRow(${exIdx})" aria-label="Add set, ${ex.exName}">${icon('plus')} Add set</button>${lastSet && !dropping && !isBodyweight && !ex.timed ? `<button class="sx-add" onclick="dropSet(${exIdx})">Drop set</button>` : ''}</div>
 </section>
 `;
 }
@@ -1155,6 +1156,10 @@ window.logSet = (exIdx) => {
   if (_quickLog) return;
   if (ss != null) cue('go');
   _askBelow(exIdx); _goOn(exIdx, ss);
+  // Where to go on is one swipe away, also when this exercise is done.
+  if (hadFocus && (!document.activeElement || document.activeElement === document.body)) (document.querySelector('.session-ex-block.is-on .btn-log-set') || document.getElementById('session-finish'))?.focus({ preventScroll: true });
+  const left = _owed(exIdx), num = ex.sets.filter((x) => !x.warmup && !x.drop).length;
+  announce(`${warmup ? 'Warm-up' : drop ? 'Drop set' : `Set ${num}`} done: ${isBodyweight ? '' : `${formatWeight(weight)}, `}${count} ${ex.timed ? 'seconds' : count === 1 ? 'rep' : 'reps'}.${wasPR ? ' A new record.' : ''}${_rest ? ` Rest ${_restSay(Math.round(_restMs() / 1000))}.` : ''}${!left ? ' That was the last set.' : left !== ex ? ` Next: ${left.exName}.` : ''}${_asking()?.set === setData && _rest ? ' How many more you could have done is asked at the end of the screen.' : ''}`);
 };
 function _goOn(exIdx, ss = null) {
   const was = _curEx(), to = ss != null ? sessionState.exercises[ss] : _owed(exIdx);

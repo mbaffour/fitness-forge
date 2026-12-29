@@ -33,7 +33,7 @@ window.recordsAll = () => { _recAll = true; const el = document.getElementById('
 function recordsHTML() {
   const l = Object.entries(state.prs || {}).filter(([id, pr]) => EXERCISES[id] && pr?.weight > 0).sort((a, b) => (Date.parse(b[1].date) || 0) - (Date.parse(a[1].date) || 0)); if (!l.length) return '';
   const n = _recAll ? l.length : Math.min(6, l.length);
-  return `<section class="card list-card" id="records"><div class="card-head rv-h"><h2>Records</h2><button class="sec-link" onclick="shareOpen('board')">Share</button></div>
+  return `<section class="card list-card" id="records"><div class="card-head rv-h"><h2>Records</h2><button class="sec-link" onclick="shareOpen('board')" aria-label="Share your medals">Share</button></div>
   ${l.slice(0, n).map(([id, pr]) => exRowHTML({ id }, { below: new Date(pr.date).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }), extra: '', right: `${carriesOwnWeight(id) ? '+' : ''}${formatWeight(pr.weight)} × ${pr.reps}` })).join('')}
   ${l.length > n ? `<button class="btn btn-secondary w100 lt-more" onclick="recordsAll()">All ${l.length} records</button>` : ''}</section>`;
 }
@@ -185,7 +185,7 @@ function _dailyCardHTML(G) {
   const frozeRecently = lastFrozen && (Date.now() - new Date(lastFrozen + 'T12:00').getTime()) < 3 * 864e5;
   return `
 <div class="card gm-streak ${d.current > 0 ? 'is-lit' : ''}">
-  <div class="gm-streak-head"><div class="label">Daily streak</div>${_freezePips(d.bank)}${d.current > 1 ? '<button class="sec-link" onclick="shareOpen(\'streak\',\'days\')">Share</button>' : ''}</div>
+  <div class="gm-streak-head"><div class="label">Daily streak</div>${_freezePips(d.bank)}${d.current > 1 ? '<button class="sec-link" onclick="shareOpen(\'streak\',\'days\')" aria-label="Share your daily streak">Share</button>' : ''}</div>
   <div class="gm-streak-main">
     ${d.current > 0 ? flameHTML(d.current, { size: 'lg', low: !d.todayDone }) : flameHTML(0, { size: 'lg', low: true }).replace('gm-flame ', 'gm-flame is-out ')}
     <div><div class="display gm-big" data-count="${d.current}">${d.current}</div><div class="muted fs12">day${d.current === 1 ? '' : 's'} lit${d.longest > d.current ? ` · best ${d.longest}` : ''}${d.current > 0 ? ` · <span class="gm-flame-name flame-${G.flame.id}">${G.flame.name}</span>` : ''}</div></div>
@@ -207,7 +207,7 @@ function _weeklyCardHTML(G) {
   const met = w.thisWeek >= w.goal;
   return `
 <div class="card gm-streak ${w.current > 0 ? 'is-lit' : ''}">
-  <div class="gm-streak-head"><div class="label">Training weeks</div>${w.current > 1 ? '<button class="sec-link" onclick="shareOpen(\'streak\',\'weeks\')">Share</button>' : ''}
+  <div class="gm-streak-head"><div class="label">Training weeks</div>${w.current > 1 ? '<button class="sec-link" onclick="shareOpen(\'streak\',\'weeks\')" aria-label="Share your weekly streak">Share</button>' : ''}
     <span class="gm-goal" aria-label="Weekly goal">
       <button class="bs-x" onclick="setWeeklyGoal(${w.goal - 1})" aria-label="Lower weekly goal" ${w.goal <= 1 ? 'disabled' : ''}>−</button>
       <span class="mono fs12">${w.goal}×/wk</span>
