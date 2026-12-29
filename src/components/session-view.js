@@ -120,11 +120,12 @@ const TONE = { fresh: 'var(--rec-fresh)', nearly: 'var(--rec-nearly)', tired: 'v
 // A muscle as a picture with its recovery. `tap` makes it a button.
 export function muscleTileHTML(m, r, { tap = '', on = false, note = '' } = {}) {
   const pct = r ? r.pct : 100, st = r?.status || 'fresh';
-  const inner = `${muscleFigure(m.id, TONE[st])}<span class="mt-name">${m.label}</span>${(state.sessions || []).length || (state.cardioLog || []).length ? `<span class="mt-pct is-${st}">${pct}%</span>` : ''}${note ? `<span class="mt-note">${note}</span>` : ''}`;
+  const known = (state.sessions || []).length || (state.cardioLog || []).length;   // nothing logged, nothing estimated
+  const inner = `${muscleFigure(m.id, TONE[st])}<span class="mt-name">${m.label}</span>${known ? `<span class="mt-pct is-${st}">${pct}%</span>` : ''}${note ? `<span class="mt-note">${note}</span>` : ''}`;
   const title = `${m.label}: ${pct}% recovered. ${lastText(r)}.`;
   return tap
     ? `<button class="mt ${on ? 'is-on' : ''}" onclick="${tap}('${m.id}')" aria-pressed="${on}" title="${title}" aria-label="${title}">${inner}</button>`
-    : `<div class="mt" title="${title}"><span class="sr-only">${m.label}${note ? `, ${note}` : ''}, ${pct}% recovered</span><div class="mt-in" aria-hidden="true">${inner}</div></div>`;
+    : `<div class="mt" title="${title}"><span class="sr-only">${m.label}${note ? `, ${note}` : ''}${known ? `, ${pct}% recovered` : ''}</span><div class="mt-in" aria-hidden="true">${inner}</div></div>`;
 }
 
 export const recLegendHTML = () => `<div class="rec-legend"><span class="is-fresh">Fresh</span><span class="is-nearly">Nearly there</span><span class="is-tired">Recovering</span></div>`;
