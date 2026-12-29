@@ -41,14 +41,78 @@ export function doneThisWeek(split, sessions, log, monday) {
   return done;
 }
 
+// ── A WEEK THAT IS NOT LIKE THE OTHERS ──
+// `when`: { weeks: { monday: { order?, skip?, on? } }, off: [{ from, to, items, place }], loose }
+// `order` is the seven days of the plan as they fall in that week, `skip` those
+// left out of it, `on` the weekdays of a program in it. `off` is time away: with
+// `items` someone trains with that kit, with null not at all. `loose`: no fixed
+// days, the sessions come in order whenever there is time.
+export function cleanWhen(w, known = null, now = Date.now()) {
+  if (!w || typeof w !== 'object') return null;
+  const monday = mondayOf(now), weeks = {}, off = [];
+  for (const [k, v] of Object.entries(w.weeks && typeof w.weeks === 'object' ? w.weeks : {})) {
+    if (!isDay(k) || k < monday || k > plus(monday, 7) || mondayOf(at(k)) !== k || !v || typeof v !== 'object') continue;
+    const x = {}, days = (l) => Array.isArray(l) && l.every((d) => WEEK.includes(d)) && new Set(l).size === l.length;
+    if (days(v.order) && v.order.length === 7) x.order = [...v.order];
+    if (days(v.skip) && v.skip.length) x.skip = [...v.skip];
+    if (Array.isArray(v.on) && v.on.every((d) => Number.isInteger(d) && d >= 0 && d < 7)) x.on = [...new Set(v.on)].sort((a, b) => a - b);
+    if (Object.keys(x).length) weeks[k] = x;
+  }
+  for (const o of Array.isArray(w.off) ? w.off : []) {
+    if (!isDay(o?.from) || !isDay(o.to) || o.to < o.from || o.to > plus(o.from, 366)) continue;
+    off.push({ from: o.from, to: o.to, items: Array.isArray(o.items) ? o.items.filter((i) => (known ? known.has(i) : typeof i === 'string')) : null, place: String(o.place ?? '').replace(/[<>"&]/g, '').slice(0, 40) });
+  }
+  off.sort((a, b) => (a.from < b.from ? -1 : 1));
+  const out = { weeks, off: off.filter((o, i) => !i || o.from > off[i - 1].to).slice(-60), loose: w.loose === true };
+  return Object.keys(weeks).length || out.off.length || out.loose ? out : null;
+}
+export const offOn = (when, key) => (when?.off || []).find((o) => key >= o.from && key <= o.to) || null;
+export const isResting = (when, key) => { const o = offOn(when, key); return !!o && !o.items; };
+export const restDays = (when, from, days) => { let n = 0; if (when?.off?.length) for (let i = 0; i < days; i++) if (isResting(when, plus(from, i))) n++; return n; };
+// Another stretch away, cutting whatever it lies over.
+export function addOff(list, x) {
+  const out = []; for (const o of list || []) {
+    if (o.to < x.from || o.from > x.to) { out.push(o); continue; }
+    if (o.from < x.from) out.push({ ...o, to: plus(x.from, -1) });
+    if (o.to > x.to) out.push({ ...o, from: plus(x.to, 1) });
+  }
+  return [...out, x].sort((a, b) => (a.from < b.from ? -1 : 1));
+}
+const orderOf = (when, monday) => when?.weeks?.[monday]?.order || WEEK;
+// The seven days of a week as they are: the plan's own day (`day`), the one it
+// falls on (`at`, `key`), and whether it is still to do.
+export function weekSlots(split, when, monday, done = {}) {
+  const skip = when?.weeks?.[monday]?.skip || [];
+  return orderOf(when, monday).map((day, k) => {
+    const d = (split || []).find((x) => x?.day === day) || { day, type: 'rest', label: 'Rest' }, key = plus(monday, k), rest = isResting(when, key), out = skip.includes(day);
+    return { ...d, at: WEEK[k], key, off: rest, skipped: out, open: d.type === 'strength' && !done[day] && !out && !rest };
+  });
+}
+// Where a session could go: from today on, on any day without one, or in place
+// of one that is still to do and then takes its old day. → [{ i, key, with }]
+export function placesFor(split, when, monday, day, { done = {}, today = '' } = {}) {
+  const l = weekSlots(split, when, monday, done), from = l.findIndex((d) => d.day === day), past = l[from]?.key < today, busy = Object.values(done).includes(today);
+  if (from < 0) return [];
+  return l.map((d, i) => ({ i, key: d.key, with: d.open ? d : null, cardio: d.type === 'cardio' ? d.label : '', past, off: d.off })).filter((d) => d.i !== from && d.key >= today && !d.off && !(d.key === today && busy) && !(past && d.with));
+}
+export function moveDay(when, monday, day, i) {
+  const o = [...orderOf(when, monday)], from = o.indexOf(day); [o[from], o[i]] = [o[i], o[from]];
+  return o;
+}
+
 // Today: the session on it, and one from another day if there is a reason to
 // offer it. `late` is still to do from earlier this week, `next` is coming.
-export function todayPlan({ split, sessions, log, since = 0, now = Date.now() }) {
+export function todayPlan({ split, sessions, log, since = 0, now = Date.now(), when = null }) {
   const i = dayIndex(now), monday = mondayOf(now), first = since ? keyOf(since) : '', done = doneThisWeek(split, sessions, log, monday);
-  const slots = WEEK.map((day) => (split || []).find((d) => d.day === day)), open = (d) => d?.type === 'strength' && !done[d.day];
-  const today = slots[i] || null, early = today?.type === 'strength' && !!done[today.day];
-  const late = slots.slice(0, i).find((d, k) => open(d) && plus(monday, k) >= first) || null, next = slots.slice(i + 1).find(open) || null;
-  return { today, early: early ? done[today.day] : null, late, next, tomorrow: open(slots[i + 1]) ? slots[i + 1] : null, done };
+  const slots = weekSlots(split, when, monday, done), open = (d) => !!d?.open, off = offOn(when, slots[i].key), away = !!off && !off.items;
+  const nothing = { day: WEEK[i], at: WEEK[i], key: slots[i].key, type: 'rest', label: 'Rest' };
+  if (when?.loose) {
+    const queue = slots.filter((d) => d.type === 'strength' && !done[d.day] && !d.skipped), spent = away || Object.values(done).includes(slots[i].key);
+    return { today: spent || !queue.length ? nothing : queue[0], early: null, late: null, next: queue[spent ? 0 : 1] || null, tomorrow: null, done, slots, off, away, loose: true };
+  }
+  const today = away || slots[i].skipped ? nothing : slots[i], early = today.type === 'strength' && !!done[today.day];
+  const late = away ? null : slots.slice(0, i).find((d) => open(d) && d.key >= first) || null, next = slots.slice(i + 1).find(open) || null;
+  return { today, early: early ? done[today.day] : null, late, next, tomorrow: open(slots[i + 1]) ? slots[i + 1] : null, done, slots, off, away, loose: false };
 }
 
 // ── A PROGRAM'S OWN DAYS ──
@@ -58,13 +122,18 @@ export function todayPlan({ split, sessions, log, since = 0, now = Date.now() })
 // is owed. On the day it is started the first one is there, whatever day that
 // is. → { due, late, next: key of the day the next one falls on, days: keys
 // still to come this week, one for each session }
-export function runDay({ on, done = [], since = 0, now = Date.now() }) {
+export function runDay({ on, done = [], since = 0, now = Date.now(), when = null }) {
   const today = keyOf(now), monday = mondayOf(now), end = plus(monday, 7), first = since ? keyOf(since) : '', l = [...new Set(on)].sort((a, b) => a - b);
-  const slots = l.map((d) => plus(monday, d)).filter((k) => k >= first), n = done.filter((k) => k >= monday && k < end && k >= first).length;
-  if (first === today && !done.includes(today)) return { due: true, late: false, next: today, days: [today, ...slots.slice(1)] };
-  const left = slots.slice(n), late = !!left[0] && left[0] < today, isOn = l.includes(dayIndex(now)), doneToday = done.includes(today);
+  const onOf = (m) => when?.weeks?.[m]?.on || l, off = offOn(when, today), away = !!off && !off.items, free = (k) => !isResting(when, k), slots = onOf(monday).map((d) => plus(monday, d)).filter((k) => k >= first && free(k)), n = done.filter((k) => k >= monday && k < end && k >= first).length;
+  const coming = () => { for (let w = 7; w < 420; w += 7) for (const d of onOf(plus(monday, w)).length ? onOf(plus(monday, w)) : l) { const k = plus(monday, w + d); if (free(k)) return k; } return plus(monday, 7 + (l[0] ?? 0)); };
+  if (when?.loose) {
+    const spent = done.includes(today), more = n < l.length, due = more && !spent && !away; let k = due ? today : plus(today, 1); while (!free(k) && k < plus(today, 420)) k = plus(k, 1);
+    return { due, late: false, next: more || k >= end ? k : [end, coming()].find(free), days: [], loose: true, left: Math.max(0, l.length - n), off, away };
+  }
+  if (first === today && !done.includes(today) && !away && !when?.weeks?.[monday]?.on) return { due: true, late: false, next: today, days: [today, ...slots.slice(1)] };
+  const left = slots.slice(n), late = !!left[0] && left[0] < today, isOn = onOf(monday).includes(dayIndex(now)) && !away, doneToday = done.includes(today);
   const due = !doneToday && !!left[0] && left[0] <= today && isOn, days = left.filter((k) => (doneToday ? k > today : k >= today));
-  return { due, late: late && !due && !doneToday, next: days[0] || plus(monday, 7 + (l[0] ?? 0)), days };
+  return { due, late: late && !due && !doneToday && !away, next: days[0] || coming(), days, ...(off ? { off, away } : {}) };
 }
 // The days a run is on: the ones chosen; else the person's own training days,
 // or from the first of them if there are more; else spread out from the day it was started.

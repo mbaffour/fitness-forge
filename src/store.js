@@ -10,7 +10,7 @@ import { calcMacros, calcBMR, calcTDEE, whyNoDeficit } from './engine/bmr.js';
 import { learnBurn, stepBurn, useBurn, cleanBurn, BURN } from './engine/energy.js';
 import { sanitizeP500 } from './engine/project500.js';
 import { setOwnPlans } from './data/programs.js';
-import { startWeek, phaseOfWeek, firstWeekOf, mondayOf, advance, arrange, moveWorkouts } from './engine/week-plan.js';
+import { startWeek, phaseOfWeek, firstWeekOf, mondayOf, advance, arrange, moveWorkouts, cleanWhen, offOn } from './engine/week-plan.js';
 import { setLoadUnit, setEased, estimateOneRepMax } from './engine/overload.js';
 import { recordFrom, recordsIn, liftLog } from './engine/lifts.js';
 import { newLifts } from './engine/csv-workouts.js';
@@ -94,6 +94,8 @@ const defaultState = {
   eased:       {},    // { exId: ms }: a stuck lift started again 10% lighter, until it has been done since
   recoveryAdj: {},    // { muscle: { t: ms, to: 'sore'|'fresh' } }, the person's own word
   todayMods:   null,  // { date, minutes, place, items, supersets, pick, short, was }, for one day only
+  // ── v3.91 ──
+  when:        null,  // { weeks, off, loose }: weeks that differ, time away, no fixed days; put right by cleanWhen() in engine/week-plan.js, written with setWhen()
   // ── v3.59 additions ──
   coach:       null,  // what the person is working towards: see engine/coach.js
   gear:        [],    // shoes and bikes: see cleanGear() in engine/past.js
@@ -342,6 +344,7 @@ function _deepClean(v, depth) {
     state.exNotes = Object.fromEntries(Object.entries(pruneIdMap(state.exNotes)).map(([k, v]) => [k, cleanText(v, 300)]).filter(([, v]) => v));
     state.eased = Object.fromEntries(Object.entries(pruneIdMap(state.eased)).filter(([, v]) => Number.isFinite(v) && v > 0 && v < Date.now() + 864e5));
     state.recoveryAdj = Object.fromEntries(Object.entries(pruneIdMap(state.recoveryAdj)).filter(([k, v]) => regionOf(k) && Number.isFinite(v?.t) && ['sore', 'fresh'].includes(v.to)));
+    state.when = cleanWhen(state.when, new Set(EQUIP_ITEMS.map((i) => i.id)));
     state.todayMods = _cleanToday(state.todayMods);
     // The Body Map kept one unnamed session waiting; it is a saved workout now.
     if (state.bodyMapTray.length) { state.savedWorkouts.unshift({ id: _uid(), name: 'Body map session', exercises: state.bodyMapTray }); state.bodyMapTray = []; }
@@ -487,16 +490,30 @@ function _cleanToday(m) {
   if (!m || typeof m !== 'object' || !/^\d{4}-\d{2}-\d{2}$/.test(m.date)) return null;
   const known = new Set(EQUIP_ITEMS.map((i) => i.id));
   return { date: m.date, minutes: Number.isFinite(m.minutes) && m.minutes >= 10 && m.minutes <= 180 ? Math.round(m.minutes) : null,
-           place: cleanText(m.place, 40) || null, items: Array.isArray(m.items) ? m.items.filter((i) => known.has(i)) : null, supersets: m.supersets !== false, ...(m.run === true ? { run: true } : {}), ..._cleanSwaps(m.swap),
+           place: cleanText(m.place, 40) || null, items: Array.isArray(m.items) ? m.items.filter((i) => known.has(i)) : null, supersets: m.supersets !== false, ...(m.home === true ? { home: true } : {}), ...(m.run === true ? { run: true } : {}), ..._cleanSwaps(m.swap),
            ...(/^[A-Z][a-z]{2,8}day$/.test(m.pick) ? { pick: m.pick, ...(m.short ? { short: true, was: Number.isFinite(m.was) ? m.was : null } : {}) } : {}) };   // a session from another day, taken today
 }
 export function todayMods() {
-  const m = state.todayMods;
-  return m && m.date === localDateStr() ? m : { date: localDateStr(), minutes: null, place: null, items: null, supersets: true };
+  const m = _modsOf(), trip = offOn(state.when, m.date);
+  // Away with other kit: every day there starts from it, until they say otherwise.
+  return trip?.items && !m.items && !m.home ? { ...m, items: trip.items, place: trip.place || 'Away' } : m;
+}
+const _modsOf = () => { const m = state.todayMods; return m && m.date === localDateStr() ? m : { date: localDateStr(), minutes: null, place: null, items: null, supersets: true }; };
+// Weeks that differ, time away, and having no fixed days. Returns the undo.
+export function setWhen(patch) {
+  const was = state.when;
+  state.when = cleanWhen({ weeks: {}, off: [], loose: false, ...(was || {}), ...patch }, new Set(EQUIP_ITEMS.map((i) => i.id))); save();
+  return () => { state.when = was; save(); };
+}
+export const setWhenWeek = (monday, patch) => setWhen({ weeks: { ...(state.when?.weeks || {}), [monday]: { ...(state.when?.weeks?.[monday] || {}), ...patch } } });
+// New days make what was moved this week meaningless. `keys`: order and skip, or on.
+export function clearMoves(...keys) {
+  if (!state.when) return;
+  state.when = cleanWhen({ ...state.when, weeks: Object.fromEntries(Object.entries(state.when.weeks).map(([m, w]) => [m, Object.fromEntries(Object.entries(w).filter(([k]) => !keys.includes(k)))])) });
 }
 export function setTodayMods(patch) {
-  const m = _cleanToday({ ...todayMods(), ...patch });
-  state.todayMods = m && (m.minutes || m.items || !m.supersets || m.pick || m.run || m.swap) ? m : null;
+  const m = _cleanToday({ ..._modsOf(), ...patch, ...('items' in patch ? { home: !patch.items && !!offOn(state.when, localDateStr())?.items } : {}) });
+  state.todayMods = m && (m.home || m.minutes || m.items || !m.supersets || m.pick || m.run || m.swap) ? m : null;
   return save();
 }
 
@@ -742,7 +759,7 @@ export function rollWeek(now = Date.now()) {
 // being called still to do.
 export function setPlanDays(days, start = 0) {
   const p = state.program, a = p && arrange(p.splitDays || [], days, start); if (!a) return false;
-  p.phaseWorkouts = moveWorkouts(p.phaseWorkouts, a.from); p.splitDays = a.split; p.since = Date.now();
+  p.phaseWorkouts = moveWorkouts(p.phaseWorkouts, a.from); p.splitDays = a.split; p.since = Date.now(); clearMoves('order', 'skip');
   save(); return true;
 }
 

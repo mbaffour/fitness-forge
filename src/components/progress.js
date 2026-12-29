@@ -16,6 +16,7 @@ import { programProfile } from './program-coach.js';
 import { weightSummary, seriesFor } from './body-stats.js';
 import { trainingWeeks } from './analytics.js';
 import { rateText } from './run-tracker.js';
+import { keyOf, restDays } from '../engine/week-plan.js';
 import { breakNow, sayGap } from '../engine/checkin.js';
 import { setTargets, weekSets } from '../engine/muscle-progress.js';
 import { weeklyGoal } from '../engine/gamify.js';
@@ -66,7 +67,7 @@ function look(from, trends, age) {
   const since = Math.max(from, br?.since || 0), n = Math.min(53, Math.ceil(Math.min(age, (now - since) / D) / 7)), inches = weightUnitLabel() === 'kg' ? 2.54 : 1;
   const nights = seriesFor('sleep').points.filter((p) => p.x > now - 28 * D), sets = weekSets(state.sessions, now - 4 * WK), range = setTargets(prof, weeklyGoal());
   return { W, goals: goalsOf(prof), weeks: age / 7, lifts: liftSignal(trends), weight: weightSignal(W.trend, { from, now }), weighed: W.trend.length, waist: waist.length > 1 && waist.at(-1).x - waist[0].x >= 14 * D ? (waist.at(-1).y - waist[0].y) / inches : null, waistNow: waist.at(-1)?.y,
-    moves, run: moves[0]?.s || null, days: n >= 1 ? daysSignal(trainingWeeks(n + 1).slice(0, -1).map((w) => w.days), weeklyGoal()) : null, care: whyNoDeficit(prof), sleep: nights.length >= 7 ? nights.reduce((a, p) => a + p.y, 0) / nights.length : null,
+    moves, run: moves[0]?.s || null, days: n >= 1 ? daysSignal(trainingWeeks(n + 1).slice(0, -1).filter((w) => w.days >= weeklyGoal() || restDays(state.when, keyOf(w.from), 7) < 3).map((w) => w.days), weeklyGoal()) : null, care: whyNoDeficit(prof), sleep: nights.length >= 7 ? nights.reduce((a, p) => a + p.y, 0) / nights.length : null,
     short: [...new Set(trends.filter((t) => moved(t) <= 0).map((t) => EXERCISES[t.id].groups?.[0]))].filter((id) => range[id]).map((id) => [id, range[id]]).map(([id, [lo]]) => ({ id, lo, got: (sets[id] || 0) / 4 })).filter((x) => x.got < x.lo - 1).sort((a, b) => a.got / a.lo - b.got / b.lo).slice(0, 2) };
 }
 function sayAnswer(a, s, over) {

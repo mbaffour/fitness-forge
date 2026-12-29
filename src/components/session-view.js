@@ -7,11 +7,12 @@
 // ═══════════════════════════════════════════
 
 import { coachGoal } from '../data/coach-goals.js';
-import { state, save, todayMods, setTodayMods, easyNow, setEasyWeek, setWeek, getOwnedItems, setExPref, setExNote, saveWorkoutAs, formatWeight, weightUnitLabel, toDisplayWeight } from '../store.js';
+import { state, save, todayMods, setTodayMods, easyNow, setEasyWeek, setWeek, getOwnedItems, localDateStr, setExPref, setExNote, saveWorkoutAs, formatWeight, weightUnitLabel, toDisplayWeight } from '../store.js';
 import { hurtLabel } from '../engine/hurts.js';
 import { EXERCISES, EQUIP_ITEMS, LOCATION_PRESETS, ownPrefOf, equipTags, needsGym, regionOf, subOf, targetsOf } from '../data/exercises.js';
 import { recovery, readyText, lastText } from '../engine/recovery.js';
 import { fitSession, estMinutes, setsOf } from '../engine/session-fit.js';
+import { isResting } from '../engine/week-plan.js';
 import { weekProgress } from '../engine/muscle-progress.js';
 import { setChanges, wantsEasyWeek, breakNow, sayGap } from '../engine/checkin.js';
 import { estimateOneRepMax, carriesOwnWeight } from '../engine/overload.js';
@@ -186,9 +187,9 @@ export const exListHTML = (list, opt = () => ({})) => `<h3 class="brief-h">Exerc
 //   today's changes and only honour "never" (the week ahead); grow: true — a
 //   planned session, so check-ins may move its sets; light: true — the plan
 //   already has an easier week, so nothing more comes off.
-export function fitToday(list, { place = true, plan = false, grow = false, light = false, have = null, own = false } = {}) {
+export function fitToday(list, { place = true, plan = false, grow = false, light = false, have = null, own = false, there = null } = {}) {
   const m = todayMods(), auto = grow && !light && state.settings?.autoSets !== false;
-  return fitSession(list, { changes: auto ? feelChanges() : null, room: auto ? roomNow(list) : null, easy: !plan && !light && !!easyNow(), owned: plan || !place ? null : m.items || (own ? getOwnedItems() : null), have: have || (m.items && place ? m.items : getOwnedItems()),
+  return fitSession(list, { changes: auto ? feelChanges() : null, room: auto ? roomNow(list) : null, easy: !plan && !light && !!easyNow(), owned: there || plan || !place ? there : m.items || (own ? getOwnedItems() : null), have: have || there || (m.items && place && !plan ? m.items : getOwnedItems()),
     swap: plan ? null : m.swap, minutes: plan ? null : m.minutes, supersets: m.supersets, level: state.profile?.level || 'intermediate' });
 }
 // Sets to add or take from check-ins, starting again after an easier week.
@@ -242,7 +243,7 @@ function adjustBody() {
   <div class="snd-chips" role="group" aria-label="Where">${chip(!m.items, 'My usual gym', 'adjustToday({ items: null })')}${spots.filter(([l, id]) => itemsFor(id)?.slice().sort().join() !== mine).map(([l, id]) => chip(!!m.items && m.place === l, l, `adjustToday({ at: ${typeof id === 'number' ? id : `'${id}'`} })`)).join('')}</div>
   <div class="snd-row adj-ss"><div><div class="snd-name">Supersets to save time</div><div class="snd-note">Pairs small exercises that use different muscles</div></div><button class="switch" role="switch" aria-checked="${m.supersets}" aria-label="Supersets to save time" onclick="adjustToday({ supersets: ${!m.supersets} })"><i></i></button></div>
   <p class="dim fs13">This is for today only. Your plan stays as it is.</p>
-  <button class="set-link" onclick="closeAdjustToday();hurtOpen()">Something hurts</button>`;
+  <div class="mv-more"><button class="set-link" onclick="closeAdjustToday();hurtOpen()">Something hurts</button><button class="set-link" onclick="closeAdjustToday();offOpen()">Away for more than today</button></div>`;
 }
 function itemsFor(at) {
   return typeof at === 'number' ? (state.gymProfiles || []).find((g) => g.id === at)?.items : LOCATION_PRESETS.find((l) => l.id === at)?.items;
@@ -302,7 +303,7 @@ window.easyLater = () => { state.settings.easyAsked = Date.now(); save(); window
 // Asked once, on Today, until they answer or train. The coach asks about its
 // own plan, and Project 500 has a return week of its own.
 export function backNow() {
-  const b = breakNow(state.sessions), c = state.coach; if (!b?.away || easyNow()) return null;
+  const b = breakNow(state.sessions), c = state.coach; if (!b?.away || easyNow() || isResting(state.when, localDateStr())) return null;
   if (state.p500?.status === 'active' || (c && state.goalProgram?.id === c.planId)) return null;
   return Date.now() - (Number(state.settings?.backAsked) || 0) < 7 * 864e5 ? null : b;
 }
