@@ -207,7 +207,7 @@ function _todayCardHTML(day) {
   } else if (hiit) {
     stats = stat(Math.round(Number(hiit.mins) || 0), 'min'); cta = '<button class="btn btn-secondary btn-lg w100" onclick="navigate(\'hiit\')">View HIIT</button>';
   } else if (has) {
-    list = `${sessionBriefHTML(w.exercises)}<h3 class="brief-h">Exercises</h3><div class="today-list">${exRowsHTML(w.exercises.slice(0, 3))}${w.exercises.length > 3 ? `<button class="today-more" aria-expanded="false" onclick="todayMore(this)">${w.exercises.length - 3} more</button><div hidden>${exRowsHTML(w.exercises.slice(3))}</div>` : ''}</div>`;
+    list = `${sessionBriefHTML(w.exercises)}<h2 class="brief-h">Exercises</h2><div class="today-list">${exRowsHTML(w.exercises.slice(0, 3))}${w.exercises.length > 3 ? `<button class="today-more" aria-expanded="false" onclick="todayMore(this)">${w.exercises.length - 3} more</button><div hidden>${exRowsHTML(w.exercises.slice(3))}</div>` : ''}</div>`;
     cta = `${fitNoteHTML(fit)}<button class="btn ${backNow() ? 'btn-secondary' : 'btn-fire'} btn-lg w100" data-start onclick='${start}'>Start workout</button>${next ? (next.due && !next.loose && next.on.includes(dayIndex(now)) ? _moveLink(`moveRun('${localDateStr()}')`) : '') : t.loose || t.picked ? '' : _moveLink(`moveOpen('${t.day}')`)}`;
   } else if (gone) {
     cta = '<div class="today-two"><button class="btn btn-secondary btn-lg" onclick="offBack()">I am back</button><button class="btn btn-secondary btn-lg" onclick="offOpen()">Change</button></div>';
@@ -274,7 +274,7 @@ function _weekCardHTML({ next, t }) {
   }).join('');
   const kg = (state.workoutLog || []).reduce((a, l) => a + (l?.totalVolume > 0 && new Date(l.date) >= mon ? l.totalVolume : 0), 0);
   const games = gamesRowHTML(), lifted = kg ? `<button class="sec-link" onclick="navigate('analytics')">${formatWeight(kg, false)} ${weightUnitLabel()} lifted</button>` : '';
-  return `<section class="card"><div class="card-head"><h2>This week</h2><span>${n >= goal ? `Goal of ${goal} met` : `${n} of ${goal} days`}${n ? ' <button class="sec-link wk-share" onclick="shareOpen(\'week\')">Share</button>' : ''}</span></div><div class="wk-days">${cells}</div>${lifted || games ? `<div class="wk-foot">${lifted}${games}</div>` : ''}</section>`;
+  return `<section class="card"><div class="card-head"><h2>This week</h2><span>${n >= goal ? `Goal of ${goal} met` : `${n} of ${goal} days`}${n ? ' <button class="sec-link wk-share" onclick="shareOpen(\'week\')" aria-label="Share your week">Share</button>' : ''}</span></div><div class="wk-days">${cells}</div>${lifted || games ? `<div class="wk-foot">${lifted}${games}</div>` : ''}</section>`;
 }
 // A day in the week opens what was done on it.
 window.weekDay = (key) => {

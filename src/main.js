@@ -49,6 +49,7 @@ import { renderCoach } from './components/coach.js';
 import { renderMyPlans, openShared } from './components/my-plans.js';
 import { renderSettings } from './components/settings.js';
 import './components/calendar.js';
+import './components/words.js';
 import { renderReview } from './components/review.js';
 import { codeIn } from './engine/share-link.js';
 import { renderGames, takeDare } from './components/games.js';
@@ -75,13 +76,25 @@ function applyTheme(name) {
 // Apply immediately on load to avoid flash
 applyTheme(state.settings?.theme || 'heat');
 
-// Text size: 100, 112, 125 or 137% of the phone's own. All type is in rem.
+// Text size. All type is in rem. An iPhone tells a page how large its owner
+// reads (its body text is 17px as it comes); until they choose here, that is it.
+const SIZES = [100, 112, 125, 137, 160];
+window.phoneText = () => {
+  if (!/iPhone|iPad|iPod/.test(navigator.userAgent) && !(navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) return 0;
+  const el = document.createElement('i'); el.style.cssText = 'position:absolute;visibility:hidden;font:-apple-system-body'; if (!el.style.font) return 0;
+  document.body.append(el); const n = parseFloat(getComputedStyle(el).fontSize) / 17 * 100; el.remove();
+  return n > 0 ? SIZES.reduce((a, b) => (Math.abs(b - n) < Math.abs(a - n) ? b : a)) : 0;
+};
+const _more = window.matchMedia?.('(prefers-contrast: more)');
+window.moreContrast = () => state.settings?.contrast ?? !!_more?.matches;
 window.applyText = () => {
-  const n = [112, 125, 137].includes(state.settings?.textSize) ? state.settings.textSize : 100;
+  const own = state.settings?.textSize, n = SIZES.includes(own) ? own : window.phoneText() || 100;
+  document.documentElement.classList.toggle('hi', window.moreContrast());
   document.documentElement.style.fontSize = n === 100 ? '' : `${n}%`; document.documentElement.classList.toggle('big-text', n > 100);
   try { localStorage.setItem('forge_text', n); } catch { /* it changes a moment after opening */ }
 };
-window.applyText();
+window.applyText(); _more?.addEventListener?.('change', () => window.applyText());
+document.addEventListener('visibilitychange', () => { if (!document.hidden && !state.settings?.textSize) window.applyText(); });
 
 window.setTheme = (name) => {
   state.settings.theme = name;
@@ -322,7 +335,16 @@ function layers() {
   return on ? [currentPage, ...l] : l;
 }
 let _open = 0;                       // how many of them already have an entry
+// What is under a sheet cannot be reached, by a finger, a key or VoiceOver.
+// Messages, the rest bar and the pills are beside it, and stay.
+function shield() {
+  const l = [...document.querySelectorAll(OVER)].map((el) => [+getComputedStyle(el).zIndex || 0, el]).sort((x, y) => x[0] - y[0]).map(([, el]) => el), top = l.at(-1);
+  const under = new Set(!top ? [] : [...l.slice(0, -1), ...document.querySelectorAll('#main-area, #mobile-topbar, #stats-strip, #tabbar, #sidebar')].filter((el) => !el.contains(top) && !top.contains(el)));
+  document.querySelectorAll('[data-under]').forEach((el) => { if (!under.has(el)) { el.inert = false; delete el.dataset.under; } });
+  under.forEach((el) => { if (!el.inert) { el.inert = true; el.dataset.under = ''; } });
+}
 function syncLayers() {
+  shield();
   const n = layers().length;
   while (_open < n) { _open++; _put('pushState', { i: _at.i + 1, page: currentPage, over: true }); }
   _open = n;
@@ -441,9 +463,10 @@ const PAGE_LABELS = {
 
 // ── DRAWER ──
 window.toggleSidebar = () => {
-  document.getElementById('sidebar')?.classList.toggle('open');
+  const el = document.getElementById('sidebar'), on = el?.classList.toggle('open');
   document.getElementById('sidebar-backdrop')?.classList.toggle('visible');
   syncLayers();
+  (on ? el.querySelector('.nav-btn.active') || el.querySelector('button') : document.querySelector('.topbar-hamburger'))?.focus({ preventScroll: true });
 };
 window.closeSidebar = () => {
   setTimeout(() => syncLayers(), 0);

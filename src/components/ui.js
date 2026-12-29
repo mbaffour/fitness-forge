@@ -60,7 +60,7 @@ export function sheet({ id, title, body = '', foot = '', width = 480, cls = '', 
   el._close = () => {
     if (!el.id) return;
     document.removeEventListener('keydown', esc, true);
-    leave(el); document.body.style.overflow = overflow; onClose?.();
+    leave(el); document.body.style.overflow = overflow; onClose?.(); window.syncLayers?.();   // the page can be reached again, so focus can go back to it
     if (back?.isConnected) back.focus?.({ preventScroll: true });
   };
   el.addEventListener('click', (e) => { if (e.target === el) el._close(); });
@@ -234,7 +234,13 @@ export function toast(msg, { type = 'fire', ms, action = null, focus = false } =
 }
 // There before it has anything to say: a screen reader does not read out a
 // message box that arrives with its message.
-if (typeof document !== 'undefined' && document.body) { const t = document.createElement('div'); t.id = 'forge-toast'; t.className = 'forge-toast'; t.setAttribute('role', 'status'); document.body.appendChild(t); }
+if (typeof document !== 'undefined' && document.body) { const s = document.createElement('div'); s.id = 'forge-say'; s.className = 'sr-only'; s.setAttribute('role', 'status'); document.body.appendChild(s); const t = document.createElement('div'); t.id = 'forge-toast'; t.className = 'forge-toast'; t.setAttribute('role', 'status'); document.body.appendChild(t); }
+/** Said by a screen reader, and shown nowhere: what an eye sees by itself. */
+let _sayT = 0;
+export function announce(words) {
+  const el = document.getElementById('forge-say'); if (!el) return;
+  el.textContent = ''; clearTimeout(_sayT); _sayT = setTimeout(() => { el.textContent = words; }, 60);
+}
 /** Take the message down now: whatever its button was about is over. */
 export function hideToast() {
   const t = document.getElementById('forge-toast');

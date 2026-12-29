@@ -5,7 +5,7 @@ const T = '#page-dashboard', C = '.today-card', DAY = 864e5, empty = { workoutLo
 let sec = 0;
 const add = async (p, f) => { await p.clock.setFixedTime(await p.evaluate(() => Date.now()) + ++sec * 1000); await p.evaluate(f); await go(p, 'progress'); await go(p, 'dashboard'); await wait(p, 250); };
 const lift = (o) => `(async () => { const X = await import('/src/store.js'), s = structuredClone(X.state.sessions.find((y) => !y.game && y.workoutType !== 'mobility')); delete s.id; X.logSession({ ...s, date: new Date().toISOString(), ...${JSON.stringify(o)} }); })()`;
-const heads = (p) => p.locator(`${T} h2`).allInnerTexts(), fires = (p) => p.locator(`${T} .btn-fire:visible`).count();
+const heads = (p) => p.locator(`${T} h2:not(.brief-h)`).allInnerTexts(), fires = (p) => p.locator(`${T} .btn-fire:visible`).count();
 
 const train = async () => {
   const p = await open(st({ settings: { ...st().settings, gamify: true }, gamify: { seen: null } })); await go(p, 'dashboard'); await wait(p, 1400); await p.locator('.gm-lu .btn-fire').click(); await wait(p, 500);

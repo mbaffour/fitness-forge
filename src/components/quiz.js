@@ -80,7 +80,7 @@ const LBS_PER_KG = 2.20462;
 // the units of where they are, and finds their answers again after a reload.
 export function renderQuiz({ units: own, onDone, onCancel }) {
   const units = onCancel ? own : { ...own, ...localUnits() };
-  let answers = {}, currentStep = 0, _go = 0;
+  let answers = {}, currentStep = 0, _go = 0, _stepSeen = -1;
   if (!onCancel) try {
     const d = JSON.parse(sessionStorage.getItem(DRAFT));
     if (d && STEPS[d.step] && d.answers && typeof d.answers === 'object') { answers = d.answers; currentStep = d.step; if (['lbs', 'kg'].includes(d.unit)) units.weightUnit = d.unit; if (!Array.isArray(answers.goals)) delete answers.goals; }
@@ -105,7 +105,7 @@ export function renderQuiz({ units: own, onDone, onCancel }) {
           ? `<button class="btn btn-ghost btn-sm" onclick="quizCancel()" title="Keep your current program">Cancel</button>`
           : `<button class="btn btn-ghost btn-sm" onclick="quizQuickStart()" title="Skip every question, start with sensible defaults and change them later in Settings">Use defaults</button>`}
       </div>
-      <div class="quiz-progress">
+      <div class="quiz-progress" aria-hidden="true">
         ${STEPS.map((_, i) => `
           <div class="quiz-pip ${i < currentStep ? 'done' : i === currentStep ? 'active' : ''}"></div>
         `).join('')}
@@ -114,7 +114,7 @@ export function renderQuiz({ units: own, onDone, onCancel }) {
     </div>
 
     <div class="onboard-body">
-      <div class="quiz-q">${step.q}</div>
+      <h1 class="quiz-q" id="quiz-q" tabindex="-1">${step.q}</h1>
       <div class="quiz-sub">${step.sub}${step.optional ? ' <span style="color:var(--text-3)">Optional.</span>' : ''}</div>
 
       ${step.type === 'options' ? `
@@ -140,7 +140,7 @@ export function renderQuiz({ units: own, onDone, onCancel }) {
       ` : ''}
 
       ${step.type === 'text' ? `
-        <input class="input" id="text-input" type="text"
+        <input class="input" id="text-input" type="text" aria-labelledby="quiz-q" autocomplete="given-name"
                placeholder="${step.placeholder}"
                value="${attr(answers[step.id])}"
                style="font-size:1.125rem;padding:14px 16px"
@@ -179,12 +179,13 @@ export function renderQuiz({ units: own, onDone, onCancel }) {
     // Focus text/number inputs
     if (step.type === 'text' || step.type === 'number') {
       setTimeout(() => document.querySelector('#text-input, #num-input')?.focus(), 50);
-    }
+    } else if (_stepSeen !== currentStep) document.getElementById('quiz-q')?.focus({ preventScroll: true });   // the next question is read out
+    _stepSeen = currentStep;
   }
 
   window.quizSelect = (id, val, numVal) => {
     answers[id] = numVal !== undefined ? numVal : val;
-    render();
+    render(); document.querySelector('.option-btn.selected')?.focus({ preventScroll: true });
     // Long enough to see the choice land, then on.
     const at = currentStep; clearTimeout(_go); _go = setTimeout(() => { if (currentStep === at) window.quizNext(); }, 220);
   };

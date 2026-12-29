@@ -60,7 +60,7 @@ function applyGlobalDefaults() {
   Chart.defaults.color            = textColor;
   Chart.defaults.borderColor      = borderColor;
   Chart.defaults.font.family      = "Archivo, system-ui, sans-serif";
-  Chart.defaults.font.size        = 11;
+  Chart.defaults.font.size        = Math.round(12 * Math.min(1.4, parseFloat(getComputedStyle(document.documentElement).fontSize) / 16 || 1));
   Chart.defaults.scale.border.display = false;
   if (!Chart.registry.plugins.items.readout) Chart.register(readoutPlugin);
   // Bars grow in one after another, quickly; nothing moves for people who ask for that.

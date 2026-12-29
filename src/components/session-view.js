@@ -120,11 +120,12 @@ const TONE = { fresh: 'var(--rec-fresh)', nearly: 'var(--rec-nearly)', tired: 'v
 // A muscle as a picture with its recovery. `tap` makes it a button.
 export function muscleTileHTML(m, r, { tap = '', on = false, note = '' } = {}) {
   const pct = r ? r.pct : 100, st = r?.status || 'fresh';
-  const inner = `${muscleFigure(m.id, TONE[st])}<span class="mt-name">${m.label}</span>${(state.sessions || []).length || (state.cardioLog || []).length ? `<span class="mt-pct is-${st}">${pct}%</span>` : ''}${note ? `<span class="mt-note">${note}</span>` : ''}`;
+  const known = (state.sessions || []).length || (state.cardioLog || []).length;   // nothing logged, nothing estimated
+  const inner = `${muscleFigure(m.id, TONE[st])}<span class="mt-name">${m.label}</span>${known ? `<span class="mt-pct is-${st}">${pct}%</span>` : ''}${note ? `<span class="mt-note">${note}</span>` : ''}`;
   const title = `${m.label}: ${pct}% recovered. ${lastText(r)}.`;
   return tap
     ? `<button class="mt ${on ? 'is-on' : ''}" onclick="${tap}('${m.id}')" aria-pressed="${on}" title="${title}" aria-label="${title}">${inner}</button>`
-    : `<div class="mt" title="${title}">${inner}</div>`;
+    : `<div class="mt" title="${title}"><span class="sr-only">${m.label}${note ? `, ${note}` : ''}${known ? `, ${pct}% recovered` : ''}</span><div class="mt-in" aria-hidden="true">${inner}</div></div>`;
 }
 
 export const recLegendHTML = () => `<div class="rec-legend"><span class="is-fresh">Fresh</span><span class="is-nearly">Nearly there</span><span class="is-tired">Recovering</span></div>`;
@@ -143,10 +144,10 @@ export function sessionBriefHTML(list, { rec = recoveryNow(), max = 6 } = {}) {
   const tired = muscles.filter((m) => m.sets >= 3 && by[m.id]?.status === 'tired');
   return `
 <div class="brief">
-  <h3 class="brief-h">Target muscles</h3>
+  <h2 class="brief-h">Target muscles</h2>
   <div class="mt-row">${muscles.map((m) => muscleTileHTML(m, by[m.id], { note: `${m.sets} set${m.sets === 1 ? '' : 's'}` })).join('')}</div>
   ${tired.length ? `<p class="brief-warn">${tired.map((m, i) => (i ? m.label.toLowerCase() : m.label)).join(' and ')} ${tired.length > 1 || /s$/.test(tired[0].label) ? 'are' : 'is'} still recovering. ${readyText(by[tired[0].id])}: go lighter, or train something fresh.</p>` : ''}
-  <h3 class="brief-h">Equipment</h3>
+  <h2 class="brief-h">Equipment</h2>
   <div class="eq-tags">${equipChips(list)}</div>
 </div>`;
 }
@@ -178,7 +179,7 @@ export function exRowsHTML(list, opt = () => ({})) {
   }
   return html;
 }
-export const exListHTML = (list, opt = () => ({})) => `<h3 class="brief-h">Exercises</h3><div class="ex-list">${exRowsHTML(list, opt)}</div>`;
+export const exListHTML = (list, opt = () => ({})) => `<h2 class="brief-h">Exercises</h3><div class="ex-list">${exRowsHTML(list, opt)}</div>`;
 
 // ── TODAY'S VERSION OF A SESSION ────────────────────────────────────────────
 // Every page that starts a workout runs its list through this, so "30 minutes
@@ -209,7 +210,7 @@ export const forLogger = (list) => list.map((e) => ({ id: e.id, name: e.name || 
 export function sessionStatsHTML(list, { adjust = true } = {}) {
   const m = todayMods(), on = !!(m.minutes || m.items), n = list.reduce((a, e) => a + setsOf(e), 0);
   const stat = (v, l) => `<div><b>${v}</b><span>${l}</span></div>`;
-  return `<div class="stats-row"><div class="today-stats">${stat(list.length, list.length === 1 ? 'exercise' : 'exercises')}${stat(n, 'sets')}${stat(estMinutes(list), 'min')}</div>${adjust
+  return `<div class="stats-row"><span class="sr-only">${list.length} exercise${list.length === 1 ? '' : 's'}, ${n} sets, about ${estMinutes(list)} minutes</span><div class="today-stats" aria-hidden="true">${stat(list.length, list.length === 1 ? 'exercise' : 'exercises')}${stat(n, 'sets')}${stat(estMinutes(list), 'min')}</div>${adjust
     ? `<button class="adj-btn ${on ? 'is-on' : ''}" onclick="openAdjustToday()">${icon('sliders-horizontal')}<span>Adjust</span></button>` : ''}</div>`;
 }
 
@@ -237,9 +238,9 @@ function adjustBody() {
   const chip = (on, label, call) => `<button class="seg-btn${on ? ' active' : ''}" aria-pressed="${on}" onclick="${call}">${label}</button>`;
   const spots = LOCATION_PRESETS.map((l) => [l.label, l.id]).concat((state.gymProfiles || []).map((g) => [g.name, Number(g.id)]));
   return `
-  <h3 class="brief-h">Time</h3>
+  <h2 class="brief-h">Time</h3>
   <div class="snd-chips" role="group" aria-label="Time">${chip(!m.minutes, 'As planned', 'adjustToday({ minutes: null })')}${TIMES.map((t) => chip(m.minutes === t, `${t} min`, `adjustToday({ minutes: ${t} })`)).join('')}</div>
-  <h3 class="brief-h">Where</h3>
+  <h2 class="brief-h">Where</h3>
   <div class="snd-chips" role="group" aria-label="Where">${chip(!m.items, 'My usual gym', 'adjustToday({ items: null })')}${spots.filter(([l, id]) => itemsFor(id)?.slice().sort().join() !== mine).map(([l, id]) => chip(!!m.items && m.place === l, l, `adjustToday({ at: ${typeof id === 'number' ? id : `'${id}'`} })`)).join('')}</div>
   <div class="snd-row adj-ss"><div><div class="snd-name">Supersets to save time</div><div class="snd-note">Pairs small exercises that use different muscles</div></div><button class="switch" role="switch" aria-checked="${m.supersets}" aria-label="Supersets to save time" onclick="adjustToday({ supersets: ${!m.supersets} })"><i></i></button></div>
   <p class="dim fs13">This is for today only. Your plan stays as it is.</p>
@@ -401,9 +402,9 @@ function historyHTML(id) {
 export function exerciseYoursHTML(ex) {
   const id = ex?.id; if (!id || !EXERCISES[id]) return '';
   return `<div class="ex-yours">${historyHTML(id)}
-  <h3 class="brief-h"><label for="ex-note">Your note</label></h3>
+  <h2 class="brief-h"><label for="ex-note">Your note</label></h3>
   <textarea id="ex-note" class="ex-note" rows="2" maxlength="300" placeholder="Seat height, grip, what to watch for. It shows up in your workout." oninput="exNote('${id}', this)">${attr(state.exNotes?.[id] || '')}</textarea>
-  <h3 class="brief-h">Suggest this</h3><div id="ex-pref">${prefHTML(id)}</div></div>`;
+  <h2 class="brief-h">Suggest this</h3><div id="ex-pref">${prefHTML(id)}</div></div>`;
 }
 
 // The exercise page: each muscle it trains with its recovery, the anatomical
@@ -416,8 +417,8 @@ export function exerciseBriefHTML(ex, named = []) {
   const rows = named.filter(([, l]) => l?.length);
   return `
 <div class="ex-brief">
-  ${ids.length ? `<h3 class="brief-h">Target muscles</h3><div class="mt-row">${ids.map((g) => muscleTileHTML({ id: g, label: regionOf(g)?.label || g }, by[g], { note: g === main ? 'Main' : 'Helps' })).join('')}</div>` : ''}
+  ${ids.length ? `<h2 class="brief-h">Target muscles</h2><div class="mt-row">${ids.map((g) => muscleTileHTML({ id: g, label: regionOf(g)?.label || g }, by[g], { note: g === main ? 'Main' : 'Helps' })).join('')}</div>` : ''}
   ${rows.length ? `<dl class="mus-list">${rows.map(([k, l]) => `<div><dt>${k}</dt><dd>${l.map((m) => m[0].toUpperCase() + m.slice(1)).join(', ')}</dd></div>`).join('')}</dl>` : ''}
-  <h3 class="brief-h">Equipment</h3><div class="eq-tags">${equipChips([{ id }])}</div>
+  <h2 class="brief-h">Equipment</h2><div class="eq-tags">${equipChips([{ id }])}</div>
 </div>`;
 }
