@@ -84,7 +84,7 @@ function _streaksCard(G) {
   const w = G.weekly, d = G.daily, left = w.goal - w.thisWeek;
   return `<section class="card list-card rk-streaks"><div class="card-head"><h2>Streaks</h2>${leadStreak(G)?.n > 1 ? `<button class="sec-link" onclick="shareOpen('streak','${leadStreak(G).kind}')" aria-label="Share your streak">Share</button>` : ''}</div>
   ${row(pic(icon('calendar')), 'Training weeks', left > 0 ? `${w.thisWeek} of ${w.goal} days this week` : 'This week is done', 'weekStreak()', `<span class="ex-row-n"><b>${n0(w.current)}</b></span>`)}
-  ${row(pic(flameHTML(d.current, { low: !d.todayDone })), 'Days in a row', d.current ? (d.todayDone ? 'Today counts already' : 'Anything you log today counts') : 'Any workout, walk or log starts one', 'dayStreak()', `<span class="ex-row-n"><b>${n0(d.current)}</b></span>`)}
+  ${row(pic(d.current ? flameHTML(d.current, { low: !d.todayDone }) : icon('flame')), 'Days in a row', d.current ? (d.todayDone ? 'Today counts already' : 'Anything you log today counts') : 'Any workout, walk or log starts one', 'dayStreak()', `<span class="ex-row-n"><b>${n0(d.current)}</b></span>`)}
 </section>`;
 }
 const goalRows = (G) => `<div class="gm-goals" role="list">${G.quests.map((q) => { const [have, need] = q.progress || [0, 1]; return `<div class="gm-goal-row ${q.done ? 'is-done' : ''}" role="listitem"><span class="gm-goal-dot" aria-hidden="true">${q.done ? '✓' : ''}</span><span class="gm-goal-label">${esc(q.label)}</span><span class="gm-goal-n">${q.done ? 'Done' : q.progress && have > 0 ? `${n0(have)} of ${n0(need)}` : `+${q.xp} XP`}</span></div>`; }).join('')}</div>`;
