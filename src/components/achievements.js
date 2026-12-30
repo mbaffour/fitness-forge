@@ -10,7 +10,7 @@ import { cue } from './feedback.js';
 import { medalSrc } from '../data/medals.js';
 import { EXERCISES } from '../data/exercises.js';
 import { exRowHTML } from './session-view.js';
-import { serviceRecord, bestResults, TIER_NAMES } from '../engine/project500.js';
+import { serviceRecord, bestResults } from '../engine/project500.js';
 import { eventDef } from '../data/aft-standards.js';
 
 // All possible achievements (unlocked ones show as lit, locked as dim)

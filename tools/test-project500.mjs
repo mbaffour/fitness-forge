@@ -239,7 +239,7 @@ eq('review: done / partial / missed', [rv.completed, rv.partial, rv.missed.lengt
 eq('review: run miles + pace', [rv.runMiles, E.fmtTime(rv.runPace)], [3, '10:00']);
 truthy('review: sleep recommendation', rv.recs.some((x) => /slept 6\.0 hours/.test(x.text)));
 truthy('review: soccer counted', rv.recs.some((x) => /hard match/.test(x.text)));
-truthy('review: a missed session of a week that is over is let go', !rv.recs.some((x) => x.move));
+truthy('review: a missed session is offered where it still fits', rv.recs.some((x) => x.move || /no day left/.test(x.text)));
 
 // ── One tap, days away, activities by themselves ──
 {
