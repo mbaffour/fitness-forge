@@ -3,19 +3,20 @@
 // ═══════════════════════════════════════════
 //
 // A 52-week Army Fitness Test program built on the app's existing pieces: the
-// live logger runs every strength block (with the prescription shown beside
-// each lift), runs go into the Cardio log, swims and soccer into Activity,
-// weight and waist into Body & Metrics, resting HR into a custom metric. What
-// Project 500 keeps for itself is what nothing else holds: the schedule,
-// test results, readiness check-ins and a compact log of prescribed-vs-done —
-// compact because the app's per-set history keeps 200 sessions and a year of
-// this program is ~260.
+// logger runs every strength session (with the prescription beside each lift),
+// runs, swims and matches are ordinary activities and count by themselves
+// (syncLog() on every save), weight and waist go into Body & Metrics. What it
+// keeps for itself is what nothing else holds: the schedule, test results, how
+// a day felt and a compact log of what was done.
+//
+// One page: the week, a day of it, the five events, and a row for everything
+// else, each in a sheet. The same day card is on Today when this leads.
 //
 // All maths lives in engine/project500.js (unit-tested); this file renders it.
 
 import { state, save, formatWeight, toStoredWeight, toDisplayWeight, weightUnitLabel, weightInputStep,
-         addCardioEntry, addActivityEntry, addBodyCheckIn, addMetricDef, addMetricEntry, localDateStr,
-         distUnitLabel, toStoredDist, toDisplayDist } from '../store.js';
+         addBodyCheckIn, addMetricDef, addMetricEntry, localDateStr,
+         distUnitLabel, toDisplayDist } from '../store.js';
 import * as E from '../engine/project500.js';
 import { deliver } from './photo-share.js';
 import { P500, DAY_TEMPLATES, CFT, RUN_LEVELS } from '../data/project500.js';
@@ -23,25 +24,22 @@ import { AFT, bandForAge, scoreTest, scoreEvent, validateRows, eventDef } from '
 import { EXERCISES } from '../data/exercises.js';
 import { suggestNextSet } from '../engine/overload.js';
 import { programProfile } from './program-coach.js';
-import { pageHeader, sectionHead, segGroup, toast, sure, sheet, icon } from './ui.js';
+import { pageHeader, toast, sure, sheet, icon } from './ui.js';
+import { pastList } from '../engine/past.js';
+import { estMinutes, setsOf } from '../engine/session-fit.js';
+import { presetIntervals } from './run-tracker.js';
 import { exThumbHTML } from './modal.js';
-import { exFacts, sessionBriefHTML } from './session-view.js';
-import { insigniaSVG, medalSVG } from './achievements.js';
-import { cue, countUp } from './feedback.js';
+import { sessionBriefHTML, sessionStatsHTML, exRowsHTML, fitToday, fitNoteHTML, perHand } from './session-view.js';
+import { insigniaSVG } from './achievements.js';
+import { cue } from './feedback.js';
 import { initMetricChart } from './charts.js';
 
 const esc = (v) => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const P = () => state.p500;
 const today = () => localDateStr();
 const fmtDate = (d, o = { weekday: 'short', month: 'short', day: 'numeric' }) => (E.isYMD(d) ? E.parseYMD(d).toLocaleDateString('en-US', o) : '—');
-const EV_ICON = { mdl: '🏋', hrp: '💪', sdc: '🏃', plk: '🧱', tmr: '⏱' };
 
-let _tab = 'overview';
-let _day = null;            // date shown on the Today tab
-let _reviewWeek = null;
-let _chartEv = 'tmr';
-let _testKind = 'check';
-let _testPick = null;       // events pre-selected from a test day
+let _day = null;            // the day looked at, when it is not today
 
 function rerender() { window.refreshCurrentPage?.(); }
 
@@ -60,12 +58,9 @@ function parseEvent(id, v) {
   const t = E.parseTime(s);
   return t == null ? NaN : t;
 }
-const inputVal = (id, raw) => (raw == null ? '' : id === 'mdl' ? toDisplayWeight(raw) : id === 'hrp' ? raw : E.fmtTime(raw));
 
 // ── SCORING CONTEXT ──────────────────────────────────────────────────────────
 const activeTable = (p = P()) => E.activeTable(p);
-const catLabel = (p) => (p.standard.band && (p.standard.std === 'combat' || p.standard.sex)
-  ? `${p.standard.std} · ${p.standard.std === 'combat' ? 'sex-neutral' : p.standard.sex} · ${p.standard.band}` : null);
 function scoreOf(results, p = P()) { return scoreTest(results, activeTable(p).table, p.standard.std); }
 
 // ── LOG HOOK: sessions saved by the live logger ──────────────────────────────
@@ -90,720 +85,407 @@ window.addEventListener('forge:session-saved', (e) => {
     if (!lift.work) {
       const reps = Number(dl.prescribed?.reps) || 5;
       const top = Math.max(0, ...sets.filter((st) => Number(st.reps) >= reps).map((st) => Number(st.weight) || 0));
-      if (top > 0) { lift.hist.push({ date, from: null, to: top, change: 0, reason: 'First logged working weight — the program builds from here.' }); lift.work = top; }
+      if (top > 0) { lift.hist.push({ date, from: null, to: top, change: 0, reason: 'The first weight you logged. The program goes on from it.' }); lift.work = top; }
     } else {
       const r = E.progressDeadlift({ work: lift.work, prescribedSets: dl.prescribed?.sets || dl.targetSets, targetReps: dl.prescribed?.reps || 5, sets,
         plan, flags: { pain: !!ready?.pain, ill: !!ready?.ill, poorRecovery: rs?.level === 'red' } });
       lift.hist.push({ date, from: lift.work, to: r.next, change: r.change, reason: r.reason });
       lift.work = r.next;
-      setTimeout(() => toast(`Deadlift ${r.change > 0 ? `+${r.change} lb` : r.change < 0 ? `${r.change} lb` : 'held'} — next heavy day ${r.next} lb`, { type: r.change >= 0 ? 'green' : 'fire', ms: 5000 }), 1800);
+      setTimeout(() => toast(`Deadlift ${r.change ? stepSay(r.change) : 'stays'}: ${formatWeight(real(r.next))} on the next heavy day`, { type: r.change >= 0 ? 'green' : 'fire', ms: 5000 }), 1800);
     }
   }
   save();
 });
 
+function bad(id, msg) { const el = document.getElementById(id), shut = el?.closest('details:not([open])'); if (shut) shut.open = true; el?.scrollIntoView?.({ block: 'center' }); el?.classList.add('input-error'); setTimeout(() => el?.classList.remove('input-error'), 500); toast(msg, { type: 'danger' }); cue('error'); }
+
 // ── PAGE ─────────────────────────────────────────────────────────────────────
 export function renderProject500() {
   const p = P();
-  const tabs = [{ id: 'overview', label: 'Overview' }, { id: 'today', label: 'Today' }, { id: 'calendar', label: 'Calendar' },
-                { id: 'tests', label: 'Tests' }, { id: 'review', label: 'Review' }, { id: 'setup', label: 'Setup' }];
-  if (!p || p.status === 'setup') {
-    return `${pageHeader('Project 500', { eyebrow: 'Train · 52-week military readiness', sub: 'A year-long plan toward a 500/500 Army Fitness Test, built around a real schedule' })}
-${introHTML()}${setupHTML(true)}`;
-  }
-  const body = { overview: overviewHTML, today: todayHTML, calendar: calendarHTML, tests: testsHTML, review: reviewHTML, setup: () => setupHTML(false) }[_tab] || overviewHTML;
-  return `${pageHeader('Project 500', { eyebrow: 'Train · 52-week military readiness', sub: headerSub(p) })}
-<div class="p5-tabs">${segGroup(tabs, _tab, "p5Tab('%')")}</div>
-<div class="p5-body">${body()}</div>`;
+  if (!p || p.status === 'setup') return `${pageHeader('Project 500', { sub: 'A year of training towards the Army Fitness Test' })}\n${introHTML()}${setupHTML(true)}`;
+  const wi = E.weekInfo(p, today()) || {}, d = shown();
+  if (wi.done) return `${pageHeader('Project 500', { sub: 'All 52 weeks are done' })}<div class="p5-cols"><div>${overHTML(p)}</div><div>${eventsHTML(p)}${moreHTML(p, wi)}</div></div>`;
+  return `${pageHeader('Project 500', { sub: headerSub(p, wi) })}
+<div class="p5-cols"><div>${p.status === 'paused' ? '<section class="card p5-pause"><h2>Paused</h2><p class="pg-lead">Nothing is due and nothing counts as missed. After ten days or more, the first week back is a lighter one.</p><button class="btn btn-fire btn-lg w100" onclick="p5Resume()">Carry on</button></section>' : `${weekHTML(p, d)}${p5DayHTML(d, { page: true })}${d === today() ? p5FeelHTML() : ''}`}</div>
+<div>${eventsHTML(p)}${moreHTML(p, wi)}</div></div>`;
 }
-window.p5Tab = (t) => { _tab = t; rerender(); document.querySelector('.p5-tabs')?.scrollIntoView?.({ block: 'nearest' }); };
-
-function headerSub(p) {
-  const wi = E.weekInfo(p, today());
-  if (p.status === 'paused') return 'Paused — the schedule waits for you';
-  if (wi?.pre) return `Starts ${fmtDate(p.startDate)} — ${E.daysBetween(today(), p.startDate)} day${E.daysBetween(today(), p.startDate) === 1 ? '' : 's'} to go`;
-  if (wi?.done) return 'Program complete';
-  if (!wi?.week) return 'Paused this week';
-  const ph = P500.phases[wi.phase - 1];
-  return `Week ${wi.week} of 52 · Phase ${ph.n}: ${ph.name}${wi.deload ? ' · deload' : ''}${wi.ret ? ' · return week' : ''}`;
+const shown = () => { const t = today(), p = P(); if (E.isYMD(_day)) return _day; return t < p.startDate ? p.startDate : t; };
+function headerSub(p, wi) {
+  if (wi.pre) { const n = E.daysBetween(today(), p.startDate); return `Starts ${n === 1 ? 'tomorrow' : `on ${fmtDate(p.startDate, LONG)}`}`; }
+  if (!wi.week) return 'Paused this week';
+  return `Week ${wi.week} of 52, ${esc(P500.phases[wi.phase - 1].name.replace('&', 'and')).toLowerCase()}`;
 }
+const LONG = { weekday: 'long', month: 'long', day: 'numeric' }, DAY = { weekday: 'long' };
+const dayWord = (d) => { const n = E.daysBetween(today(), d); return n === 0 ? 'today' : n === 1 ? 'tomorrow' : n === -1 ? 'yesterday' : n > 1 && n < 7 ? `on ${fmtDate(d, DAY)}` : `on ${fmtDate(d, { month: 'long', day: 'numeric' })}`; };
 
 function introHTML() {
   return `
 <div class="card p5-intro">
-  <div class="card-head"><h2>Four phases, 52 weeks</h2><span>AFT score</span></div>
+  <div class="card-head"><h2>Four phases, 52 weeks</h2><span>Score to reach</span></div>
   <ol class="p5-road">${P500.phases.map((ph) => `<li><i>${ph.n}</i><span><b>${esc(ph.name)}</b><small>Weeks ${ph.weeks[0]}–${ph.weeks[1]}</small></span><em>${ph.score}${ph.n === 4 ? '' : '+'}</em></li>`).join('')}</ol>
   <details class="p5-how"><summary>How it works</summary>
-    <p>Five training days, an active-recovery day and a rest day each week. Every fourth week is lighter and includes event checks, with a full practice test every twelve. Loads, paces and holds come from <b>your</b> results, not the calendar.</p>
+    <p>Five training days, an easy day and a rest day each week. Every fourth week is lighter and has a few checks in it, with a full practice test every twelve weeks. Weights, paces and holds come from <b>your</b> results, not from the calendar.</p>
     ${P500.phases.map((ph) => `<p><b>${esc(ph.name)}.</b> ${esc(ph.focus)}</p>`).join('')}
   </details>
 </div>`;
 }
 
-// ── OVERVIEW ─────────────────────────────────────────────────────────────────
-function ring(pct, label, sub, { size = 132, cls = '' } = {}) {
-  const r = size / 2 - 8, c = 2 * Math.PI * r, f = Math.max(0, Math.min(1, pct || 0));
-  return `<div class="p5-ring ${cls}" style="width:${size}px;height:${size}px">
-    <svg viewBox="0 0 ${size} ${size}" width="${size}" height="${size}" aria-hidden="true">
-      <circle cx="${size / 2}" cy="${size / 2}" r="${r}" class="gm-ring-track" stroke-width="8"/>
-      <circle cx="${size / 2}" cy="${size / 2}" r="${r}" class="gm-ring-fill" stroke-width="8" stroke-dasharray="${c.toFixed(1)}" stroke-dashoffset="${(c * (1 - f)).toFixed(1)}" style="--c:${c.toFixed(1)}" transform="rotate(-90 ${size / 2} ${size / 2})"/>
-    </svg>
-    <div class="p5-ring-in"><b class="mono">${label}</b><span class="label">${sub}</span></div>
-  </div>`;
+// ── THE WEEK ─────────────────────────────────────────────────────────────────
+const SAY = { done: 'done', partial: 'half done', missed: 'not done', today: 'today', rest: 'rest day', moved: 'moved', paused: 'paused', upcoming: 'planned', pre: 'not started', none: '' };
+const daysFrom = (p, mon) => Array.from({ length: 7 }, (_, i) => E.addDays(mon, i)).map((d) => ({ d, ...E.dayStatus(p, d, today()) }));
+const needed = (s) => s.plan?.kind === 'plan' && E.REQUIRED_BLOCKS[s.plan.tpl]?.length > 0;
+function weekHTML(p, d) {
+  const mon = E.mondayOf(d), l = daysFrom(p, mon), wi = E.weekInfo(p, d) || {}, all = l.filter(needed), n = all.filter((s) => s.status === 'done').length, t = today();
+  const cell = (s) => {
+    const day = E.parseYMD(s.d), cls = s.status === 'done' && needed(s) ? 'on' : s.status === 'partial' ? 'part' : needed(s) && s.d >= t ? 'plan' : '';
+    const say = `${fmtDate(s.d, LONG)}, ${s.plan?.name && s.plan.kind === 'plan' ? `${s.plan.name}, ` : ''}${SAY[s.status] || ''}`;
+    return `<button class="wk-day ${cls} ${s.d === t ? 'today' : ''} ${s.d === d ? 'is-sel' : ''}" aria-pressed="${s.d === d}" aria-label="${esc(say)}" onclick="p5Open('${s.d}')"><span>${day.toLocaleDateString('en-US', { weekday: 'narrow' })}</span><i>${cls === 'on' ? '✓' : day.getDate()}</i></button>`;
+  };
+  const step = (k, icn, say, off) => `<button class="p5-step" aria-label="${say}" onclick="p5Open('${E.addDays(mon, k)}')" ${off ? 'disabled' : ''}>${icon(icn)}</button>`, end = E.programEndDate(p);
+  return `<section class="card p5-week"><div class="card-head">${step(-7, 'chevron-left', 'The week before', mon <= p.startDate)}<h2>${wi.week ? `Week ${wi.week}` : wi.pre ? 'Before the start' : 'Paused'}</h2><span>${all.length ? `${n} of ${all.length} done` : ''}</span>${step(7, 'chevron-right', 'The week after', !end || E.addDays(mon, 7) > end)}</div><div class="wk-days">${l.map(cell).join('')}</div></section>`;
 }
+window.p5Open = (d) => {
+  if (!E.isYMD(d)) return;
+  _day = d === today() ? null : d; cue('select');
+  if (!document.getElementById('page-project500')?.classList.contains('active')) return window.navigate('project500');
+  rerender(); document.querySelector('#page-project500 .is-sel')?.focus({ preventScroll: true });
+};
 
-function currentScore(p) {
-  const latest = E.latestResults(p);
-  const results = Object.fromEntries(Object.entries(latest).map(([k, v]) => [k, { raw: v.raw }]));
-  return { results, sc: scoreOf(results, p), latest };
-}
-
-function overviewHTML() {
-  const p = P(), t = today();
-  const wi = E.weekInfo(p, t) || {};
-  const week = wi.week || 0;
-  const { sc, latest } = currentScore(p);
-  const obj = E.objectivesMet(p);
-  const end = E.programEndDate(p);
-  const daysLeft = end ? Math.max(0, E.daysBetween(t, end)) : null;
-  const phase = P500.phases[(wi.phase || 1) - 1];
-  const rv = week ? E.weekReview(p, week, t, ctx()) : null;
-  const doneAll = p.log.length;
-  const R = E.serviceRecord(p, t);
-  return `
-${serviceHTML(p, R, rv)}
-<div class="card p5-hero">
-  ${sc.total != null ? ring(sc.total / 500, sc.total, '/ 500 AFT') : ring(obj / 20, `${obj}/20`, 'objectives')}
-  <div class="p5-hero-mid">
-    <div class="label">${wi.pre ? 'Starts' : wi.done ? 'Complete' : `Week ${week} of 52`}</div>
-    <div class="p5-hero-title">${wi.pre ? fmtDate(p.startDate, { weekday: 'long', month: 'long', day: 'numeric' }) : `Phase ${phase.n} · ${esc(phase.name)}`}</div>
-    <div class="gm-bar gm-bar-anim"><i style="width:${Math.min(100, (week / 52) * 100).toFixed(1)}%"></i></div>
-    <div class="p5-hero-meta muted fs12"><span>${daysLeft != null ? `${daysLeft} days remaining` : ''}</span><span>Target this phase: <b class="fire">${phase.score}${phase.n < 4 ? '+' : ''}</b></span></div>
-  </div>
-  <div class="p5-hero-stats">
-    <div><span class="label">This week</span><b class="mono">${rv ? `${rv.completed}/${rv.scheduled}` : '—'}</b></div>
-    <div><span class="label">AFT score</span><b class="mono">${sc.total != null ? sc.total : '—'}</b></div>
-    <div><span class="label">Objectives</span><b class="mono">${obj}/20</b></div>
-    <div><span class="label">Sessions</span><b class="mono">${doneAll}</b></div>
-  </div>
-</div>
-${sc.total == null ? `<div class="p5-note">${catLabel(p) ? `AFT points need the official scoring table for your category (${esc(catLabel(p))}). <button class="p5-link" onclick="p5Tab('tests')">Load it on Tests →</button>` : `Pick your scoring category on <button class="p5-link" onclick="p5Tab('tests')">Tests</button> to score results.`} ${Object.values(E.targetsFor(p)).some(Boolean) ? 'Until then, progress is shown against your targets.' : `<button class="p5-link" onclick="p5Tab('setup')">Set your targets</button> to unlock phase milestones and objectives.`}</div>` : ''}
-${todayCardHTML(true)}
-${rv ? weekStripHTML(rv) : ''}
-${sectionHead('The five events', 'Official AFT order')}
-<div class="p5-events">${AFT.events.map((ev) => eventCardHTML(p, ev, latest)).join('')}</div>
-${sectionHead('Progress vs plan', 'Actual results against the phase milestones')}
-<div class="card">
-  <div class="p5-chart-pick">${segGroup(AFT.events.map((ev) => ({ id: ev.id, label: ev.short })), _chartEv, "p5Chart('%')")}</div>
-  <div class="chart-wrap" style="height:240px"><canvas id="p5-chart" aria-label="Actual results versus projected milestones"></canvas></div>
-  <div class="muted fs11 p5-chart-note">Dashed: the milestone path (baseline → end of each phase). Solid: your tests and event checks.</div>
-</div>
-${sectionHead('Objectives', 'Five per phase — earned by real results')}
-${objectivesHTML(p)}
-${sectionHead('Service record', `${R.name} · ${R.points} pts`)}
-${ladderHTML(R)}
-<div class="g2 p5-two">
-  <div>${sectionHead('Upcoming tests')}${upcomingHTML(p, t)}</div>
-  <div>${sectionHead('Recovery + adjustments')}${recoveryHTML(p, t, rv)}</div>
-</div>
-${sectionHead('Personal bests')}
-${bestsHTML(p)}`;
-}
-window.p5Chart = (id) => { _chartEv = id; rerender(); };
-
-function ctx() {
-  return { sessions: state.sessions, cardio: state.cardioLog, activity: state.activityLog, sleep: state.sleepLog, prs: state.prs };
-}
-
-const STATUS_LABEL = { done: 'Done', partial: 'Part done', missed: 'Missed', today: 'Today', upcoming: 'Upcoming', rest: 'Rest', moved: 'Moved', paused: 'Paused' };
-function weekStripHTML(rv) {
-  return `<div class="p5-strip" role="list" aria-label="This week">${rv.days.map((d) => {
-    const pl = d.plan || {};
-    const st = pl.kind === 'moved' ? 'moved' : d.status;
-    const tag = pl.test ? 'test' : pl.deload ? 'deload' : '';
-    return `<button class="p5-day is-${st} ${tag ? `is-${tag}` : ''} ${pl.date === today() ? 'is-now' : ''}" role="listitem" onclick="p5Open('${pl.date}')" aria-label="${esc(fmtDate(pl.date))}: ${esc(pl.name || st)} — ${STATUS_LABEL[st] || st}">
-      <span class="label">${fmtDate(pl.date, { weekday: 'short' })}</span><span class="p5-day-ic">${pl.icon || '·'}</span><span class="fs10">${STATUS_LABEL[st] || ''}</span></button>`;
-  }).join('')}</div>`;
-}
-window.p5Open = (d) => { if (!E.isYMD(d)) return; _day = d; _tab = 'today'; rerender(); };
-
-function trendSVG(p, id) {
-  const pts = [];
-  if (p.baseline?.[id] > 0 && !p.baseline.sub?.[id]) pts.push([p.baseline.date, p.baseline[id]]);
-  for (const t of [...p.tests].sort((a, b) => (a.date < b.date ? -1 : 1))) { const r = t.events?.[id]; if (r && !r.sub) pts.push([t.date, r.raw]); }
-  if (pts.length < 2) return '<span class="muted fs10">Trend appears after two results</span>';
-  const lower = id === 'sdc' || id === 'tmr';
-  const vs = pts.map((x) => (lower ? -x[1] : x[1]));
-  const lo = Math.min(...vs), hi = Math.max(...vs), span = hi - lo || 1;
-  const W = 120, H = 30;
-  const xy = vs.map((v, i) => `${((i / (vs.length - 1)) * W).toFixed(1)},${(H - 3 - ((v - lo) / span) * (H - 6)).toFixed(1)}`);
-  return `<svg class="p5-spark" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" aria-hidden="true"><polyline points="${xy.join(' ')}" fill="none" stroke="var(--fire)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/><circle cx="${xy.at(-1).split(',')[0]}" cy="${xy.at(-1).split(',')[1]}" r="2.8" fill="var(--fire)"/></svg>`;
-}
-
-function eventCardHTML(p, ev, latest) {
-  const cur = latest[ev.id]?.raw ?? null;
-  const base = p.baseline?.[ev.id] && !p.baseline.sub?.[ev.id] ? p.baseline[ev.id] : null;
-  const target = E.targetsFor(p)[ev.id];
-  const wi = E.weekInfo(p, today()) || {};
-  const ms = E.milestonesFor(p)[(wi.phase || 1) - 1][ev.id];
-  const tier = E.eventTiers(p)[ev.id];
-  const pts = cur != null ? scoreEvent(ev.id, cur, activeTable(p).table) : null;
-  const prog = E.progressTo(ev.id, base, cur, target);
-  const lower = ev.id === 'sdc' || ev.id === 'tmr';
-  const imp = cur != null && base != null ? (lower ? base - cur : cur - base) : null;
-  const met = E.meets(ev.id, cur, ms);
-  const tq = ev.id === 'tmr' && cur ? E.twoMileEquivalents(cur) : null;
-  return `
-<div class="card p5-ev ${E.meets(ev.id, cur, target) ? 'is-maxed' : ''}">
-  <div class="p5-ev-head"><span class="p5-ev-ic" aria-hidden="true" title="${E.TIER_NAMES[tier.tier]} tier">${tier.tier ? medalSVG({ tier: tier.tier, icon: EV_ICON[ev.id] }, { size: 30 }) : EV_ICON[ev.id]}</span><div><div class="label">${ev.order} · ${esc(ev.short)}</div><div class="p5-ev-cur mono">${fmtEvent(ev.id, cur)}</div></div>
-    <div class="p5-ev-pts">${pts != null ? `<b class="mono">${pts}</b><span class="label">pts</span>` : ''}</div></div>
-  ${tq ? `<div class="muted fs11 mono">${E.fmtTime(tq.pace)}/mi · ${tq.mph} mph on a treadmill</div>` : ''}
-  <div class="gm-bar gm-bar-sm"><i style="width:${((prog || 0) * 100).toFixed(1)}%"></i></div>
-  <div class="p5-ev-grid fs11">
-    <span class="muted">Baseline</span><span class="mono">${fmtEvent(ev.id, base)}</span>
-    <span class="muted">Phase goal</span><span class="mono ${met ? 'p5-ok' : ''}">${fmtEvent(ev.id, ms)}${met ? ' ✓' : ''}</span>
-    <span class="muted">Final target</span><span class="mono">${fmtEvent(ev.id, target)}</span>
-    <span class="muted">Improvement</span><span class="mono ${imp > 0 ? 'p5-ok' : ''}">${!imp ? '—' : `${imp > 0 ? '+' : imp < 0 ? '−' : ''}${ev.id === 'mdl' ? formatWeight(Math.abs(imp)) : ev.id === 'hrp' ? Math.abs(imp) : E.fmtTime(Math.abs(imp))}`}</span>
-  </div>
-  ${trendSVG(p, ev.id)}
-  <div class="p5-ev-tier fs10"><span class="label">${E.TIER_NAMES[tier.tier]}</span>${[1, 2, 3, 4].map((k) => `<i class="${k <= tier.tier ? 'on' : ''}"></i>`).join('')}</div>
-</div>`;
-}
-
-function objectivesHTML(p) {
-  const wi = E.weekInfo(p, today()) || {};
-  return `<div class="p5-obj">${E.objectives(p).map((ph) => `
-  <div class="card p5-obj-ph ${ph.phase === wi.phase ? 'is-now' : ''}">
-    <div class="p5-obj-head"><span class="label">Phase ${ph.phase}</span><b>${esc(ph.name)}</b><span class="mono ${ph.items.every((i) => i.met) ? 'p5-ok' : 'muted'}">${ph.items.filter((i) => i.met).length}/5</span></div>
-    <div class="p5-obj-row">${ph.items.map((i) => `<span class="p5-medal ${i.met ? 'is-met' : ''}" title="${esc(eventDef(i.id).short)}: ${i.target == null ? 'needs a target and a starting result' : esc(fmtEvent(i.id, i.target))}${i.met ? ' — met' : ''}"><i aria-hidden="true">${i.met ? '★' : EV_ICON[i.id]}</i><span class="fs10 mono">${i.target == null ? '—' : esc(fmtEvent(i.id, i.target)).replace(' reps', '')}</span></span>`).join('')}</div>
-  </div>`).join('')}</div>`;
-}
-
-function upcomingHTML(p, t) {
-  const out = [];
-  for (let d = t, n = 0; n < 120 && out.length < 4; d = E.addDays(d, 1), n++) {
-    const pl = E.dayPlan(p, d);
-    if (pl?.kind === 'plan' && pl.test) out.push(pl);
-    if (pl?.kind === 'done') break;
-  }
-  if (!out.length) return '<div class="card muted fs12">No tests scheduled ahead.</div>';
-  return `<div class="card p5-list">${out.map((pl) => `<button class="p5-row" onclick="p5Open('${pl.date}')"><span>${pl.icon}</span><span><b>${esc(pl.name)}</b><span class="muted fs11">Week ${pl.week} · ${fmtDate(pl.date)}</span></span><span class="muted fs11">${E.daysBetween(t, pl.date) === 0 ? 'today' : `in ${E.daysBetween(t, pl.date)} d`}</span></button>`).join('')}</div>`;
-}
-
-function recoveryHTML(p, t, rv) {
-  const r = (p.readiness || []).find((x) => x.date === t);
-  const rs = E.readinessScore(r);
-  const sleep = (state.sleepLog || []).find((s) => s.durationHours > 0);
-  const recs = (rv?.recs || []).slice(0, 4);
-  return `<div class="card">
-    <div class="p5-ready ${rs ? `is-${rs.level}` : ''}">
-      <span class="p5-ready-dot" aria-hidden="true"></span>
-      <div><b>${rs ? `Readiness ${rs.score}` : 'No check-in today'}</b><div class="muted fs12">${rs ? esc(rs.advice) : 'A 20-second check-in tunes today’s session.'}</div></div>
-      <button class="btn btn-ghost btn-sm" onclick="p5Open('${t}')">${rs ? 'Update' : 'Check in'}</button>
-    </div>
-    ${sleep ? `<div class="muted fs11 p5-sleep">Last sleep logged: ${sleep.durationHours.toFixed(1)} h (${esc(sleep.date)})</div>` : ''}
-    ${recs.length ? `<ul class="p5-recs">${recs.map((x) => `<li class="is-${x.level}">${esc(x.text)}</li>`).join('')}</ul>` : '<div class="muted fs12">Recommendations appear once this week has some logged training.</div>'}
-  </div>`;
-}
-
-function bestsHTML(p) {
-  const best = E.bestResults(p);
-  const dl = p.lifts?.trap_dl;
-  return `<div class="card p5-bests">${AFT.events.map((ev) => `<div><span class="label">${esc(ev.short)}</span><b class="mono">${fmtEvent(ev.id, best[ev.id]?.raw)}</b><span class="muted fs10">${best[ev.id] ? fmtDate(best[ev.id].date, { month: 'short', day: 'numeric' }) : ''}</span></div>`).join('')}
-    <div><span class="label">Deadlift working weight</span><b class="mono">${dl?.work ? formatWeight(dl.work) : '—'}</b><span class="muted fs10">${dl?.hist?.length ? esc(dl.hist.at(-1).reason) : 'Set by your first heavy day'}</span></div></div>`;
-}
-
-// Charts, called by the shell after the page renders.
-export function scheduleP500Page() {
-  const p = P();
-  if (!p || _tab !== 'overview' || !document.getElementById('p5-chart')) return;
-  const id = _chartEv;
-  const toY = (raw) => (id === 'mdl' ? toDisplayWeight(raw) : id === 'hrp' ? raw : raw / 60);
-  const unit = id === 'mdl' ? weightUnitLabel() : id === 'hrp' ? 'reps' : 'min';
-  const ms = (d) => E.parseYMD(d).getTime();
-  const proj = [];
-  const base = p.baseline?.[id] > 0 && !p.baseline.sub?.[id] ? p.baseline[id] : null;
-  if (base) proj.push({ x: ms(p.baseline.date < p.startDate ? p.baseline.date : p.startDate), y: toY(base) });
-  const mss = E.milestonesFor(p);
-  P500.phases.forEach((ph, i) => { const m = E.weekStartDate(p, ph.weeks[1]); if (m && mss[i][id] != null) proj.push({ x: ms(E.addDays(m, 6)), y: toY(mss[i][id]) }); });
-  const act = [];
-  if (base) act.push({ x: ms(p.baseline.date), y: toY(base) });
-  for (const t of [...p.tests].sort((a, b) => (a.date < b.date ? -1 : 1))) { const r = t.events?.[id]; if (r && !r.sub) act.push({ x: ms(t.date), y: toY(r.raw) }); }
-  const xs = [...proj, ...act].map((q) => q.x);
-  if (!xs.length) return;
-  initMetricChart('p5-chart', { xMin: Math.min(...xs), xMax: Math.max(...xs),
-    datasets: [{ label: 'Milestone path', points: proj, color: '--text-3', kind: 'goal', unit, decimals: id === 'hrp' ? 0 : 1 },
-               { label: 'Your results', points: act, color: '--fire', kind: 'line', unit, decimals: id === 'hrp' ? 0 : 2 }] });
-}
-
-// ── TODAY ────────────────────────────────────────────────────────────────────
-function todayCardHTML(compact) {
-  const p = P(), t = today();
-  const st = E.dayStatus(p, t, t);
-  const pl = st.plan;
-  if (!pl) return '';
-  if (pl.kind === 'pre') return `<div class="card card--active p5-today"><div class="label">Before the start</div><b>Baseline week</b><div class="muted fs12">Fill in what you know on Setup, spread any tests over several days, and keep your usual training. Day 1 is ${fmtDate(p.startDate)}.</div></div>`;
-  if (pl.kind === 'paused') return `<div class="card p5-today"><div class="label">Paused</div><b>Program paused</b><button class="btn btn-fire btn-sm" onclick="p5Resume()">Resume</button></div>`;
-  if (pl.kind !== 'plan' && pl.kind !== 'moved') return '';
-  return `
-<div class="card card--active p5-today is-${st.status}">
-  <span class="p5-today-ic" aria-hidden="true">${pl.icon}</span>
-  <div class="p5-today-body">
-    <div class="label">Today · week ${pl.week}${pl.deload ? ' · deload' : ''}${pl.ret ? ' · return week' : ''}</div>
-    <b class="p5-today-name">${esc(pl.kind === 'moved' ? `Moved to ${fmtDate(pl.movedTo)}` : pl.name)}</b>
-    <div class="muted fs12">${esc(pl.dur)} · ${STATUS_LABEL[st.status] || ''}</div>
-  </div>
-  ${compact ? `<button class="btn btn-fire btn-sm" onclick="p5Open('${t}')">${st.status === 'done' ? 'View' : 'Open'}</button>` : ''}
-</div>`;
-}
+// ── A DAY ────────────────────────────────────────────────────────────────────
+// What today says about how much to do: 'amber' and 'red' take a set off.
+const readyOn = (p, d) => (p.readiness || []).find((r) => r.date === d);
+const levelOn = (p, d) => (d === today() ? E.readinessScore(readyOn(p, d))?.level : null) || 'green';
+const inKg = () => weightUnitLabel() === 'kg';
+// A weight there is, in the person's own unit: the program counts in pounds.
+const real = (lb) => (lb > 0 && inKg() ? Math.round((Math.round(toDisplayWeight(lb) / 2.5) * 2.5) * 2.20462 * 10) / 10 : lb);
+const stepSay = (c) => { const n = Math.abs(inKg() ? Math.round(toDisplayWeight(c) / 2.5) * 2.5 : c); return `${c > 0 ? '+' : '−'}${n} ${weightUnitLabel()}`; };
 
 function liftItems(p, plan) {
   const prof = programProfile(state.profile || {}, state.bodyLog || []);
   return E.liftPrescription(p, plan).map((it) => {
-    if (it.weight == null && it.key !== 'dl' && !it.timed) {
+    if (it.weight) return { ...it, weight: real(it.weight) };
+    if (it.key !== 'dl' && !it.timed) {
       const s = suggestNextSet(it.exId, it.reps, state.sessions || [], prof, state.settings?.progression || 'double');
       if (s?.weight && !s.isBodyweight) return { ...it, weight: s.weight, auto: true };
     }
     return it;
   });
 }
+const MOBILE = ['recovery', 'recover', 'rest'];
+// The exercises of a day as every other session in the app is made: what hurts,
+// what is never wanted, and today's time and place all count.
+function sessionOf(p, pl) {
+  const now = pl.date === today(), low = levelOn(p, pl.date) !== 'green' && !MOBILE.includes(pl.tpl);
+  const items = low ? E.easeSets(liftItems(p, pl)) : liftItems(p, pl);
+  const list = items.map((it) => ({ id: it.exId, name: EXERCISES[it.exId]?.name, muscle: EXERCISES[it.exId]?.muscle || '', sets: it.sets, reps: String(it.reps), rx: it }));
+  return !list.length || MOBILE.includes(pl.tpl) ? { list, swapped: [], cut: [], dropped: [], sets: [] } : fitToday(list, { plan: !now });
+}
+const rxOf = (e) => (e.rx && e.rx.exId === e.id ? e.rx : null);
+const rowRight = (e) => { const r = rxOf(e); return { right: `${e.sets} × ${esc(e.reps)}`, below: r?.weight ? `${formatWeight(r.weight)}${perHand(EXERCISES[e.id]) ? ' each' : ''}` : '' }; };
 
-function todayHTML() {
-  const p = P(), t = today();
-  const d = E.isYMD(_day) ? _day : t;
-  const st = E.dayStatus(p, d, t);
-  const pl = st.plan;
-  const nav = `<div class="p5-daynav"><button class="btn btn-ghost btn-sm" onclick="p5Open('${E.addDays(d, -1)}')" aria-label="Previous day">‹</button>
-    <b>${d === t ? 'Today' : fmtDate(d, { weekday: 'long', month: 'short', day: 'numeric' })}</b>
-    <button class="btn btn-ghost btn-sm" onclick="p5Open('${E.addDays(d, 1)}')" aria-label="Next day">›</button>${d !== t ? `<button class="p5-link" onclick="p5Open('${t}')">Back to today</button>` : ''}</div>`;
-  const ready = d === t ? readinessFormHTML(p, t) : '';
-  if (!pl || pl.kind === 'pre') return `${nav}${ready}<div class="card muted">Project 500 starts ${fmtDate(p.startDate)}. Until then, use Setup and Tests to record a baseline.</div>`;
-  if (pl.kind === 'paused') return `${nav}<div class="card"><b>Paused</b><p class="muted fs12">Nothing is scheduled while the program is paused. A pause of ten days or more is followed by a lighter return week.</p><button class="btn btn-fire" onclick="p5Resume()">Resume program</button></div>`;
-  if (pl.kind === 'done') return `${nav}<div class="card"><b>The 52 weeks are complete.</b></div>`;
-  if (pl.kind === 'moved') return `${nav}${ready}<div class="card"><b>${esc(DAY_TEMPLATES[(p.overrides[d] || {}).tpl]?.name || 'Rest')}</b><p class="muted fs12">This day’s session was moved to ${fmtDate(pl.movedTo)}.</p><button class="btn btn-ghost btn-sm" onclick="p5Open('${pl.movedTo}')">Go to ${fmtDate(pl.movedTo)}</button> <button class="btn btn-ghost btn-sm" onclick="p5ResetWeek('${d}')">Undo moves this week</button></div>`;
-  const rs = d === t ? E.readinessScore((p.readiness || []).find((x) => x.date === t)) : null;
-  const lifts = liftItems(p, pl);
-  const run = E.runPrescription(p, pl);
-  const rec = E.recoveryPrescription(pl, p);
-  const blocks = [];
-  if (rs && rs.level !== 'green' && pl.load !== 'rest') blocks.push(`<div class="p5-note is-${rs.level}">${esc(rs.advice)}${rs.level === 'red' ? ` <button class="p5-link" onclick="p5MakeRecovery('${d}')">Make today a recovery day</button>` : ''}</div>`);
-  if (pl.test) blocks.push(`<div class="card p5-block"><div class="label">Assessment</div><b>${esc(pl.name)}</b>
-    <p class="muted fs12">${pl.tpl === 'aft' ? 'All five events in the official order, with full recovery between them. Only do it if you are healthy and have trained consistently — otherwise run the event checks instead.' : 'Warm up well, then give each event an honest, technically clean effort. Record the result on Tests.'}</p>
-    <button class="btn btn-fire" onclick="p5StartTest('${d}')">🎯 Record results</button></div>`);
-  if (run) blocks.push(runBlockHTML(p, pl, run, d));
-  if (lifts.length && !pl.test) blocks.push(liftBlockHTML(pl, lifts, d));
-  if (rec || pl.tpl === 'soccer') blocks.push(activityBlockHTML(pl, rec, d));
-  if (pl.tpl === 'rest') blocks.push(`<div class="card p5-block"><b>Rest + weekly review</b><p class="muted fs12">Optional easy walk and gentle mobility. Then look back at the week.</p><button class="btn btn-ghost btn-sm" onclick="p5ReviewWeek(${pl.week})">Open weekly review →</button></div>`);
-  const opts = st.status === 'missed' ? E.rescheduleOptions(p, d, t) : [];
-  const weekDays = Array.from({ length: 7 }, (_, i) => E.addDays(E.mondayOf(d), i)).filter((x) => x !== d && E.dayPlan(p, x)?.kind === 'plan');
-  return `${nav}${ready}
-<div class="card card--active p5-dayhead is-${st.status}">
-  <span class="p5-today-ic" aria-hidden="true">${pl.icon}</span>
-  <div><div class="label">Week ${pl.week} · Phase ${pl.phase}${pl.deload ? ' · Deload (lighter volume)' : ''}${pl.ret ? ' · Return week' : ''}${pl.movedFrom ? ` · moved from ${fmtDate(pl.movedFrom, { weekday: 'short' })}` : ''}</div>
-    <b class="p5-today-name">${esc(pl.name)}</b><div class="muted fs12">${esc(pl.dur)} · <span class="p5-st is-${st.status}">${STATUS_LABEL[st.status] || ''}</span></div></div>
-</div>
-${opts.length ? `<div class="p5-note">Missed — this fits on ${opts.map((o) => `<button class="p5-link" onclick="p5Move('${d}','${o}')">${fmtDate(o)}</button>`).join(' or ')} without stacking hard days.</div>` : st.status === 'missed' ? '<div class="p5-note">Missed. No day left this week takes it without stacking hard sessions, so let it go — the plan carries on and loads are not raised off a missed session.</div>' : ''}
-${blocks.join('')}
-${doneEntriesHTML(p, d)}
-<details class="card p5-adjust"><summary class="label">Adjust this day</summary>
-  <div class="p5-adjust-row">
-    ${weekDays.length ? `<label class="fs12">Move to <select id="p5-move-to" class="p5-in">${weekDays.map((x) => `<option value="${x}">${fmtDate(x)} — ${esc(E.dayPlan(p, x).name)}</option>`).join('')}</select></label><button class="btn btn-ghost btn-sm" onclick="p5Move('${d}', document.getElementById('p5-move-to').value)">Move</button>` : ''}
-    ${pl.tpl !== 'recover' ? `<button class="btn btn-ghost btn-sm" onclick="p5MakeRecovery('${d}')">Make it a recovery day</button>` : ''}
-    ${pl.tpl === 'military' ? `<button class="btn btn-ghost btn-sm" onclick="p5SetTpl('${d}','soccer')">Swap for soccer</button>` : pl.tpl === 'soccer' ? `<button class="btn btn-ghost btn-sm" onclick="p5SetTpl('${d}','military')">Swap for military conditioning</button>` : ''}
-    ${p.overrides?.[d] ? `<button class="btn btn-ghost btn-sm" onclick="p5ResetWeek('${d}')">Restore this week’s plan</button>` : ''}
-  </div>
-  <p class="muted fs11">Sessions move within their week and swap places rather than stack, so a week never gains two hard days in a row.</p>
-</details>`;
+function runOf(p, pl) {
+  const r = E.runPrescription(p, pl); if (!r || levelOn(p, pl.date) === 'green') return r;
+  return r.kind === 'intervals' ? { ...r, reps: Math.max(2, r.reps - 1) } : r.min ? { ...r, min: Math.round(r.min * 0.8) } : r;
+}
+const distWord = (m) => (m >= 1600 ? '1 mile' : `${m} m`);
+const pace = (secPerMile) => `${E.fmtTime(distUnitLabel() === 'km' ? secPerMile / 1.609344 : secPerMile)} a ${distUnitLabel() === 'km' ? 'km' : 'mile'}`;
+function runWords(r) {
+  if (r.kind === 'trial') return { head: '2 miles, as fast as you can', rows: [['How', 'Hold back a little in the first mile']] };
+  if (r.kind === 'intervals') return { head: `${r.reps} × ${distWord(r.dist)}${r.split ? ` in ${E.fmtTime(r.split)}` : ''}`, rows: [['Before', `${r.warmMin} minutes easy`], ['Between', `${E.fmtTime(r.rest)} of easy walking`], ['After', `${r.coolMin} minutes easy`], ['Effort', r.split ? `${r.paceLabel[0].toUpperCase()}${r.paceLabel.slice(1)}` : 'Hard, but you could do one more'], ...(r.alt ? [['Or', r.alt]] : [])] };
+  return { head: `${r.min} minutes ${r.kind === 'tempo' ? 'at a steady, hard pace' : 'easy'}`, rows: [['Effort', r.kind === 'tempo' ? 'You can say a few words, not a sentence' : 'You can talk in full sentences'], ...(r.easyPace ? [['Pace', `About ${pace(r.easyPace)}`]] : []), ...(r.runWalk ? [['Or', r.runWalk]] : [])] };
+}
+const factsHTML = (rows) => `<ul class="pg-miles">${rows.map(([k, v]) => `<li><span>${k}</span>${esc(v)}</li>`).join('')}</ul>`;
+
+const PART = { run: 'Run', lift: 'Strength', activity: 'Easy movement', mobility: 'Mobility', test: 'Test' };
+// What was done for a part, as a row that opens it.
+function doneRow(p, d, id, pl) {
+  const block = id === 'mobility' ? 'any' : id, l = p.log.map((e, i) => ({ e, i })).filter(({ e }) => e.date === d);
+  const hit = l.find(({ e }) => e.block === block) || (id === 'activity' ? l[0] : null), e = hit?.e, a = e?.actual || {};
+  const s = e && !e.src && e.ref != null ? (state.sessions || []).find((x) => x.id === e.ref) : null, act = e?.src ? pastList(state).find((x) => x.log === e.src && x.id === e.ref) : null;
+  const test = id === 'test' ? p.tests.filter((t) => t.date === d).at(-1) : null;
+  const say = test ? Object.entries(test.events).map(([k, v]) => `${eventDef(k).short} ${fmtEvent(k, v.raw)}`).join(', ') : [a.sets ? `${a.sets} sets` : '', a.volume ? formatWeight(a.volume) : '', a.miles ? `${toDisplayDist(a.miles)} ${distUnitLabel()}` : '', a.min ? `${Math.round(a.min)} min` : ''].filter(Boolean).join(', ');
+  const call = test ? `p5Test(${test.id})` : s ? `workoutOpen(${Date.parse(s.date)})` : act ? `pastOpen('${act.log}', ${act.id})` : '';
+  const main = `<span class="pg-tick" aria-hidden="true">✓</span><span class="ex-row-main"><span class="ex-row-name">${act ? esc(act.name) : id === 'lift' && pl ? 'Strength' : PART[id]} done</span>${say ? `<span class="ex-row-sub">${esc(say)}</span>` : ''}</span>`;
+  return `<div class="p5-done">${call ? `<button class="ex-row" onclick="${call}">${main}${icon('chevron-right')}</button>` : `<div class="ex-row">${main}</div>`}${hit ? `<button class="sec-link" aria-label="Do not count this ${PART[id].toLowerCase()}" onclick="p5Unlog(${hit.i})">Not this</button>` : ''}</div>`;
 }
 
-function liftBlockHTML(pl, items, d) {
-  return `<div class="card p5-block"><div class="label">Strength${pl.deload ? ' · deload volume' : ''}</div>
-  <div class="p5-lifts">${items.map((it) => {
-    const ex = EXERCISES[it.exId] || {};
-    return `<div class="p5-lift"><button class="p5-lift-name" onclick="openExDetail('${it.exId}')" title="Demo, steps and video">${exThumbHTML({ id: it.exId, ...ex })}<span>${esc(ex.name || it.exId)}${it.sub ? ' <span class="tag t-dim">substitute</span>' : ''}<small>${exFacts(it.exId)}</small></span></button>
-      <span class="mono p5-lift-rx">${it.sets} × ${esc(it.reps)}${it.weight ? ` @ ${formatWeight(it.weight)}` : ''}${it.rir ? ` <span class="muted">RIR ${esc(it.rir)}</span>` : ''}</span>
-      ${it.note ? `<span class="muted fs11 p5-lift-note">${esc(it.note)}</span>` : ''}</div>`;
-  }).join('')}</div>
-  <button class="btn btn-fire" onclick="p5StartLift('${d}')">Start strength block</button>
-  ${sessionBriefHTML(items.map((it) => ({ id: it.exId, sets: it.sets })))}
-  <div class="muted fs11">The logger shows each prescription, saves every set as you go, and lets you swap (⇄) any movement for one your kit allows.</div></div>`;
+// The parts still to do, the first with the one main button.
+function partsHTML(p, pl, parts, live) {
+  let led = false; const d = pl.date, past = d < today(), can = live && !past;
+  const btn = (label, call, lead) => { const fire = lead && !led; if (fire) led = true; return `<button class="btn ${fire ? 'btn-fire' : 'btn-secondary'} btn-lg w100" ${lead ? 'data-start' : ''} onclick="${call}">${label}</button>`; };
+  const many = parts.length > 1, title = (id) => (many ? `<h2 class="brief-h">${PART[id]}</h2>` : ''), after = (key) => `<button class="sec-link p5-after" onclick="logActivity(${key ? `'${key}'` : 'null'}, '${d}')">I have already done it</button>`;
+  return parts.map((x) => {
+    if (x.done) return doneRow(p, d, x.id, pl);
+    if (x.id === 'run') {
+      const r = runOf(p, pl); if (!r) return '';
+      const w = runWords(r);
+      return `<div class="p5-part-do">${title('run')}<p class="p5-run">${w.head}</p>${factsHTML(w.rows)}${can ? `${btn(x.need ? 'Start the run' : 'Start with the run', `p5Run('${d}')`, x.need)}${after('run')}` : past ? after('run') : ''}</div>`;
+    }
+    if (x.id === 'lift') {
+      const fit = sessionOf(p, pl), none = !fit.list.length;
+      if (none) return `<div class="p5-part-do">${title('lift')}<p class="dim today-note">Everything in it leans on what hurts.</p>${fitNoteHTML(fit)}</div>`;
+      return `<div class="p5-part-do">${title('lift')}${sessionStatsHTML(fit.list, { adjust: d === today() })}${d === today() ? fitNoteHTML(fit) : ''}${can ? btn(document.body.classList.contains('session-on') ? 'Back to your workout' : 'Start workout', document.body.classList.contains('session-on') ? 'openWorkout()' : `p5StartLift('${d}')`, true) : past ? `<button class="sec-link p5-after" onclick="p5Mark('${d}', 'lift')">I have already done it</button>` : ''}
+      ${sessionBriefHTML(fit.list)}<h2 class="brief-h">Exercises</h2><div class="today-list">${exRowsHTML(fit.list, rowRight)}</div>${pl.tpl === 'lower' && !rxOf(fit.list[0] || {})?.weight ? `<p class="keep-note">For the deadlift, choose a weight you could lift seven or eight times. The program goes on from there.</p>` : ''}</div>`;
+    }
+    if (x.id === 'activity') {
+      const rec = E.recoveryPrescription(pl, p), ball = pl.tpl === 'soccer';
+      return `<div class="p5-part-do">${title('activity')}<p class="p5-run">${ball ? 'A match or a training session' : `${rec.min} minutes, easy`}</p><p class="pg-lead">${ball ? 'It is this week’s conditioning, not something extra.' : `${rec.options.join(', ').replace(/, ([^,]*)$/, ' or $1').replace(/^./, (c) => c.toUpperCase())}. You should finish fresher than you started.`}</p>${can && !ball ? `${btn('Start activity', "navigate('run')", true)}` : ''}${!live ? '' : can && ball ? btn('Log it', `logActivity('Soccer', '${d}')`, true) : after(ball ? 'Soccer' : '')}</div>`;
+    }
+    if (x.id === 'mobility') return can ? `<div class="p5-part-do">${title('mobility')}<p class="pg-lead">Hips, ankles and shoulders, five minutes each.</p>${btn('Start mobility', `p5StartLift('${d}')`, false)}</div>` : '';
+    const ids = pl.test || [];
+    return `<div class="p5-part-do"><p class="pg-lead">${pl.tpl === 'aft' ? 'All five, in this order, with a full rest between them. Leave it for another day if you are ill or hurt.' : 'Warm up well, then one honest try.'}</p><ol class="p5-tests">${ids.map((id) => { const best = E.bestResults(p)[id]?.raw; return `<li><span>${esc(eventDef(id).name)}</span><b>${best ? `Best ${fmtEvent(id, best)}` : ''}</b></li>`; }).join('')}</ol>${live ? btn('Write down the results', `p5TestOpen('${d}')`, true) : ''}${can && ids.includes('tmr') ? btn('Track the 2 miles', `p5Run('${d}')`, false) : ''}</div>`;
+  }).join('');
 }
 
-function runBlockHTML(p, pl, run, d) {
-  const u = distUnitLabel();
-  let what = '';
-  if (run.kind === 'intervals') {
-    const dist = run.dist >= 1600 ? '1 mile' : `${run.dist} m`;
-    what = `<b>${run.warmMin} min easy jog, then ${run.reps} × ${dist}</b> ${run.split ? `in <b class="mono">${E.fmtTime(run.split)}</b> each` : ''} (${esc(run.paceLabel)}), ${E.fmtTime(run.rest)} recovery between. ${run.coolMin} min cool-down walk.`;
-  } else if (run.kind === 'easy' || run.kind === 'tempo') {
-    what = `<b>${run.min} min ${run.kind === 'tempo' ? 'tempo' : 'easy'} run</b>${run.easyPace ? ` around <span class="mono">${E.fmtTime(run.easyPace)}/mi</span>` : ''}${run.warmMin ? ` with a ${run.warmMin} min walk either side` : ''}.`;
-  } else if (run.kind === 'trial') what = '<b>2-mile time trial</b>, logged as a test result.';
-  return `<div class="card p5-block"><div class="label">Run</div><p class="fs13">${what}</p>
-  ${run.runWalk ? `<p class="muted fs12">Run/walk option: ${esc(run.runWalk)} — swap in whenever continuous running is too much.</p>` : ''}
-  ${run.alt ? `<p class="muted fs12">${esc(run.alt)}</p>` : ''}
-  <p class="muted fs11">${esc(run.note || '')}</p>
-  <div class="p5-btns">${run.kind === 'trial' ? `<button class="btn btn-fire btn-sm" onclick="rtPreset({ goal: 'distance', dist: '2mi' })">📍 Track the 2 miles live</button>` : (run.kind === 'easy' || run.kind === 'tempo') && run.min ? `<button class="btn btn-ghost btn-sm" onclick="rtPreset({ goal: 'time', timeSec: ${run.min * 60} })">📍 Track it live</button>` : ''}${run.kind === 'intervals' ? `<button class="btn btn-ghost btn-sm" onclick="p5Timer(${run.split ? Math.max(15, Math.round(run.split / 5) * 5) : 90}, ${run.rest}, ${run.reps})">⏲ Interval timer</button>` : ''}</div>
-  <details class="p5-form" ${run.kind === 'trial' ? 'open' : ''}><summary class="label">Log this run</summary>
-    <div class="p5-fields">
-      <label>Distance (${u})<input id="p5r-dist" class="p5-in" type="number" step="0.01" min="0" inputmode="decimal" ${run.kind === 'trial' ? `value="${toDisplayDist(2)}"` : ''}></label>
-      <label>Time (m:ss or h:mm:ss)<input id="p5r-time" class="p5-in" placeholder="31:00" inputmode="numeric" data-mss></label>
-      <label>Where<select id="p5r-surf" class="p5-in"><option>Outdoor</option><option>Treadmill</option><option>Track</option></select></label>
-      <label>Avg HR<input id="p5r-hr" class="p5-in" type="number" min="30" max="230" inputmode="numeric"></label>
-      <label>Max HR<input id="p5r-mhr" class="p5-in" type="number" min="30" max="230" inputmode="numeric"></label>
-      <label>Cadence (spm)<input id="p5r-cad" class="p5-in" type="number" min="60" max="250" inputmode="numeric"></label>
-      <label>Elevation gain (ft)<input id="p5r-elev" class="p5-in" type="number" min="0" max="20000" inputmode="numeric"></label>
-      <label>Effort (RPE 1–10)<input id="p5r-rpe" class="p5-in" type="number" min="1" max="10" inputmode="numeric"></label>
-      <label class="p5-wide">Interval splits (comma-separated m:ss)<input id="p5r-splits" class="p5-in" placeholder="2:20, 2:18, 2:19, 2:17"></label>
-      <label class="p5-wide">Notes<input id="p5r-notes" class="p5-in" maxlength="300"></label>
-      ${run.kind === 'trial' || pl.tpl === 'checkRun' ? `<label class="p5-check p5-wide"><input type="checkbox" id="p5r-test" checked> Record as my 2-mile result (official only on a measured 2-mile course)</label>` : ''}
-    </div>
-    <button class="btn btn-fire btn-sm" onclick="p5LogRun('${d}')">Save run</button>
-  </details></div>`;
+// One day, on Today and on the page of the program: the same card.
+export function p5DayHTML(d = today(), { page = false, also = '', quiet = false } = {}) {
+  const p = P(), st = E.dayStatus(p, d, today()), pl = st.plan, t = today(), H = page ? 'h2' : 'h1', isNow = d === t; if (!pl) return '';
+  const wi = E.weekInfo(p, d) || {}, when = page ? (isNow ? 'Today' : fmtDate(d, LONG)) : `${fmtDate(d, DAY)} · Project 500, week ${wi.week} of 52`;
+  const wrap = (title, body, done) => `<section class="card today-card p5-dayc"><div class="today-top"><div class="today-id"><div class="today-when">${done ? '<span class="today-done">✓ Completed</span>' : when}</div><${H} class="hero-title">${title}</${H}></div></div><div class="today-body">${body}${also}</div></section>`;
+  const say = (s) => `<p class="dim today-note">${s}</p>`, alt = (s, b = '', call = '') => `<div class="today-alt"><p>${s}</p>${b ? `<button class="sec-link" onclick="${call}">${b}</button>` : ''}</div>`;
+  if (pl.kind === 'pre') return wrap(isNow ? 'Not started yet' : fmtDate(d, DAY), `${say(`It starts on ${fmtDate(p.startDate, LONG)}. Until then, train as you do now.`)}<button class="btn btn-secondary btn-lg w100" onclick="p5Settings('p5p-now')">Say where you are now</button>`);
+  if (pl.kind === 'paused') return wrap('Time off', say('Nothing is planned and nothing counts as missed. The weeks wait for you.'));
+  if (pl.kind === 'done') return wrap('Finished', say('The 52 weeks are over.'));
+  if (pl.kind === 'moved') return wrap('Rest day', `${say(`This session moved to ${fmtDate(pl.movedTo, DAY)}.`)}${alt('', 'Put it back', `p5ResetWeek('${d}')`)}`);
+  const parts = E.dayParts(p, d, t), done = st.status === 'done' && parts.length, live = d <= t, r = isNow ? readyOn(p, d) : null, rs = E.readinessScore(r);
+  const next = nextDay(p, d), nextSay = next ? `Next is ${next.name.replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase())} ${dayWord(next.date)}.` : '';
+  const late = isNow && !needed({ plan: pl }) || isNow && pl.load === 'easy' ? daysFrom(p, E.mondayOf(d)).find((x) => x.status === 'missed' && E.rescheduleOptions(p, x.d, t).includes(t)) : null;
+  const notes = [];
+  if (!done && live) {
+    if (pl.ret) notes.push(alt('Your first week back, so everything is lighter.'));
+    else if (pl.deload && !pl.test) notes.push(alt('A lighter week: fewer sets, and a little off the deadlift.'));
+    if (rs && !quiet && parts.length) {
+      if (rs.level === 'red') notes.push(alt(r.ill ? 'You are ill. Rest, or take an easy walk.' : r.pain ? 'Something hurts. Leave out what makes it worse, or rest.' : 'A rough day, so there is less to do.', pl.tpl === 'recover' ? '' : 'Make it a recovery day', `p5MakeRecovery('${d}')`));
+      else if (rs.level === 'amber') notes.push(alt('Not your best day: one set less on each lift.', 'Change', 'p5FeelAgain()'));
+    }
+  }
+  let body = notes.join('');
+  if (st.status === 'missed') {
+    const to = E.rescheduleOptions(p, d, t);
+    body += to.length ? alt('Not done. It still fits this week.', to[0] === t ? 'Do it today' : `Move to ${fmtDate(to[0], DAY)}`, `p5Move('${d}','${to[0]}')`) : alt('Not done, and that is fine. The program goes on, and no weight goes up from a session that did not happen.');
+  }
+  if (!parts.length) body += `${say('Easy movement, sleep and food.')}${isNow ? '<button class="btn btn-secondary btn-lg w100" onclick="bodyMapStretchFor([])">Stretch</button>' : ''}`;
+  else body += partsHTML(p, pl, parts, live);
+  if (late) body += alt(`${late.plan.name} from ${fmtDate(late.d, DAY)} is still to do.`, 'Do it today', `p5Move('${late.d}','${t}')`);
+  else if (isNow && (done || !parts.length) && nextSay) body += alt(nextSay);
+  const pic = done && isNow ? (state.sessions || []).find((s) => s.p500?.date === d && s.workoutType !== 'mobility') : null;
+  if (pic) body += `<button class="btn btn-secondary btn-lg w100" onclick="sessionPicture(${Number(pic.id) || 0})">Share a picture</button>`;
+  if (!done && parts.length && d >= t && E.dayPlan(p, d)?.kind === 'plan') body += `<button class="sec-link today-move" onclick="p5Change('${d}')">Change this day</button>`;
+  return wrap(esc(pl.name), body, done && isNow && !page);
 }
+const nextDay = (p, d) => { for (let i = 1; i < 15; i++) { const s = E.dayStatus(p, E.addDays(d, i), today()); if (needed(s) && s.status !== 'done') return s.plan; } return null; };
 
-function activityBlockHTML(pl, rec, d) {
-  const soccer = pl.tpl === 'soccer';
-  const opts = soccer ? ['Soccer'] : rec.options;
-  return `<div class="card p5-block"><div class="label">${soccer ? 'Soccer' : 'Active recovery'}</div>
-  <p class="fs13">${soccer ? 'A soccer game or club training session — it counts as this week’s conditioning, not extra work.' : `<b>${rec.min}–${rec.min + 5} min easy ${opts[0].toLowerCase()}</b> (or ${opts.slice(1).join(' / ').toLowerCase()}), then 5 min each of hip, ankle and shoulder mobility.`}</p>
-  <details class="p5-form"><summary class="label">Log it</summary>
-    <div class="p5-fields">
-      <label>Activity<select id="p5a-type" class="p5-in">${opts.map((o) => `<option>${o}</option>`).join('')}</select></label>
-      <label>Minutes<input id="p5a-min" class="p5-in" type="number" min="1" max="600" inputmode="numeric" value="${soccer ? 60 : rec.min}"></label>
-      <label>Intensity<select id="p5a-int" class="p5-in"><option>Low</option><option ${soccer ? 'selected' : ''}>Moderate</option><option>High</option><option>Max</option></select></label>
-      <label>Avg HR<input id="p5a-hr" class="p5-in" type="number" min="30" max="230" inputmode="numeric"></label>
-      <label>Effort (RPE 1–10)<input id="p5a-rpe" class="p5-in" type="number" min="1" max="10" inputmode="numeric"></label>
-      <label class="p5-wide">Notes<input id="p5a-notes" class="p5-in" maxlength="300"></label>
-    </div>
-    <button class="btn btn-fire btn-sm" onclick="p5LogActivity('${d}')">Save</button>
-  </details>
-  ${soccer ? '' : `<button class="btn btn-ghost btn-sm" onclick="p5StartLift('${d}')">🧘 Start mobility routine</button>`}</div>`;
+// ── HOW DO YOU FEEL? ─────────────────────────────────────────────────────────
+// One tap. It takes a set off, or offers less; it never adds.
+let _again = false;
+export function p5FeelHTML() {
+  const p = P(), t = today(), s = E.dayStatus(p, t, t); if (!needed(s) || s.status === 'done' || (readyOn(p, t) && !_again)) return '';
+  return `<section class="card p5-feel"><h2>How do you feel?</h2><p class="dim fs14">On a bad day there is less to do.</p><div class="snd-chips" role="group" aria-label="How do you feel?">${[['good', 'Good'], ['ok', 'So-so'], ['rough', 'Rough'], ['hurt', 'Something hurts'], ['ill', 'Ill']].map(([k, l]) => `<button class="seg-btn" onclick="p5Feel('${k}')">${l}</button>`).join('')}</div></section>`;
 }
-
-function doneEntriesHTML(p, d) {
-  const es = (p.log || []).map((e, i) => ({ e, i })).filter(({ e }) => e.date === d);
-  if (!es.length) return '';
-  const name = { lift: 'Strength block', run: 'Run', activity: 'Activity', test: 'Test', any: 'Session' };
-  return `<div class="card p5-done"><div class="label">Logged for this day</div>${es.map(({ e, i }) => `<div class="p5-done-row"><span class="p5-ok">✓</span><span>${name[e.block] || e.block}${e.actual ? ` <span class="muted fs11 mono">${[e.actual.sets ? `${e.actual.sets} sets` : '', e.actual.volume ? formatWeight(e.actual.volume) : '', e.actual.miles ? `${toDisplayDist(e.actual.miles)} ${distUnitLabel()}` : '', e.actual.min ? `${e.actual.min} min` : ''].filter(Boolean).join(' · ')}</span>` : ''}</span>
-    <button class="p5-link" onclick="p5Unlog(${i})" title="Remove from Project 500 (the workout itself stays in your history)">Unmark</button></div>`).join('')}</div>`;
-}
-
-function readinessFormHTML(p, t) {
-  const r = (p.readiness || []).find((x) => x.date === t) || {};
-  const rs = E.readinessScore(r.date ? r : null);
-  const sel = (id, lo, hi, v, label) => `<label>${label}<select id="${id}" class="p5-in"><option value="">—</option>${Array.from({ length: hi - lo + 1 }, (_, i) => lo + i).map((n) => `<option ${Number(v) === n ? 'selected' : ''}>${n}</option>`).join('')}</select></label>`;
-  return `<details class="card p5-readiness" ${r.date ? '' : 'open'}><summary><span class="label">Readiness check-in</span>${rs ? ` <span class="p5-pill is-${rs.level}">${rs.score}</span>` : ''}</summary>
-    <div class="p5-fields">
-      ${sel('p5q-sleep', 1, 5, r.sleepQ, 'Sleep quality (1–5)')}${sel('p5q-sore', 1, 10, r.soreness, 'Soreness (1–10)')}
-      ${sel('p5q-energy', 1, 10, r.energy, 'Energy (1–10)')}${sel('p5q-stress', 1, 10, r.stress, 'Stress (1–10)')}
-      <label class="p5-check"><input type="checkbox" id="p5q-pain" ${r.pain ? 'checked' : ''}> Pain or injury</label>
-      <label class="p5-check"><input type="checkbox" id="p5q-ill" ${r.ill ? 'checked' : ''}> Feeling ill</label>
-    </div>
-    <button class="btn btn-ghost btn-sm" onclick="p5SaveReady()">Save check-in</button>
-    <span class="muted fs11">Sleep hours come from the Sleep log. Pain or illness pauses all progression.</span>
-  </details>`;
-}
-
-// ── TODAY ACTIONS ────────────────────────────────────────────────────────────
-window.p5SaveReady = () => {
-  const p = P(); if (!p) return;
-  const n = (id) => { const v = document.getElementById(id)?.value; return v ? Number(v) : null; };
-  const r = { date: today(), sleepQ: n('p5q-sleep'), soreness: n('p5q-sore'), energy: n('p5q-energy'), stress: n('p5q-stress'),
-              pain: !!document.getElementById('p5q-pain')?.checked, ill: !!document.getElementById('p5q-ill')?.checked, note: '' };
-  p.readiness = (p.readiness || []).filter((x) => x.date !== r.date);
-  p.readiness.push(r);
-  save(); cue('select');
-  const rs = E.readinessScore(r);
-  toast(rs ? `Readiness ${rs.score} — ${rs.advice}` : 'Check-in saved', { type: rs?.level === 'green' ? 'green' : 'fire', ms: 4000 });
-  rerender();
+window.p5FeelAgain = () => { _again = true; if (!document.querySelector('.page.active .p5-feel')) rerender(); document.querySelector('.page.active .p5-feel button')?.focus(); document.querySelector('.page.active .p5-feel')?.scrollIntoView({ block: 'center' }); };
+window.p5Feel = (k) => {
+  const p = P(); if (!p) return; const was = p.readiness || [], t = today();
+  p.readiness = [...was.filter((r) => r.date !== t), { date: t, sleepQ: null, soreness: null, energy: null, stress: null, pain: k === 'hurt', ill: k === 'ill', ...(E.FEELS[k] ? { feel: k } : {}), note: '' }];
+  _again = false; save(); cue('select'); rerender();
+  toast({ good: 'Good. Train as planned.', ok: 'One set less on each lift today', rough: 'Less to do today', hurt: 'Nothing gets heavier until you are right', ill: 'Rest first. Nothing gets heavier this week.' }[k], { type: k === 'good' ? 'green' : 'fire', action: { label: 'Undo', fn: () => { p.readiness = was; save(); rerender(); } } });
+  if (k === 'hurt') window.hurtOpen?.();
 };
 
+// ── DOING IT ─────────────────────────────────────────────────────────────────
 window.p5StartLift = (d) => {
-  const p = P(); const pl = E.dayPlan(p, d);
-  if (!pl || pl.kind !== 'plan') return;
-  const mobility = ['recovery', 'recover', 'rest'].includes(pl.tpl);
-  const items = liftItems(p, pl);
-  if (!items.length) return;
-  const exercises = items.map((it) => ({ id: it.exId, name: EXERCISES[it.exId]?.name, sets: it.sets, reps: it.reps,
-    prescribed: { sets: it.sets, reps: it.reps, weight: it.auto ? null : it.weight, rir: it.rir || '', note: it.note || '', sub: !!it.sub } }));
-  window.startActiveWorkout(`p500-${d}`, `P500 W${pl.week} · ${pl.name}`, exercises, mobility ? 'mobility' : 'strength',
-    { p500: { date: d, tpl: pl.tpl, week: pl.week } });
+  const p = P(), pl = E.dayPlan(p, d); if (!pl || pl.kind !== 'plan') return;
+  const { list } = sessionOf(p, pl); if (!list.length) return;
+  const exercises = list.map((e) => { const r = rxOf(e); return { id: e.id, name: EXERCISES[e.id]?.name, sets: e.sets, reps: e.reps, muscle: e.muscle, ...(e.pair ? { pair: e.pair } : {}),
+    ...(e.rx ? { prescribed: { sets: e.sets, reps: e.reps, weight: r && !r.auto ? r.weight : null, rir: r?.rir || '', note: r?.note || '', sub: !r || !!r.sub } } : {}) }; });
+  window.startActiveWorkout(`p500-${d}`, pl.name, exercises, MOBILE.includes(pl.tpl) ? 'mobility' : 'strength', { p500: { date: d, tpl: pl.tpl, week: pl.week } });
 };
-
-window.p5Timer = (work, rest, rounds) => {
-  const t = state.settings.timer && typeof state.settings.timer === 'object' ? state.settings.timer : { cfg: {} };
-  t.cfg = t.cfg || {};
-  t.mode = 'intervals';
-  t.cfg.intervals = { work: Math.min(1800, Math.max(5, work)), rest: Math.min(900, Math.max(0, rest)), rounds: Math.min(60, Math.max(1, rounds)), sets: 1, setRest: 60 };
-  state.settings.timer = t;
-  save();
-  window.navigate?.('timer');
-  toast(`Timer set: ${rounds} × ${E.fmtTime(work)} work / ${E.fmtTime(rest)} rest`, { type: 'green' });
+window.p5Run = (d) => {
+  const p = P(), pl = E.dayPlan(p, d), r = pl && runOf(p, pl); if (!r) return;
+  if (r.kind === 'intervals') presetIntervals({ warm: r.warmMin * 60, work: { m: r.dist }, reps: r.reps, rest: { sec: r.rest }, cool: r.coolMin * 60 });
+  else window.rtPreset(r.kind === 'trial' ? { goal: 'distance', dist: '2mi' } : { goal: 'time', timeSec: r.min * 60 });
 };
-
-function bad(id, msg) { const el = document.getElementById(id), shut = el?.closest('details:not([open])'); if (shut) shut.open = true; el?.scrollIntoView?.({ block: 'center' }); el?.classList.add('input-error'); setTimeout(() => el?.classList.remove('input-error'), 500); toast(msg, { type: 'danger' }); cue('error'); }
-const whenOn = (d) => { const now = new Date(); return d === today() ? now.toISOString() : new Date(`${d}T${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}:00`).toISOString(); };
-
-window.p5LogRun = (d) => {
-  const p = P(); const pl = E.dayPlan(p, d); if (!p || !pl) return;
-  const v = (id) => document.getElementById(id)?.value?.trim() || '';
-  const dist = Number(v('p5r-dist'));
-  const sec = E.parseTime(v('p5r-time'));
-  if (!(dist > 0) || dist > 100) return bad('p5r-dist', 'Enter the distance you ran.');
-  if (!(sec > 0) || sec > 86400) return bad('p5r-time', 'Enter your time as m:ss or h:mm:ss.');
-  const num = (id, lo, hi) => { if (v(id) === '') return null; const x = Number(v(id)); return x >= lo && x <= hi ? x : null; };
-  const splits = v('p5r-splits') ? v('p5r-splits').split(/[,\s]+/).map(E.parseTime).filter((x) => x > 0).slice(0, 40) : [];
-  const miles = Math.round(toStoredDist(dist) * 1000) / 1000;
-  const entry = { date: whenOn(d), type: 'run', distanceMiles: miles, durationMinutes: Math.round(sec / 6) / 10, avgHR: num('p5r-hr', 30, 230),
-    maxHR: num('p5r-mhr', 30, 230), cadence: num('p5r-cad', 60, 250), elevGainFt: num('p5r-elev', 0, 20000), rpe: num('p5r-rpe', 1, 10),
-    surface: ['Outdoor', 'Treadmill', 'Track'].includes(v('p5r-surf')) ? v('p5r-surf') : 'Outdoor', splits, source: 'manual', p500: d, notes: v('p5r-notes') };
-  addCardioEntry(entry);
-  p.log.push({ date: d, block: 'run', tpl: pl.tpl, week: pl.week, at: entry.date, actual: { miles, min: Math.round(sec / 60) } });
-  const two = Math.abs(miles - 2) <= 0.05;
-  if (document.getElementById('p5r-test')?.checked && two) {
-    const before = E.objectivesMet(p);
-    p.tests.push({ id: Date.now(), date: d, kind: 'check', events: { tmr: { raw: Math.round(sec) } }, note: entry.surface === 'Treadmill' ? 'Treadmill' : '' });
-    p.log.push({ date: d, block: 'test', tpl: pl.tpl, week: pl.week, at: entry.date });
-  } else if (document.getElementById('p5r-test')?.checked && !two) {
-    toast('Saved as a run — a 2-mile result needs a distance of 2.0 miles.', { type: 'fire', ms: 4500 });
-  }
-  save(); cue('setDone');
-  const pace = E.pacePerMile(sec, miles);
-  toast(`Run saved · ${E.fmtTime(pace)}/mi · ${E.mph(sec, miles).toFixed(1)} mph`, { type: 'green' });
-  rerender();
+window.p5Mark = (d, block) => {
+  const p = P(), pl = E.dayPlan(p, d); if (pl?.kind !== 'plan') return; const was = [...p.log];
+  p.log.push({ date: d, block, tpl: pl.tpl, week: pl.week, at: new Date().toISOString(), ref: null, prescribed: null, actual: null });
+  save(); cue('setDone'); rerender(); toast('Counted', { type: 'green', action: { label: 'Undo', fn: () => { p.log = was; save(); rerender(); } } });
 };
-
-window.p5LogActivity = (d) => {
-  const p = P(); const pl = E.dayPlan(p, d); if (!p || !pl) return;
-  const v = (id) => document.getElementById(id)?.value?.trim() || '';
-  const min = Number(v('p5a-min'));
-  if (!(min >= 1) || min > 600) return bad('p5a-min', 'Enter the minutes.');
-  const type = ['Swimming', 'Cycling', 'Walking', 'Soccer'].includes(v('p5a-type')) ? v('p5a-type') : 'Walking';
-  const rpe = Number(v('p5a-rpe'));
-  const hr = Number(v('p5a-hr'));
-  addActivityEntry({ type, durationMin: min, intensity: ['Low', 'Moderate', 'High', 'Max'].includes(v('p5a-int')) ? v('p5a-int') : 'Moderate', date: d,
-    hr: hr >= 30 && hr <= 230 ? hr : null, rpe: rpe >= 1 && rpe <= 10 ? rpe : null, source: 'manual', p500: d,
-    notes: v('p5a-notes') });
-  p.log.push({ date: d, block: 'activity', tpl: pl.tpl, week: pl.week, at: new Date().toISOString(), actual: { min } });
-  save(); cue('setDone');
-  toast(`${type} saved — counts toward this week`, { type: 'green' });
-  rerender();
+window.p5Unlog = (i) => {
+  const p = P(), e = p?.log[i]; if (!e) return; const was = [...p.log], skip = [...(p.skip || [])];
+  p.log.splice(i, 1); if (e.src) p.skip = [...skip, `${e.src}${e.ref}`];
+  save(); rerender(); toast('Not counted. It stays in your history.', { action: { label: 'Undo', fn: () => { p.log = was; p.skip = skip; save(); rerender(); } } });
 };
-
-window.p5Unlog = async (i) => {
-  const p = P(); if (!p || !p.log[i]) return;
-  if (!await sure('Unmark this from Project 500? The workout itself stays in your history.', 'Unmark')) return;
-  p.log.splice(i, 1); save(); rerender();
-};
+function changed(p, say, fn, to) {
+  const was = structuredClone(p.overrides || {}), day = _day; fn(); save(); window.closeSheet('p5-change'); if (to !== undefined) _day = to === today() ? null : to; cue('select'); rerender();
+  toast(say, { action: { label: 'Undo', fn: () => { p.overrides = was; _day = day; save(); rerender(); } } });
+}
 window.p5Move = (from, to) => {
-  const p = P(); if (!p) return;
-  const r = E.moveSession(p, from, to);
-  if (!r.ok) return toast(r.reason, { type: 'danger' });
-  save(); toast(`Moved to ${fmtDate(to)}`, { type: 'green' }); _day = to; rerender();
+  const p = P(); if (!p) return; const c = structuredClone(p); if (!E.moveSession(c, from, to).ok) return toast('That day is not free', { type: 'danger' });
+  changed(p, to === today() ? 'It is today’s now' : `Moved to ${fmtDate(to, DAY)}`, () => E.moveSession(p, from, to), to);
 };
-window.p5MakeRecovery = (d) => {
-  const p = P(); if (!p) return;
-  p.overrides[d] = { ...(p.overrides[d] || {}), tpl: 'recover', recovery: true };
-  save(); toast('Recovery day — easy movement and mobility only', { type: 'green' }); rerender();
+window.p5MakeRecovery = (d) => { const p = P(); if (p) changed(p, 'A recovery day: easy movement only', () => { p.overrides[d] = { ...(p.overrides[d] || {}), tpl: 'recover', recovery: true }; }); };
+window.p5SetTpl = (d, tpl) => { const p = P(); if (p && ['soccer', 'military'].includes(tpl)) changed(p, `${DAY_TEMPLATES[tpl].name} it is`, () => { p.overrides[d] = { ...(p.overrides[d] || {}), tpl }; }); };
+window.p5ResetWeek = (d) => { const p = P(); if (p && E.isYMD(d)) changed(p, 'The week is as planned again', () => { const m = E.mondayOf(d); for (let i = 0; i < 7; i++) delete p.overrides[E.addDays(m, i)]; }); };
+window.p5Change = (d) => {
+  const p = P(), pl = E.dayPlan(p, d); if (pl?.kind !== 'plan') return; const mon = E.mondayOf(d), t = today();
+  const to = daysFrom(p, mon).filter((x) => x.d !== d && x.d >= t && x.plan?.kind === 'plan' && !['done', 'partial'].includes(x.status));
+  const row = (name, sub, call) => `<button class="ex-row" onclick="${call}"><span class="ex-row-main"><span class="ex-row-name">${name}</span>${sub ? `<span class="ex-row-sub">${sub}</span>` : ''}</span>${icon('chevron-right')}</button>`;
+  sheet({ id: 'p5-change', title: 'Change this day', body: `${to.length ? `<h3 class="brief-h">Do it on another day</h3><div class="p5-rows">${to.map((x) => row(fmtDate(x.d, DAY), x.plan.load === 'rest' ? 'Free' : `Trades places with ${esc(x.plan.name.replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase()))}`, `p5Move('${d}','${x.d}')`)).join('')}</div>` : ''}
+    <h3 class="brief-h">Or something else</h3><div class="p5-rows">${pl.tpl === 'military' ? row('Soccer', 'A match or training counts as this one', `p5SetTpl('${d}','soccer')`) : pl.tpl === 'soccer' ? row('Military conditioning', 'Instead of soccer', `p5SetTpl('${d}','military')`) : ''}${pl.tpl !== 'recover' ? row('A recovery day', 'Easy movement only', `p5MakeRecovery('${d}')`) : ''}${Object.keys(p.overrides).some((k) => k >= mon && k <= E.addDays(mon, 6)) ? row('Back to the plan', 'Undo every change to this week', `p5ResetWeek('${d}')`) : ''}</div>` });
 };
-window.p5SetTpl = (d, tpl) => {
-  const p = P(); if (!p || !['soccer', 'military'].includes(tpl)) return;
-  p.overrides[d] = { ...(p.overrides[d] || {}), tpl };
-  save(); rerender();
-};
-window.p5ResetWeek = (d) => {
-  const p = P(); if (!p || !E.isYMD(d)) return;
-  const m = E.mondayOf(d);
-  for (let i = 0; i < 7; i++) delete p.overrides[E.addDays(m, i)];
-  save(); rerender();
-};
-window.p5StartTest = (d) => {
-  const pl = E.dayPlan(P(), d);
-  _testKind = pl?.tpl === 'aft' ? 'aft' : 'check';
-  _testPick = { date: d, events: pl?.test || null };
-  _tab = 'tests'; rerender();
-  setTimeout(() => document.getElementById('p5-testform')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
-};
-window.p5ReviewWeek = (w) => { _reviewWeek = w; _tab = 'review'; rerender(); };
 
-// ── CALENDAR ─────────────────────────────────────────────────────────────────
-function calendarHTML() {
-  const p = P(), t = today();
-  const wiNow = E.weekInfo(p, t) || {};
-  const rows = [];
-  for (let w = 1; w <= P500.weeks; w++) {
-    const mon = E.weekStartDate(p, w);
-    if (!mon) break;
-    const ph = E.phaseOf(w);
-    rows.push(`<div class="p5-cal-row ${w === wiNow.week ? 'is-now' : ''} ph-${ph}">
-      <button class="p5-cal-wk" onclick="p5ReviewWeek(${w})" title="Week ${w} review"><b class="mono">W${w}</b><span class="fs10 muted">${E.isDeload(w) ? (P500.fullTestWeeks.includes(w) ? 'AFT' : 'deload') : fmtDate(mon, { month: 'short', day: 'numeric' })}</span></button>
-      ${Array.from({ length: 7 }, (_, i) => { const d = E.addDays(mon, i); const s = E.dayStatus(p, d, t); const pl = s.plan || {};
-        const st = pl.kind === 'moved' ? 'moved' : pl.kind === 'paused' ? 'paused' : s.status;
-        return `<button class="p5-cell is-${st} ${pl.test ? 'is-test' : ''} ${pl.deload ? 'is-deload' : ''} ${pl.tpl === 'recover' ? 'is-recover' : ''} ${d === t ? 'is-now' : ''}" onclick="p5Open('${d}')" aria-label="${esc(fmtDate(d))}: ${esc(pl.name || st)}, ${STATUS_LABEL[st] || st}">${pl.icon || ''}</button>`; }).join('')}
-    </div>`);
-  }
-  return `
-<div class="card p5-cal-ctl">
-  <label class="fs12">Start date <input type="date" id="p5-start" class="p5-in" value="${p.startDate}"></label>
-  <button class="btn btn-ghost btn-sm" onclick="p5SetStart()">Change start</button>
-  ${p.status === 'paused' ? '<button class="btn btn-fire btn-sm" onclick="p5Resume()">▶ Resume</button>' : '<button class="btn btn-ghost btn-sm" onclick="p5Pause()">⏸ Pause program</button>'}
-  <button class="btn btn-ghost btn-sm" onclick="p5ExportICS()">📅 Add to my calendar (.ics)</button>
-  <label class="fs12">Session time <input type="time" id="p5-time" class="p5-in" value="${esc(p.prefs.time)}" onchange="p5SetTime(this.value)"></label>
-</div>
-<div class="p5-legend fs11">${[['done', 'Done'], ['partial', 'Part done'], ['missed', 'Missed'], ['upcoming', 'Upcoming'], ['moved', 'Moved'], ['deload', 'Deload'], ['test', 'Assessment'], ['recover', 'Recovery'], ['paused', 'Paused']].map(([k, l]) => `<span><i class="p5-cell is-${k} ${k === 'test' ? 'is-test' : ''} ${k === 'deload' ? 'is-deload is-upcoming' : ''} ${k === 'recover' ? 'is-recover' : ''}"></i>${l}</span>`).join('')}</div>
-<div class="p5-cal-head" aria-hidden="true"><span></span>${['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((x) => `<span class="label">${x}</span>`).join('')}</div>
-<div class="p5-cal">${rows.join('')}</div>
-<p class="muted fs11">The calendar file sets a 15-minute reminder before each session at your chosen time. Re-export after moving sessions — your calendar app keeps its own copy.</p>`;
+// ── THE FIVE EVENTS ──────────────────────────────────────────────────────────
+const LOWER = { sdc: 1, tmr: 1 }, PIC = { mdl: 'trap_dl', hrp: 'pushup', sdc: 'fx_Sled_Drag___Harness', plk: 'plank', tmr: 'fx_Running_Treadmill' };
+const goalSay = (id, v) => `${fmtEvent(id, v)}${LOWER[id] ? ' or less' : ''}`;
+function eventsHTML(p) {
+  const latest = E.latestResults(p), an = E.anchorsFor(p), tg = E.targetsFor(p), ph = (E.weekInfo(p, today())?.phase || 1) - 1, ms = E.milestonesFor(p)[ph], { table } = E.activeTable(p), sc = scoreOf(Object.fromEntries(Object.entries(latest).map(([k, v]) => [k, { raw: v.raw }])), p);
+  const row = (ev) => {
+    const id = ev.id, cur = latest[id]?.raw, met = cur && ms[id] && E.meets(id, cur, ms[id]), pct = E.progressTo(id, an[id], cur, tg[id]), pts = cur ? scoreEvent(id, cur, table) : null;
+    const sub = !cur ? 'No result yet' : !tg[id] ? 'No goal set' : E.meets(id, cur, tg[id]) ? 'You have reached your goal' : met ? `This phase’s goal is met. By the end: ${goalSay(id, tg[id])}` : `This phase: ${goalSay(id, ms[id] ?? tg[id])}`;
+    return `<button class="ex-row p5-ev" onclick="p5Event('${id}')">${exThumbHTML({ ...EXERCISES[PIC[id]], id: PIC[id] })}<span class="ex-row-main"><span class="ex-row-name">${esc(ev.short)}</span><span class="ex-row-sub">${sub}</span>${pct != null ? `<span class="p5-bar" aria-hidden="true"><i style="width:${(pct * 100).toFixed(0)}%"></i></span>` : ''}</span><span class="ex-row-n"><b>${cur ? fmtEvent(id, cur).replace(' reps', '') : ''}</b>${pts != null ? `<br>${pts} points` : ''}</span></button>`;
+  };
+  return `<section class="card list-card p5-evs"><div class="card-head"><h2>The five events</h2><span>${sc.total != null ? `${sc.total} of 500` : ''}</span></div>${AFT.events.map(row).join('')}</section>`;
+}
+let _ev = null;
+window.p5Event = (id) => {
+  const p = P(), ev = eventDef(id); if (!p || !ev) return; _ev = id;
+  const cur = E.latestResults(p)[id], best = E.bestResults(p)[id], a = E.anchorsFor(p)[id], tg = E.targetsFor(p)[id], ms = E.milestonesFor(p), ph = E.weekInfo(p, today())?.phase || 1, pts = cur ? scoreEvent(id, cur.raw, E.activeTable(p).table) : null;
+  const l = p.tests.filter((t) => t.events[id]).sort((x, y) => (x.date < y.date ? 1 : -1)), gain = cur && a ? (LOWER[id] ? a - cur.raw : cur.raw - a) : 0, tq = id === 'tmr' && cur ? E.twoMileEquivalents(cur.raw) : null, dl = id === 'mdl' ? p.lifts?.trap_dl : null;
+  const facts = [[`Goal, phase ${ph}`, ms[ph - 1][id] ? `${goalSay(id, ms[ph - 1][id])}${cur && E.meets(id, cur.raw, ms[ph - 1][id]) ? ', met' : ''}` : ''], ['Goal, week 52', tg ? goalSay(id, tg) : ''], ['Started at', a ? fmtEvent(id, a) : ''], ['Best', best && cur && best.raw !== cur.raw ? `${fmtEvent(id, best.raw)}, ${fmtDate(best.date, { month: 'short', day: 'numeric' })}` : ''], ['Pace', tq ? pace(tq.pace) : ''], ['In training', dl?.work ? `${formatWeight(real(dl.work))} on heavy days` : '']].filter(([, v]) => v);
+  sheet({ id: 'p5-event', title: esc(ev.short), width: 560, body: `${cur ? `<p class="big-n">${fmtEvent(id, cur.raw)}</p><p class="dim">${fmtDate(cur.date, { month: 'long', day: 'numeric' })}${pts != null ? `, ${pts} points` : ''}${gain > 0 ? `. ${id === 'mdl' ? formatWeight(gain) : id === 'hrp' ? `${gain} reps` : E.fmtTime(gain)} ${LOWER[id] ? 'faster' : 'more'} than at the start` : ''}</p>` : '<p class="pg-lead">No result yet. The first one sets where you start from.</p>'}
+    ${l.length + (p.baseline?.[id] ? 1 : 0) > 1 ? '<div class="chart-wrap" style="height:220px"><canvas id="p5-chart" aria-label="Your results and the way to the goal"></canvas></div>' : ''}
+    ${factsHTML(facts)}${!tg ? '<button class="btn btn-secondary w100" onclick="closeSheet(\'p5-event\');p5Settings(\'p5p-goal\')">Set a goal</button>' : ''}${dl?.hist?.length ? `<p class="keep-note">${esc(liftSay(dl.hist.at(-1)))}</p>` : ''}
+    ${l.length ? `<h3 class="brief-h">Results</h3><div class="p5-rows">${l.map((t) => testRow(p, t, `${fmtEvent(id, t.events[id].raw)}${t.events[id].sub ? ', another movement' : ''}`)).join('')}</div>` : ''}
+    ${EXERCISES[ev.exId] ? `<button class="sec-link p5-after" onclick="openExDetail('${ev.exId}')">How to do it</button>` : ''}`,
+    foot: `<button class="btn btn-fire btn-lg w100" onclick="p5TestOpen(null, ['${id}'])">Add a result</button>` });
+  requestAnimationFrame(eventChart);
+};
+// Older saves have pounds written into the reason, whatever the unit.
+const liftSay = (h) => { const why = String(h.reason || '').replace(/\s*—\s*[+−-]?\d+ lb\.?|\s*\(\d+ lb\)/g, '').replace(/(\d+) lb/g, (_, n) => formatWeight(Number(n))); return `${h.change ? `${stepSay(h.change)} on ${fmtDate(h.date, { month: 'long', day: 'numeric' })}. ` : ''}${why}`; };
+export function scheduleP500Page() { /* charts are drawn in the sheet that holds them */ }
+function eventChart() {
+  const p = P(), id = _ev; if (!p || !document.getElementById('p5-chart')) return;
+  const toY = (raw) => (id === 'mdl' ? toDisplayWeight(raw) : id === 'hrp' ? raw : raw / 60), unit = id === 'mdl' ? weightUnitLabel() : id === 'hrp' ? 'reps' : 'min', ms = (d) => E.parseYMD(d).getTime();
+  const base = p.baseline?.[id] > 0 && !p.baseline.sub?.[id] ? p.baseline[id] : null, a = E.anchorsFor(p)[id], mss = E.milestonesFor(p), path = [], act = [];
+  if (a) path.push({ x: ms(base && p.baseline.date < p.startDate ? p.baseline.date : p.startDate), y: toY(a) });
+  P500.phases.forEach((ph, i) => { const m = E.weekStartDate(p, ph.weeks[1]); if (m && mss[i][id] != null) path.push({ x: ms(E.addDays(m, 6)), y: toY(mss[i][id]) }); });
+  if (base) act.push({ x: ms(p.baseline.date), y: toY(base) });
+  for (const t of [...p.tests].sort((x, y) => (x.date < y.date ? -1 : 1))) { const r = t.events?.[id]; if (r && !r.sub) act.push({ x: ms(t.date), y: toY(r.raw) }); }
+  const xs = [...path, ...act].map((q) => q.x); if (!xs.length) return;
+  initMetricChart('p5-chart', { xMin: Math.min(...xs), xMax: Math.max(...xs), datasets: [{ label: 'You', points: act, color: '--fire', kind: 'line', unit, decimals: id === 'hrp' ? 0 : id === 'mdl' ? 0 : 1 }, { label: 'On course', points: path, color: '--text-3', kind: 'goal', unit, decimals: id === 'hrp' || id === 'mdl' ? 0 : 1 }] });
 }
 
-window.p5SetStart = async () => {
-  const p = P(); const v = document.getElementById('p5-start')?.value;
-  if (!E.isYMD(v)) return bad('p5-start', 'Pick a valid date.');
-  if (p.log.length && !await sure('Change the start date? Logged sessions keep their dates; the week numbers around them will shift.', 'Change it')) return;
-  p.startDate = v; save(); toast(`Program starts ${fmtDate(v)}`, { type: 'green' }); rerender();
+// ── EVERYTHING ELSE, ONE ROW EACH ────────────────────────────────────────────
+const nextTest = (p) => { for (let d = today(), n = 0; n < 60; d = E.addDays(d, 1), n++) { const s = E.dayStatus(p, d, today()); if (s.plan?.test && s.status !== 'done') return s.plan; } return null; };
+function moreHTML(p, wi) {
+  const R = E.serviceRecord(p, today()), end = E.programEndDate(p), nt = nextTest(p), w = reviewWeek(p, wi), rv = w ? E.weekReview(p, w, today(), ctx()) : null;
+  const row = (ic, name, sub, call) => `<button class="ex-row" onclick="${call}"><span class="ex-thumb tr-mark" aria-hidden="true">${ic}</span><span class="ex-row-main"><span class="ex-row-name">${name}</span><span class="ex-row-sub">${sub}</span></span>${icon('chevron-right')}</button>`;
+  return `<section class="card list-card p5-moreto">
+    ${row(icon('calendar'), 'All 52 weeks', end ? `${wi.done ? 'Ended' : 'Ends'} ${fmtDate(end, { month: 'long', day: 'numeric' })}` : '', 'p5Calendar()')}
+    ${row(icon('target'), 'Tests', nt && !wi.done ? `${esc(nt.name)} ${dayWord(nt.date)}` : `${p.tests.length} so far`, 'p5Tests()')}
+    ${rv ? row(icon('chart-column'), wi.week === w ? 'This week in numbers' : 'Last week in numbers', `${rv.completed} of ${rv.scheduled} sessions done`, `p5Review(${w})`) : ''}
+    ${row(insigniaSVG(R, { size: 30 }), 'Grade and goals', `${esc(R.name)}, ${R.obj} of 20 goals met`, 'p5Grade()')}
+    ${row(icon('medal'), 'Combat Field Test', E.cftUnlocked(p, today()).unlocked ? 'Seven events on one clock' : 'For later in the year', 'p5Cft()')}
+    ${row(icon('settings'), 'Settings', leads() ? 'Leads Today' : 'Not on Today', 'p5Settings()')}
+  </section>`;
+}
+const reviewWeek = (p, wi) => { if (wi.done) return 52; if (!wi.week) return null; return weekdayOf(today()) < 3 && wi.week > 1 ? wi.week - 1 : wi.week; };
+const weekdayOf = (d) => (E.parseYMD(d).getDay() + 6) % 7;
+const ctx = () => ({ sessions: state.sessions, cardio: state.cardioLog, activity: state.activityLog, sleep: state.sleepLog, prs: state.prs });
+
+window.p5Calendar = () => {
+  const p = P(), t = today(), now = E.weekInfo(p, t) || {}, rows = []; if (!p) return;
+  for (let w = 1; w <= P500.weeks; w++) {
+    const mon = E.weekStartDate(p, w); if (!mon) break;
+    const ph = P500.phases.find((x) => x.weeks[0] === w); if (ph) rows.push(`<h3 class="brief-h">Phase ${ph.n}, ${esc(ph.name.replace('&', 'and')).toLowerCase()}</h3>`);
+    rows.push(`<div class="p5-cal-row${w === now.week ? ' is-now' : ''}"><span class="p5-cal-wk"><b>${w}</b>${fmtDate(mon, { month: 'short', day: 'numeric' })}</span>${daysFrom(p, mon).map((s) => {
+      const c = s.plan?.test ? 'test' : '', k = s.status === 'done' && needed(s) ? 'done' : s.status === 'partial' ? 'part' : needed(s) ? (s.d < t ? 'missed' : 'plan') : 'rest';
+      return `<button class="p5-cell is-${k}${s.d === t ? ' is-today' : ''}" onclick="closeSheet('p5-cal');p5Open('${s.d}')" aria-label="${esc(`${fmtDate(s.d, LONG)}, ${s.plan?.kind === 'plan' ? s.plan.name : ''} ${SAY[s.status] || ''}`)}">${k === 'done' ? '✓' : c ? 'T' : ''}</button>`;
+    }).join('')}</div>`);
+  }
+  sheet({ id: 'p5-cal', title: 'All 52 weeks', width: 560, body: `<div class="p5-key" aria-hidden="true"><span><i class="p5-cell is-done">✓</i>Done</span><span><i class="p5-cell is-plan"></i>To do</span><span><i class="p5-cell is-plan">T</i>Test</span><span><i class="p5-cell is-missed"></i>Not done</span></div>${rows.join('')}`,
+    foot: `<div class="today-two"><button class="btn btn-secondary btn-lg" onclick="p5ExportICS()">Add to calendar</button>${p.status === 'paused' ? '<button class="btn btn-secondary btn-lg" onclick="closeSheet(\'p5-cal\');p5Resume()">Carry on</button>' : now.done ? '' : '<button class="btn btn-secondary btn-lg" onclick="closeSheet(\'p5-cal\');p5Pause()">Pause</button>'}</div>` });
+  document.querySelector('#p5-cal .p5-cal-row.is-now')?.scrollIntoView({ block: 'center' });
 };
-window.p5SetTime = (v) => { const p = P(); if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(v || '')) return; p.prefs.time = v; save(); };
 window.p5Pause = () => {
-  const p = P(); if (!p || p.status === 'paused') return;
-  p.status = 'paused'; p.pauses.push({ from: today(), to: null });
-  save(); toast('Paused. When you resume, a long break is followed by a lighter return week.', { ms: 4500 }); rerender();
+  const p = P(); if (!p || p.status === 'paused') return; const was = structuredClone(p.pauses);
+  p.status = 'paused'; p.pauses.push({ from: today(), to: null }); save(); rerender();
+  toast('Paused. The weeks wait for you.', { action: { label: 'Undo', fn: () => { p.status = 'active'; p.pauses = was; save(); rerender(); } } });
 };
 window.p5Resume = () => {
   const p = P(); if (!p) return;
   const open = p.pauses.find((x) => x.to == null);
-  if (open) {
-    const end = E.addDays(today(), -1);
-    if (end < open.from) p.pauses = p.pauses.filter((x) => x !== open); else open.to = end;
-  }
-  p.status = 'active'; save(); toast('Resumed — welcome back', { type: 'green' }); rerender();
+  if (open) { const end = E.addDays(today(), -1); if (end < open.from) p.pauses = p.pauses.filter((x) => x !== open); else open.to = end; }
+  p.status = 'active'; _day = null; save(); toast('Welcome back', { type: 'green' }); rerender();
 };
-window.p5ExportICS = () => {
-  const p = P(); if (!p) return;
-  const from = today() > p.startDate ? today() : p.startDate;
-  // A phone opens it straight from the share sheet; a computer saves it.
-  deliver(new Blob([E.toICS(p, from)], { type: 'text/calendar' }), 'project-500.ics');
-};
+window.p5ExportICS = () => { const p = P(); if (p) deliver(new Blob([E.toICS(p, today() > p.startDate ? today() : p.startDate)], { type: 'text/calendar' }), 'project-500.ics'); };
 
 // ── TESTS ────────────────────────────────────────────────────────────────────
-function testsHTML() {
-  const p = P();
-  const { key, table } = activeTable(p);
-  const tests = [...p.tests].sort((a, b) => (a.date < b.date ? 1 : -1));
-  const last = tests[0];
-  const pick = _testPick?.events;
-  const date = _testPick?.date && E.isYMD(_testPick.date) ? _testPick.date : today();
-  return `
-<div class="card p5-std">
-  <div class="p5-fields">
-    <label>Standard<select id="p5s-std" class="p5-in" onchange="p5SetStd()">${Object.entries(AFT.standards).map(([k, s]) => `<option value="${k}" ${p.standard.std === k ? 'selected' : ''}>${s.label}</option>`).join('')}</select></label>
-    <label>Sex<select id="p5s-sex" class="p5-in" onchange="p5SetStd()" ${p.standard.std === 'combat' ? 'disabled' : ''}><option value="">—</option><option value="male" ${p.standard.sex === 'male' ? 'selected' : ''}>Male</option><option value="female" ${p.standard.sex === 'female' ? 'selected' : ''}>Female</option></select></label>
-    <label>Age band<select id="p5s-band" class="p5-in" onchange="p5SetStd()"><option value="">—</option>${AFT.ageBands.map((b) => `<option ${p.standard.band === b ? 'selected' : ''}>${b}</option>`).join('')}</select></label>
-  </div>
-  <div class="p5-tbl-status ${table ? 'is-ok' : ''}">${!key ? 'Choose your category to score results — the Army’s tables differ by age band (and by sex on the general standard).' : table ? `✓ Scoring table loaded for ${esc(key)} (${Object.keys(table).length}/5 events)` : `No official scoring table for ${esc(key)} yet — results are recorded and compared with your targets, but not given AFT points. Load the table below.`}</div>
-  <div class="muted fs11">Pass rules (Army Directive 2025-06): general — 60+ points in every event; combat — 60+ in every event and 350+ overall. <a href="${AFT.sources[0].url}" target="_blank" rel="noopener noreferrer">Source</a></div>
-</div>
-${last ? resultHTML(p, last, tests) : ''}
-<div class="card p5-testform" id="p5-testform">
-  <div class="p5-testform-head"><b>Record results</b>${segGroup([{ id: 'check', label: 'Event check' }, { id: 'aft', label: 'Full AFT' }], _testKind, "p5TestKind('%')")}</div>
-  <p class="muted fs12">${_testKind === 'aft' ? 'All five events, one session, in the official order. Only results on the real movement are scored.' : 'Any of the five events on their own — a training performance, recorded separately from full assessments.'}</p>
-  <label class="fs12">Date <input type="date" id="p5t-date" class="p5-in" value="${date}"></label>
-  <div class="p5-test-rows">${AFT.events.map((ev) => `
-    <div class="p5-test-row ${pick && !pick.includes(ev.id) && _testKind !== 'aft' ? 'is-dim' : ''}">
-      <span class="p5-test-n mono">${ev.order}</span>
-      <label class="p5-test-l">${esc(ev.name)}<span class="muted fs11">${ev.id === 'mdl' ? weightUnitLabel() : ev.id === 'hrp' ? 'reps in 2 min' : 'm:ss'}</span></label>
-      <input id="p5t-${ev.id}" class="p5-in" ${ev.id === 'mdl' || ev.id === 'hrp' ? 'type="number" inputmode="numeric" min="0"' : 'placeholder="m:ss" inputmode="numeric" data-mss'} ${ev.id === 'mdl' ? `step="${weightInputStep()}"` : ''}>
-      <label class="p5-check fs11"><input type="checkbox" id="p5t-${ev.id}-sub"> substitute</label>
-    </div>`).join('')}</div>
-  <label class="fs12 p5-wide">Notes <input id="p5t-note" class="p5-in" maxlength="300" placeholder="Conditions, equipment, how it felt"></label>
-  <button class="btn btn-fire" onclick="p5SaveTest()">Save results</button>
-  <div class="muted fs11">“Substitute” = a different movement (e.g. a conventional deadlift or standard push-ups). It is kept in your history but never gets an official score.</div>
-</div>
-${tests.length ? historyHTML(p, tests) : ''}
-${cftHTML(p)}
-<details class="card p5-import"><summary class="label">Scoring tables</summary>
-  <p class="muted fs12">AFT points come from the Army’s official scoring scales, not a formula. This build ships without them: the official PDF could not be retrieved when it was made, and unofficial copies disagree. Paste the rows for your category from the <a href="${AFT.sources[1].url}" target="_blank" rel="noopener noreferrer">official AFT Scoring Scales</a> — one line per point value: <code>points, deadlift lb, push-ups, SDC m:ss, plank m:ss, 2-mile m:ss</code>. Leave a cell blank if that point value has no entry. The table is checked (every event must improve with points) and saved to <b>${esc(key || 'your category (choose it above)')}</b>.</p>
-  <textarea id="p5-tbl" class="p5-in p5-tbl" rows="6" placeholder="100, 350, 62, 1:30, 3:30, 13:25&#10;99, …"></textarea>
-  <div class="p5-btns"><button class="btn btn-ghost btn-sm" onclick="p5ImportTable()">Check + save table</button>${p.tables?.[key] ? `<button class="btn btn-ghost btn-sm" onclick="p5DropTable()">Remove imported table</button>` : ''}</div>
-</details>`;
-}
-window.p5TestKind = (k) => { _testKind = k === 'aft' ? 'aft' : 'check'; rerender(); };
-window.p5SetStd = () => {
-  const p = P();
-  const std = document.getElementById('p5s-std')?.value, sex = document.getElementById('p5s-sex')?.value, band = document.getElementById('p5s-band')?.value;
-  if (AFT.standards[std]) p.standard.std = std;
-  p.standard.sex = ['male', 'female'].includes(sex) ? sex : null;
-  p.standard.band = AFT.ageBands.includes(band) ? band : null;
-  save(); rerender();
+const testName = (t) => (t.kind === 'aft' ? 'Full test' : Object.keys(t.events).length === 1 ? eventDef(Object.keys(t.events)[0]).short : 'Check');
+const testRow = (p, t, say) => `<button class="ex-row" onclick="p5Test(${t.id})"><span class="ex-row-main"><span class="ex-row-name">${fmtDate(t.date, { month: 'long', day: 'numeric', year: 'numeric' })}</span><span class="ex-row-sub">${esc(say)}</span></span>${icon('chevron-right')}</button>`;
+window.p5Tests = () => {
+  const p = P(); if (!p) return; const l = [...p.tests].sort((a, b) => (a.date < b.date ? 1 : -1)), nt = nextTest(p), { key, table } = E.activeTable(p);
+  sheet({ id: 'p5-tests', title: 'Tests', width: 560, body: `${nt ? `<p class="pg-lead">Next: ${esc(nt.name)} ${dayWord(nt.date)}.</p>` : ''}<div class="p5-rows"><button class="ex-row" onclick="p5Scoring()"><span class="ex-row-main"><span class="ex-row-name">Scoring</span><span class="ex-row-sub">${table ? `Points for ${esc(catSay(p))}` : key ? `${esc(catSay(p))}, without a points table` : 'Say your category to see points'}</span></span>${icon('chevron-right')}</button></div>
+    <h3 class="brief-h">Results</h3>${l.length ? `<div class="p5-rows">${l.map((t) => testRow(p, t, `${testName(t)}${Object.keys(t.events).length > 1 ? `, ${Object.keys(t.events).length} events` : `, ${Object.entries(t.events).map(([k, v]) => fmtEvent(k, v.raw)).join('')}`}`)).join('')}</div>` : '<p class="dim">Nothing yet. The first checks are in week 4.</p>'}`,
+    foot: '<button class="btn btn-fire btn-lg w100" onclick="p5TestOpen()">Add a result</button>' });
 };
-
-function resultHTML(p, t, tests) {
-  const results = Object.fromEntries(Object.entries(t.events).map(([k, v]) => [k, v]));
-  const sc = scoreOf(results, p);
-  const prev = tests.find((x) => x !== t && x.date <= t.date && x.kind === t.kind);
-  const best = E.bestResults(p);
-  const base = p.baseline || {};
-  const ranked = sc.events.filter((e) => e.raw != null && !e.sub).map((e) => ({ ...e, rel: e.points != null ? e.points / 100 : E.progressTo(e.id, base[e.id], e.raw, E.targetsFor(p)[e.id]) ?? 0 }))
-    .sort((a, b) => b.rel - a.rel);
-  return `<div class="card p5-result ${t.kind === 'aft' ? 'is-aft' : ''}">
-    <div class="p5-result-head">
-      ${sc.total != null ? ring(sc.total / 500, `<span data-p5count="${sc.total}">${sc.total}</span>`, '/ 500', { size: 110 }) : ''}
-      <div><div class="label">${t.kind === 'aft' ? 'Latest full AFT' : 'Latest event check'} · ${fmtDate(t.date)}</div>
-        ${sc.total != null ? `<b class="p5-result-total">${sc.pass === true ? '<span class="p5-ok">Pass</span>' : sc.pass === false ? '<span class="p5-bad">Below standard</span>' : ''} · ${500 - sc.total} from a perfect score</b>` : `<b>${Object.keys(t.events).length} event${Object.keys(t.events).length === 1 ? '' : 's'} recorded</b>`}
-        ${ranked.length > 1 && ranked[0].rel !== ranked.at(-1).rel ? `<div class="muted fs12">Strongest: ${esc(eventDef(ranked[0].id).short)} · Weakest: ${esc(eventDef(ranked.at(-1).id).short)}</div>` : ''}</div>
-    </div>
-    <div class="p5-result-rows">${sc.events.filter((e) => e.raw != null).map((e) => {
-      const pv = prev?.events?.[e.id];
-      const lower = e.id === 'sdc' || e.id === 'tmr';
-      const d = pv && !pv.sub && !e.sub ? (lower ? pv.raw - e.raw : e.raw - pv.raw) : null;
-      const isPB = best[e.id]?.raw === e.raw && !e.sub;
-      return `<div class="p5-rr"><span>${EV_ICON[e.id]} ${esc(eventDef(e.id).short)}${e.sub ? ' <span class="tag t-dim">substitute</span>' : ''}${isPB ? ' <span class="tag t-green">best</span>' : ''}</span>
-        <span class="mono">${fmtEvent(e.id, e.raw)}</span>
-        <span class="mono">${e.points != null ? `${e.points} pts` : e.sub ? 'not scored' : '—'}</span>
-        <span class="mono fs11 ${d > 0 ? 'p5-ok' : d < 0 ? 'p5-bad' : 'muted'}">${d == null ? '' : `${d > 0 ? '▲' : d < 0 ? '▼' : '='} ${e.id === 'mdl' ? formatWeight(Math.abs(d)) : e.id === 'hrp' ? Math.abs(d) : E.fmtTime(Math.abs(d))}`}</span>
-        <div class="gm-bar gm-bar-sm p5-rr-bar"><i style="width:${e.points != null ? e.points : ((E.progressTo(e.id, base[e.id], e.raw, E.targetsFor(p)[e.id]) || 0) * 100).toFixed(0)}%"></i></div></div>`;
-    }).join('')}</div>
-  </div>`;
+window.p5Test = (id) => {
+  const p = P(), t = p?.tests.find((x) => x.id === id); if (!t) return;
+  const sc = scoreOf(t.events, p), before = [...p.tests].filter((x) => x.id !== t.id && x.date <= t.date).sort((a, b) => (a.date < b.date ? 1 : -1));
+  const rows = AFT.events.filter((e) => t.events[e.id]).map((e) => {
+    const r = t.events[e.id], pv = before.find((x) => x.events[e.id] && !x.events[e.id].sub)?.events[e.id], d = pv && !r.sub ? (LOWER[e.id] ? pv.raw - r.raw : r.raw - pv.raw) : 0, pts = sc.events.find((x) => x.id === e.id)?.points;
+    return `<div class="ex-row"><span class="ex-row-main"><span class="ex-row-name">${esc(e.short)}</span><span class="ex-row-sub">${r.sub ? 'Another movement, so not scored' : d ? `${e.id === 'mdl' ? formatWeight(Math.abs(d)) : e.id === 'hrp' ? `${Math.abs(d)} reps` : E.fmtTime(Math.abs(d))} ${d > 0 ? 'better' : 'behind'} the time before`.replace('better the', 'better than the') : pv ? 'Same as the time before' : 'The first one'}</span></span><span class="ex-row-n"><b>${fmtEvent(e.id, r.raw)}</b>${pts != null ? `<br>${pts} points` : ''}</span></div>`;
+  });
+  sheet({ id: 'p5-test', title: testName(t), width: 520, body: `<p class="wk-when">${fmtDate(t.date, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}</p>${sc.total != null ? `<p class="big-n">${sc.total}<small> of 500</small></p><p class="dim">${sc.pass === true ? 'A pass.' : sc.pass === false ? 'Below the standard to pass.' : ''}</p>` : ''}<div class="p5-rows">${rows.join('')}</div>${t.note ? `<p class="keep-note">${esc(t.note)}</p>` : ''}`,
+    foot: `<button class="btn btn-danger btn-lg w100" onclick="p5DelTest(${t.id})">Delete</button>` });
+};
+let _kind = 'check', _pick = null;
+window.p5TestOpen = (d = null, ids = null) => {
+  const p = P(); if (!p) return; const pl = d ? E.dayPlan(p, d) : null;
+  _kind = pl?.tpl === 'aft' ? 'aft' : 'check'; _pick = pl?.test || ids; for (const x of ['p5-event', 'p5-tests']) window.closeSheet(x);
+  sheet({ id: 'p5-new', title: _kind === 'aft' ? 'The full test' : 'Add a result', body: testFormHTML(d || today()), foot: '<button class="btn btn-fire btn-lg w100" onclick="p5SaveTest()">Save</button>' });
+};
+function testFormHTML(date) {
+  const first = AFT.events.filter((e) => !_pick || _pick.includes(e.id)), rest = AFT.events.filter((e) => !first.includes(e));
+  const row = (e) => `<div class="p5-test-row"><label for="p5t-${e.id}">${esc(e.short)}<small>${e.id === 'mdl' ? `Three reps, ${weightUnitLabel()}` : e.id === 'hrp' ? 'Hand-release, in 2 minutes' : e.id === 'plk' ? 'How long you held it' : 'Your time'}</small></label><input id="p5t-${e.id}" class="p5-in" ${e.id === 'mdl' || e.id === 'hrp' ? `type="number" inputmode="${e.id === 'mdl' ? 'decimal' : 'numeric'}" min="0"` : 'placeholder="0:00" inputmode="numeric" data-mss'} enterkeyhint="next"></div>`;
+  return `${first.map(row).join('')}${rest.length ? `<details class="p5-part"><summary><span>Other events</span><em></em>${icon('chevron-right')}</summary>${rest.map(row).join('')}</details>` : ''}
+    <details class="p5-part"><summary><span>Day and notes</span><em>${date === today() ? 'Today' : fmtDate(date)}</em>${icon('chevron-right')}</summary><div class="p5-fields"><label>Day<input type="date" id="p5t-date" class="p5-in" max="${today()}" value="${date}"></label><label class="p5-wide">Notes<input id="p5t-note" class="p5-in" maxlength="300"></label></div>
+    <fieldset class="p5-subs"><legend>Did you use another movement for one?</legend><p class="dim fs14">Ordinary push-ups, or a straight bar for the deadlift. It is kept, but not scored.</p><div class="snd-chips">${AFT.events.map((e) => `<button type="button" class="seg-btn" aria-pressed="false" id="p5t-${e.id}-sub" onclick="p5Sub(this)">${esc(e.short)}</button>`).join('')}</div></fieldset></details>`;
 }
-
-function historyHTML(p, tests) {
-  return `${sectionHead('History', 'Assessments and event checks')}<div class="card p5-hist"><div class="p5-hist-scroll"><table class="tbl w100"><thead><tr><th>Date</th><th>Type</th>${AFT.events.map((e) => `<th>${esc(e.short)}</th>`).join('')}<th>Total</th><th></th></tr></thead><tbody>
-    ${tests.map((t) => { const sc = scoreOf(t.events, p); return `<tr><td class="mono">${esc(t.date)}</td><td>${t.kind === 'aft' ? '<b>AFT</b>' : 'Check'}</td>${AFT.events.map((ev) => { const r = t.events[ev.id]; const e = sc.events.find((x) => x.id === ev.id); return `<td class="mono">${r ? `${fmtEvent(ev.id, r.raw)}${r.sub ? '*' : ''}${e?.points != null ? `<span class="muted fs10"> ${e.points}</span>` : ''}` : ''}</td>`; }).join('')}<td class="mono">${sc.total ?? ''}</td><td><button class="p5-link" onclick="p5DelTest(${t.id})" aria-label="Delete">✕</button></td></tr>`; }).join('')}
-  </tbody></table></div><div class="muted fs10">* substitute movement — recorded, not scored</div></div>`;
-}
-
+window.p5Sub = (b) => { const on = b.getAttribute('aria-pressed') !== 'true'; b.setAttribute('aria-pressed', on); b.classList.toggle('active', on); cue('select'); };
 window.p5SaveTest = () => {
-  const p = P(); if (!p) return;
-  const date = document.getElementById('p5t-date')?.value;
-  if (!E.isYMD(date)) return bad('p5t-date', 'Pick the test date.');
-  const events = {};
+  const p = P(); if (!p) return; const el = (id) => document.getElementById(id), date = el('p5t-date')?.value, events = {};
+  if (!E.isYMD(date) || date > today()) return bad('p5t-date', 'Pick a day that has been.');
   for (const ev of AFT.events) {
-    const raw = parseEvent(ev.id, document.getElementById(`p5t-${ev.id}`)?.value);
-    if (raw == null) continue;
-    if (!Number.isFinite(raw)) return bad(`p5t-${ev.id}`, `Check the ${ev.short} result.`);
-    events[ev.id] = { raw, sub: !!document.getElementById(`p5t-${ev.id}-sub`)?.checked };
+    const raw = parseEvent(ev.id, el(`p5t-${ev.id}`)?.value); if (raw == null) continue;
+    const [lo, hi] = E.EVENT_MAX[ev.id]; if (!(raw >= lo && raw <= hi)) return bad(`p5t-${ev.id}`, `Check the ${ev.short.toLowerCase()}.`);
+    events[ev.id] = { raw, sub: el(`p5t-${ev.id}-sub`)?.getAttribute('aria-pressed') === 'true' };
   }
-  const n = Object.keys(events).length;
-  if (!n) return bad('p5t-mdl', 'Enter at least one result.');
-  if (_testKind === 'aft' && n < 5) return toast('A full AFT needs all five events — or save these as an event check.', { type: 'danger' });
-  const t = { id: Date.now(), date, kind: _testKind, events, note: (document.getElementById('p5t-note')?.value || '').replace(/[<>"]/g, '').slice(0, 300) };
-  p.tests.push(t);
-  const pl = E.dayPlan(p, date);
-  if (pl?.kind === 'plan') p.log.push({ date, block: 'test', tpl: pl.tpl, week: pl.week, at: new Date().toISOString() });
-  _testPick = null;
-  save();
-  cue(_testKind === 'aft' ? 'achievement' : 'setDone');
-  rerender();
-  // Reveal: count the total up. Objectives are announced by the Forge Rank
-  // queue, which compares Project 500 progress after every save.
-  const el = document.querySelector('[data-p5count]');
-  if (el) countUp(el, Number(el.dataset.p5count), { ms: 1200 });
+  const n = Object.keys(events).length; if (!n) return bad(`p5t-${(_pick || ['mdl'])[0]}`, 'Write down at least one.');
+  const t = { id: Date.now(), date, kind: _kind === 'aft' && n === 5 ? 'aft' : 'check', events, note: (el('p5t-note')?.value || '').replace(/[<>"]/g, '').slice(0, 300) };
+  p.tests.push(t); save(); cue(t.kind === 'aft' ? 'achievement' : 'setDone'); window.closeSheet('p5-new'); rerender(); window.p5Test(t.id);
 };
-window.p5DelTest = async (id) => {
-  const p = P(); if (!p) return;
-  if (!await sure('Delete this result?')) return;
-  p.tests = p.tests.filter((t) => t.id !== id); save(); rerender();
+window.p5DelTest = (id) => {
+  const p = P(), t = p?.tests.find((x) => x.id === id); if (!t) return; const log = p.log;
+  p.tests = p.tests.filter((x) => x !== t); if (!p.tests.some((x) => x.date === t.date)) p.log = log.filter((e) => !(e.block === 'test' && e.date === t.date));
+  save(); for (const x of ['p5-test', 'p5-event', 'p5-tests']) window.closeSheet(x); rerender();
+  toast('Result deleted', { action: { label: 'Undo', fn: () => { p.tests.push(t); p.log = log; save(); rerender(); } } });
 };
 
+const catSay = (p) => `${AFT.standards[p.standard.std].label.toLowerCase()} standard, ${p.standard.std === 'combat' ? '' : `${p.standard.sex}, `}${p.standard.band}`;
+window.p5Scoring = () => {
+  const p = P(); if (!p) return; const { key, table } = E.activeTable(p), s = p.standard, sel = (id, l, opts, now, off) => `<label>${l}<select id="${id}" class="p5-in" onchange="p5SetStd()" ${off ? 'disabled' : ''}>${opts.map(([v, x]) => `<option value="${v}" ${now === v ? 'selected' : ''}>${x}</option>`).join('')}</select></label>`;
+  sheet({ id: 'p5-score', title: 'Scoring', width: 560, body: `<div class="p5-fields">${sel('p5s-std', 'Standard', Object.entries(AFT.standards).map(([k, x]) => [k, x.label]), s.std)}${sel('p5s-sex', 'Sex', [['', 'Not set'], ['male', 'Male'], ['female', 'Female']], s.sex || '', s.std === 'combat')}${sel('p5s-band', 'Age', [['', 'Not set'], ...AFT.ageBands.map((b) => [b, b])], s.band || '')}</div>
+    <p class="pg-lead">${!key ? 'Points depend on age, and on sex in the general standard.' : table ? `There is a points table for this category, ${Object.keys(table).length} of 5 events.` : 'There is no points table for this category in the app, so results are set against your own goals.'}</p>
+    <p class="dim fs14">To pass: 60 points in every event, and 350 in all for the combat standard. <a href="${AFT.sources[0].url}" target="_blank" rel="noopener noreferrer">The Army’s rules</a></p>
+    <details class="p5-part"><summary><span>Add a points table</span><em></em>${icon('chevron-right')}</summary><p class="dim fs14">Points come from the Army’s own tables, not from a formula, and the app does not have them. Paste the rows for your category from the <a href="${AFT.sources[1].url}" target="_blank" rel="noopener noreferrer">official scales</a>, one line for each score: points, deadlift in pounds, push-ups, sprint-drag-carry, plank, 2-mile. Leave out what has no entry.</p>
+    <textarea id="p5-tbl" class="p5-in p5-tbl" rows="5" aria-label="The rows of the table"></textarea><div class="p5-btns"><button class="btn btn-secondary" onclick="p5ImportTable()">Check and save</button>${key && p.tables?.[key] ? '<button class="sec-link is-danger" onclick="p5DropTable()">Remove the table</button>' : ''}</div></details>` });
+};
+window.p5SetStd = () => {
+  const p = P(), v = (id) => document.getElementById(id)?.value;
+  if (AFT.standards[v('p5s-std')]) p.standard.std = v('p5s-std');
+  p.standard.sex = ['male', 'female'].includes(v('p5s-sex')) ? v('p5s-sex') : null; p.standard.band = AFT.ageBands.includes(v('p5s-band')) ? v('p5s-band') : null;
+  save(); rerender(); window.p5Scoring();
+};
 window.p5ImportTable = () => {
   const p = P(); if (!p) return;
   const txt = document.getElementById('p5-tbl')?.value || '';
@@ -822,78 +504,93 @@ window.p5ImportTable = () => {
       if (raw != null && Number.isFinite(raw)) rows[c].push([pts, raw]);
     });
   }
-  if (!lines) return bad('p5-tbl', 'No rows found — each line starts with a point value.');
+  if (!lines) return bad('p5-tbl', 'No rows found. Each line starts with the points.');
   const { key } = activeTable(p);
-  if (!key) return bad('p5-tbl', 'Choose your category above first — tables are per age band.');
+  if (!key) return bad('p5-tbl', 'Choose your category first.');
   const clean = {}, rejected = [];
   for (const c of cols) { if (!rows[c].length) continue; const v = validateRows(c, rows[c]); if (v) clean[c] = v; else rejected.push(eventDef(c).short); }
-  if (rejected.length) return bad('p5-tbl', `Rejected: ${rejected.join(', ')} — values must improve as points go up, one row per point value.`);
+  if (rejected.length) return bad('p5-tbl', `These do not add up: ${rejected.join(', ')}. Results have to get better as the points go up.`);
   if (!Object.keys(clean).length) return bad('p5-tbl', 'No usable rows.');
   p.tables[key] = { ...(p.tables[key] || {}), ...clean };
-  save(); toast(`Table saved for ${key}: ${Object.keys(clean).length} event${Object.keys(clean).length === 1 ? '' : 's'}`, { type: 'green' }); rerender();
+  save(); toast(`Points for ${Object.keys(clean).length} event${Object.keys(clean).length === 1 ? '' : 's'}`, { type: 'green' }); rerender(); window.p5Scoring();
 };
-window.p5DropTable = async () => { const p = P(); const { key } = activeTable(p); if (!key) return; if (!await sure(`Remove the imported table for ${key}?`, 'Remove')) return; delete p.tables[key]; save(); rerender(); };
+window.p5DropTable = async () => { const p = P(); const { key } = activeTable(p); if (!key) return; if (!await sure(`Remove this points table?`, 'Remove')) return; delete p.tables[key]; save(); rerender(); window.p5Scoring(); };
 
 // ── COMBAT FIELD TEST (optional) ─────────────────────────────────────────────
-function cftHTML(p) {
-  const u = E.cftUnlocked(p, today());
-  const best = (p.cft || []).reduce((b, c) => (!b || c.totalSec < b.totalSec ? c : b), null);
-  return `${sectionHead('Combat Field Test', 'Optional stretch goal')}
-<div class="card p5-cft ${u.unlocked ? '' : 'is-locked'}">
-  <div class="p5-cft-head"><span class="p5-cft-ic" aria-hidden="true">${u.unlocked ? '🎖' : '🔒'}</span>
-    <div><b>Seven events, one clock</b><div class="muted fs12">Official limit ${E.fmtTime(CFT.limitSec)}${p.prefs.cftGoal ? ` · your goal ${E.fmtTime(p.prefs.cftGoal)}` : ''}${best ? ` · best <b class="mono">${E.fmtTime(best.totalSec)}</b>` : ''}</div></div></div>
-  <ol class="p5-cft-list fs12">${CFT.events.map((e) => `<li>${esc(e.name)}</li>`).join('')}</ol>
-  <div class="muted fs11">Sequence per the Army’s April 2026 announcement — <a href="${CFT.source.url}" target="_blank" rel="noopener noreferrer">check current guidance</a> before you train for it; event details can change.</div>
-  ${u.unlocked ? `<details class="p5-form"><summary class="label">Log a practice run</summary>
-    <div class="p5-fields"><label>Date<input type="date" id="p5c-date" class="p5-in" value="${today()}"></label><label>Total time (m:ss)<input id="p5c-total" class="p5-in" placeholder="27:40" inputmode="numeric" data-mss></label>
-    ${CFT.events.map((e) => `<label>${esc(e.name.split(' — ')[0])} split<input id="p5c-${e.id}" class="p5-in" placeholder="m:ss" inputmode="numeric" data-mss></label>`).join('')}
-    <label class="p5-wide">Notes<input id="p5c-note" class="p5-in" maxlength="300"></label></div>
-    <button class="btn btn-fire btn-sm" onclick="p5SaveCft()">Save</button></details>
-    ${(p.cft || []).length ? `<div class="p5-cft-hist">${[...p.cft].sort((a, b) => (a.date < b.date ? 1 : -1)).slice(0, 6).map((c) => `<span class="mono fs12 ${c.totalSec <= (p.prefs.cftGoal || 0) ? 'p5-ok' : c.totalSec <= CFT.limitSec ? '' : 'p5-bad'}">${esc(c.date)} · ${E.fmtTime(c.totalSec)}</span>`).join('')}</div>` : ''}`
-  : `<div class="p5-note">Unlocks for demanding practice once you have: ${u.need.map(esc).join(' · ')}.</div>`}
-</div>`;
-}
+window.p5Cft = () => {
+  const p = P(); if (!p) return; const u = E.cftUnlocked(p, today()), l = [...p.cft].sort((a, b) => (a.date < b.date ? 1 : -1)), best = Math.min(...l.map((c) => c.totalSec));
+  sheet({ id: 'p5-cft', title: 'Combat Field Test', width: 520, body: `<p class="pg-lead">Seven events on one clock, in under ${Math.round(CFT.limitSec / 60)} minutes${p.prefs.cftGoal ? `. Your goal is ${E.fmtTime(p.prefs.cftGoal)}` : ''}.</p><ol class="p5-tests">${CFT.events.map((e) => `<li><span>${esc(e.name.replace(' — ', ', '))}</span></li>`).join('')}</ol>
+    <p class="dim fs14">As announced in April 2026. <a href="${CFT.source.url}" target="_blank" rel="noopener noreferrer">Check for changes</a> before you train for it.</p>
+    ${u.unlocked ? `<div class="p5-fields"><label>Your time<input id="p5c-total" class="p5-in" placeholder="0:00" inputmode="numeric" data-mss></label><label>Day<input type="date" id="p5c-date" class="p5-in" max="${today()}" value="${today()}"></label></div>${l.length ? `<h3 class="brief-h">Results</h3><div class="p5-rows">${l.map((c) => `<div class="ex-row"><span class="ex-row-main"><span class="ex-row-name">${fmtDate(c.date, { month: 'long', day: 'numeric', year: 'numeric' })}</span>${c.totalSec === best && l.length > 1 ? '<span class="ex-row-sub">Your best</span>' : ''}</span><span class="ex-row-n"><b>${E.fmtTime(c.totalSec)}</b></span></div>`).join('')}</div>` : ''}` : `<p class="keep-note">It is hard, so get these first: ${u.need.map((x) => esc(x.replace('Phase 1 complete', 'the first phase'))).join(', ')}.</p>`}`,
+    foot: u.unlocked ? '<button class="btn btn-fire btn-lg w100" onclick="p5SaveCft()">Save</button>' : '' });
+};
 window.p5SaveCft = () => {
   const p = P(); if (!p || !E.cftUnlocked(p, today()).unlocked) return;
-  const date = document.getElementById('p5c-date')?.value;
-  const total = E.parseTime(document.getElementById('p5c-total')?.value);
-  if (!E.isYMD(date)) return bad('p5c-date', 'Pick a date.');
-  if (!(total >= 60) || total > 7200) return bad('p5c-total', 'Enter the total time as m:ss.');
-  const splits = {};
-  for (const e of CFT.events) { const v = E.parseTime(document.getElementById(`p5c-${e.id}`)?.value); if (v > 0) splits[e.id] = v; }
-  p.cft.push({ id: Date.now(), date, totalSec: total, splits, note: (document.getElementById('p5c-note')?.value || '').replace(/[<>"]/g, '').slice(0, 300) });
-  const goal = p.prefs.cftGoal || 0;
-  save(); cue(total <= goal ? 'achievement' : 'setDone');
-  toast(total <= goal ? `Under ${E.fmtTime(goal)} — your goal is met!` : total <= CFT.limitSec ? 'Inside the 30-minute limit' : 'Logged — over the 30-minute limit, keep building', { type: total <= CFT.limitSec ? 'green' : 'fire' });
-  rerender();
+  const date = document.getElementById('p5c-date')?.value, total = E.parseTime(document.getElementById('p5c-total')?.value);
+  if (!E.isYMD(date)) return bad('p5c-date', 'Pick a day.');
+  if (!(total >= 60) || total > 7200) return bad('p5c-total', 'Write the time as minutes and seconds.');
+  p.cft.push({ id: Date.now(), date, totalSec: total, splits: {}, note: '' }); save(); const goal = p.prefs.cftGoal || 0; cue(total <= goal ? 'achievement' : 'setDone'); window.p5Cft();
+  toast(total <= goal ? 'Your goal is met' : total <= CFT.limitSec ? 'Inside the limit' : 'Saved', { type: 'green' });
 };
 
-// ── REVIEW ───────────────────────────────────────────────────────────────────
-function reviewHTML() {
-  const p = P(), t = today();
-  const wiNow = E.weekInfo(p, t) || {};
-  const w = Math.max(1, Math.min(52, _reviewWeek || wiNow.week || 1));
-  const rv = E.weekReview(p, w, t, ctx());
-  if (!rv) return '<div class="card muted">No review available.</div>';
-  const next = w < 52 ? E.weekStartDate(p, w + 1) : null;
-  const u = distUnitLabel();
-  return `
-<div class="p5-daynav"><button class="btn btn-ghost btn-sm" onclick="p5ReviewWeek(${w - 1})" ${w <= 1 ? 'disabled' : ''} aria-label="Previous week">‹</button>
-  <b>Week ${w} · ${fmtDate(rv.mon, { month: 'short', day: 'numeric' })} – ${fmtDate(rv.sun, { month: 'short', day: 'numeric' })}</b>
-  <button class="btn btn-ghost btn-sm" onclick="p5ReviewWeek(${w + 1})" ${w >= 52 ? 'disabled' : ''} aria-label="Next week">›</button></div>
-${weekStripHTML(rv)}
-<div class="p5-tiles">
-  ${[['Sessions', `${rv.completed}/${rv.scheduled}`], ['Training time', `${Math.round(rv.minutes)} min`], ['Lifting volume', formatWeight(rv.volume)],
-     ['Running', `${toDisplayDist(rv.runMiles)} ${u}`], ['Avg pace', rv.runPace ? `${E.fmtTime(u === 'km' ? rv.runPace / 1.609344 : rv.runPace)}/${u}` : '—'],
-     ['Swim', `${Math.round(rv.swimMin)} min`], ['Soccer', `${rv.soccer.length} session${rv.soccer.length === 1 ? '' : 's'}`], ['PRs', rv.prs.length],
-     ['Sleep', rv.avgSleep != null ? `${rv.avgSleep.toFixed(1)} h` : '—'], ['Soreness', rv.soreness != null ? `${rv.soreness.toFixed(1)}/10` : '—']]
-    .map(([l, v]) => `<div class="card p5-tile"><span class="label">${l}</span><b class="mono">${v}</b></div>`).join('')}
-</div>
-${rv.tests.length ? `<div class="card fs12">🎯 ${rv.tests.length} test${rv.tests.length === 1 ? '' : 's'} recorded: ${rv.tests.map((x) => Object.entries(x.events).map(([k, v]) => `${eventDef(k).short} ${fmtEvent(k, v.raw)}`).join(', ')).join(' · ')}</div>` : ''}
-${sectionHead('Recommendations', 'From what you logged')}
-<div class="card">${rv.recs.length ? `<ul class="p5-recs">${rv.recs.map((x) => `<li class="is-${x.level}">${esc(x.text)}${x.move ? ` <button class="p5-link" onclick="p5Move('${x.move.from}','${x.move.to}')">Move it</button>` : ''}</li>`).join('')}</ul>` : '<span class="muted fs12">Nothing logged yet this week.</span>'}</div>
-${next ? `${sectionHead(`Week ${w + 1}`, E.isDeload(w + 1) ? 'Deload week' : '')}<div class="card p5-list">${Array.from({ length: 7 }, (_, i) => E.dayPlan(p, E.addDays(next, i))).map((pl) => pl && pl.kind === 'plan' ? `<button class="p5-row" onclick="p5Open('${pl.date}')"><span>${pl.icon}</span><span><b>${esc(pl.name)}</b><span class="muted fs11">${fmtDate(pl.date)} · ${esc(pl.dur)}</span></span></button>` : '').join('')}</div>` : ''}`;
+// ── A WEEK IN NUMBERS ────────────────────────────────────────────────────────
+window.p5Review = (w) => {
+  const p = P(), t = today(), wi = E.weekInfo(p, t) || {}; if (!p) return; const top = wi.done ? 52 : wi.week || 1, n = Math.max(1, Math.min(top, w)), rv = E.weekReview(p, n, t, ctx()); if (!rv) return;
+  const u = distUnitLabel(), facts = [['Sessions', `${rv.completed} of ${rv.scheduled} done${rv.partial ? `, ${rv.partial} half done` : ''}`], ['Time', rv.minutes ? `${Math.round(rv.minutes)} minutes` : ''], ['Lifted', rv.volume ? formatWeight(rv.volume) : ''], ['Running', rv.runMiles ? `${toDisplayDist(rv.runMiles)} ${u}${rv.runPace ? `, ${pace(rv.runPace)}` : ''}` : ''], ['Swimming', rv.swimMin ? `${Math.round(rv.swimMin)} minutes` : ''], ['Records', rv.prs.length ? String(rv.prs.length) : ''], ['Sleep', rv.avgSleep != null ? `${rv.avgSleep.toFixed(1)} hours a night` : ''],
+    ...rv.tests.flatMap((x) => Object.entries(x.events).map(([k, v]) => [eventDef(k).short, fmtEvent(k, v.raw)]))].filter(([, v]) => v);
+  const rec = (x) => `<li class="is-${x.level}">${x.lift ? `Deadlift ${x.lift.change ? stepSay(x.lift.change) : 'stays'}: ${formatWeight(real(x.lift.to))} on the next heavy day.` : esc(x.text)}${x.move ? ` <button class="sec-link" onclick="closeSheet('p5-week');p5Move('${x.move.from}','${x.move.to}')">Move it</button>` : ''}</li>`;
+  const step = (k, icn, say) => `<button class="p5-step" aria-label="${say}" onclick="p5Review(${n + k})" ${n + k < 1 || n + k > top ? 'disabled' : ''}>${icon(icn)}</button>`;
+  sheet({ id: 'p5-week', title: `Week ${n}`, width: 520, body: `<div class="p5-weeknav">${step(-1, 'chevron-left', 'The week before')}<span>${fmtDate(rv.mon, { month: 'long', day: 'numeric' })} to ${fmtDate(rv.sun, { month: 'long', day: 'numeric' })}${rv.sun >= t ? ', so far' : ''}</span>${step(1, 'chevron-right', 'The week after')}</div>${factsHTML(facts)}${rv.recs.length ? `<h3 class="brief-h">What it means</h3><ul class="p5-recs">${rv.recs.map(rec).join('')}</ul>` : ''}` });
+};
+
+// ── GRADE AND GOALS ──────────────────────────────────────────────────────────
+window.p5Grade = () => {
+  const p = P(); if (!p) return; const R = E.serviceRecord(p, today()), now = E.weekInfo(p, today()) || {}, l = now.week ? daysFrom(p, E.weekStartDate(p, now.week)).filter(needed) : [], done = l.filter((s) => s.status === 'done').length, need = l.length ? Math.min(l.length, Math.max(4, l.length - 1)) : 0;
+  sheet({ id: 'p5-grade', title: 'Grade and goals', width: 560, body: `<div class="p5-rank"><span aria-hidden="true">${insigniaSVG(R, { size: 72 })}</span><div><b>${esc(R.name)}</b><span class="p5-bar" aria-hidden="true"><i style="width:${(R.pct * 100).toFixed(0)}%"></i></span><small>${R.next ? `${R.next.min - R.points} point${R.next.min - R.points === 1 ? '' : 's'} to ${esc(R.next.name)}` : 'The highest there is'}</small></div></div>
+    ${factsHTML([['Points', `${R.points}. A goal is 4, a week 2, a full test 3 and a check 1`], ['This week', need ? (done >= need ? 'Done, it counts' : `${done} of the ${need} sessions that make it count`) : ''], ['Weeks', `${R.missions} so far${R.streak > 1 ? `, the last ${R.streak} in a row` : ''}`]].filter(([, v]) => v))}
+    ${E.objectives(p).map((ph) => `<h3 class="brief-h">Phase ${ph.phase}, ${ph.items.filter((i) => i.met).length} of 5</h3><ul class="p5-goals">${ph.items.map((i) => `<li class="${i.met ? 'is-met' : ''}"><span>${esc(eventDef(i.id).short)}</span><b>${i.target == null ? 'No goal set' : goalSay(i.id, i.target)}</b><i>${i.met ? '<span class="sr-only">Met</span>✓' : ''}</i></li>`).join('')}</ul>`).join('')}
+    <details class="p5-part"><summary><span>Every grade</span><em></em>${icon('chevron-right')}</summary><ul class="p5-ranks">${E.GRADES.map((g, i) => `<li class="${i <= R.index ? 'is-met' : ''}"><span aria-hidden="true">${insigniaSVG({ ...g, index: i }, { size: 34 })}</span><b>${esc(g.name)}</b><small>${g.min} points</small></li>`).join('')}</ul></details>` });
+};
+
+// ── THE END ──────────────────────────────────────────────────────────────────
+function overHTML(p) {
+  const an = E.anchorsFor(p), best = E.bestResults(p), R = E.serviceRecord(p, today());
+  return `<section class="card"><h2>You have done it</h2><p class="pg-lead">52 weeks and ${new Set(p.log.map((e) => e.date)).size} training days. You finish as ${esc(R.name)}.</p>${factsHTML(AFT.events.filter((e) => best[e.id]).map((e) => [e.short, an[e.id] && an[e.id] !== best[e.id].raw ? `${fmtEvent(e.id, an[e.id])}, then ${fmtEvent(e.id, best[e.id].raw)}` : fmtEvent(e.id, best[e.id].raw)]))}
+  <h3 class="brief-h">What is next</h3><div class="today-two"><button class="btn btn-secondary btn-lg" onclick="navigate('coach')">Pick a goal</button><button class="btn btn-secondary btn-lg" onclick="navigate('programs')">See programs</button></div></section>`;
 }
+
+// ── TODAY AND THE REST OF THE APP ────────────────────────────────────────────
+// It leads Today unless another plan was put first after it, or it was asked not to.
+export const leads = () => { const p = P(); return !!p && p.status === 'active' && p.main !== false && !state.goalProgram?.main; };
+export function p5Today() {
+  const p = P(), t = today(); if (!leads()) return null;
+  const s = E.dayStatus(p, t, t), pl = s.plan; if (!pl || !['plan', 'moved'].includes(pl.kind)) return null;
+  const need = needed(s), parts = pl.kind === 'plan' ? E.dayParts(p, t, t) : [], done = need && s.status === 'done', up = parts.find((x) => x.need && !x.done), fit = !done && parts.some((x) => x.id === 'lift' && !x.done) ? sessionOf(p, pl) : null;
+  const r = up?.id === 'run' ? runWords(runOf(p, pl)) : null, sets = fit ? fit.list.reduce((a, e) => a + setsOf(e), 0) : 0, facts = done ? '✓ Done today' : !need ? 'Nothing planned today' : [r?.head, fit?.list.length ? `${fit.list.length} exercises, ${sets} sets, ${estMinutes(fit.list)} min` : '', up?.id === 'activity' ? 'Easy movement' : up?.id === 'test' ? 'Results to write down' : ''].filter(Boolean).join('. ');
+  const start = !up ? '' : { run: `p5Run('${t}')`, lift: `p5StartLift('${t}')`, activity: pl.tpl === 'soccer' ? `logActivity('Soccer')` : "navigate('run')", test: `p5TestOpen('${t}')` }[up.id];
+  const ids = new Set(p.log.filter((e) => e.date === t).map((e) => `${e.src || 's'}${e.ref}`));
+  return { need, done, open: need && !done, name: pl.kind === 'moved' ? 'Rest day' : pl.name, week: E.weekInfo(p, t).week, facts, start, label: up?.id === 'run' ? 'Start the run' : up?.id === 'test' ? 'Write down the results' : up?.id === 'activity' ? (pl.tpl === 'soccer' ? 'Log it' : 'Start activity') : 'Start workout', list: fit?.list || [], counted: (k, id) => ids.has(k + id) };
+}
+// The days of a week, for the week on Today and for Schedule.
+export function p5Week(mon) {
+  const p = P(), t = today(), wi = E.weekInfo(p, E.addDays(mon, 6)) || {};
+  return { week: wi.week || null, days: daysFrom(p, mon).map((s) => ({ key: s.d, name: s.plan?.kind === 'plan' ? s.plan.name : s.plan?.kind === 'paused' ? 'Away' : 'Rest day', need: needed(s), done: s.status === 'done' && needed(s), open: needed(s) && s.d >= t && s.status !== 'done', late: s.status === 'missed', half: s.status === 'partial' })) };
+}
+// Running, but another plan leads: a row beside the plan.
+export function p5RowHTML() {
+  const p = P(), t = today(); if (!p || !['active', 'paused'].includes(p.status) || p5Today()) return '';
+  const s = E.dayStatus(p, t, t), k = p.status === 'paused' ? 'paused' : s.plan?.kind, sub = k === 'paused' ? 'Paused' : k === 'pre' ? `Starts ${dayWord(p.startDate)}` : k === 'plan' && needed(s) ? `${s.plan.name}${s.status === 'done' ? ', done' : ''}` : ''; if (!sub) return '';
+  return `<button class="ex-row" onclick="navigate('project500')"><span class="ex-thumb tr-mark" aria-hidden="true">${icon('medal')}</span><span class="ex-row-main"><span class="ex-row-name">Project 500</span><span class="ex-row-sub">${esc(sub)}</span></span>${icon('chevron-right')}</button>`;
+}
+window.p5Main = (on) => { const p = P(); if (!p) return; p.main = !!on; if (on && state.goalProgram?.main) state.goalProgram.main = false; save(); cue('select'); };
+
+// ── SETTINGS ─────────────────────────────────────────────────────────────────
+window.p5Settings = (part = '') => {
+  const p = P(); if (!p) return;
+  sheet({ id: 'p5-set', title: 'Project 500 settings', width: 600, body: `<div class="snd-row"><div><div class="snd-name">Leads Today</div><div class="snd-note">Its sessions are what Today, Train and Schedule show.</div></div><button class="switch" role="switch" aria-checked="${leads()}" aria-label="Leads Today" onclick="p5Main(this.getAttribute('aria-checked') !== 'true');this.setAttribute('aria-checked', this.getAttribute('aria-checked') !== 'true')"><i></i></button></div>${setupHTML(false)}`,
+    foot: '<button class="btn btn-fire btn-lg w100" onclick="p5SaveSetup(0)">Save</button>', onClose: () => rerender() });
+  const el = part && document.getElementById(part); if (el) { el.open = true; el.scrollIntoView({ block: 'start' }); }
+};
 
 window.p5TargetsFromTable = () => {
   const { table } = activeTable(); if (!table) return;
@@ -901,35 +598,8 @@ window.p5TargetsFromTable = () => {
   fill('p5u-t-mdl', E.table100(table, 'mdl'), (x) => toDisplayWeight(x));
   fill('p5u-t-hrp', E.table100(table, 'hrp'), (x) => x);
   for (const id of ['sdc', 'plk', 'tmr']) fill(`p5u-t-${id}`, E.table100(table, id), E.fmtTime);
-  toast('Filled from the table — save to keep them', { type: 'green' });
+  toast('Filled in. Save to keep them', { type: 'green' });
 };
-
-// ── SERVICE RECORD (the gamified spine of Project 500) ───────────────────────
-function serviceHTML(p, R, rv) {
-  const wk = rv ? R.weeks.find((w) => w.week === rv.week) : null;
-  const need = rv ? Math.min(rv.scheduled, Math.max(4, rv.scheduled - 1)) : 0;
-  const done = rv ? rv.completed : 0;
-  const c = 2 * Math.PI * 22;
-  return `
-<div class="card p5-svc">
-  <button class="p5-svc-id" onclick="p5Tab('overview');document.getElementById('p5-ladder')?.scrollIntoView({behavior:'smooth',block:'center'})" aria-label="Service grade ${esc(R.name)}">
-    <span class="p5-svc-ins">${insigniaSVG(R, { size: 64 })}</span>
-    <span class="p5-svc-who"><span class="label">Service grade · ${R.points} pts</span><b>${esc(R.name)}</b>
-      <span class="gm-bar gm-bar-sm"><i style="width:${(R.pct * 100).toFixed(1)}%"></i></span>
-      <span class="muted fs11">${R.next ? `${R.next.min - R.points} pts to ${esc(R.next.name)}` : 'Top grade reached'}</span></span>
-  </button>
-  <div class="p5-svc-mission">
-    <span class="p5-mring"><svg viewBox="0 0 52 52" width="52" height="52" aria-hidden="true"><circle cx="26" cy="26" r="22" class="gm-ring-track" stroke-width="5"/><circle cx="26" cy="26" r="22" class="gm-ring-fill ${wk?.met ? 'is-met' : ''}" stroke-width="5" stroke-dasharray="${c.toFixed(1)}" stroke-dashoffset="${(c * (1 - Math.min(1, need ? done / need : 0))).toFixed(1)}" style="--c:${c.toFixed(1)}" transform="rotate(-90 26 26)"/></svg><b class="mono">${done}/${need || '—'}</b></span>
-    <span><span class="label">Weekly mission</span><b>${wk?.met ? 'Complete ✓' : rv ? `${Math.max(0, need - done)} session${need - done === 1 ? '' : 's'} to go` : 'Starts week 1'}</b>
-      <span class="muted fs11">${R.streak > 1 ? `🔥 ${R.streak} in a row · ` : ''}+75 XP · ${R.missions} complete</span></span>
-  </div>
-  <div class="p5-svc-points muted fs11">Objective 4 · mission 2 · full AFT 3 · event check 1</div>
-</div>`;
-}
-function ladderHTML(R) {
-  return `<div class="card p5-ladder" id="p5-ladder" role="list">${E.GRADES.map((g, i) => `<div class="p5-rung ${i < R.index ? 'is-done' : i === R.index ? 'is-here' : ''}" role="listitem" aria-label="${esc(g.name)}, ${g.min} points">
-    <span class="p5-rung-ins">${insigniaSVG({ ...g, index: i }, { size: i === R.index ? 46 : 34 })}</span><span class="p5-rung-name">${esc(g.abbr)}</span><span class="mono fs10 muted">${g.min}</span></div>`).join('<span class="p5-rung-link" aria-hidden="true"></span>')}</div>`;
-}
 
 // ── SETUP / BASELINE ─────────────────────────────────────────────────────────
 function setupHTML(first) {
@@ -949,7 +619,7 @@ function setupHTML(first) {
   const has = (n) => (n ? `${n} filled in` : 'Optional');
   const part = (id, title, n, note, inner) => `<details class="p5-part" id="${id}"><summary><span>${title}</span><em>${has(n)}</em>${icon('chevron-right')}</summary>${note ? `<p class="dim fs14">${note}</p>` : ''}${inner}</details>`;
   return `
-<div class="card p5-setup">
+<div class="${first ? 'card ' : ''}p5-setup">
   ${first ? '<h2>Set it up</h2>' : ''}
   <div class="p5-fields">
     <label>Starts on<input type="date" id="p5u-start" class="p5-in" value="${p.startDate}"></label>
@@ -984,7 +654,7 @@ function setupHTML(first) {
     <label>Resting heart rate${numIn('p5u-rhr', b.rhr, 'min="25" max="150"')}</label>
     <label>Highest heart rate, if you know it${numIn('p5u-mhr', b.maxHr, 'min="100" max="230"')}</label>
   </div>`)}
-  <div class="p5-btns"><button class="btn btn-fire btn-lg w100" onclick="p5SaveSetup(${first ? 1 : 0})">${first ? 'Start Project 500' : 'Save changes'}</button></div>
+  ${first ? '<div class="p5-btns"><button class="btn btn-fire btn-lg w100" onclick="p5SaveSetup(1)">Start Project 500</button></div>' : ''}
   ${!first ? `<div class="p5-more"><button class="sec-link" onclick="p5SetDlWork()">Set the deadlift weight</button><button class="sec-link is-danger" onclick="p5Reset()">Remove Project 500</button></div>` : ''}
 </div>`;
 }
@@ -1007,7 +677,7 @@ window.p5SaveSetup = (first) => {
     ttmr: time('p5u-t-tmr', 300, 7200), cft: time('p5u-cft', 300, 3600),
   };
   const ids = { tmdl: 'p5u-t-mdl', thrp: 'p5u-t-hrp', tsdc: 'p5u-t-sdc', tplk: 'p5u-t-plk', ttmr: 'p5u-t-tmr', cft: 'p5u-cft', weight: 'p5u-weight', height: 'p5u-height', waist: 'p5u-waist', rhr: 'p5u-rhr', maxHr: 'p5u-mhr', dl3: 'p5u-dl3', hrp: 'p5u-hrp', plk: 'p5u-plk', tmr: 'p5u-tmr', sdc: 'p5u-sdc' };
-  for (const [k, x] of Object.entries(f)) if (Number.isNaN(x)) return bad(ids[k], 'That value is out of range — check it or leave it blank.');
+  for (const [k, x] of Object.entries(f)) if (Number.isNaN(x)) return bad(ids[k], 'That does not look right. Check it, or leave it empty.');
   const weightLb = f.weight != null ? Math.round(toStoredWeight(f.weight) * 10) / 10 : null;
   const dl3Lb = f.dl3 != null ? Math.round(toStoredWeight(f.dl3) * 10) / 10 : null;
   p.startDate = start;
@@ -1031,7 +701,7 @@ window.p5SaveSetup = (first) => {
   p.lifts.trap_dl = p.lifts.trap_dl || { work: null, hist: [] };
   if (!p.lifts.trap_dl.work && b.dl3) {
     p.lifts.trap_dl.work = E.deadliftStart(b);
-    p.lifts.trap_dl.hist.push({ date: today(), from: null, to: p.lifts.trap_dl.work, change: 0, reason: `Start: ~88% of your safe 3-rep weight (${b.dl3} lb), 2–3 reps in reserve.` });
+    p.lifts.trap_dl.hist.push({ date: today(), from: null, to: p.lifts.trap_dl.work, change: 0, reason: 'A little under what you can lift three times, to start with.' });
   }
   // Body data goes where the rest of the app reads it — once, and only what
   // was actually entered (and changed).
@@ -1044,11 +714,11 @@ window.p5SaveSetup = (first) => {
     if (id) addMetricEntry(id, f.rhr, new Date().toISOString());
   }
   if (b.height && state.profile && !(state.profile.height > 0)) state.profile.height = b.height;
-  if (first) p.status = 'active';
+  if (first) { p.status = 'active'; p.main = true; if (state.goalProgram?.main) state.goalProgram.main = false; }
   state.p500 = p;
   save(); cue(first ? 'start' : 'select');
-  toast(first ? `Project 500 is set — day 1 is ${fmtDate(start)}` : 'Saved', { type: 'green' });
-  if (first) _tab = 'overview';
+  if (first) _day = null; else window.closeSheet('p5-set');
+  toast(first ? `Ready. It starts ${dayWord(start)}.` : 'Saved', { type: 'green' });
   rerender();
 };
 window.p5SetDlWork = () => {
@@ -1066,23 +736,7 @@ window.p5DlSave = () => {
   save(); window.closeSheet('p5-dl'); toast(`Working weight ${formatWeight(lb)}`, { type: 'green' }); rerender();
 };
 window.p5Reset = async () => {
-  if (!await sure('Remove Project 500? Its schedule, tests and check-ins are deleted. Your logged workouts, runs and activities stay.', 'Remove')) return;
-  state.p500 = null; _tab = 'overview'; save(); rerender();
+  if (!await sure('Remove Project 500? Its weeks and test results go. Your workouts and runs stay.', 'Remove')) return;
+  const was = state.p500; state.p500 = null; _day = null; save(); window.closeSheet('p5-set'); rerender();
+  toast('Project 500 removed', { action: { label: 'Undo', fn: () => { state.p500 = was; save(); rerender(); } } });
 };
-
-// ── DASHBOARD CARD (Today page) ──────────────────────────────────────────────
-export function p500DashCardHTML() {
-  const p = P();
-  if (!p || p.status === 'setup') return '';
-  const t = today();
-  const st = E.dayStatus(p, t, t);
-  const pl = st.plan;
-  if (!pl || pl.kind === 'done') return '';
-  const wi = E.weekInfo(p, t) || {};
-  const label = pl.kind === 'pre' ? `Starts ${fmtDate(p.startDate)}` : pl.kind === 'paused' ? 'Paused' : `W${pl.week} · ${pl.name}`;
-  return `<button class="card p5-dash" onclick="navigate('project500')">
-    <span class="p5-dash-ic" aria-hidden="true">${insigniaSVG(E.serviceRecord(p, t), { size: 34 })}</span>
-    <span class="p5-dash-body"><span class="label">Project 500${wi.week ? ` · Phase ${wi.phase}` : ''}</span><b>${esc(label)}</b>
-      <span class="muted fs11">${pl.kind === 'plan' ? `${STATUS_LABEL[st.status] || ''} · ${esc(pl.dur)} · ` : ''}${esc(E.serviceRecord(p, t).abbr)} · ${E.objectivesMet(p)}/20 objectives</span></span>
-    <span class="p5-dash-go" aria-hidden="true">›</span></button>`;
-}

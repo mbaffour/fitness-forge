@@ -459,30 +459,30 @@ function _p500Cards(now, was, today) {
   const R = serviceRecord(state.p500, today);
   if (now.grade > (Number(was.grade) || 0)) {
     out.push({ big: true, kind: 'promo', icon: '🎖', art: insigniaSVG(R, { size: 44 }), sound: 'rankUp', go: 'project500',
-      title: `Promoted — ${R.name}`, sub: `Project 500 service grade · ${R.points} pts${R.next ? ` · ${R.next.min - R.points} to ${R.next.name}` : ' · the top grade'}` });
+      title: R.name, sub: `Your new grade in Project 500${R.next ? `. ${R.next.min - R.points} points to ${R.next.name}` : ', the highest there is'}` });
   }
   if (now.phases > (Number(was.phases) || 0)) {
     out.push({ big: true, icon: '🏅', art: medalSVG({ tier: 4, icon: '🎖' }, { size: 34 }), sound: 'badge4', go: 'project500',
-      title: `Phase ${now.phases} objectives cleared`, sub: 'All five events have met this phase’s milestone.' });
+      title: `Phase ${now.phases}, all five goals met`, sub: '' });
   } else if (now.obj > (Number(was.obj) || 0)) {
     const n = now.obj - (Number(was.obj) || 0);
-    out.push({ icon: '★', sound: 'quest', xp: 50 * n, go: 'project500', title: `Objective${n > 1 ? 's' : ''} secured · ${now.obj}/20`, sub: `+${50 * n} XP` });
+    out.push({ icon: '★', sound: 'quest', xp: 50 * n, go: 'project500', title: n > 1 ? `${n} goals met` : 'Goal met', sub: `${now.obj} of 20 in Project 500` });
   }
   if (now.missions > (Number(was.missions) || 0)) {
-    out.push({ icon: '🎯', sound: 'weekly', xp: 75, go: 'project500', title: 'Weekly mission complete · +75 XP',
-      sub: R.streak > 1 ? `${R.streak} missions in a row` : 'Every scheduled session but one — that is the standard.' });
+    out.push({ icon: '🎯', sound: 'weekly', xp: 75, go: 'project500', title: 'The week counts',
+      sub: R.streak > 1 ? `${R.streak} weeks of Project 500 in a row` : 'Enough of this week’s sessions are done' });
   }
   for (const [id, t] of Object.entries(now.tiers || {})) {
     if (t > (Number(was.tiers?.[id]) || 0)) out.push({ icon: _EV_ICON[id], art: medalSVG({ tier: t, icon: _EV_ICON[id] }, { size: 34 }), sound: `badge${t}`, go: 'project500',
-      title: `${_evName(id)} — ${TIER_NAMES[t]} tier`, sub: t >= 4 ? 'Target reached.' : `${Math.round((t / 4) * 100)}% of the way from where you started to your target.` });
+      title: `${_evName(id)}, ${t >= 4 ? 'goal reached' : ['', 'a quarter of the way', 'halfway there', 'three quarters there'][t]}`, sub: t >= 4 ? 'The one you set for week 52' : 'From where you started to your goal' });
   }
   for (const [id, raw] of Object.entries(now.best || {})) {
     const prev = Number(was.best?.[id]);
     const better = id === 'sdc' || id === 'tmr' ? raw < prev : raw > prev;
     if (prev > 0 && better && !(now.tiers?.[id] > (Number(was.tiers?.[id]) || 0))) {
       const d = Math.abs(raw - prev);
-      out.push({ icon: _EV_ICON[id], sound: 'pr', go: 'project500', title: `New best — ${_evName(id)} ${_evVal(id, raw)}`,
-        sub: `${id === 'sdc' || id === 'tmr' ? '−' : '+'}${id === 'mdl' ? formatWeight(d) : id === 'hrp' ? `${d} reps` : _evVal(id, d)} on your previous best` });
+      out.push({ icon: _EV_ICON[id], sound: 'pr', go: 'project500', title: `${_evName(id)}, a new best: ${_evVal(id, raw)}`,
+        sub: `${id === 'mdl' ? formatWeight(d) : id === 'hrp' ? `${d} reps` : _evVal(id, d)} ${id === 'sdc' || id === 'tmr' ? 'faster' : 'more'} than before` });
     }
   }
   // Several things at once (a test that meets two objectives, tiers up an
@@ -494,7 +494,7 @@ function _p500Cards(now, was, today) {
     const order = ['rankUp', 'badge4', 'badge3', 'weekly', 'badge2', 'pr', 'badge1', 'quest'];
     const sound = order.find((x) => out.some((c) => c.sound === x)) || lead.sound;
     const xp = out.reduce((a, c) => a + (c.xp || 0), 0);
-    return [{ ...lead, big: true, sound, xp, sub: [lead.sub, ...rest.map((c) => c.title)].filter(Boolean).join(' · ') }];
+    return [{ ...lead, big: true, sound, xp, sub: [lead.sub, ...rest.map((c) => c.title)].filter(Boolean).join('. ') }];
   }
   return out;
 }

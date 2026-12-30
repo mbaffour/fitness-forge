@@ -5,7 +5,7 @@
 //   page behind it is for, and where the person stands with it.
 // ═══════════════════════════════════════════
 
-import { state } from '../store.js';
+import { state, localDateStr } from '../store.js';
 import { EXERCISES } from '../data/exercises.js';
 import { getProgram } from '../data/programs.js';
 import { coachGoal } from '../data/coach-goals.js';
@@ -15,6 +15,7 @@ import { gymName } from './equipment.js';
 import { muscleFigure } from './analytics.js';
 import { exThumbHTML } from './modal.js';
 import { icon, pageHeader } from './ui.js';
+import { weekInfo } from '../engine/project500.js';
 
 const photo = (id) => exThumbHTML({ ...EXERCISES[id], id });
 const mark = (inner, cls = '') => `<span class="ex-thumb tr-mark ${cls}" aria-hidden="true">${inner}</span>`;
@@ -22,6 +23,7 @@ const row = (pic, name, sub, call) => `<button class="ex-row" onclick="${call}">
 const to = (id) => `navigate('${id}')`;
 const card = (title, rows) => `<section class="tr-sec"><h2 class="sec-head">${title}</h2><div class="card list-card">${rows.join('')}</div></section>`;
 
+const p5Words = () => { const w = weekInfo(state.p500, localDateStr()); return state.p500.status === 'paused' ? 'Paused' : w?.week ? `Week ${w.week} of 52` : w?.done ? 'All 52 weeks are done' : w?.pre ? 'Starts soon' : 'Running now'; };
 export function renderTrain() {
   const gp = state.goalProgram, prog = gp && getProgram(gp.id), goal = state.coach && gp?.id === state.coach.planId ? coachGoal(state.coach.goal) : null;
   const own = (state.myPlans || []).length, p5 = state.p500?.status === 'active' || state.p500?.status === 'paused', place = gymName();
@@ -47,7 +49,7 @@ export function renderTrain() {
     row(mark(icon('target')), 'Coach', goal ? `Working on: ${goal.name}` : 'Pick a muscle, a look or an ability', to('coach')),
     row(mark(icon('map')), 'Programs', prog && !goal ? `On ${prog.name}` : 'Ready-made plans and challenges', to('programs')),
     row(mark(icon('clipboard-list')), 'My plans', own ? `${own} of your own` : 'Build your own, or paste one', to('myplans')),
-    row(mark(icon('medal')), 'Project 500', p5 ? 'Running now' : 'A year towards the Army Fitness Test', to('project500')),
+    row(mark(icon('medal')), 'Project 500', p5 ? p5Words() : 'A year towards the Army Fitness Test', to('project500')),
   ])}
   ${card('Look up and time', [
     row(photo('bench_bb'), 'Exercise Library', `${Object.keys(EXERCISES).length.toLocaleString('en-US')} exercises, with how to do each`, to('library')),

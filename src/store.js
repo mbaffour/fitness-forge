@@ -8,13 +8,13 @@ import { EXERCISES, upsertExercise, removeExercise, EQUIP_ITEMS, goalsOf, setExe
 import { cleanHurts, hurtTest } from './engine/hurts.js';
 import { calcMacros, calcBMR, calcTDEE, whyNoDeficit } from './engine/bmr.js';
 import { learnBurn, stepBurn, useBurn, cleanBurn, BURN } from './engine/energy.js';
-import { sanitizeP500 } from './engine/project500.js';
+import { sanitizeP500, syncLog } from './engine/project500.js';
 import { setOwnPlans } from './data/programs.js';
 import { startWeek, phaseOfWeek, firstWeekOf, mondayOf, advance, arrange, moveWorkouts, cleanWhen, offOn } from './engine/week-plan.js';
 import { setLoadUnit, setEased, estimateOneRepMax } from './engine/overload.js';
 import { recordFrom, recordsIn, liftLog } from './engine/lifts.js';
 import { newLifts } from './engine/csv-workouts.js';
-import { cleanGear, gearFor, kindOf } from './engine/past.js';
+import { cleanGear, gearFor, kindOf, pastList } from './engine/past.js';
 import { cleanCoach } from './engine/coach.js';
 import { cleanPlay, cleanPlayed } from './engine/games.js';
 import { TRAILS } from './data/trails.js';
@@ -168,7 +168,15 @@ export const state = (() => {
 // lets the shell warn the user without store.js having to import any UI.
 let _lastSaveOk = true;
 
+// Project 500 counts runs, swims and matches by itself, and waits while someone
+// is away: done here, so it holds however they were logged, changed or deleted.
+function _p500() {
+  const p = state.p500; if (!p || !['active', 'paused'].includes(p.status)) return;
+  p.away = (state.when?.off || []).filter((o) => !o.items).map((o) => ({ from: o.from, to: o.to }));
+  syncLog(p, pastList(state).slice(0, 80).map((x) => ({ log: x.log, id: x.id, kind: x.kind, key: x.key, sec: x.sec, distM: x.distM, hard: x.entry.intensity, day: localDateStr(new Date(x.t)) })), localDateStr());
+}
 export function save() {
+  try { _p500(); } catch (e) { console.error('Project 500:', e); }   // it must never stop a save
   setLoadUnit(state.settings?.weightUnit);
   try {
     localStorage.setItem(KEY, JSON.stringify(state));
