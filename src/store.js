@@ -175,7 +175,16 @@ function _p500() {
   p.away = (state.when?.off || []).filter((o) => !o.items).map((o) => ({ from: o.from, to: o.to }));
   syncLog(p, pastList(state).slice(0, 80).map((x) => ({ log: x.log, id: x.id, kind: x.kind, key: x.key, sec: x.sec, distM: x.distM, hard: x.entry.intensity, day: localDateStr(new Date(x.t)) })), localDateStr());
 }
+// The weekly goal as it was: raising it must not judge the weeks behind it.
+// Kept as [{ from: a Monday, g }], the first one for everything before.
+function _weekGoals() {
+  const g = Math.max(1, Math.min(7, Math.round(Number(state.settings?.weeklyGoal) || Number(state.profile?.daysPerWeek) || 3))), d = new Date(); d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+  const monday = localDateStr(d), was = Array.isArray(state.gamify?.goals) ? state.gamify.goals.filter((x) => x && typeof x.from === 'string' && x.g >= 1 && x.g <= 7) : [], l = was.filter((x) => x.from !== monday);
+  if (l.at(-1)?.g !== g) l.push({ from: l.length ? monday : '2000-01-03', g });
+  if (l.length !== was.length || l.some((x, i) => x.g !== was[i].g || x.from !== was[i].from)) state.gamify = { ...(state.gamify || {}), goals: l.slice(-100) };
+}
 export function save() {
+  try { _weekGoals(); } catch (e) { console.error('Weekly goal:', e); }
   try { _p500(); } catch (e) { console.error('Project 500:', e); }   // it must never stop a save
   setLoadUnit(state.settings?.weightUnit);
   try {

@@ -33,7 +33,6 @@ import { estimateOneRepMax } from './overload.js';
 import { CHALLENGES } from '../data/programs.js';
 import { objectivesMet, objectiveDates, missionWeeks } from './project500.js';
 
-const DAY = 864e5;
 
 // ── LEVELS & RANKS ───────────────────────────────────────────────────────────
 // Total XP to reach level L is 75·(L−1)². Measured on a seeded history, a
@@ -125,50 +124,56 @@ const QUESTS = {
   sleep:   { slot: 'log',   icon: '🌙', label: 'Log last night’s sleep',   hint: 'Sleep page',                                  xp: 10, test: (d) => d.sleep },
   food2:   { slot: 'log',   icon: '🥗', label: 'Log two meals or snacks',  hint: 'Nutrition page',                              xp: 15, test: (d) => d.food >= 2, prog: (d) => [Math.min(2, d.food), 2] },
   water:   { slot: 'log',   icon: '💧', label: 'Drink 6 glasses of water', hint: 'Tap the glasses on Nutrition',               xp: 10, test: (d) => d.water >= 6, prog: (d) => [Math.min(6, d.water), 6] },
-  metric:  { slot: 'log',   icon: '📈', label: 'Log any metric',           hint: 'Weight, measurements or a custom metric',    xp: 10, test: (d) => d.checkin || d.metrics > 0 },
+  metric:  { slot: 'log',   icon: '📈', label: 'Log a measurement',           hint: 'Weight, measurements or a custom metric',    xp: 10, test: (d) => d.checkin || d.metrics > 0 },
   pr:      { slot: 'bonus', icon: '🏆', label: 'Set a personal record',    hint: 'Beat your best on any lift',                  xp: 40, test: (d) => d.prs > 0 },
   move45:  { slot: 'bonus', icon: '🔥', label: 'Move for 45 minutes',      hint: 'Add it up across the day',                    xp: 30, test: (d) => d.moveMin >= 45, prog: (d) => [Math.min(45, Math.round(d.moveMin)), 45] },
   protein: { slot: 'bonus', icon: '🍗', label: 'Hit your protein target',  hint: 'Nutrition page',                              xp: 25, test: (d) => d.protein },
-  trifecta:{ slot: 'bonus', icon: '🎯', label: 'Train, eat and sleep log', hint: 'A workout, food and sleep all logged',       xp: 35, test: (d) => (d.strength + d.cardio + d.hiit + d.activity + d.mobility > 0) && d.food > 0 && d.sleep, prog: (d) => [((d.strength + d.cardio + d.hiit + d.activity + d.mobility > 0) ? 1 : 0) + (d.food > 0 ? 1 : 0) + (d.sleep ? 1 : 0), 3] },
+  trifecta:{ slot: 'bonus', icon: '🎯', label: 'Log training, food and sleep', hint: 'A workout, food and sleep all logged',       xp: 35, test: (d) => (d.strength + d.cardio + d.hiit + d.activity + d.mobility > 0) && d.food > 0 && d.sleep, prog: (d) => [((d.strength + d.cardio + d.hiit + d.activity + d.mobility > 0) ? 1 : 0) + (d.food > 0 ? 1 : 0) + (d.sleep ? 1 : 0), 3] },
 };
+// From here on the three are picked from what a person does: nobody who never
+// weighs in is asked to every third day, and a day after training is not asked
+// for twelve sets. Days before keep the goals they had, so no one's level moves.
+export const FITTED_FROM = '2026-12-31';
 const SLOT_IDS = (slot) => Object.keys(QUESTS).filter((k) => QUESTS[k].slot === slot);
-export function questsFor(dayKey) {
-  return ['move', 'log', 'bonus'].map((slot) => {
-    const ids = SLOT_IDS(slot);
-    return ids[hash(`${dayKey}:${slot}`) % ids.length];
-  });
+const pick = (slot, day, ids) => ids[hash(`${day}:${slot}`) % ids.length];
+export function questsFor(day, days = new Map()) {
+  if (day < FITTED_FROM) return ['move', 'log', 'bonus'].map((slot) => pick(slot, day, SLOT_IDS(slot)));
+  const n = { food: 0, water: 0, sleep: 0, body: 0, metric: 0, stretch: 0, lift: 0, any: 0 };
+  for (let i = 2; i <= 29; i++) {
+    const d = days.get(addDays(day, -i)); if (!d) continue; if (isLit(d)) n.any++;
+    if (d.food) n.food++; if (d.water) n.water++; if (d.sleep) n.sleep++; if (d.checkin) n.body++; if (d.metrics) n.metric++; if (d.mobility) n.stretch++; if (d.strength) n.lift++;
+  }
+  const fresh = n.any < 5, rest = isTraining(days.get(addDays(day, -1))), eats = n.food >= 6, sleeps = n.sleep >= 6;
+  const move = rest ? ['move20', 'stretch'] : ['train', 'move20', ...(n.lift >= 3 ? ['sets12'] : []), ...(n.stretch ? ['stretch'] : [])];
+  const log = fresh ? ['sleep', 'food2', 'checkin'] : [...(sleeps ? ['sleep'] : []), ...(eats ? ['food2'] : []), ...(n.water >= 6 ? ['water'] : []), ...(n.body >= 2 ? ['checkin'] : []), ...(n.metric >= 4 ? ['metric'] : [])];
+  const bonus = [...(rest ? [] : ['move45']), ...(eats ? ['protein'] : []), ...(eats && sleeps ? ['trifecta'] : [])];
+  return [['move', move], ['log', log], ['bonus', fresh ? [] : bonus]].filter(([, l]) => l.length).map(([s, l]) => pick(s, day, l));
 }
 
 // ── BADGES ───────────────────────────────────────────────────────────────────
 // Tiered tracks: bronze → silver → gold → platinum. Each tier is a real
 // milestone, not a participation sticker.
 export const TIERS = ['Bronze', 'Silver', 'Gold', 'Platinum'];
-const TONNAGE = [[4000, 'a car'], [13000, 'an elephant'], [50000, 'a loaded semi-truck'], [300000, 'a blue whale'],
-                 [1000000, 'a jumbo jet, twice'], [5000000, 'a space shuttle stack']];
+// unit: [one, many]
 const BADGES = [
-  { id: 'sessions', icon: '🏋️', name: 'Iron Habit',     unit: 'workouts',       th: [10, 50, 150, 500],       desc: 'Workouts logged — lifting, cardio, HIIT and stretch sessions' },
-  { id: 'tonnage',  icon: '🏗️', name: 'Tonnage',        unit: 'lbs lifted',     th: [50000, 250000, 1000000, 5000000], desc: 'Lifetime working-set volume', weight: true },
-  { id: 'prs',      icon: '🏆', name: 'Record Breaker', unit: 'PRs',            th: [5, 25, 75, 200],         desc: 'Personal records set' },
-  { id: 'daily',    icon: '🔥', name: 'Eternal Flame',  unit: 'day streak',     th: [7, 30, 100, 365],        desc: 'Longest daily streak' },
-  { id: 'weekly',   icon: '🗓️', name: 'Clockwork',      unit: 'weeks in a row', th: [4, 12, 26, 52],          desc: 'Longest run of weeks hitting your weekly goal' },
-  { id: 'stretch',  icon: '🧘', name: 'Supple Steel',   unit: 'stretch sessions', th: [5, 25, 75, 200],       desc: 'Stretch and mobility sessions' },
-  { id: 'engine',   icon: '🫀', name: 'Engine Room',    unit: 'active minutes', th: [300, 1500, 5000, 15000], desc: 'Minutes of cardio, HIIT and activity' },
-  { id: 'coverage', icon: '🗺️', name: 'Full Spectrum',  unit: 'regions in a week', th: [8, 12, 14, 16],       desc: 'Most muscle regions trained in a single week (of 16)' },
-  { id: 'quests',   icon: '📜', name: 'Questsmith',     unit: 'quests',         th: [10, 50, 200, 750],       desc: 'Daily quests completed' },
-  { id: 'measured', icon: '📏', name: 'Measured',       unit: 'check-in days',  th: [5, 30, 100, 365],        desc: 'Days with a weigh-in or metric logged' },
-  { id: 'fueled',   icon: '🥗', name: 'Well Fueled',    unit: 'days',           th: [7, 30, 100, 365],        desc: 'Days with nutrition logged' },
-  { id: 'rested',   icon: '🌙', name: 'Well Rested',    unit: 'nights',         th: [7, 30, 100, 365],        desc: 'Nights of sleep logged' },
-  { id: 'early',    icon: '🌅', name: 'Early Bird',     unit: 'dawn workouts',  th: [1, 10, 30, 100],         desc: 'Workouts started before 7am' },
-  { id: 'owl',      icon: '🦉', name: 'Night Shift',    unit: 'late workouts',  th: [1, 10, 30, 100],         desc: 'Workouts started after 9pm' },
-  { id: 'p500',     icon: '🎖️', name: 'Project 500',    unit: 'objectives',     th: [5, 10, 15, 20],          desc: 'Project 500 phase objectives met — five per phase, by real results' },
-  { id: 'missions', icon: '🎯', name: 'Mission Ready',  unit: 'weekly missions', th: [4, 12, 26, 48],         desc: 'Project 500 weeks with every scheduled session but one done' },
+  { id: 'sessions', icon: '🏋️', name: 'Iron Habit',     unit: ['workout', 'workouts'],                 th: [10, 50, 150, 500],       desc: 'Workouts done: lifting, cardio, HIIT and stretching' },
+  { id: 'tonnage',  icon: '🏗️', name: 'Tonnage',        unit: ['lb', 'lbs'],                           th: [50000, 250000, 1000000, 5000000], desc: 'Everything lifted, added up, without warm-ups', weight: true },
+  { id: 'prs',      icon: '🏆', name: 'Record Breaker', unit: ['record', 'records'],                   th: [5, 25, 75, 200],         desc: 'Personal records' },
+  { id: 'daily',    icon: '🔥', name: 'Eternal Flame',  unit: ['day in a row', 'days in a row'],       th: [7, 30, 100, 365],        desc: 'Days in a row with anything logged' },
+  { id: 'weekly',   icon: '🗓️', name: 'Clockwork',      unit: ['week in a row', 'weeks in a row'],     th: [4, 12, 26, 52],          desc: 'Weeks in a row that met your weekly goal' },
+  { id: 'stretch',  icon: '🧘', name: 'Supple Steel',   unit: ['stretch session', 'stretch sessions'], th: [5, 25, 75, 200],         desc: 'Stretch and mobility sessions' },
+  { id: 'engine',   icon: '🫀', name: 'Engine Room',    unit: ['minute', 'minutes'],                   th: [300, 1500, 5000, 15000], desc: 'Minutes of cardio, HIIT and sport' },
+  { id: 'coverage', icon: '🗺️', name: 'Full Spectrum',  unit: ['muscle in a week', 'muscles in a week'], th: [8, 12, 14, 16],        desc: 'Most muscles trained in one week, of 16' },
+  { id: 'quests',   icon: '📜', name: 'Goal Getter',    unit: ['daily goal', 'daily goals'],           th: [10, 50, 200, 750],       desc: 'Daily goals met' },
+  { id: 'measured', icon: '📏', name: 'Measured',       unit: ['check-in', 'check-ins'],               th: [5, 30, 100, 365],        desc: 'Days with a weigh-in or a measurement' },
+  { id: 'fueled',   icon: '🥗', name: 'Well Fueled',    unit: ['day', 'days'],                         th: [7, 30, 100, 365],        desc: 'Days with food logged' },
+  { id: 'rested',   icon: '🌙', name: 'Well Rested',    unit: ['night', 'nights'],                     th: [7, 30, 100, 365],        desc: 'Nights of sleep logged' },
+  { id: 'early',    icon: '🌅', name: 'Early Bird',     unit: ['early workout', 'early workouts'],     th: [1, 10, 30, 100],         desc: 'Workouts started before 7 in the morning' },
+  { id: 'owl',      icon: '🦉', name: 'Night Shift',    unit: ['late workout', 'late workouts'],       th: [1, 10, 30, 100],         desc: 'Workouts started after 9 at night' },
+  { id: 'p500',     icon: '🎖️', name: 'Project 500',    unit: ['goal', 'goals'],                       th: [5, 10, 15, 20],          desc: 'Goals met in Project 500, five in each phase' },
+  { id: 'missions', icon: '🎯', name: 'Mission Ready',  unit: ['week', 'weeks'],                       th: [4, 12, 26, 48],          desc: 'Weeks of Project 500 with every session but one done' },
 ];
 export const BADGE_DEFS = BADGES;
-export function tonnageEquivalent(lbs) {
-  let best = null;
-  for (const [w, what] of TONNAGE) if (lbs >= w) best = { w, what, times: Math.floor(lbs / w) };
-  return best;
-}
 
 // ── TITLES ───────────────────────────────────────────────────────────────────
 // Cosmetic, earned, and chosen: every rank reached, and silver / gold /
@@ -183,7 +188,7 @@ const BADGE_TITLES = {
   stretch:  ['Supple', 'Elastic', 'Rubber Steel'],
   engine:   ['Engine', 'Diesel', 'Perpetual Motion'],
   coverage: ['Well-Rounded', 'Full Spectrum', 'Complete Athlete'],
-  quests:   ['Questing', 'Questsmith', 'Quest Master'],
+  quests:   ['On It', 'Goal Getter', 'Never Idle'],
   measured: ['Measured', 'Data-Driven', 'Self-Scientist'],
   fueled:   ['Well Fed', 'Fuel Master', 'Kitchen Smith'],
   rested:   ['Well Rested', 'Sleep Smith', 'Dream Forged'],
@@ -205,7 +210,7 @@ function titlesList(rankIndex, badges) {
   for (const b of badges) {
     (BADGE_TITLES[b.id] || []).forEach((name, k) => {
       const tier = k + 2;
-      out.push({ id: `badge:${b.id}:${tier}`, name, unlocked: b.tier >= tier, req: `${TIERS[tier - 1]} ${b.name} · ${n0(b.th[tier - 1])} ${b.unit}`, icon: b.icon });
+      out.push({ id: `badge:${b.id}:${tier}`, name, unlocked: b.tier >= tier, req: `${TIERS[tier - 1]} ${b.name}, ${n0(b.th[tier - 1])} ${b.unit[1]}`, icon: b.icon });
     });
   }
   // A daily challenge finished, all its days, is worth the title it promised.
@@ -216,8 +221,7 @@ function titlesList(rankIndex, badges) {
 const n0 = (v) => Math.round(v).toLocaleString();
 
 // ── FLAME ────────────────────────────────────────────────────────────────────
-// The daily fire changes as it grows — something to look forward to between
-// milestones, and something to protect once you have it.
+// The flame changes colour as the days add up.
 export const FLAME_TIERS = [
   { min: 0,   id: 'kindled', name: 'Kindled' },
   { min: 7,   id: 'roaring', name: 'Roaring' },
@@ -365,7 +369,7 @@ function dayXP(d) {
 // never breaks the streak — it is not over yet.
 function dailyStreak(days, today) {
   const active = [...days.keys()].filter((k) => isLit(days.get(k))).sort();
-  const out = { current: 0, longest: 0, bank: 0, frozen: new Set(), milestones: [], todayDone: !!isLit(days.get(today)), start: null };
+  const out = { current: 0, longest: 0, bank: 0, frozen: new Set(), milestones: [], at: {}, todayDone: !!isLit(days.get(today)), start: null };
   if (!active.length) return out;
   let streak = 0, since = 0, bank = 0, start = null;
   for (let k = active[0]; k <= today; k = addDays(k, 1)) {
@@ -373,7 +377,10 @@ function dailyStreak(days, today) {
       if (streak === 0) start = k;
       streak++; since++;
       if (since === 7) { bank = Math.min(2, bank + 1); since = 0; }
-      for (const [n, xp] of STREAK_MILESTONES) if (streak === n) out.milestones.push({ n, xp, day: k });
+      // Three days in a row is news once, not every week of the year.
+      const first = streak > out.longest;
+      for (const [n, xp] of STREAK_MILESTONES) if (streak === n && (first || n >= 30 || k < FITTED_FROM)) out.milestones.push({ n, xp, day: k, first });
+      if (first) out.at[streak] = k;
       out.longest = Math.max(out.longest, streak);
     } else if (k === today || isResting(state.when, k)) {   // time away they said beforehand: it waits
       // pending
@@ -385,23 +392,26 @@ function dailyStreak(days, today) {
 }
 
 // Weekly training streak: consecutive Monday-to-Sunday weeks with at least
-// `goal` training days. The week in progress only counts once it is met, and
-// never breaks the run before it is over.
+// the goal of that week in training days. The week in progress only counts once
+// it is met, and never breaks the run before it is over. Four weeks met earn one
+// that is let go: an illness should not undo a year.
 const awayWeek = (w, goal) => { const n = restDays(state.when, w, 7); return n >= 4 || 7 - n < goal; };
+const isWeek = (x) => x && isKey(x.from) && x.g >= 1 && x.g <= 7;
+export function goalAt(w, now = weeklyGoal()) { const l = (Array.isArray(state.gamify?.goals) ? state.gamify.goals : []).filter(isWeek); return l.filter((x) => x.from <= w).at(-1)?.g ?? l[0]?.g ?? now; }
 function weeklyStreak(days, today, goal) {
   const perWeek = new Map();
   for (const [k, d] of days) if (isTraining(d)) perWeek.set(weekOf(k), (perWeek.get(weekOf(k)) || 0) + 1);
   const thisWeek = weekOf(today);
-  const out = { goal, current: 0, longest: 0, thisWeek: perWeek.get(thisWeek) || 0, metWeeks: [], weekStart: thisWeek };
+  const out = { goal, current: 0, longest: 0, thisWeek: perWeek.get(thisWeek) || 0, metWeeks: [], weekStart: thisWeek, at: {}, spare: false, letGo: [], toSpare: 4 };
   const weeks = [...perWeek.keys()].sort();
   if (!weeks.length) return out;
-  let run = 0;
+  let run = 0, good = 0;
   for (let w = weeks[0]; w <= thisWeek; w = addDays(w, 7)) {
-    const met = (perWeek.get(w) || 0) >= goal;
-    if (met) { run++; out.metWeeks.push(w); out.longest = Math.max(out.longest, run); }
-    else if (w !== thisWeek && !awayWeek(w, goal)) run = 0;
+    const g = w === thisWeek ? goal : goalAt(w, goal), met = (perWeek.get(w) || 0) >= g;
+    if (met) { run++; if (!out.spare && ++good >= 4) { out.spare = true; good = 0; } out.metWeeks.push(w); if (run > out.longest) { out.longest = run; out.at[run] = w; } }
+    else if (w !== thisWeek && !awayWeek(w, g)) { if (run && out.spare) { out.spare = false; out.letGo.push(w); } else { run = 0; good = 0; out.spare = false; } }
   }
-  return { ...out, current: run };
+  return { ...out, current: run, toSpare: 4 - good };
 }
 
 // The week containing `k` (a local day), as every page reports it: which days
@@ -445,20 +455,22 @@ export function summary() {
   const add = (k, n) => xpByDay.set(k, (xpByDay.get(k) || 0) + n);
   for (const [k, d] of days) {
     add(k, dayXP(d));
-    for (const id of questsFor(k)) if (QUESTS[id].test(d)) { add(k, QUESTS[id].xp); questsDone++; }
+    for (const id of questsFor(k, days)) if (QUESTS[id].test(d)) { add(k, QUESTS[id].xp); questsDone++; }
   }
   for (const m of daily.milestones) add(m.day, m.xp);
+  const metOn = {};
   for (const w of weekly.metWeeks) {
+    const goal = w === weekOf(today) ? weekly.goal : goalAt(w, weekly.goal);
     // The bonus lands on the day the goal was reached.
     let n = 0;
-    for (let k = w; k < addDays(w, 7); k = addDays(k, 1)) if (isTraining(days.get(k)) && ++n === goal) { add(k, WEEK_GOAL_XP); break; }
+    for (let k = w; k < addDays(w, 7); k = addDays(k, 1)) if (isTraining(days.get(k)) && ++n === goal) { add(k, WEEK_GOAL_XP); metOn[w] = k; break; }
   }
   const xp = [...xpByDay.values()].reduce((a, b) => a + b, 0);
   const lv = levelFor(xp);
 
   // Today's quests.
   const td = days.get(today) || blankDay();
-  const quests = questsFor(today).map((id) => {
+  const quests = isResting(state.when, today) ? [] : questsFor(today, days).map((id) => {
     const q = QUESTS[id];
     return { id, key: `${today}:${id}`, ...q, done: q.test(td), progress: q.prog ? q.prog(td) : null };
   });
@@ -479,8 +491,10 @@ export function summary() {
 
   // Badge values.
   let sessions = 0, tonnage = 0, prs = 0, stretch = 0, engine = 0, measured = 0, fueled = 0, rested = 0, early = 0, late = 0;
-  const regionsByWeek = new Map();
-  for (const [k, d] of days) {
+  const regionsByWeek = new Map(), at = Object.fromEntries(BADGES.map((b) => [b.id, []]));
+  const mark = (id, v, k) => { const b = BADGES.find((x) => x.id === id); while (at[id].length < 4 && v >= b.th[at[id].length]) at[id].push(k); };
+  let goals = 0, objectives = 0, missions = 0;
+  for (const [k, d] of [...days].sort((a, b) => (a[0] < b[0] ? -1 : 1))) {
     sessions += d.strength + d.mobility + d.cardio + d.hiit;
     tonnage += d.volume; prs += d.prs; stretch += d.mobility;
     engine += d.cardioMin;
@@ -488,32 +502,60 @@ export function summary() {
     if (d.foodDay) fueled++;
     if (d.sleep) rested++;
     early += d.early; late += d.late;
-    if (d.regions.size) { const w = weekOf(k); const s = regionsByWeek.get(w) || new Set(); d.regions.forEach((r) => s.add(r)); regionsByWeek.set(w, s); }
+    if (d.regions.size) { const w = weekOf(k); const s = regionsByWeek.get(w) || new Set(); d.regions.forEach((r) => s.add(r)); regionsByWeek.set(w, s); mark('coverage', s.size, k); }
+    for (const id of questsFor(k, days)) if (QUESTS[id].test(d)) goals++;
+    objectives += d.objective; missions += d.mission;
+    for (const [id, v] of [['sessions', sessions], ['tonnage', tonnage], ['prs', prs], ['stretch', stretch], ['engine', engine], ['quests', goals], ['measured', measured], ['fueled', fueled], ['rested', rested], ['early', early], ['owl', late], ['p500', objectives], ['missions', missions]]) mark(id, v, k);
   }
   const coverage = Math.max(0, ...[...regionsByWeek.values()].map((s) => s.size));
   const values = { sessions, tonnage: Math.round(tonnage), prs, daily: daily.longest, weekly: weekly.longest, stretch,
                    engine: Math.round(engine), coverage, quests: questsDone, measured, fueled, rested, early, owl: late,
                    p500: state.p500 ? objectivesMet(state.p500) : 0,
                    missions: [...days.values()].reduce((a, d) => a + d.mission, 0) };
+  for (const b of BADGES) { if (b.id === 'daily') at.daily = b.th.map((n) => daily.at[n]).filter(Boolean); if (b.id === 'weekly') at.weekly = b.th.map((n) => metOn[weekly.at[n]]).filter(Boolean); }
   const badges = BADGES.map((b) => {
     const v = values[b.id] || 0;
     const tier = b.th.filter((t) => v >= t).length;           // 0 = none yet … 4 = platinum
     const nextT = b.th[tier] ?? null;
     const prevT = tier ? b.th[tier - 1] : 0;
-    return { ...b, value: v, tier, next: nextT, pct: nextT == null ? 1 : Math.max(0, Math.min(1, (v - prevT) / (nextT - prevT))) };
+    return { ...b, value: v, tier, at: at[b.id], next: nextT, pct: nextT == null ? 1 : Math.max(0, Math.min(1, (v - prevT) / (nextT - prevT))) };
   });
 
   _cache = {
     today, xp, todayXP: xpByDay.get(today) || 0, ...lv, rank: rankFor(lv.level),
     daily: { ...daily, frozen: [...daily.frozen] }, weekly, quests, questsDone,
     weeksXP, thisWeekXP: weeksXP[weeksXP.length - 1].xp, lastWeekSoFar,
-    badges, values, xpByDay,
+    badges, values, xpByDay, days,
     titles: titlesList(rankFor(lv.level).index, badges),
     flame: flameTier(daily.current),
     rankXPToNext: rankFor(lv.level).next ? Math.max(0, xpForLevel(rankFor(lv.level).next.min) - xp) : 0,
   };
   _cacheKey = key;
   return _cache;
+}
+
+// ── WHAT IT WAS ALL FOR ─────────────────────────────────────────────────────
+// Everything earned, with the day it was, newest first: ranks, medals, first
+// times and years. Worked out by going through the days in order, so it is there
+// for training that was imported too.
+const FIRSTS = [['strength', '🏋️', 'First workout'], ['cardio', '🏃', 'First run or ride'], ['prs', '🏆', 'First record'], ['hiit', '⚡', 'First HIIT'], ['mobility', '🧘', 'First stretch session'], ['aft', '🎖️', 'First full fitness test']];
+export const firstDay = (days) => [...days].filter(([, d]) => isActive(d)).map(([k]) => k).sort()[0] || null;
+export function yearsOn(first, today) { if (!first || first.slice(0, 4) >= today.slice(0, 4)) return 0; return +today.slice(0, 4) - +first.slice(0, 4) - (today.slice(5) < first.slice(5) ? 1 : 0); }
+export function earned(G = summary()) {
+  const out = [], keys = [...G.days.keys()].filter((k) => k <= G.today).sort();
+  for (const [f, icon, name] of FIRSTS) { const k = keys.find((x) => G.days.get(x)[f] > 0); if (k) out.push({ day: k, kind: 'first', icon, name }); }
+  let xp = 0, r = 0; for (const k of [...G.xpByDay.keys()].sort()) { xp += G.xpByDay.get(k); const i = rankFor(levelFor(xp).level).index; while (r < i) out.push({ day: k, kind: 'rank', rank: ++r, name: RANKS[r].name }); }
+  for (const b of G.badges) for (let t = 1; t <= b.tier; t++) if (b.at[t - 1]) out.push({ day: b.at[t - 1], kind: 'medal', badge: { ...b, tier: t }, name: `${TIERS[t - 1]} ${b.name}` });
+  for (const c of Array.isArray(state.challengesPast) ? state.challengesPast : []) { const def = CHALLENGES.find((x) => x.id === c?.id), k = c?.over === true && dayOf(c.log?.at?.(-1)?.d || c.at); if (def && k) out.push({ day: k, kind: 'first', icon: def.icon, name: `Finished ${def.name}` }); }
+  const first = firstDay(G.days); for (let y = 1; y <= yearsOn(first, G.today); y++) { const day = `${+first.slice(0, 4) + y}${first.slice(4)}`; out.push({ day, kind: 'year', icon: '🗓️', name: y === 1 ? 'One year of training' : `${y} years of training` }); }
+  const o = { rank: 0, year: 1, medal: 2, first: 3 };
+  return out.sort((a, b) => (a.day < b.day ? 1 : a.day > b.day ? -1 : o[a.kind] - o[b.kind]));
+}
+// The streak worth showing: days for someone who logs most days, weeks for
+// someone who trains three times in one. A lone day is not a streak.
+export function leadStreak(G = summary()) {
+  const d = G.daily.current, w = G.weekly.current;
+  return d >= 7 ? { kind: 'days', n: d } : w >= 1 ? { kind: 'weeks', n: w } : d >= 2 ? { kind: 'days', n: d } : null;
 }
 
 // Exposed for tests and for the celebration layer.
