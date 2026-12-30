@@ -169,7 +169,7 @@ function start() {
   acquireWakeLock();
   cue('start'); keep();
   loop();
-  render();
+  render(); window.scrollTo(0, 0);
 }
 
 function stop(finished = false) {
