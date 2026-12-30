@@ -1896,7 +1896,7 @@ ${persisted && xpBefore != null ? (() => {
   return `<div class="gm-sum" data-gain="${gain}" data-to="${(G.pct * 100).toFixed(1)}">
     <div class="gm-sum-row"><span class="gm-sum-xp" data-count-from="0">+0 XP</span><span class="muted fs11">Level ${G.level} · ${G.rank.name}</span></div>
     <div class="gm-bar"><i style="width:${(fromPct * 100).toFixed(1)}%;transition:width 1.2s cubic-bezier(.2,.8,.2,1) .35s"></i></div>
-    <div class="muted fs11">${G.daily.current}-day streak · ${Math.min(G.weekly.thisWeek, G.weekly.goal)} of ${G.weekly.goal} days this week</div>
+    <div class="muted fs12">${G.weekly.thisWeek >= G.weekly.goal ? 'Your week is done' : `${G.weekly.thisWeek} of ${G.weekly.goal} days this week`}${G.weekly.current > 1 ? `, ${G.weekly.current} weeks in a row` : ''}</div>
   </div>`;
 })() : ''}
 ${persisted ? keepChangeHTML(session) + stepUpHTML(session) : ''}

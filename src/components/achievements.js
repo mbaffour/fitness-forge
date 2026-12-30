@@ -4,8 +4,9 @@
 
 import { carriesOwnWeight } from '../engine/overload.js';
 import { state, save, formatWeight, weightUnitLabel } from '../store.js';
-import { summary, enabled as gamifyEnabled, TIERS, XP, STREAK_MILESTONES, tonnageEquivalent, RANKS, flameTier, FLAME_TIERS, titleFor, TITLE_ID_RE } from '../engine/gamify.js';
-import { sectionHead, toast, icon, dayWord } from './ui.js';
+import { summary, enabled as gamifyEnabled, earned, leadStreak, firstDay, yearsOn, TIERS, XP, STREAK_MILESTONES, RANKS, flameTier, titleFor, TITLE_ID_RE } from '../engine/gamify.js';
+import { likeOf } from '../engine/graphs.js';
+import { toast, icon, sheet } from './ui.js';
 import { cue } from './feedback.js';
 import { medalSrc } from '../data/medals.js';
 import { EXERCISES } from '../data/exercises.js';
@@ -13,114 +14,42 @@ import { exRowHTML } from './session-view.js';
 import { serviceRecord, bestResults } from '../engine/project500.js';
 import { eventDef } from '../data/aft-standards.js';
 
-// All possible achievements (unlocked ones show as lit, locked as dim)
-const ALL_ACHIEVEMENTS = [
-  { id: 'first_session',   label: 'First Rep',      desc: 'Log your first workout',    icon: '🔥' },
-  { id: 'ten_sessions',    label: 'Ten Down',       desc: 'Log 10 workout sessions',   icon: '💪' },
-  { id: 'fifty_sessions',  label: 'Half Century',   desc: 'Log 50 sessions',            icon: '🏆' },
-  { id: 'streak_3',        label: '3-Day Fire',     desc: '3-day daily fire',            icon: '⚡' },
-  { id: 'streak_7',        label: 'Week Warrior',   desc: '7-day daily fire',            icon: '🗓️' },
-  { id: 'streak_30',       label: 'Iron Will',      desc: '30-day daily fire',           icon: '🔩' },
-  { id: 'first_pr',        label: 'Personal Best',  desc: 'Log any personal record',    icon: '📈' },
-  { id: 'first_checkin',   label: 'Body Aware',     desc: 'Log a body stats check-in',  icon: '📏' },
-  { id: 'first_nutrition', label: 'Fueled',         desc: 'Log a full day of nutrition', icon: '🥗' },
-  { id: 'first_cardio',    label: 'Cardio King',    desc: 'Log a cardio session',        icon: '🏃' },
-];
-
 // Records as rows, the newest first; the rest one tap away.
 let _recAll = false;
 window.recordsAll = () => { _recAll = true; const el = document.getElementById('records'); if (el) el.outerHTML = recordsHTML(); };
 function recordsHTML() {
   const l = Object.entries(state.prs || {}).filter(([id, pr]) => EXERCISES[id] && pr?.weight > 0).sort((a, b) => (Date.parse(b[1].date) || 0) - (Date.parse(a[1].date) || 0)); if (!l.length) return '';
   const n = _recAll ? l.length : Math.min(6, l.length);
-  return `<section class="card list-card" id="records"><div class="card-head rv-h"><h2>Records</h2><button class="sec-link" onclick="shareOpen('board')" aria-label="Share your medals">Share</button></div>
+  return `<section class="card list-card" id="records"><div class="card-head rv-h"><h2>Records</h2><button class="sec-link" onclick="shareOpen('board')" aria-label="Share your records">Share</button></div>
   ${l.slice(0, n).map(([id, pr]) => exRowHTML({ id }, { below: new Date(pr.date).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }), extra: '', right: `${carriesOwnWeight(id) ? '+' : ''}${formatWeight(pr.weight)} × ${pr.reps}` })).join('')}
   ${l.length > n ? `<button class="btn btn-secondary w100 lt-more" onclick="recordsAll()">All ${l.length} records</button>` : ''}</section>`;
 }
 
+// ── RANK & AWARDS ────────────────────────────────────────────────────────────
+// Where someone stands, what they have kept up, what is close, and everything
+// they have earned with the day it was. Numbers come from engine/gamify.js.
 export function renderAchievements() {
-  const { achievements, prs, workoutLog, bodyLog, nutritionLog, cardioLog } = state;
-  const unlockedIds = new Set(achievements.map(a => a.id));
-  if (Object.keys(prs).length > 0) unlockedIds.add('first_pr');
-  if (bodyLog.length > 0) unlockedIds.add('first_checkin');
-  if (nutritionLog.some(d => d.calories > 0)) unlockedIds.add('first_nutrition');
-  if (cardioLog.length > 0) unlockedIds.add('first_cardio');
-
-  const on = gamifyEnabled();
-  const G = summary();
-  // Firsts are derived from history too. They used to be awarded only at the
-  // moment they happened, so imported or restored history showed "First Rep"
-  // locked beside forty logged workouts.
-  const V = G.values;
-  if (V.sessions >= 1) unlockedIds.add('first_session');
-  if (V.sessions >= 10) unlockedIds.add('ten_sessions');
-  if (V.sessions >= 50) unlockedIds.add('fifty_sessions');
-  if (V.daily >= 3) unlockedIds.add('streak_3');
-  if (V.daily >= 7) unlockedIds.add('streak_7');
-  if (V.daily >= 30) unlockedIds.add('streak_30');
-  if (V.prs >= 1) unlockedIds.add('first_pr');
-  const earned = G.badges.filter((b) => b.tier > 0).length;
-
+  const on = gamifyEnabled(), G = summary();
   return `
-<div class="page-header">
-  <div class="label" style="margin-bottom:6px">Forge Rank</div>
-  <h1 class="display page-title">Rank &amp; Awards</h1>
-  <div class="page-sub">${on ? `Level ${G.level} ${esc(G.rank.name)} · ${G.xp.toLocaleString()} XP · ${earned} of ${G.badges.length} badge tracks started` : 'Streaks, records and badges'}</div>
-</div>
-
-${on ? `
-${_rankHeroHTML(G)}
-${sectionHead('Rank road', `${G.rank.index + 1} of ${RANKS.length} ranks`)}
-${_rankRoadHTML(G)}
-<div class="g2 gm-streaks">
-  ${_dailyCardHTML(G)}
-  ${_weeklyCardHTML(G)}
-</div>
-${sectionHead('Daily goals', 'New ones every day')}
-${_questsHTML(G, { full: true })}
-${sectionHead('XP by week', 'You vs. last week')}
-${_weeksHTML(G)}
-${sectionHead('Badge cabinet', 'Bronze · Silver · Gold · Platinum')}
-${_badgesHTML(G)}
-${sectionHead('Titles', 'Wear what you earned')}
-${_titlesHTML(G)}
-${_rulesHTML()}
-` : `
-<div class="card gm-off">
-  <div class="label">Rank and daily goals are off</div>
-  <p class="muted fs13">XP, levels, daily goals and celebrations are switched off. Your history is untouched — turn them back on and everything is where you left it.</p>
-  <button class="btn btn-fire btn-sm" onclick="setGamify(true)">Turn on Forge Rank</button>
-</div>
-${_dailyCardHTML(G)}
-`}
-
-<!-- PERSONAL RECORDS -->
-${recordsHTML()}
-
-<!-- FIRST-TIME MILESTONES -->
-${(() => {
-    const got = ALL_ACHIEVEMENTS.filter((a) => unlockedIds.has(a.id)), left = ALL_ACHIEVEMENTS.length - got.length, when = (a) => { const t = achievements.find((x) => x.id === a.id)?.unlockedAt; return t ? dayWord(t) : 'Done'; };
-    const line = (a, on) => `<div class="first-row${on ? '' : ' is-left'}"><i>${a.icon}</i><span><b>${a.label}</b><small>${a.desc}</small></span><em>${on ? when(a) : ''}</em></div>`;
-    return `<section class="card firsts"><div class="card-head"><h2>Firsts</h2><span class="dim fs14">${got.length} of ${ALL_ACHIEVEMENTS.length}</span></div>${got.map((a) => line(a, true)).join('')}${left ? `<details><summary>${left} still to come ${icon('chevron-right')}</summary>${ALL_ACHIEVEMENTS.filter((a) => !unlockedIds.has(a.id)).map((a) => line(a, false)).join('')}</details>` : ''}</section>`;
-  })()}
-`;
+<div class="page-header"><h1 class="page-title">Rank &amp; Awards</h1></div>
+<div class="rk">${on ? `${_rankCard(G)}${_streaksCard(G)}${_goalsCard(G)}${_medalsCard(G)}${_latelyCard(G)}` : `
+<section class="card"><h2 class="rk-h">Rank and awards are off</h2><p class="dim fs14">No levels, streaks, medals or cards. Everything you have logged is still there, and so is your rank if you turn it on again.</p><button class="btn btn-secondary" onclick="setGamify(true)">Turn on</button></section>`}
+${recordsHTML()}</div>`;
 }
-
-
-// ═══════════════════════════════════════════
-//   FORGE RANK — XP, streaks, quests, badges
-//   (numbers come from engine/gamify.js; this is presentation)
-// ═══════════════════════════════════════════
 
 const esc = (v) => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const n0 = (v) => Math.round(v).toLocaleString();
+const day = (k, year = true) => new Date(`${k}T12:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', ...(year ? { year: 'numeric' } : {}) });
+const many = (n, one, more = `${one}s`) => `${n0(n)} ${n === 1 ? one : more}`;
+const row = (pic, name, sub, call, end = '') => `<button class="ex-row" onclick="${call}">${pic}<span class="ex-row-main"><span class="ex-row-name">${name}</span>${sub ? `<span class="ex-row-sub">${sub}</span>` : ''}</span>${end}${icon('chevron-right')}</button>`;
+const line = (pic, name, sub, end = '') => `<div class="ex-row">${pic}<span class="ex-row-main"><span class="ex-row-name">${name}</span>${sub ? `<span class="ex-row-sub">${sub}</span>` : ''}</span>${end}</div>`;
+const pic = (inner) => `<span class="ex-thumb rk-pic" aria-hidden="true">${inner}</span>`;
 
 function _bar(pct, cls = '') {
   return `<div class="gm-bar ${cls}" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(pct * 100)}"><i style="width:${Math.max(0, Math.min(100, pct * 100)).toFixed(1)}%"></i></div>`;
 }
 
-// The daily fire evolves as it grows: orange, then gold at 7 days, blue-hot at
-// 30, and a white "eternal" flame with a halo at 100.
+// The flame: orange, gold from 7 days, blue from 30, white from 100.
 export function flameHTML(days, { size = '', low = false } = {}) {
   const t = flameTier(days);
 return `<span class="gm-flame ${size ? `gm-flame-${size}` : ''} flame-${t.id} ${low ? 'is-low' : ''}" aria-hidden="true">${icon('flame')}</span>`;
@@ -139,260 +68,127 @@ function _titleReq(G, t) {
   if (!t.id.startsWith('badge:')) return t.req;
   const [, bid, tier] = t.id.split(':');
   const b = G.badges.find((x) => x.id === bid);
-  return b ? `${TIERS[tier - 1]} ${b.name} · ${_badgeValue(b, b.th[tier - 1])}` : t.req;
+  return b ? `${TIERS[tier - 1]} ${b.name}, ${_badgeValue(b, b.th[tier - 1])}` : t.req;
 }
 
-// Circular progress ring (SVG). pct 0–1.
-function _rankHeroHTML(G) {
-  const next = G.rank.next;
-  const vs = G.thisWeekXP - G.lastWeekSoFar;
-  return `
-<div class="card card-fire gm-hero">
-  <div class="gm-hero-top">
-    <div class="gm-crest-wrap" aria-hidden="true">${crestSVG(G.rank.index, G.level, { size: 88 })}</div>
-    <div class="gm-hero-id">
-      <div class="label">Level</div>
-      <div class="gm-level display">${G.level}</div>
-    </div>
-    <div class="gm-hero-rank">
-      <div class="gm-rank-name">${esc(G.rank.name)}</div>
-      <div class="muted fs12">${esc(G.rank.blurb)}</div>
-    </div>
-  </div>
-  ${_bar(G.pct, 'gm-bar-lg gm-bar-anim')}
-  <div class="gm-hero-meta">
-    <span class="mono">${n0(G.into)} / ${n0(G.span)} XP</span>
-    <span class="muted">${G.level >= 99 ? 'Max level' : `${n0(G.next - G.xp)} XP to level ${G.level + 1}`}</span>
-  </div>
-  <div class="gm-hero-stats">
-    <div><span class="label">Today</span><b class="mono">+${n0(G.todayXP)}</b></div>
-    <div><span class="label">This week</span><b class="mono">${n0(G.thisWeekXP)}</b></div>
-    <div><span class="label">Vs last week</span><b class="mono" style="color:${vs >= 0 ? 'var(--green)' : 'var(--text-2)'}">${vs >= 0 ? '+' : '−'}${n0(Math.abs(vs))}</b></div>
-    <div><span class="label">Next rank</span><b class="mono">${next ? `${esc(next.name)} · L${next.min}` : '—'}</b></div>
-  </div>
-</div>`;
+function _rankCard(G) {
+  const eq = equippedTitle(G), next = G.rank.next, max = G.level >= 99;
+  return `<section class="card list-card rk-rank">
+  <div class="rk-top">${crestSVG(G.rank.index, G.level, { size: 88 })}<div><h2 class="rk-name">${esc(G.rank.name)}</h2><p class="dim fs14">Level ${G.level}${max ? ', the highest there is' : `, ${n0(G.next - G.xp)} XP to the next`}</p>${_bar(max ? 1 : G.pct)}</div></div>
+  ${row(pic(icon('chart-column')), 'Ranks', next ? `${esc(next.name)} at level ${next.min}` : 'You have the last one', 'rankSheet()')}
+  ${row(pic(icon('medal')), 'Title', eq ? esc(eq.name) : `None chosen, ${G.titles.filter((x) => x.unlocked).length} to choose from`, 'titleSheet()')}
+</section>`;
 }
+const _wk = (n) => many(n, 'week');
+function _streaksCard(G) {
+  const w = G.weekly, d = G.daily, left = w.goal - w.thisWeek;
+  return `<section class="card list-card rk-streaks"><div class="card-head"><h2>Streaks</h2>${leadStreak(G)?.n > 1 ? `<button class="sec-link" onclick="shareOpen('streak','${leadStreak(G).kind}')" aria-label="Share your streak">Share</button>` : ''}</div>
+  ${row(pic(icon('calendar')), 'Training weeks', left > 0 ? `${w.thisWeek} of ${w.goal} days this week` : 'This week is done', 'weekStreak()', `<span class="ex-row-n"><b>${n0(w.current)}</b></span>`)}
+  ${row(pic(d.current ? flameHTML(d.current, { low: !d.todayDone }) : icon('flame')), 'Days in a row', d.current ? (d.todayDone ? 'Today counts already' : 'Anything you log today counts') : 'Any workout, walk or log starts one', 'dayStreak()', `<span class="ex-row-n"><b>${n0(d.current)}</b></span>`)}
+</section>`;
+}
+const goalRows = (G) => `<div class="gm-goals" role="list">${G.quests.map((q) => { const [have, need] = q.progress || [0, 1]; return `<div class="gm-goal-row ${q.done ? 'is-done' : ''}" role="listitem"><span class="gm-goal-dot" aria-hidden="true">${q.done ? '✓' : ''}</span><span class="gm-goal-label">${esc(q.label)}</span><span class="gm-goal-n">${q.done ? 'Done' : q.progress && have > 0 ? `${n0(have)} of ${n0(need)}` : `+${q.xp} XP`}</span></div>`; }).join('')}</div>`;
+const _goalsCard = (G) => (G.quests.length ? `<section class="card rk-goals"><div class="card-head"><h2>For today</h2><span class="dim fs14">If you feel like it</span></div>${goalRows(G)}</section>` : '');
 
-function _freezePips(bank) {
-  return `<span class="gm-freezes" title="Streak freezes banked — each covers one missed day automatically">${[0, 1].map((i) => `<i class="${i < bank ? 'on' : ''}">🧊</i>`).join('')}</span>`;
+// Medals: the ones someone has, then what is close, the rest folded away.
+const _left = (b) => `${_badgeValue(b, b.next - b.value)} to ${TIERS[b.tier].toLowerCase()}`;
+function _medalsCard(G) {
+  const all = G.badges.filter((b) => state.p500 || !['p500', 'missions'].includes(b.id)), got = all.filter((b) => b.tier).sort((a, b) => b.tier - a.tier || b.pct - a.pct), rest = all.filter((b) => !b.tier).sort((a, b) => b.pct - a.pct), near = all.filter((b) => b.next != null && b.pct >= 0.5).sort((a, b) => b.pct - a.pct).slice(0, 2);
+  const r = (b) => row(pic(medalSVG(b, { size: 48 })), esc(b.name), _left(b), `medalOpen('${b.id}')`, `<span class="rk-mini" aria-hidden="true">${_bar(b.pct)}</span>`);
+  return `<section class="card list-card rk-medals"><div class="card-head"><h2>Medals</h2><span class="dim fs14">${got.length} of ${all.length}</span></div>
+  ${got.length ? `<div class="rk-grid">${got.map((b) => `<button class="rk-medal" onclick="medalOpen('${b.id}')">${medalSVG(b, { size: 72 })}<b>${esc(b.name)}</b><small>${TIERS[b.tier - 1]}</small></button>`).join('')}</div>` : '<p class="dim fs14 rk-pad">The first ones come quickly: ten workouts, five records, a week of anything.</p>'}
+  ${near.length ? `<h3 class="rk-sub">Close</h3>${near.map(r).join('')}` : ''}
+  ${rest.length ? `<details class="rk-more"><summary>${got.length ? `${rest.length} not started or on the way` : 'All of them'} ${icon('chevron-right')}</summary>${rest.map(r).join('')}</details>` : ''}
+</section>`;
 }
-
-function _dailyCardHTML(G) {
-  const d = G.daily;
-  const nextM = STREAK_MILESTONES.find(([n]) => n > d.current);
-  const lastFrozen = d.frozen[d.frozen.length - 1];
-  const yest = new Date(); yest.setDate(yest.getDate() - 1);
-  const frozeRecently = lastFrozen && (Date.now() - new Date(lastFrozen + 'T12:00').getTime()) < 3 * 864e5;
-  return `
-<div class="card gm-streak ${d.current > 0 ? 'is-lit' : ''}">
-  <div class="gm-streak-head"><div class="label">Daily streak</div>${_freezePips(d.bank)}${d.current > 1 ? '<button class="sec-link" onclick="shareOpen(\'streak\',\'days\')" aria-label="Share your daily streak">Share</button>' : ''}</div>
-  <div class="gm-streak-main">
-    ${d.current > 0 ? flameHTML(d.current, { size: 'lg', low: !d.todayDone }) : flameHTML(0, { size: 'lg', low: true }).replace('gm-flame ', 'gm-flame is-out ')}
-    <div><div class="display gm-big" data-count="${d.current}">${d.current}</div><div class="muted fs12">day${d.current === 1 ? '' : 's'} lit${d.longest > d.current ? ` · best ${d.longest}` : ''}${d.current > 0 ? ` · <span class="gm-flame-name flame-${G.flame.id}">${G.flame.name}</span>` : ''}</div></div>
-  </div>
-  <div class="gm-streak-foot fs12">
-    ${d.todayDone ? '<span style="color:var(--green)">✓ Lit today</span>'
-      : d.current > 0 ? '<span class="fire">Not lit yet today — a workout, stretch, walk, or any log keeps it going</span>'
-      : '<span class="muted">Do anything healthy today to light it — train, stretch, walk, or log sleep, food or weight</span>'}
-    ${nextM ? `<span class="muted">Next: ${nextM[0]} days · +${nextM[1]} XP</span>` : ''}
-    ${frozeRecently ? `<span class="muted">🧊 A freeze covered ${new Date(lastFrozen + 'T12:00').toLocaleDateString('en-US', { weekday: 'long' })}</span>` : ''}
-  </div>
-  <div class="gm-flame-ladder" aria-label="Flame stages">${FLAME_TIERS.map((t) => `<span class="${d.current >= t.min ? 'on' : ''}" title="${t.name} — ${t.min || 1}+ days">${flameHTML(t.min, { size: 'xs' })}<span class="fs10">${t.min || 1}</span></span>`).join('<i></i>')}</div>
-  <div class="muted fs11 gm-note">Every 7 lit days banks a freeze (max 2). A missed day spends one automatically — rest is part of training.</div>
-</div>`;
+const _evPic = (e) => pic(e.kind === 'rank' ? crestSVG(e.rank, RANKS[e.rank].min, { size: 44 }) : e.kind === 'medal' ? medalSVG(e.badge, { size: 44 }) : e.icon);
+const _evSub = (e) => (e.kind === 'medal' ? _badgeValue(e.badge, e.badge.th[e.badge.tier - 1]) : e.kind === 'rank' ? `Level ${RANKS[e.rank].min}` : '');
+const _evLine = (e, year) => line(_evPic(e), esc(e.name), _evSub(e), `<span class="ex-row-n">${day(e.day, year)}</span>`);
+function _latelyCard(G) {
+  const l = earned(G); if (!l.length) return '';
+  const y = G.today.slice(0, 4);
+  return `<section class="card list-card" id="earned"><div class="card-head"><h2>What you earned</h2></div>${l.slice(0, 4).map((e) => _evLine(e, e.day.slice(0, 4) !== y)).join('')}${l.length > 4 ? `<button class="btn btn-secondary w100 lt-more" onclick="earnedAll()">All ${l.length}, with their days</button>` : ''}</section>`;
 }
-
-function _weeklyCardHTML(G) {
-  const w = G.weekly;
-  const met = w.thisWeek >= w.goal;
-  return `
-<div class="card gm-streak ${w.current > 0 ? 'is-lit' : ''}">
-  <div class="gm-streak-head"><div class="label">Training weeks</div>${w.current > 1 ? '<button class="sec-link" onclick="shareOpen(\'streak\',\'weeks\')" aria-label="Share your weekly streak">Share</button>' : ''}
-    <span class="gm-goal" aria-label="Weekly goal">
-      <button class="bs-x" onclick="setWeeklyGoal(${w.goal - 1})" aria-label="Lower weekly goal" ${w.goal <= 1 ? 'disabled' : ''}>−</button>
-      <span class="mono fs12">${w.goal}×/wk</span>
-      <button class="bs-x" onclick="setWeeklyGoal(${w.goal + 1})" aria-label="Raise weekly goal" ${w.goal >= 7 ? 'disabled' : ''}>＋</button>
-    </span></div>
-  <div class="gm-streak-main">
-    <div class="streak-flame" aria-hidden="true">🗓️</div>
-    <div><div class="display gm-big">${w.current}</div><div class="muted fs12">week${w.current === 1 ? '' : 's'} in a row${w.longest > w.current ? ` · best ${w.longest}` : ''}</div></div>
-  </div>
-  <div class="gm-week-dots" aria-label="${w.thisWeek} of ${w.goal} training days this week">
-    ${Array.from({ length: Math.max(w.goal, w.thisWeek) }, (_, i) => `<i class="${i < w.thisWeek ? 'on' : ''}"></i>`).join('')}
-  </div>
-  <div class="gm-streak-foot fs12">${met ? `<span style="color:var(--green)">✓ Goal hit this week · +100 XP</span>`
-    : `<span class="muted">${w.goal - w.thisWeek} more training day${w.goal - w.thisWeek === 1 ? '' : 's'} this week (ends Sunday)</span>`}</div>
-</div>`;
-}
-
-function _questRow(q) {
-  const [have, need] = q.progress || [q.done ? 1 : 0, 1];
-  return `
-<div class="gm-quest ${q.done ? 'is-done' : ''}">
-  <span class="gm-quest-ic" aria-hidden="true">${q.done ? '✓' : q.icon}</span>
-  <div class="gm-quest-body">
-    <div class="gm-quest-label">${esc(q.label)}</div>
-    <div class="muted fs11">${esc(q.hint)}</div>
-    ${q.progress && !q.done ? _bar(have / need, 'gm-bar-sm') : ''}
-  </div>
-  <span class="gm-quest-xp mono">${q.done ? '' : '+'}${q.xp} XP</span>
-</div>`;
-}
-
-function _questsHTML(G, { full = false } = {}) {
-  const w = G.weekly;
-  const done = G.quests.filter((q) => q.done).length;
-  return `
-<div class="card gm-quests">
-  ${G.quests.map(_questRow).join('')}
-  ${full ? `
-  <div class="gm-quest gm-weekly ${w.thisWeek >= w.goal ? 'is-done' : ''}">
-    <span class="gm-quest-ic" aria-hidden="true">${w.thisWeek >= w.goal ? '✓' : '🗓️'}</span>
-    <div class="gm-quest-body">
-      <div class="gm-quest-label">Weekly: train ${w.goal} day${w.goal === 1 ? '' : 's'}</div>
-      <div class="muted fs11">${Math.min(w.thisWeek, w.goal)} of ${w.goal} this week</div>
-      ${w.thisWeek < w.goal ? _bar(w.thisWeek / w.goal, 'gm-bar-sm') : ''}
-    </div>
-    <span class="gm-quest-xp mono">100 XP</span>
-  </div>` : ''}
-  <div class="muted fs11 gm-quest-foot">${done}/3 done today${done === 3 ? ' · all done' : ''}</div>
-</div>`;
-}
-
-function _weeksHTML(G) {
-  const max = Math.max(1, ...G.weeksXP.map((w) => w.xp));
-  return `
-<div class="card gm-weeks">
-  <div class="gm-weeks-bars">
-    ${G.weeksXP.map((w, i) => {
-      const cur = i === G.weeksXP.length - 1;
-      const d = new Date(w.week + 'T12:00');
-      return `<div class="gm-wk ${cur ? 'is-cur' : ''}" title="Week of ${d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}: ${n0(w.xp)} XP">
-        <span class="gm-wk-v mono">${w.xp ? n0(w.xp) : ''}</span>
-        <i style="height:${Math.max(2, (w.xp / max) * 100)}%"></i>
-        <span class="gm-wk-l">${cur ? 'Now' : d.toLocaleDateString('en-US', { month: 'numeric', day: 'numeric' })}</span>
-      </div>`;
-    }).join('')}
-  </div>
-  <div class="muted fs12">${G.thisWeekXP >= G.lastWeekSoFar
-    ? `Ahead of last week by ${n0(G.thisWeekXP - G.lastWeekSoFar)} XP at this point.`
-    : `${n0(G.lastWeekSoFar - G.thisWeekXP)} XP behind last week at this point — one workout closes it.`} The only rival here is you.</div>
-</div>`;
-}
+window.earnedAll = () => {
+  const by = new Map(); for (const e of earned()) { const k = e.day.slice(0, 7); by.set(k, [...(by.get(k) || []), e]); }
+  sheet({ id: 'rk-all', title: 'What you earned', body: [...by].map(([k, l]) => `<h3 class="rk-sub">${new Date(`${k}-15T12:00`).toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}</h3>${l.map((e) => _evLine(e, false)).join('')}`).join('') });
+};
+window.medalOpen = (id) => {
+  const b = summary().badges.find((x) => x.id === id); if (!b) return;
+  const like = b.weight ? likeOf(b.value) : '';
+  sheet({ id: 'rk-medal', title: esc(b.name), body: `<div class="rk-one">${medalSVG(b, { size: 128 })}<p class="big-n">${_badgeValue(b, b.value)}</p><p class="dim fs14">${esc(b.desc)}${like ? `. That is ${like}` : ''}</p></div>
+  <div class="rk-tiers">${TIERS.map((n, i) => { const has = b.tier > i; return line(pic(medalSVG({ ...b, tier: has ? i + 1 : 0 }, { size: 44 })), n, _badgeValue(b, b.th[i]), `<span class="ex-row-n">${has ? (b.at[i] ? day(b.at[i]) : 'Earned') : i === b.tier ? `${_badgeValue(b, b.next - b.value)} to go` : ''}</span>`); }).join('')}</div>`,
+    foot: b.tier ? `<button class="btn btn-secondary btn-lg w100" onclick="closeSheet('rk-medal');shareOpen('medal','${b.id}')">Share</button>` : '' });
+};
+window.rankSheet = () => {
+  const G = summary(), ev = Object.fromEntries(earned(G).filter((e) => e.kind === 'rank').map((e) => [e.rank, e.day]));
+  sheet({ id: 'rk-ranks', title: 'Ranks', body: `${RANKS.map((r, i) => line(pic(crestSVG(i, i === G.rank.index ? G.level : r.min, { size: 44 })), esc(r.name), `Level ${r.min}`, `<span class="ex-row-n">${i === G.rank.index ? '<b>You</b>' : i < G.rank.index ? (ev[i] ? day(ev[i]) : '') : `${n0(75 * (r.min - 1) ** 2 - G.xp)} XP to go`}</span>`)).join('')}${_rulesHTML()}`, foot: '<button class="btn btn-secondary btn-lg w100" onclick="closeSheet(\'rk-ranks\');shareOpen(\'rank\')">Share your rank</button>' });
+};
+const fact = (a, b) => `<div class="rk-fact"><span>${a}</span><b>${b}</b></div>`;
+window.weekStreak = () => {
+  const G = summary(), w = G.weekly, last = w.letGo.at(-1);
+  sheet({ id: 'rk-weeks', title: 'Training weeks', body: `<p class="big-n">${_wk(w.current)}</p><p class="dim fs14">in a row with ${many(w.goal, 'training day')} or more. A stretch does not count as one.</p>
+  <div class="rk-facts">${fact('Longest', _wk(w.longest))}${fact('This week', `${w.thisWeek} of ${w.goal}`)}${fact('A week off', w.spare ? 'You have one' : `After ${_wk(w.toSpare)} more`)}</div>
+  <p class="dim fs14">Four good weeks earn one that is let go, for when you are ill or it does not work out.${last ? ` The week of ${day(last, false)} was the last.` : ''} <button class="sec-link" onclick="closeSheet('rk-weeks');offOpen()">Time away</button> you put in beforehand never counts.</p>
+  <div class="rk-goal"><span id="rk-goal-l">Days a week to aim for</span><span class="rk-step" role="group" aria-labelledby="rk-goal-l"><button onclick="rkGoal(-1)" aria-label="One day less" ${w.goal <= 1 ? 'disabled' : ''}>−</button><b aria-live="polite">${w.goal}</b><button onclick="rkGoal(1)" aria-label="One day more" ${w.goal >= 7 ? 'disabled' : ''}>+</button></span></div><p class="dim fs14">It counts from this week on. The weeks behind you stay as they were.</p>` });
+};
+window.rkGoal = (n) => { window.setWeeklyGoal(summary().weekly.goal + n); window.weekStreak(); document.querySelector(`#rk-weeks .rk-step button${n > 0 ? ':last-child' : ''}`)?.focus({ preventScroll: true }); };
+window.dayStreak = () => {
+  const d = summary().daily, next = STREAK_MILESTONES.find(([n]) => n > d.current), last = d.frozen.at(-1);
+  sheet({ id: 'rk-days', title: 'Days in a row', body: `<p class="big-n">${many(d.current, 'day')}</p><p class="dim fs14">with anything in them: a workout, a stretch, a walk, food, sleep or your weight. Rest days are part of training, so you never have to train to keep it.</p>
+  <div class="rk-facts">${fact('Longest', many(d.longest, 'day'))}${d.start ? fact('Since', day(d.start)) : ''}${fact('Spare days', `${d.bank} of 2`)}${next ? fact('Next', `${next[0]} days`) : ''}</div>
+  <p class="dim fs14">Every seven days earn a spare one, and an empty day uses it by itself.${last ? ` The last time was ${day(last, false)}.` : ''}</p>` });
+};
 
 function _badgeValue(b, v) {
-  if (b.weight) {
-    const kg = weightUnitLabel() === 'kg';
-    return `${n0(kg ? v / 2.20462 : v)} ${kg ? 'kg' : 'lbs'}`;
-  }
-  return `${n0(v)} ${b.unit}`;
-}
-
-function _badgesHTML(G) {
-  return `<div class="gm-badges">${G.badges.map((b) => {
-    const eq = b.id === 'tonnage' ? tonnageEquivalent(b.value) : null;
-    const tierName = b.tier ? TIERS[b.tier - 1] : 'Locked';
-    return `
-<div class="gm-badge tier-${b.tier}" title="${esc(b.desc)}">
-  <div class="gm-badge-top"><span class="gm-badge-ic" aria-hidden="true">${medalSVG(b, { size: 64 })}</span>
-    <span class="gm-pips" aria-label="${tierName}">${[1, 2, 3, 4].map((t) => `<i class="${t <= b.tier ? 'on' : ''}"></i>`).join('')}</span></div>
-  <div class="gm-badge-name">${esc(b.name)}</div>
-  <div class="gm-badge-tier label">${tierName}</div>
-  <div class="mono fs12">${_badgeValue(b, b.value)}</div>
-  ${b.next != null ? `${_bar(b.pct, 'gm-bar-sm')}<div class="muted fs11">Next: ${_badgeValue(b, b.next)}</div>` : '<div class="fs11" style="color:var(--green)">Maxed out</div>'}
-  ${eq ? `<div class="muted fs11">≈ ${eq.times > 1 ? `${eq.times}× ` : ''}${esc(eq.what)}</div>` : ''}
-</div>`;
-  }).join('')}</div>`;
+  if (b.weight) return formatWeight(Math.round(v));
+  return many(v, ...b.unit);
 }
 
 function _rulesHTML() {
   const L = {
-    workout: 'Strength workout', set: 'Working set (warm-ups excluded)', pr: 'Personal record', mobility: 'Stretch / mobility session',
-    cardio: 'Cardio session', hiit: 'HIIT session', activity: 'Logged activity', moveMin: 'Active minute',
-    checkin: 'Weigh-in / check-in', sleep: 'Sleep logged', food: 'Food logged (per day)', protein: 'Protein target hit',
-    metric: 'Custom metric logged', fast: 'Fast completed', challenge: 'Day of a daily challenge',
-    assess: 'Project 500 event check', aft: 'Simulated AFT (all five events)',
-    mission: 'Project 500 weekly mission', objective: 'Project 500 objective met',
+    workout: 'Strength workout', set: 'A set, not a warm-up', pr: 'A record', mobility: 'Stretch session',
+    cardio: 'Run, ride or other cardio', hiit: 'HIIT session', activity: 'Sport or other activity', moveMin: 'A minute of moving',
+    checkin: 'Weigh-in', sleep: 'Sleep logged', food: 'A day of food', protein: 'Enough protein',
+    metric: 'Anything else you follow', fast: 'A fast finished', challenge: 'A day of a challenge',
+    assess: 'Project 500, an event tested', aft: 'Project 500, all five events',
+    mission: 'Project 500, a week that counts', objective: 'Project 500, a goal met',
   };
+  const rows = Object.entries(XP).filter(([k]) => state.p500 || !['assess', 'aft', 'mission', 'objective'].includes(k)).map(([k, [xp, cap]]) => fact(L[k] || k, `${xp} XP`)).join('');
   return `
-<details class="card gm-rules">
-  <summary class="label">How XP works</summary>
-  <p class="muted fs12">XP is worked out from what you have logged, so deleting a mistake removes its XP and restoring a backup restores your rank exactly. Every source has a daily cap — logging the same thing twenty times earns what logging it once does.</p>
-  <table class="tbl w100"><thead><tr><th>Action</th><th>XP</th><th>Daily cap</th></tr></thead><tbody>
-    ${Object.entries(XP).map(([k, [xp, cap]]) => `<tr><td>${L[k] || k}</td><td class="mono">${xp}</td><td class="mono muted">${k === 'moveMin' ? `${cap} min` : `${cap}×`}</td></tr>`).join('')}
-    <tr><td>Daily goal</td><td class="mono">10–40</td><td class="mono muted">3</td></tr>
-    <tr><td>Weekly goal hit</td><td class="mono">100</td><td class="mono muted">1/wk</td></tr>
-    <tr><td>Streak milestone (3, 7, 14, 30 … 365 days)</td><td class="mono">20–1000</td><td class="mono muted">once</td></tr>
-  </tbody></table>
-  <p class="muted fs12">Ranks: ${RANKS.map((r) => `${r.icon} ${esc(r.name)} (L${r.min})`).join(' · ')}. Level L needs 75·(L−1)² XP in total.</p>
+<details class="rk-more"><summary>How XP works ${icon('chevron-right')}</summary>
+  <p class="dim fs14">It is worked out from your log, so a mistake you delete takes its XP with it, and a backup brings all of it back. Each thing has a limit for the day: logging the same twice does not count twice.</p>
+  <div class="rk-facts">${rows}${fact('A goal for today', '10 to 40 XP')}${fact('Weekly goal met', '100 XP')}${fact('Days in a row, at 3, 7, 14, 30…', '20 to 1,000 XP')}</div>
 </details>`;
 }
-
 // ── DASHBOARD WIDGET ─────────────────────────────────────────────────────────
 // One row for where you stand, then today's three goals as a checklist.
 // Freezes, stages and unlocks live on Rank & Awards.
 export function rankWidgetHTML() {
   if (!gamifyEnabled()) return '';
-  const G = summary(), d = G.daily, title = equippedTitle(G), maxed = G.level >= 99;
+  const G = summary(), d = G.daily, lead = leadStreak(G), title = equippedTitle(G), maxed = G.level >= 99;
   return `
 <div class="card gm-player">
-  <button class="gm-player-id" onclick="navigate('achievements')" aria-label="Level ${G.level} ${esc(G.rank.name)}, open Rank & Awards">
+  <button class="gm-player-id" onclick="navigate('achievements')" aria-label="${esc(G.rank.name)}, level ${G.level}${lead ? `, ${many(lead.n, lead.kind === 'days' ? 'day' : 'week')} in a row` : ''}. Rank and awards">
     <span class="gm-player-crest">${crestSVG(G.rank.index, G.level, { size: 56 })}</span>
     <span class="gm-player-who">
       <span class="gm-player-rank">${esc(G.rank.name)}${title && title.name !== G.rank.name ? ` <span class="muted">${esc(title.name)}</span>` : ''}</span>
       ${_bar(maxed ? 1 : G.pct, 'gm-bar-sm')}
       <span class="gm-player-xp">${maxed ? 'Max level' : `${n0(G.into)} / ${n0(G.span)} XP`}${G.todayXP > 0 ? ` · +${n0(G.todayXP)} today` : ''}</span>
     </span>
-    <span class="gm-player-streak" title="Days in a row with any workout, stretch, walk or log">${flameHTML(d.current, { low: !d.todayDone })}<b>${d.current}</b></span>
+    ${lead ? `<span class="gm-player-streak">${lead.kind === 'days' ? flameHTML(d.current, { low: !d.todayDone }) : icon('calendar')}<b>${lead.n}</b><small>${lead.kind === 'days' ? '' : lead.n === 1 ? 'week' : 'weeks'}</small></span>` : ''}
   </button>
-  <div class="gm-goals">
-    ${G.quests.map((q) => {
-      const [have, need] = q.progress || [q.done ? 1 : 0, 1];
-      return `<div class="gm-goal-row ${q.done ? 'is-done' : ''}" title="${esc(q.hint)}"><span class="gm-goal-dot" aria-hidden="true">${q.done ? '✓' : ''}</span><span class="gm-goal-label">${esc(q.label)}</span><span class="gm-goal-n">${q.done ? 'Done' : q.progress ? `${n0(have)} / ${n0(need)}` : `+${q.xp} XP`}</span></div>`;
-    }).join('')}
-  </div>
+  ${G.quests.length ? goalRows(G) : ''}
 </div>`;
 }
 
-// ── RANK ROAD + TITLES ───────────────────────────────────────────────────────
-function _rankRoadHTML(G) {
-  const cur = G.rank.index;
-  return `
-<div class="card gm-road" role="list">
-  ${RANKS.map((r, i) => {
-    const state_ = i < cur ? 'done' : i === cur ? 'here' : 'ahead';
-    return `<div class="gm-road-stop is-${state_}" role="listitem" aria-label="${esc(r.name)}, level ${r.min}${i === cur ? ' — you are here' : ''}">
-      <span class="gm-road-crest">${crestSVG(i, i <= cur ? (i === cur ? G.level : r.min) : r.min, { size: i === cur ? 58 : 40 })}</span>
-      <span class="gm-road-name">${esc(r.name)}</span>
-      <span class="mono fs10 muted">L${r.min}</span>
-      ${i === cur && G.rank.next ? `<span class="fs10 gm-road-to">${n0(G.rankXPToNext)} XP to ${esc(G.rank.next.name)}</span>` : ''}
-    </div>`;
-  }).join('<span class="gm-road-link" aria-hidden="true"></span>')}
-</div>`;
-}
-
-function _titlesHTML(G) {
-  const eq = equippedTitle(G);
-  const un = G.titles.filter((t) => t.unlocked);
-  const locked = G.titles.filter((t) => !t.unlocked);
-  // Show every unlocked title and the next few within reach, not all 50.
-  const near = locked.filter((t) => t.id.startsWith('rank:')).slice(0, 1)
-    .concat(locked.filter((t) => t.id.startsWith('badge:')).map((t) => {
-      const [, bid, tier] = t.id.split(':'); const b = G.badges.find((x) => x.id === bid);
-      return { t, k: b && b.tier === Number(tier) - 1 ? b.pct : -1 };
-    }).filter((x) => x.k >= 0).sort((a, b) => b.k - a.k).slice(0, 5).map((x) => x.t));
-  return `
-<details class="card gm-titles"><summary><b>${eq ? esc(eq.name) : 'No title'}</b><span>${un.length} of ${G.titles.length} unlocked</span></summary>
-  <p class="muted fs12" style="margin:0 0 12px">Every rank, and silver or better in any badge, and every daily challenge finished, unlocks a title. Equip one and it shows under your name on the dashboard.</p>
-  <div class="gm-title-grid">
-    <button class="gm-title-opt ${!eq ? 'is-on' : ''}" onclick="equipTitle('')" aria-pressed="${!eq}"><span class="gm-title-name">No title</span><span class="muted fs10">Just your name</span></button>
-    ${un.map((t) => `<button class="gm-title-opt ${eq?.id === t.id ? 'is-on' : ''}" onclick="equipTitle('${t.id}')" aria-pressed="${eq?.id === t.id}">
-      <span class="gm-title-name">${t.icon} ${esc(t.name)}</span><span class="muted fs10">${esc(_titleReq(G, t))}</span></button>`).join('')}
-    ${near.map((t) => `<div class="gm-title-opt is-locked" aria-disabled="true">
-      <span class="gm-title-name">🔒 ${esc(t.name)}</span><span class="muted fs10">${esc(_titleReq(G, t))}</span></div>`).join('')}
-  </div>
-</details>`;
-}
+// ── TITLES ───────────────────────────────────────────────────────────────────
+window.titleSheet = () => {
+  const G = summary(), eq = equippedTitle(G), un = G.titles.filter((t) => t.unlocked).reverse(), locked = G.titles.filter((t) => !t.unlocked);
+  const near = locked.filter((t) => t.id.startsWith('rank:')).slice(0, 1).concat(locked.filter((t) => t.id.startsWith('badge:')).map((t) => { const [, bid, tier] = t.id.split(':'), b = G.badges.find((x) => x.id === bid); return { t, k: b && b.tier === Number(tier) - 1 ? b.pct : -1 }; }).filter((x) => x.k >= 0).sort((a, b) => b.k - a.k).slice(0, 4).map((x) => x.t));
+  const opt = (id, name, sub, on) => `<button class="ex-row rk-opt" role="radio" aria-checked="${on}" onclick="equipTitle('${id}')"><span class="ex-row-main"><span class="ex-row-name">${name}</span>${sub ? `<span class="ex-row-sub">${sub}</span>` : ''}</span><span class="rk-tick" aria-hidden="true">${on ? '✓' : ''}</span></button>`;
+  sheet({ id: 'rk-title', title: 'Title', body: `<p class="dim fs14">It stands beside your rank on Today.</p><div role="radiogroup" aria-label="Title">${opt('', 'None', '', !eq)}${un.map((t) => opt(t.id, esc(t.name), esc(_titleReq(G, t)), eq?.id === t.id)).join('')}</div>${near.length ? `<h3 class="rk-sub">Next</h3>${near.map((t) => line('', esc(t.name), esc(_titleReq(G, t)))).join('')}` : ''}` });
+};
 
 // ── SETTINGS HANDLERS ────────────────────────────────────────────────────────
 window.setWeeklyGoal = (n) => {
@@ -409,7 +205,7 @@ window.equipTitle = (id) => {
   state.gamify = { ...(state.gamify || {}), title: id || null };
   save();
   cue('select');
-  if (id) toast(`Title equipped: ${titleFor(id)}`, { type: 'success' });
+  window.closeSheet('rk-title');
   window.refreshCurrentPage?.();
 };
 window.setGamify = (on) => {
@@ -434,8 +230,8 @@ function _snapshot(G) {
     quests: G.quests.filter((q) => q.done).map((q) => q.key),
     daily: G.daily.current, frozen: G.daily.frozen.length,
     weeks: G.weekly.thisWeek >= G.weekly.goal ? [G.weekly.weekStart] : [],
-    day: G.today, flame: G.flame.index,
-    titles: G.titles.filter((t) => t.unlocked).length,
+    day: G.today,
+    years: yearsOn(firstDay(G.days), G.today),
     p500: _p500Snap(G.today),
   };
 }
@@ -530,19 +326,18 @@ function _next() {
   const c = _queue.shift();
   if (!c) { _showing = false; return; }
   _showing = true;
-  if (c.kind === 'level' || c.kind === 'welcome') return _levelUp(c);
-  if (c.kind === 'badge' && c.badge?.tier >= 2) return _badgeUp(c);
+  if (c.kind === 'welcome' || (c.kind === 'level' && c.newRank)) return _levelUp(c);
+  if (c.kind === 'badge' && c.badge?.tier >= 3) return _badgeUp(c);
   _toastCard(c);
 }
 
-// Non-blocking card at the top: quests, streak milestones, freezes, weekly
-// goals, bronze badges. XP coins fly from it into the level chip.
+// A card at the top that leaves by itself: levels, weeks, the smaller medals.
 function _toastCard(c) {
   const el = document.createElement('div');
-  el.className = `gm-celebrate ${c.big ? 'is-big' : ''} is-${c.fx || 'plain'}`;
+  el.className = `gm-celebrate ${c.big ? 'is-big' : ''}`;
   el.setAttribute('role', 'status');
   el.innerHTML = `
-    <span class="gm-cel-ic" aria-hidden="true">${c.art || c.icon}</span>
+    <span class="gm-cel-ic" aria-hidden="true">${c.art || c.icon || ''}</span>
     <div class="gm-cel-body"><div class="gm-cel-title">${esc(c.title)}</div>${c.sub ? `<div class="gm-cel-sub">${esc(c.sub)}</div>` : ''}</div>
     ${c.share ? '<button class="sec-link gm-cel-share">Share</button>' : ''}<button class="bs-x" aria-label="Dismiss">✕</button>`;
   document.body.appendChild(el);
@@ -573,7 +368,7 @@ function _levelUp(c) {
   const G = summary();
   const rankUp = c.kind === 'level' && c.newRank;
   const el = _award({ c, share: c.kind === 'level' ? ['rank'] : null, cls: rankUp ? 'is-rank' : '', art: crestSVG(G.rank.index, G.level, { size: 132 }), kicker: c.kicker || (rankUp ? 'New rank' : 'Level up'),
-    title: c.title, line: c.rankLine || G.rank.name, sub: c.sub || '', extra: rankUp ? `Title unlocked: ${G.rank.name}` : '', cta: c.cta || 'Continue', bar: true, ms: rankUp ? 9000 : 7000 });
+    title: c.title, line: c.rankLine || G.rank.name, sub: c.sub || '', extra: '', cta: c.cta || 'Continue', bar: true, ms: rankUp ? 9000 : 7000 });
   cue(rankUp ? 'rankUp' : 'levelUp');
   setTimeout(() => { const bar = el.querySelector('.gm-lu-bar i'); if (bar) bar.style.width = `${(G.pct * 100).toFixed(1)}%`; }, 350);
 }
@@ -608,9 +403,8 @@ function _award({ c, share = null, cls = '', art, kicker, title, line, sub, extr
 // BADGE — the same card, holding the medal.
 function _badgeUp(c) {
   const b = c.badge;
-  const t = b.tier >= 2 ? titleFor(`badge:${b.id}:${b.tier}`) : '';
-  _award({ c, share: ['medal', b.id], art: medalSVG(b, { size: 120 }), kicker: `${TIERS[b.tier - 1]} badge`, title: b.name, line: _badgeValue(b, b.value),
-    sub: `${b.desc}${b.next != null ? ` · next tier at ${_badgeValue(b, b.next)}` : ' · maxed out'}`, extra: t ? `Title unlocked: ${t}` : '', cta: 'Continue', ms: 6500 });
+  _award({ c, share: ['medal', b.id], art: medalSVG(b, { size: 120 }), kicker: `${TIERS[b.tier - 1]} medal`, title: b.name, line: _badgeValue(b, b.value),
+    sub: `${b.desc}${b.next != null ? `. ${TIERS[b.tier]} is at ${_badgeValue(b, b.next)}` : '. There is no higher one'}`, extra: c.sub || '', cta: 'Continue', ms: 6500 });
   cue(`badge${b.tier}`);
 }
 
@@ -680,6 +474,7 @@ export function insigniaSVG(g, { size = 64 } = {}) {
   </svg>`;
 }
 
+const _also = (l) => (l.length ? `Also: ${l.slice(0, 3).join('; ')}${l.length > 3 ? ` and ${l.length - 3} more` : ''}` : '');
 function _check() {
   if (!gamifyEnabled()) return;
   if (document.body.classList.contains('onboarding')) return;
@@ -689,88 +484,55 @@ function _check() {
   const commit = () => { state.gamify = { ...(state.gamify || {}), seen: snap }; save(); };
 
   if (!seen || typeof seen !== 'object') {
-    if (G.xp > 0) {
-      _celebrate({ kind: 'welcome', kicker: 'Forge Rank unlocked', title: `Level ${G.level}`, rankLine: G.rank.name,
-        sub: `Your logged history is worth ${n0(G.xp)} XP. Daily goals, streaks and badges start now.`, cta: 'Continue' });
-    }
+    if (G.xp > 0) _celebrate({ kind: 'welcome', kicker: 'What you have logged comes to', title: `Level ${G.level}`, rankLine: G.rank.name, sub: 'Your rank, medals and streaks are on Progress, under Rank & Awards.', cta: 'Continue' });
     return commit();
   }
 
-  const gained = G.xp - (Number(seen.xp) || 0);
-  const cards = [];
+  const gained = G.xp - (Number(seen.xp) || 0), big = [], small = [];
   if (G.level > (Number(seen.level) || 1)) {
     const newRank = G.rank.index > (Number(seen.rank) || 0);
-    cards.push({ kind: 'level', newRank, big: true, icon: G.rank.icon, title: `Level ${G.level}`,
-      rankLine: newRank ? `${G.rank.name} — ${G.rank.blurb}` : G.rank.name,
-      sub: `${n0(G.next - G.xp)} XP to level ${G.level + 1}`, go: 'achievements' });
+    if (newRank) big.push({ kind: 'level', newRank, title: G.rank.name, rankLine: `Level ${G.level}`, sub: G.rank.next ? `${G.rank.next.name} is at level ${G.rank.next.min}` : 'There is no higher one' });
+    else small.push({ art: crestSVG(G.rank.index, G.level, { size: 40 }), sound: 'levelUp', title: `Level ${G.level}`, sub: `${n0(G.next - G.xp)} XP to the next`, go: 'achievements' });
   }
   for (const b of G.badges) {
-    const was = Number(seen.badges?.[b.id]) || 0;
-    if (b.tier > was) cards.push({ kind: 'badge', badge: b, big: b.tier >= 3, icon: b.icon, art: medalSVG(b, { size: 34 }), sound: 'badge1',
-      title: `${TIERS[b.tier - 1]} · ${b.name}`, sub: `${_badgeValue(b, b.value)} — ${b.desc}`, go: 'achievements' });
+    if (b.tier <= (Number(seen.badges?.[b.id]) || 0)) continue;
+    if (b.tier >= 3) big.push({ kind: 'badge', badge: b });
+    else small.push({ art: medalSVG(b, { size: 40 }), sound: `badge${b.tier}`, title: `${TIERS[b.tier - 1]} medal, ${b.name}`, sub: _badgeValue(b, b.value), go: 'achievements' });
   }
-  const seenDaily = Number(seen.daily) || 0;
-  // The biggest milestone crossed since last time — one card, not five.
-  const crossed = STREAK_MILESTONES.filter(([n]) => seenDaily < n && G.daily.current >= n).pop();
-  if (crossed) {
-    const [n, xp] = crossed;
-    cards.push({ big: n >= 7, icon: '🔥', share: ['streak', 'days'], art: flameHTML(G.daily.current), fx: 'fire', sound: 'streak', xp,
-      title: `${n}-day streak`, sub: `+${xp} XP${G.daily.bank > 0 ? ` · ${G.daily.bank} streak freeze${G.daily.bank > 1 ? 's' : ''} banked` : ''}`, go: 'achievements' });
-  }
-  // The fire changed colour — a moment worth marking on its own.
-  if (seen.flame != null && G.flame.index > Number(seen.flame) && G.flame.index > 0) {
-    const colour = G.flame.id === 'roaring' ? 'gold' : G.flame.id === 'blue' ? 'blue-hot' : 'eternal';
-    const ms = cards.find((c) => c.sound === 'streak');
-    // Stages sit on milestones (7 / 30 / 100), so usually this rides on that card.
-    if (ms) Object.assign(ms, { big: true, art: flameHTML(G.daily.current, { size: 'lg' }),
-      title: `${ms.title.replace(/!$/, '')} — your fire burns ${colour}!`, sub: `${ms.sub} · ${G.flame.name} stage unlocked` });
-    else cards.push({ big: true, icon: '🔥', share: ['streak', 'days'], art: flameHTML(G.daily.current, { size: 'lg' }), fx: 'fire', sound: 'streak',
-      title: `Your fire burns ${G.flame.id === 'roaring' ? 'gold' : G.flame.id === 'blue' ? 'blue-hot' : 'eternal'}`,
-      sub: `${G.flame.name} — ${G.daily.current} days lit.${G.flame.next ? ` Next stage at ${G.flame.next.min} days.` : ' The highest stage there is.'}`, go: 'achievements' });
-  }
-  if (G.daily.frozen.length > (Number(seen.frozen) || 0)) {
-    cards.push({ icon: '🧊', fx: 'ice', sound: 'freeze', title: 'A streak freeze saved your fire', sub: `Still ${G.daily.current} day${G.daily.current === 1 ? '' : 's'} and counting. Light it today to keep going.` });
-  }
+  const years = yearsOn(firstDay(G.days), G.today);
+  if (seen.years != null && years > Number(seen.years)) small.push({ big: true, icon: icon('calendar'), sound: 'streak', title: years === 1 ? 'A year since your first workout' : `${years} years since your first workout`, sub: `${_badgeValue(G.badges[0], G.values.sessions)} so far`, share: ['year'], go: 'review' });
+  const crossed = G.daily.milestones.filter((m) => m.n > (Number(seen.daily) || 0) && m.n <= G.daily.current && (!G.daily.start || m.day >= G.daily.start)).pop();
+  if (crossed) small.push({ big: crossed.n >= 30, share: crossed.n >= 7 ? ['streak', 'days'] : null, art: flameHTML(G.daily.current), sound: 'streak', title: `${crossed.n} days in a row`, sub: crossed.n < 30 ? 'With something in each of them' : `Since ${day(G.daily.start)}`, go: 'achievements' });
+  if (G.daily.frozen.length > (Number(seen.frozen) || 0) && G.daily.current >= 7) small.push({ icon: '🧊', sound: 'freeze', title: `Still ${G.daily.current} days in a row`, sub: `${day(G.daily.frozen.at(-1), false)} was empty, so a spare day covered it` });
   if (snap.weeks.length && !(seen.weeks || []).includes(snap.weeks[0])) {
-    cards.push({ icon: '🗓️', sound: 'weekly', xp: 100, title: 'Weekly goal hit · +100 XP', sub: `${G.weekly.current} week${G.weekly.current === 1 ? '' : 's'} in a row` });
+    const n = G.weekly.current, best = n > 1 && n === G.weekly.longest;
+    small.push({ icon: icon('calendar'), sound: 'weekly', title: n > 1 ? `${n} good weeks in a row` : 'Your week is done', sub: `${many(G.weekly.thisWeek, 'training day')}${best && n >= 4 ? ', your longest run yet' : ''}`, share: [4, 8, 12, 26, 52].includes(n) || (n > 52 && n % 26 === 0) ? ['streak', 'weeks'] : null, go: 'achievements' });
   }
-  const oldQ = new Set(Array.isArray(seen.quests) ? seen.quests : []);
-  const newQ = G.quests.filter((q) => q.done && !oldQ.has(q.key));
-  if (newQ.length) {
-    const all = G.quests.every((q) => q.done);
-    cards.push({ icon: '✓', sound: 'quest', xp: newQ.reduce((a, q) => a + q.xp, 0) + Math.max(0, gained),
-      title: all ? 'All three daily goals done' : `Goal done: ${newQ[0].label}`,
-      sub: `+${newQ.reduce((a, q) => a + q.xp, 0)} XP${gained > 0 ? ` · +${n0(gained)} XP total` : ''}` });
+  small.push(..._p500Cards(snap.p500, seen.p500, G.today));
+  // What comes together is told together: one card of its own for a rank or a
+  // gold medal, and whatever else there was as a line on it.
+  if (big.length) {
+    const lead = big[0], rest = [...big.slice(1).map((c) => (c.badge ? `${TIERS[c.badge.tier - 1]} medal, ${c.badge.name}` : c.title)), ...small.map((c) => c.title)], more = _also(rest);
+    _celebrate(lead.kind === 'badge' ? { ...lead, sub: more } : { ...lead, sub: [lead.sub, more].filter(Boolean).join('. ') });
+  } else if (small.length) {
+    const lead = small.find((c) => c.big) || small.find((c) => c.share) || small[0], rest = small.filter((c) => c !== lead).map((c) => c.title);
+    _celebrate({ ...lead, sub: rest.length ? _also(rest) : lead.sub });
+  } else if (gained >= 5) {
+    const oldQ = new Set(Array.isArray(seen.quests) ? seen.quests : []);
+    _xpPip(gained, G.quests.some((q) => q.done && !oldQ.has(q.key)));
   }
-  cards.push(..._p500Cards(snap.p500, seen.p500, G.today));
-  const newTitles = seen.titles != null ? G.titles.filter((t) => t.unlocked).length - Number(seen.titles) : 0;
-  if (newTitles > 0) {
-    const host = cards.find((c) => c.kind === 'level' || c.kind === 'badge');
-    const line = `New title${newTitles > 1 ? 's' : ''} unlocked — equip ${newTitles > 1 ? 'them' : 'it'} on Rank & Awards`;
-    if (host) host.sub = `${host.sub ? host.sub + ' · ' : ''}${line}`;
-  }
-  // A burst (an old backup restored, a long offline gap) would otherwise be a
-  // dozen cards in a row. More than three collapse into one summary.
-  if (cards.length > 3) {
-    const lv = cards.find((c) => c.kind === 'level');
-    const badges = cards.filter((c) => c.kind === 'badge').length;
-    _celebrate({ kind: 'level', newRank: !!lv?.newRank, kicker: lv ? (lv.newRank ? 'New rank' : 'Level up') : 'While you were away',
-      title: lv ? lv.title : `+${n0(gained)} XP`, rankLine: G.rank.name,
-      sub: `${badges ? `${badges} badge upgrade${badges > 1 ? 's' : ''} · ` : ''}${G.daily.current ? `${G.daily.current}-day fire · ` : ''}${n0(G.next - G.xp)} XP to level ${G.level + 1}` });
-  } else if (cards.length) cards.forEach(_celebrate);
-  else if (gained >= 5) _xpPip(gained);
   const changed = JSON.stringify(snap) !== JSON.stringify(seen);
   if (changed) commit();
 }
 
-// A small "+N XP" that floats off the status strip — feedback for every save
-// without a card for every save.
-function _xpPip(n) {
-  _flyXP({ x: innerWidth / 2, y: innerHeight * 0.75 }, n);
+// A small "+N XP" by the bar at the top, and nothing more: a goal for today met
+// is not worth stopping anyone for.
+function _xpPip(n, goal) {
+  _flyXP();
   const host = document.getElementById('stats-strip') || document.body;
   const el = document.createElement('span');
   el.className = 'gm-xp-pip';
-  el.textContent = `+${n0(n)} XP`;
+  el.textContent = `${goal ? 'Goal met, ' : ''}+${n0(n)} XP`;
   host.appendChild(el);
   setTimeout(() => el.remove(), 1600);
 }

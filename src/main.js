@@ -12,7 +12,7 @@ import { renderCalisthenics } from './components/calisthenics.js';
 import { renderNutrition, scheduleNutritionCharts } from './components/nutrition.js';
 import { renderBodyStats, scheduleBodyCharts } from './components/body-stats.js';
 import { renderAchievements, initGamifyCelebrations } from './components/achievements.js';
-import { summary as gamifySummary, enabled as gamifyEnabled } from './engine/gamify.js';
+import { summary as gamifySummary, enabled as gamifyEnabled, leadStreak } from './engine/gamify.js';
 import { showExerciseModal, closeExModal, refreshSteps } from './components/modal.js';
 import { renderFasting, scheduleFastingTimer } from './components/fasting.js';
 import { renderSleep, scheduleSleepCharts } from './components/sleep.js';
@@ -495,7 +495,7 @@ function _buildStatsStrip() {
   // in a week that has some, a night for two days.
   const since = (n) => localDateStr(new Date(Date.now() - n * 864e5)), eats = state.nutritionLog.some((d) => d?.date >= since(6) && (d.calories > 0 || d.entries?.length));
   const lastSleep = state.sleepLog.find(e => Number.isFinite(e?.score) && e.date >= since(1));
-  const fast = state.activeFast;
+  const lead = gamifyEnabled() ? leadStreak() : null, fast = state.activeFast;
   let fastLabel = 'Not fasting';
   if (fast) {
     const elapsed = (Date.now() - new Date(fast.startTime).getTime()) / 3600000;
@@ -505,7 +505,7 @@ function _buildStatsStrip() {
       : `${fast.protocol} · goal reached ✓`;
   }
   return `
-  <span class="strip-item" title="Days in a row with any workout, stretch, walk or log">🔥 <strong>${gamifySummary().daily.current}</strong><span class="strip-long"> day streak</span></span>
+  ${lead ? `<span class="strip-item" title="${lead.kind === 'days' ? 'Days in a row with anything logged' : 'Weeks in a row that met your goal'}">${lead.kind === 'days' ? '🔥' : icon('calendar')} <strong>${lead.n}</strong><span class="strip-long"> ${lead.kind === 'days' ? 'days' : lead.n === 1 ? 'week' : 'weeks'} in a row</span></span>` : ''}
   ${gamifyEnabled() ? `<span class="strip-item gm-strip-lv" id="gm-strip-lv" title="Forge Rank: ${gamifySummary().xp.toLocaleString()} XP" onclick="navigate('achievements')"><strong>Lv ${gamifySummary().level}</strong><span class="strip-long"> ${gamifySummary().rank.name}</span></span>` : ''}
   ${eats ? `<span class="strip-item"><strong>${calories.toLocaleString()}</strong> kcal today</span>` : ''}
   ${fast ? `<span class="strip-item">${fastLabel}</span>` : ''}
