@@ -64,7 +64,7 @@ function _ranked(id, { owned = ALL_KIT, level = 'intermediate', used = new Set()
   const score = (x) => {
     const p = movementPattern(x.id, x), w = wordsOf(x.name);
     return (p === pattern ? 0 : kin(p, pattern) ? 8 : 20) + (x.type === ex.type ? 0 : 6) + (loaded(ex) && !loaded(x) ? 7 : 0)
-      + (/weighted|one[- ]arm|single|kipping|speed|jump|sprint|plyo|alternat|behind/i.test(x.name) && !/weighted|one[- ]arm|single|jump|plyo/i.test(ex.name) ? 4 : 0)
+      + (/weighted|one[- ]arm|single|kipping|speed|jump|sprint|plyo|alternat|behind|split|pistol/i.test(x.name) && !/weighted|one[- ]arm|single|jump|plyo|split|pistol/i.test(ex.name) ? 4 : 0)
       + (/^fx_/.test(x.id) ? 1.5 : 0) + w.filter((k) => !words.includes(k)).length - 1.5 * w.filter((k) => words.includes(k)).length;
   };
   const list = rankedForGroup(getExercisesForItems(g, owned, 'advanced'), g).filter((x) => fits(x) && x.groups[0] === g && subOf(x) === region);
@@ -73,6 +73,29 @@ function _ranked(id, { owned = ALL_KIT, level = 'intermediate', used = new Set()
   const out = (easy.length ? easy : list).map((x, i) => [score(x) + i / 1000, x]).sort((a, b) => a[0] - b[0]).map(([, x]) => x);
   return out.length ? out : bare;
 }
+// What a piece of equipment that is free can do for the exercises still to do:
+// the exercise itself when it is done there, or the closest that is the same
+// movement or near it. One station move is offered once.
+// → [{ from, to, how: 'it' | 'same' | 'close' }], in the order of the session
+const _close = new Map();
+// Filed under the same movement, and not the same job: jumps, throws and drills.
+const NOT_FOR = /jump|skip\b|sprawl|throw|slam|\bpass\b|figure 8|spell caster|arabesque|airplane|scapular|snow angel|wall walk|cross over|hip raise|bodyweight flyes|box squat|twist|sprint|crab walk/i;
+export function hereFor(ids, moves, { level = 'intermediate' } = {}) {
+  const at = new Set(moves), taken = new Set(ids), out = [];
+  for (const from of ids) {
+    if (!exOf(from)) continue;
+    if (at.has(from)) { out.push({ from, to: from, how: 'it' }); continue; }
+    if (hurtOf(from) || isStretch(exOf(from))) continue;
+    const ex = exOf(from), key = `${level}|${from}`, p = movementPattern(from, ex), odd = NOT_FOR.test(ex.name);
+    // Ranked once for each exercise, not once for each of thirty stations.
+    if (!_close.has(key)) _close.set(key, _ranked(from, { level }).map((x) => { const q = movementPattern(x.id, x); return [x.id, (ex.type === 'compound' && x.type !== 'compound') || (!odd && NOT_FOR.test(x.name)) ? '' : q === p ? 'same' : ex.type === 'compound' && kin(q, p) ? 'close' : '']; }).filter((x) => x[1]));
+    const hit = _close.get(key).find(([id]) => at.has(id) && !taken.has(id));
+    if (hit) { taken.add(hit[0]); out.push({ from, to: hit[0], how: hit[1] }); }
+  }
+  return out;
+}
+// Choices or something sore changed: what is close is worked out again.
+export const hereAgain = () => _close.clear();
 // What else would do the same job, for someone standing in front of a rack that
 // is taken: the closest first, and no more than two that need the same kit.
 // → [{ id, how: 'same' | 'close' | 'muscle' | 'cardio' }]

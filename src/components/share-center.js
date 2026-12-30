@@ -25,6 +25,7 @@ import { routeOf } from './vault.js';
 import { walkNow } from './games.js';
 import { fmtTime } from '../engine/project500.js';
 import { exRowHTML } from './session-view.js';
+import { kitUse } from './stations.js';
 import { icon, pageHeader, sheet, toast } from './ui.js';
 import { cue } from './feedback.js';
 
@@ -223,6 +224,15 @@ export function whenSpec() {
       w.grid.forEach((row, i) => { p.text(PARTS[i][0], r.x, y0 + ch * (i + 0.5) + 11, { px: 32, color: p.ink2, max: 180 }); row.forEach((n, k) => p.alpha(n ? 1 : 0.16, () => { p.ctx.fillStyle = n ? p.fire : p.ink; p.ctx.beginPath(); p.ctx.arc(x0 + cw * (k + 0.5), y0 + ch * (i + 0.5), n ? big * (0.28 + 0.72 * Math.sqrt(n / w.top)) : 7, 0, 7); p.ctx.fill(); })); });
     }); } };
 }
+export function kitSpec() {
+  const l = kitUse(28); if (l.length < 2) return null; const all = l.reduce((a, x) => a + x.sets, 0), top = l.slice(0, 6), pct = (x) => `${Math.max(1, Math.round((x.sets / all) * 100))}%`;
+  return { name: 'kit', title: 'Share what you train with', opts: {}, sticker: () => 480 + top.length * 110, rows: () => [['Equipment', 'Sets', 'Share'], ...l.map((x) => [x.label, x.sets, pct(x)])],
+    draw: (p) => card(p, { title: 'What I train with', sub: 'Sets, last 28 days', stats: [['Sets', String(all)], ['Most', l[0].label]], all: 0.5 }, (r) => {
+      const each = Math.min(150, r.h / top.length), y0 = r.y + (r.h - each * top.length) / 2, bar = Math.min(34, each * 0.26);
+      top.forEach((x, i) => { const y = y0 + each * i + each * 0.42, px = Math.min(40, each * 0.34); p.text(x.label, r.x, y, { px, w: 600, max: r.w - 170 }); p.text(pct(x), r.x + r.w, y, { px, w: 600, align: 'right' });
+        box(p, r.x, y + each * 0.16, r.w, bar, bar / 2, p.ink, 0.16); box(p, r.x, y + each * 0.16, Math.max(bar, r.w * x.sets / l[0].sets), bar, bar / 2, p.fire); });
+    }) };
+}
 export function balanceSpec() {
   const d = pushPullData(), halves = [['Upper body', d.upper], ['Lower body', d.lower]].filter(([, x]) => x.push + x.pull); if (!halves.length) return null;
   const css = getComputedStyle(document.documentElement), tok = (k) => css.getPropertyValue(k).trim();
@@ -312,6 +322,7 @@ const THINGS = {
   film: ['Graphs', 'Muscles by week', () => filmSpec()],
   when: ['Graphs', 'When you train', () => whenSpec()],
   balance: ['Graphs', 'Push and pull', () => balanceSpec()],
+  kit: ['Graphs', 'What you train with', () => kitSpec()],
   journey: ['Over time', 'The long walk', () => journeySpec()],
   heat: ['Over time', 'Everywhere I have been', () => ((state.cardioLog || []).some(routeOf) ? routeSpec('heat') : null)],
   weight: ['Over time', 'Weight trend', () => weightSpec()],

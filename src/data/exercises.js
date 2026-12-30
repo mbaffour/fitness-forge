@@ -700,7 +700,8 @@ for (const [item, ids] of Object.entries(KIT_FIXES)) for (const id of ids) {
 // bars, loose plates, a back-extension bench. Someone with a barbell or
 // machines is taken to have a gym around them; nobody else is offered these.
 const GYM_ONLY = new Set(['fx_Crucifix', 'wgr_915', 'fx_Rickshaw_Carry', 'fx_Rickshaw_Deadlift', 'fx_Rope_Climb', 'fx_Sledgehammer_Swings', 'fx_Weighted_Squat', 'fx_Bodyweight_Mid_Row', 'fx_Body_Tricep_Press', 'fx_Svend_Press',
-  'fx_Forward_Drag_with_Press', 'fx_Yoke_Walk', 'fx_Hyperextensions_Back_Extensions', 'wg_weighted_push_up', 'wg_back_extension', 'wg_glute_focused_back_extension']);
+  'fx_Forward_Drag_with_Press', 'fx_Yoke_Walk', 'fx_Hyperextensions_Back_Extensions', 'wg_weighted_push_up', 'wg_back_extension', 'wg_glute_focused_back_extension',
+  'fx_Circus_Bell', 'fx_Conans_Wheel', 'fx_Log_Lift', 'fx_London_Bridges', 'fx_Power_Stairs', 'fx_Heavy_Bag_Thrust', 'fx_Knee_Hip_Raise_On_Parallel_Bars', 'fx_Seated_Head_Harness_Neck_Resistance', 'fx_Wrist_Roller', 'fx_Backward_Drag']);
 const GYM_TAGS = ['sled', 'strongman', 'battle_ropes', 'dip_station', 'plate'];
 const NOT_GYM = new Set(['fx_Bench_Dips', 'wg_chair_dip']);       // any chair will do
 export function needsGym(id) {

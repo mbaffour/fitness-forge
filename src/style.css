@@ -3614,3 +3614,18 @@ html.hi, html.hi[data-theme] { --text-2: color-mix(in srgb, var(--text) 90%, var
 .big-text .set-prevcell { white-space: normal; line-height: 1.2; } .big-text .rv-tile { min-width: 0; } .big-text .rv-tile .big-n { font-size: 1.35rem; overflow-wrap: anywhere; } .big-text .rv-tile small { margin-left: 2px; }
 .big-text .pa-form.dy-pair { grid-template-columns: minmax(0, 1fr); }
 .rir-cap.word { white-space: normal; padding-bottom: 4px; } #rest-ask { min-width: 0; }
+
+/* ── STATIONS FOR TODAY (v3.93) ─────────────────────────────────────────── */
+.card-h { margin: 0 0 8px; font-size: 1.0625rem; font-weight: 650; }
+@media (max-width: 699px) { .st-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px 10px; } .st-grid .st-name { font-size: .875rem; } .big-text .st-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (min-width: 1000px) { .st-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
+.st-n.is-on { color: var(--text); font-weight: 600; }
+.st-other { margin-bottom: 28px; } .st-other > summary { min-height: 44px; padding: 11px 0; font-size: .9375rem; font-weight: 600; color: var(--text-2); cursor: pointer; } .st-other[open] > summary { margin-bottom: 8px; }
+.st-hero { min-height: 190px; margin-bottom: 4px; } .st-hero-sub { margin: 0; } .st-back { margin-bottom: 8px; }
+.st-today, .st-sess { margin-bottom: 16px; } .st-today > p { margin: 8px 0 0; } .st-none { margin: 4px 0 20px; font-size: .9375rem; color: var(--text-2); }
+.st-sess .btn-lg { margin: 14px 0 4px; }
+.card.st-list { display: block; padding: 4px 16px; margin-bottom: 24px; } .st-list > .ex-row + .ex-row { border-top: 1px solid var(--border); } .st-list .pick-row { padding: 0; } .st-list .pick-row .ex-row { flex: 1; min-width: 0; }
+.st-add { width: 44px; padding: 0; } .st-all { display: block; width: 100%; min-height: 48px; background: none; border: 0; border-top: 1px solid var(--border); font: 600 .875rem var(--ff-body); color: var(--text-2); text-align: left; cursor: pointer; }
+.tk-next { margin: 8px 0 20px; }
+.kit-rows { display: grid; gap: 4px; margin-top: 8px; } .kit-row { width: 100%; min-height: 44px; padding: 8px 0; background: none; border: 0; font-family: inherit; text-align: left; cursor: pointer; } .kit-row > span { color: var(--text); }
+@media (max-width: 768px) { .st-back { display: none; } .st-hero { margin-bottom: 16px; } }

@@ -3,6 +3,7 @@
 // ═══════════════════════════════════════════
 
 import { weekNow } from './session-view.js';
+import { kitUse } from './stations.js';
 import { icon } from './ui.js';
 import { cue, reducedMotion } from './feedback.js';
 import { strength, bandOf } from '../engine/muscle-progress.js';
@@ -160,7 +161,7 @@ const lifted = (w) => Math.round(toDisplayWeight(w.lifted) || 0);
 // What is said under the bars: this week's, or the one under the finger.
 function weekLine(w) {
   if (!w) return '';
-  const like = _what === 'lifted' ? likeOf(w.lifted) : '', names = w.names.slice(0, 4).join(', ');
+  const like = _what === 'lifted' ? likeOf(w.lifted) : '', names = w.names.length ? `You did ${w.names.slice(0, 4).join(', ')}` : '';
   return [like && `${like[0].toUpperCase()}${like.slice(1)}`, names].filter(Boolean).join('. ') || (w.days ? `${w.days} training day${w.days === 1 ? '' : 's'}` : 'Nothing logged');
 }
 function _trainingCard() {
@@ -320,15 +321,15 @@ export function pushPullData(sessions = state.sessions || [], now = Date.now()) 
 
 function _ppVerdict(half, push, pull) {
   const total = push + pull;
-  if (total < _PP_MIN_SETS) return { tone: 'dim', text: `Not enough ${half}-body sets yet to judge — ${total} in ${_PP_DAYS} days.`, fix: null };
+  if (total < _PP_MIN_SETS) return { tone: 'dim', text: `Not enough ${half} body sets to say yet: ${total} in ${_PP_DAYS} days.`, fix: null };
   const r = pull ? push / pull : Infinity;
   if (half === 'upper') {
     if (r > 1.5) return { tone: 'warn', text: 'You press a good deal more than you pull. Rows and pull-ups even it out.', fix: ['back'] };
-    if (r < 0.67) return { tone: 'ok', text: 'Pull-heavy. That is the safe side to err on for shoulder health.', fix: null };
+    if (r < 0.67) return { tone: 'ok', text: 'You pull more than you press. That is fine.', fix: null };
     return { tone: 'ok', text: 'Balanced.', fix: null };
   }
-  if (r > 1.5) return { tone: 'warn', text: 'Squats and presses are outrunning hinges. Add RDLs, hip-hinge and hamstring work.', fix: ['hamstrings'] };
-  if (r < 0.67) return { tone: 'warn', text: 'Hinges are outrunning knee-dominant work. Add squats, lunges or leg press.', fix: ['quads'] };
+  if (r > 1.5) return { tone: 'warn', text: 'The front of your legs gets far more than the back. Romanian deadlifts and leg curls even it out.', fix: ['hamstrings'] };
+  if (r < 0.67) return { tone: 'warn', text: 'The back of your legs gets far more than the front. Squats, lunges or a leg press even it out.', fix: ['quads'] };
   return { tone: 'ok', text: 'Balanced.', fix: null };
 }
 
@@ -344,6 +345,18 @@ function _ppRowHTML(half, { push, pull }) {
     </div>
   </div>`;
 }
+// ── WHAT YOU TRAIN WITH ─────────────────────────────────────────────────────
+// Sets on each piece of equipment; each one opens all it can do.
+function _kitCard() {
+  const l = kitUse(28); if (l.length < 2) return '';
+  const all = l.reduce((a, x) => a + x.sets, 0), top = l.slice(0, 6), more = l.slice(6);
+  return `
+<section class="card an-card"><div class="card-head"><h2>What you train with</h2>${outBtn("shareOpen('kit')", 'what you train with')}</div>
+  <div class="kit-rows">${top.map((x) => `<button class="wkr kit-row" onclick="stationGo('${x.id}')"><span>${x.label}</span><b>${Math.max(1, Math.round((x.sets / all) * 100))}<small>% · ${x.sets} set${x.sets === 1 ? '' : 's'}</small></b><i class="wkr-bar" aria-hidden="true"><u style="width:${((x.sets / l[0].sets) * 100).toFixed(0)}%"></u></i></button>`).join('')}</div>
+  <p class="dim fs13">Sets in the last 28 days.${more.length ? ` Also ${more.map((x) => x.label.toLowerCase()).join(', ')}.` : ''} Tap one for all you can do with it.</p>
+</section>`;
+}
+
 function _pushPullHTML() {
   const d = pushPullData(), classified = d.upper.push + d.upper.pull + d.lower.push + d.lower.pull;
   if (!classified) return '';
@@ -414,7 +427,7 @@ function _weekCard() {
   const missing = [!r.nights && ['sleep', 'sleep'], !r.foodDays && ['nutrition', 'food']].filter(Boolean);
   return `
 <section class="card wkr-card">
-  <div class="card-head"><h2>This week</h2>${last.score != null ? `<span>Last week ${last.score} / 100</span>` : ''}${r.trained ? outBtn("shareOpen('week')", 'this week') : ''}</div>
+  <div class="card-head"><h2>This week</h2>${last.score != null ? `<span>Last week ${last.trained} of ${last.goal}</span>` : ''}${r.trained ? outBtn("shareOpen('week')", 'this week') : ''}</div>
   <div class="big-n">${r.trained}<small>of ${r.goal} training days</small></div>
   <div class="big-sub">${say}</div>
   <div class="wkr-list">${rows}</div>
@@ -522,6 +535,7 @@ ${_shapeCard()}
 ${_filmCard()}
 ${_whenCard()}
 ${_pushPullHTML()}
+${_kitCard()}
 ${trendWorth() ? `<section class="card an-card"><div class="card-head"><h2>Thirty days</h2></div>
   <div class="snd-chips" role="group" aria-label="Lines to show">${_buildLines().map(([i, l]) => `<button class="seg-btn active" aria-pressed="true" onclick="toggleAnalyticsSeries(${i}, this)">${l}</button>`).join('')}</div>
   <div class="chart-wrap"><canvas id="analytics-trend-chart" role="img" aria-label="Sleep, effort, food and fasting over thirty days"></canvas></div></section>` : ''}

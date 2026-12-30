@@ -234,7 +234,7 @@ function _deepClean(v, depth) {
     // cannot help there — an apostrophe or a bracket is enough — so validate.
     state.sessions.forEach((s) => {
       if (s && 'feel' in s) { const f = cleanFeel(s.feel); if (f) s.feel = f; else delete s.feel; }
-      if (s && Array.isArray(s.exercises)) s.exercises = s.exercises.filter((x) => x && isValidId(x.exId));
+      if (s && Array.isArray(s.exercises)) { s.exercises = s.exercises.filter((x) => x && isValidId(x.exId)); for (const x of s.exercises) if (x.sets) x.sets = Array.isArray(x.sets) ? x.sets.filter(Boolean) : []; }
     });
     state.bodyMapSel = state.bodyMapSel.filter(isValidId);
     state.gymProfiles = state.gymProfiles.filter((g) => g && Number.isFinite(g.id) && Array.isArray(g.items));
