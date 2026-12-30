@@ -13,7 +13,7 @@ export async function open(st = null, { day = NOW, hash = '' } = {}) {
   const c = await b.newContext({ viewport: { width: W, height: 844 }, isMobile: ph, hasTouch: ph, serviceWorkers: 'block', acceptDownloads: true }), p = await c.newPage(); p.errs = []; p.setDefaultTimeout(5000);
   p.on('pageerror', (e) => p.errs.push(e.message)); p.on('console', (m) => { if (/Content Security|\[forge\]/.test(m.text())) p.errs.push(m.text().slice(0, 200)); }); p.on('dialog', (d) => { p.errs.push('browser dialog ' + d.message()); d.dismiss(); });
   await p.clock.install({ time: new Date(day) }); await p.addInitScript((s) => { try { if (s && !localStorage.t_done) { localStorage.fitness_forge_v1 = JSON.stringify(s); localStorage.t_done = 1; } } catch {} }, st);
-  await p.goto(`${URL_}/index.html${hash}`, { timeout: 30000 }); await wait(p, 500); return p;
+  await p.goto(`${URL_}/index.html${hash}`, { timeout: 30000 }); if (st?.onboarded && !hash) await p.waitForFunction(() => window.navigate && document.querySelector('.page.active')?.children.length, null, { timeout: 15000 }).catch(() => {}); await wait(p, 500); return p;
 }
 export const wait = (p, ms) => p.waitForTimeout(ms), S = (p) => p.evaluate(() => JSON.parse(localStorage.fitness_forge_v1)), txt = (p, s) => p.locator(s).first().innerText();
 export const go = async (p, x) => { await p.waitForFunction(() => window.navigate); await p.evaluate((v) => navigate(v), x); await wait(p, 120); };
