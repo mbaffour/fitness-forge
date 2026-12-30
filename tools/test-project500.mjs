@@ -237,9 +237,35 @@ const rv = E.weekReview(w, 1, '2026-12-06', { cardio: [{ type: 'run', date: '202
   activity: [{ type: 'Soccer', date: '2026-12-05', durationMin: 60, intensity: 'High' }], sleep: [{ date: '2026-12-02', durationHours: 6 }] });
 eq('review: done / partial / missed', [rv.completed, rv.partial, rv.missed.length], [2, 1, 3]);
 eq('review: run miles + pace', [rv.runMiles, E.fmtTime(rv.runPace)], [3, '10:00']);
-truthy('review: sleep recommendation', rv.recs.some((x) => /Sleep averaged 6\.0/.test(x.text)));
-truthy('review: soccer counted', rv.recs.some((x) => /soccer/.test(x.text)));
-truthy('review: missed session advice', rv.recs.some((x) => /Missed/.test(x.text)));
+truthy('review: sleep recommendation', rv.recs.some((x) => /slept 6\.0 hours/.test(x.text)));
+truthy('review: soccer counted', rv.recs.some((x) => /hard match/.test(x.text)));
+truthy('review: a missed session is offered where it still fits', rv.recs.some((x) => x.move || /no day left/.test(x.text)));
+
+// ── One tap, days away, activities by themselves ──
+{
+  const q = E.sanitizeP500({ ...E.newProgram({ start: '2026-11-30' }), status: 'active' }), T = '2026-12-03';
+  eq('feel: scores', ['good', 'ok', 'rough'].map((feel) => E.readinessScore({ date: T, feel }).level), ['green', 'amber', 'red']);
+  eq('feel: survives a load', E.sanitizeP500({ ...q, readiness: [{ date: T, feel: 'ok' }, { date: T, feel: '<b>' }] }).readiness.map((r) => r.feel || null), ['ok', null]);
+  const act = (o) => ({ log: 'c', id: 7, kind: 'run', key: 'run', sec: 1800, distM: 5000, day: '2026-12-01', ...o });
+  eq('sync: a run counts for its day', [E.syncLog(q, [act()], T), q.log.map((e) => [e.date, e.block, e.src, e.actual.miles])], [true, [['2026-12-01', 'run', 'c', 3.11]]]);
+  eq('sync: once only', [E.syncLog(q, [act()], T), q.log.length], [false, 1]);
+  eq('day: the run is done, the strength is not', E.dayParts(q, '2026-12-01', T).map((x) => [x.id, x.done]), [['run', true], ['lift', false]]);
+  E.syncLog(q, [act({ day: '2026-12-04' })], '2026-12-04'); eq('sync: follows a changed day', q.log.map((e) => e.date), ['2026-12-04']);
+  E.syncLog(q, [], '2026-12-04'); eq('sync: forgets what was deleted', q.log.length, 0);
+  q.skip = ['c7']; E.syncLog(q, [act()], T); eq('sync: leaves out what was taken off', q.log.length, 0); q.skip = [];
+  E.syncLog(q, [act({ sec: 300 })], T); eq('sync: five minutes is not a run', q.log.length, 0);
+  E.syncLog(q, [act({ kind: 'ride', key: 'bike' })], T); eq('sync: a ride is not the run', q.log.length, 0);
+  E.syncLog(q, [act({ day: '2026-12-02', key: 'Soccer', kind: 'sport', hard: 'High' })], T); eq('sync: a hard match is not recovery', q.log.length, 0);
+  q.log = [{ date: '2026-12-01', block: 'run', src: 'c', ref: 7, tpl: 'speed', week: 1 }]; E.syncLog(q, [], '2027-01-20'); eq('sync: old links stay', q.log.length, 1); q.log = [];
+  eq('ease: one set less, never none', E.easeSets([{ sets: 4 }, { sets: 1 }]).map((x) => x.sets), [3, 1]);
+  const base = E.weekInfo(q, '2026-12-14').week; q.away = [{ from: '2026-12-07', to: '2026-12-13' }];
+  eq('away: a week off moves the program on', [E.weekInfo(q, '2026-12-14').week, E.dayPlan(q, '2026-12-08').kind], [base - 1, 'paused']); q.away = [];
+  q.tests = [{ id: 1, date: '2026-12-22', kind: 'check', events: { hrp: { raw: 20, sub: false } } }];
+  eq('test: writing it down is doing it', [E.dayPlan(q, '2026-12-22').tpl, E.dayStatus(q, '2026-12-22', '2026-12-23').status], ['checkA', 'done']);
+  const live = E.weekReview(q, 1, '2026-12-01', {}); truthy('review: a week still running is not judged', !live.recs.some((r) => /sessions done/.test(r.text)));
+  const bad = E.sanitizeP500({ ...q, away: [{ from: '<i>', to: 5 }, null], skip: ['c1', '"><b>', 3], main: 'yes', log: [{ date: T, block: 'run', src: '<b>', ref: 1 }] });
+  eq('damaged: put right', [bad.away.length, bad.skip, bad.log.some((e) => e.src)], [0, ['c1'], false]);
+}
 
 // ── Sanitiser keeps the person's own settings, drops junk ──
 const sz = E.sanitizeP500({ startDate: '2026-11-30', targets: { mdl: 350, hrp: '<b>', tmr: -1 }, prefs: { cftGoal: 1490 }, standard: { std: 'general', sex: 'x', band: '99-100' } });

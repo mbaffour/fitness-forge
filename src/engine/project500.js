@@ -93,7 +93,7 @@ export function newProgram({ start = null, time = P500.defaultTime } = {}) {
 // is short and stripped of markup characters. Anything else is dropped.
 const TEXT = (v, max = 300) => (typeof v === 'string' ? v.replace(/[<>"\u0000]/g, '').slice(0, max) : '');
 const NUM = (v, lo, hi) => { const n = Number(v); return Number.isFinite(n) && n >= lo && n <= hi ? n : null; };
-const EVENT_MAX = { mdl: [1, 1500], hrp: [0, 300], sdc: [20, 1800], plk: [1, 3600], tmr: [300, 7200] };
+export const EVENT_MAX = { mdl: [1, 1500], hrp: [0, 300], sdc: [20, 1800], plk: [1, 3600], tmr: [300, 7200] };
 function cleanEvents(ev) {
   const out = {};
   for (const [id, [lo, hi]] of Object.entries(EVENT_MAX)) {
@@ -103,10 +103,14 @@ function cleanEvents(ev) {
   }
   return out;
 }
+const cleanAway = (l) => (Array.isArray(l) ? l : []).filter((x) => x && isYMD(x.from) && isYMD(x.to) && x.to >= x.from).map((x) => ({ from: x.from, to: x.to })).slice(-60);
 export function sanitizeP500(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   const p = newProgram({ start: isYMD(raw.startDate) ? raw.startDate : null });
   p.status = ['setup', 'active', 'paused', 'complete'].includes(raw.status) ? raw.status : 'setup';
+  if (typeof raw.main === 'boolean') p.main = raw.main;
+  p.away = cleanAway(raw.away);
+  p.skip = (Array.isArray(raw.skip) ? raw.skip : []).filter((k) => /^[ca]\d{1,16}$/.test(k)).slice(-100);
   p.pauses = (Array.isArray(raw.pauses) ? raw.pauses : []).filter((x) => x && isYMD(x.from) && (x.to == null || (isYMD(x.to) && x.to >= x.from)))
     .map((x) => ({ from: x.from, to: x.to ?? null })).slice(0, 100);
   for (const [d, o] of Object.entries(raw.overrides && typeof raw.overrides === 'object' ? raw.overrides : {})) {
@@ -149,12 +153,12 @@ export function sanitizeP500(raw) {
   const BLOCKS = ['lift', 'run', 'activity', 'test', 'any'];
   p.log = (Array.isArray(raw.log) ? raw.log : []).filter((e) => e && isYMD(e.date) && BLOCKS.includes(e.block))
     .map((e) => ({ date: e.date, block: e.block, tpl: DAY_TEMPLATES[e.tpl] ? e.tpl : null, week: NUM(e.week, 1, 52), at: TEXT(e.at, 40),
-                   ref: Number.isFinite(Number(e.ref)) ? Number(e.ref) : null, prescribed: Array.isArray(e.prescribed) ? e.prescribed.slice(0, 20).map((x) => ({
+                   ref: e.ref != null && Number.isFinite(Number(e.ref)) ? Number(e.ref) : null, ...(['c', 'a'].includes(e.src) ? { src: e.src } : {}), prescribed: Array.isArray(e.prescribed) ? e.prescribed.slice(0, 20).map((x) => ({
                      exId: /^[A-Za-z0-9_]{1,80}$/.test(x?.exId) ? x.exId : null, sets: NUM(x?.sets, 0, 20), reps: TEXT(String(x?.reps ?? ''), 30), weight: NUM(x?.weight, 0, 1500), sub: !!x?.sub })).filter((x) => x.exId) : null,
                    actual: e.actual && typeof e.actual === 'object' ? { sets: NUM(e.actual.sets, 0, 500), volume: NUM(e.actual.volume, 0, 1e7), min: NUM(e.actual.min, 0, 1440), miles: NUM(e.actual.miles, 0, 200), note: TEXT(e.actual.note, 200) } : null }))
     .slice(-2000);
   p.readiness = (Array.isArray(raw.readiness) ? raw.readiness : []).filter((r) => r && isYMD(r.date))
-    .map((r) => ({ date: r.date, sleepQ: NUM(r.sleepQ, 1, 5), soreness: NUM(r.soreness, 1, 10), energy: NUM(r.energy, 1, 10), stress: NUM(r.stress, 1, 10), pain: !!r.pain, ill: !!r.ill, note: TEXT(r.note, 300) }))
+    .map((r) => ({ date: r.date, sleepQ: NUM(r.sleepQ, 1, 5), soreness: NUM(r.soreness, 1, 10), energy: NUM(r.energy, 1, 10), stress: NUM(r.stress, 1, 10), pain: !!r.pain, ill: !!r.ill, ...(FEELS[r.feel] ? { feel: r.feel } : {}), note: TEXT(r.note, 300) }))
     .slice(-800);
   for (const [k, tbl] of Object.entries(raw.tables && typeof raw.tables === 'object' ? raw.tables : {})) {
     if (!/^(general|combat):(male|female|any):[0-9+-]{3,5}$/.test(k) || !tbl || typeof tbl !== 'object') continue;
@@ -171,7 +175,8 @@ export function sanitizeP500(raw) {
 // days is not counted, so the program resumes where it left off and weekdays
 // stay aligned. The week after a pause of ten days or more is a return week.
 function pausedOn(p, date) {
-  return (p.pauses || []).some((x) => date >= x.from && (x.to == null || date <= x.to));
+  const on = (x) => date >= x.from && (x.to == null || date <= x.to);
+  return (p.pauses || []).some(on) || (p.away || []).some(on);
 }
 function calWeekPaused(p, monday) {
   let n = 0;
@@ -333,18 +338,18 @@ export function liftPrescription(p, plan) {
   const sub = p.prefs?.equip?.trapbar === false;
   const dl = { exId: sub ? 'deadlift' : 'trap_dl', sub, sets: heavy ? lessSets(s, plan) : lessSets(3, plan), reps: String(r),
                weight: work ? Math.max(45, round5(work * mult)) : null, rir: '2–3', key: 'dl',
-               note: work ? (heavy ? 'Heavy day' : 'Lighter than Monday — crisp reps') : 'No working weight yet: pick a load you could lift 7–8 times, log it, and the program takes over.' };
+               note: work ? (heavy ? 'Heavy day' : 'Lighter than Monday') : 'A weight you could lift seven or eight times' };
   const best = latestResults(p);
   const wip = weekInPhase(plan.week);
   const pct = Math.min(0.65, 0.5 + 0.015 * (wip - 1));
   const hrpBest = best.hrp?.raw;
   const hrp = (sets) => ({ exId: p.prefs?.equip?.hrp === false ? 'pushup' : 'hr_pushup', sets: lessSets(sets, plan),
     reps: hrpBest ? String(Math.max(3, Math.round(hrpBest * (plan.deload || plan.ret ? 0.45 : pct)))) : '6–10',
-    note: hrpBest ? `Sub-max: about ${Math.round((plan.deload ? 0.45 : pct) * 100)}% of your best ${hrpBest}. Stop 2–3 reps short of failure.` : 'Stop 2–3 reps before failure. Test your max at the next event check.' });
+    note: hrpBest ? `About ${Math.round((plan.deload ? 0.45 : pct) * 100)}% of your best, ${hrpBest}` : 'Stop two or three short' });
   const plkBest = best.plk?.raw;
   const hold = plkBest ? clamp(round5(plkBest * (plan.deload || plan.ret ? 0.45 : pct)), 20, Math.max(20, plkBest - 10)) : null;
   const plank = { exId: 'plank', sets: lessSets(3, plan), reps: hold ? `${hold}s` : '30–60s', timed: true,
-                  note: hold ? `Holds at ~${Math.round(pct * 100)}% of your best ${fmtTime(plkBest)} — form first.` : 'Stop the hold when form breaks.' };
+                  note: hold ? `About ${Math.round((plan.deload || plan.ret ? 0.45 : pct) * 100)}% of your best, ${fmtTime(plkBest)}` : 'Stop when your hips drop' };
   const v = (exId, sets, reps, extra = {}) => ({ exId, sets: lessSets(sets, plan), reps: String(reps), ...extra });
   if (plan.tpl === 'lower') return [dl, v(p.prefs?.equip?.dumbbells === false ? 'fx_Bodyweight_Walking_Lunge' : 'squat_db', 3, 10), v('rdl_bb', 3, 8), v('lunge_db', 2, '10/leg'), v('calfr_bb', 3, 15), plank];
   if (plan.tpl === 'full') return [dl, v('bench_db', 3, 10), v('lat_pull', 3, 10), v('bss', 3, '8/leg'), v('farmer', 4, '25 m', { timed: true }), hrp(3)];
@@ -355,7 +360,7 @@ export function liftPrescription(p, plan) {
     const dist = plan.phase >= 2 ? '50 m' : '25 m';
     const items = [v('fx_Wind_Sprints', 4, `${dist} accel`, { timed: true }), v('lat_shuffle', 4, dist, { timed: true }), v('farmer', 4, dist, { timed: true }),
                    v(sledOk ? 'fx_Sled_Drag___Harness' : 'farmer', 3, dist, { timed: true, sub: !sledOk })];
-    if (plan.phase >= 3) items.push(v('sdc', plan.phase >= 4 ? 3 : 2, 'full SDC', { timed: true, note: 'Practice rounds with full recovery between. Log each round’s time.' }));
+    if (plan.phase >= 3) items.push(v('sdc', plan.phase >= 4 ? 3 : 2, 'full SDC', { timed: true, note: 'Rest fully between rounds' }));
     return items;
   }
   if (plan.tpl === 'recovery' || plan.tpl === 'recover' || plan.tpl === 'rest') {
@@ -379,7 +384,7 @@ export function runPrescription(p, plan) {
   const f = volumeFactor(plan);
   if (plan.tpl === 'speed') {
     let reps, dist, rest, paceSec, label;
-    if (plan.phase === 1) { reps = [4, 5, 6][step]; dist = 400; rest = 120; paceSec = mile ? mile * 0.97 : null; label = 'controlled, not all-out'; }
+    if (plan.phase === 1) { reps = [4, 5, 6][step]; dist = 400; rest = 120; paceSec = mile ? mile * 0.97 : null; label = 'controlled, not all out'; }
     else if (plan.phase === 2) { reps = [4, 5, 5][step]; dist = 800; rest = 150; paceSec = mile; label = 'at your current 2-mile pace'; }
     else if (plan.phase === 3) { reps = [6, 7, 8][step]; dist = 400; rest = 90; paceSec = goal ? goal / 2 : null; label = 'at this phase’s goal pace'; }
     else { reps = [2, 3, 3][step]; dist = 1609; rest = 180; paceSec = goal ? goal / 2 : null; label = 'at goal race pace'; }
@@ -387,7 +392,7 @@ export function runPrescription(p, plan) {
     const split = paceSec ? paceSec * (dist / METERS_PER_MILE) : null;
     const beginner = lvl && (lvl.id === 'none' || lvl.id === 'runwalk') && plan.phase === 1;
     return { kind: 'intervals', warmMin: 10, coolMin: 8, reps, dist, rest, split, paceLabel: label,
-             alt: beginner ? `Run/walk alternative: ${reps} × 90 s brisk run, 2 min walk between.` : null,
+             alt: beginner ? `${reps} × 90 seconds brisk, 2 minutes of walking between` : null,
              note: cur ? `Built from your latest 2-mile, ${fmtTime(cur)}.` : 'No 2-mile result yet — run by feel at a hard-but-controlled effort; the first time trial sets your paces.' };
   }
   if (plan.tpl === 'aerobic') {
@@ -419,31 +424,34 @@ export function recoveryPrescription(plan, p) {
 // deadlift; RIR is reps in reserve as logged.
 export function progressDeadlift({ work, prescribedSets, targetReps, sets, plan, flags = {} }) {
   if (!(work > 0)) return { next: null, change: 0, reason: 'No working weight set yet.' };
-  if (flags.pain || flags.ill) return { next: work, change: 0, reason: 'Pain or illness reported — load held. Nothing increases until you feel right.' };
-  if (plan?.deload || plan?.ret) return { next: work, change: 0, reason: 'Deload / return week — the working weight carries over unchanged.' };
+  if (flags.pain || flags.ill) return { next: work, change: 0, reason: 'You were hurt or ill, so it stays until you feel right.' };
+  if (plan?.deload || plan?.ret) return { next: work, change: 0, reason: 'A lighter week, so it stays.' };
   const working = (sets || []).filter((s) => s && s.completed && !s.warmup && Number(s.weight) >= work * 0.95);
   const reps = Number(targetReps) || 5;
   if (working.length < prescribedSets || working.some((s) => Number(s.reps) < reps)) {
     const next = Math.max(45, round5(work * 0.95));
-    return { next, change: next - work, reason: `Not every set reached ${reps} reps at ${work} lb — back off ~5% and rebuild.` };
+    return { next, change: next - work, reason: `Not every set reached ${reps} reps, so it steps back and builds up again.` };
   }
   const rirs = working.map((s) => s.rir).filter((r) => r != null && Number.isFinite(Number(r))).map(Number);
-  if (flags.poorRecovery) return { next: work, change: 0, reason: 'All reps done, but recovery is poor this week — hold the weight.' };
-  if (!rirs.length) return { next: work + 5, change: 5, reason: 'All sets done (no RIR logged) — the smallest step, +5 lb.' };
+  if (flags.poorRecovery) return { next: work, change: 0, reason: 'Every rep done on a rough day, so it stays.' };
+  if (!rirs.length) return { next: work + 5, change: 5, reason: 'Every set done. Reps left were not logged, so it is the smallest step up.' };
   const min = Math.min(...rirs);
-  if (min >= 3) return { next: work + 10, change: 10, reason: `All sets done with ${min}+ reps in reserve — +10 lb.` };
-  if (min >= 2) return { next: work + 5, change: 5, reason: 'All sets done at 2 reps in reserve — +5 lb.' };
-  return { next: work, change: 0, reason: 'Completed, but close to the limit — hold the weight and own it.' };
+  if (min >= 3) return { next: work + 10, change: 10, reason: `Every set done with ${min} or more reps left, so it is a bigger step up.` };
+  if (min >= 2) return { next: work + 5, change: 5, reason: 'Every set done with 2 reps left, so it goes up a step.' };
+  return { next: work, change: 0, reason: 'Every set done, but close to the limit, so it stays.' };
 }
 
 // ── READINESS ────────────────────────────────────────────────────────────────
 // A daily check-in: sleep quality 1–5, soreness/energy/stress 1–10, flags.
+// Asked in one tap; the longer check-in of earlier versions is still read.
+export const FEELS = { good: 85, ok: 55, rough: 25 };
 export function readinessScore(r) {
   if (!r) return null;
   if (r.pain || r.ill) return { score: 0, level: 'red', advice: r.ill ? 'Illness reported: rest or an easy walk only. No intensity.' : 'Pain reported: no intensity today. Mobility only; if it persists, see a professional.' };
   const parts = [];
-  if (r.sleepQ > 0) parts.push((r.sleepQ - 1) / 4);
-  if (r.soreness > 0) parts.push(1 - (r.soreness - 1) / 9);
+  if (FEELS[r.feel]) parts.push(FEELS[r.feel] / 100);
+  else if (r.sleepQ > 0) parts.push((r.sleepQ - 1) / 4);
+  if (r.soreness > 0 && !r.feel) parts.push(1 - (r.soreness - 1) / 9);
   if (r.energy > 0) parts.push((r.energy - 1) / 9);
   if (r.stress > 0) parts.push(1 - (r.stress - 1) / 9);
   if (!parts.length) return null;
@@ -620,6 +628,45 @@ export function cftUnlocked(p, today) {
   return { unlocked: !why.length, need: why };
 }
 
+// ── THE PARTS OF A DAY, AND WHAT COUNTS FOR THEM ─────────────────────────────
+// In the order they are done. `need` parts make the day done; the rest is extra.
+const PARTS = {
+  lower: [['lift', 1]], full: [['lift', 1]], speed: [['run', 1], ['lift', 1]], aerobic: [['run', 1], ['lift', 1]], military: [['run', 0], ['lift', 1]],
+  recovery: [['activity', 1], ['mobility', 0]], recover: [['activity', 1], ['mobility', 0]], soccer: [['activity', 1]], rest: [],
+  checkA: [['test', 1]], checkRun: [['test', 1]], checkSdc: [['test', 1]], aft: [['test', 1]],
+};
+export function dayParts(p, date, today) {
+  const { plan, status, entries = [] } = dayStatus(p, date, today);
+  if (plan?.kind !== 'plan') return [];
+  const has = (b) => entries.some((e) => e.block === b), any = (REQUIRED_BLOCKS[plan.tpl] || []).includes('any');
+  return (PARTS[plan.tpl] || []).map(([id, need]) => ({ id, need: !!need, done: id === 'test' ? status === 'done' : id === 'mobility' ? has('any') : any ? entries.length > 0 : has(id) }));
+}
+// One set less on each lift when the day is not a good one. A judgement.
+export const easeSets = (items) => items.map((x) => ({ ...x, sets: Math.max(1, (Number(x.sets) || 1) - (Number(x.sets) > 1 ? 1 : 0)) }));
+
+// Runs, rides, swims and matches count for the day they were done on, whichever
+// way they were logged. `acts` is pastList(): { log, id, kind, key, sec, distM, day }.
+// Looks back two weeks, forgets what was deleted, and leaves out what someone
+// took off (`skip`). True when something changed.
+export function syncLog(p, acts, today) {
+  if (!p || !['active', 'paused'].includes(p.status)) return false;
+  const was = JSON.stringify(p.log), from = addDays(today, -14), keys = new Set(acts.map((a) => a.log + a.id)), skip = new Set(p.skip || []);
+  p.log = (p.log || []).filter((e) => !e.src || e.date < from || keys.has(e.src + e.ref));
+  for (const a of [...acts].reverse()) {
+    if (!(a.day >= from && a.day <= today) || a.sec < 600 || skip.has(a.log + a.id) || p.log.some((e) => e.src === a.log && e.ref === a.id && e.date === a.day)) continue;
+    p.log = p.log.filter((e) => !(e.src === a.log && e.ref === a.id));     // it was moved to another day
+    const plan = dayPlan(p, a.day), block = plan?.kind === 'plan' && blockFor(plan.tpl, a);
+    if (!block || p.log.some((e) => e.date === a.day && e.block === block)) continue;
+    p.log.push({ date: a.day, block, tpl: plan.tpl, week: plan.week, at: '', ref: a.id, src: a.log, prescribed: null, actual: { min: Math.round(a.sec / 60), miles: a.distM ? Math.round(a.distM / 16.09344) / 100 : null } });
+  }
+  return JSON.stringify(p.log) !== was;
+}
+const blockFor = (tpl, a) => {
+  if (['speed', 'aerobic', 'military'].includes(tpl)) return a.kind === 'run' ? 'run' : null;
+  if (tpl === 'soccer') return a.key === 'Soccer' ? 'activity' : null;
+  return ['recovery', 'recover'].includes(tpl) && a.hard !== 'Max' && a.hard !== 'High' ? 'activity' : null;
+};
+
 // ── DAY STATUS + WEEKLY REVIEW ───────────────────────────────────────────────
 // Which blocks a session needs before it counts as done.
 export const REQUIRED_BLOCKS = {
@@ -634,6 +681,7 @@ export function dayStatus(p, date, today) {
   const need = REQUIRED_BLOCKS[plan.tpl] || [];
   if (!need.length) return { plan, status: entries.length ? 'done' : 'rest', entries };
   const have = new Set(entries.map((e) => e.block));
+  if (plan.test && (p.tests || []).some((t) => t.date === date && plan.test.some((id) => t.events?.[id]))) have.add('test');
   const got = need.filter((b) => (b === 'any' ? entries.length > 0 : have.has(b))).length;
   if (got === need.length) return { plan, status: 'done', entries };
   if (got > 0) return { plan, status: 'partial', entries };
@@ -676,30 +724,32 @@ export function weekReview(p, week, today, ctx = {}) {
   const avg = (k) => { const v = ready.map((r) => Number(r[k])).filter((x) => x > 0); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
   const pain = ready.some((r) => r.pain), ill = ready.some((r) => r.ill);
   const lift = (p.lifts?.trap_dl?.hist || []).filter((h) => h.date >= mon && h.date <= sun).pop() || null;
-  const recs = recommendations({ p, week, completed, scheduled, missed, avgSleep, soreness: avg('soreness'), energy: avg('energy'), pain, ill, soccer, lift, today });
+  const recs = recommendations({ p, week, completed, scheduled, missed, avgSleep, soreness: avg('soreness'), energy: avg('energy'), pain, ill, soccer, lift, today, over: today > sun });
   return { week, mon, sun, days, scheduled, completed, partial, missed, minutes, volume, runMiles,
            runPace: pacedMiles > 0 ? runSec / pacedMiles : null, runs: runs.length, swimMin, soccer, prs, tests,
            avgSleep, soreness: avg('soreness'), energy: avg('energy'), stress: avg('stress'), pain, ill, recs };
 }
 
 // Plain rules over recorded data — each recommendation says why.
-export function recommendations({ p, week, completed, scheduled, missed, avgSleep, soreness, energy, pain, ill, soccer, lift, today }) {
-  const out = [];
-  if (pain || ill) out.push({ level: 'red', text: `${ill ? 'Illness' : 'Pain'} was reported this week, so nothing progresses next week. Return gradually; if pain persists, get it checked.` });
-  if (scheduled && completed / scheduled < 0.6) out.push({ level: 'amber', text: `${completed} of ${scheduled} sessions done. Repeat this week’s loads rather than progressing — consistency first.` });
-  else if (scheduled && completed === scheduled) out.push({ level: 'green', text: `Every scheduled session done (${completed}/${scheduled}). Progress as prescribed.` });
-  if (avgSleep != null && avgSleep < 6.5) out.push({ level: 'amber', text: `Sleep averaged ${avgSleep.toFixed(1)} h. Below ~7 h, keep 3+ reps in reserve and skip the optional third run.` });
-  if (soreness != null && soreness >= 7) out.push({ level: 'amber', text: `Soreness averaged ${soreness.toFixed(1)}/10 — drop one set per lift on Monday and Thursday.` });
-  if (energy != null && energy <= 3) out.push({ level: 'amber', text: `Energy averaged ${energy.toFixed(1)}/10 — consider an extra recovery day mid-week.` });
-  const hardSoccer = (soccer || []).filter((s) => ['High', 'Max'].includes(s.intensity) || Number(s.rpe) >= 8);
-  if (hardSoccer.length) out.push({ level: 'amber', text: 'A hard soccer session counted as your conditioning — keep Monday’s deadlift at its current weight if your legs are heavy.' });
-  if (lift) out.push({ level: lift.change > 0 ? 'green' : lift.change < 0 ? 'amber' : 'info', text: `Deadlift: ${lift.reason} Next heavy day ${lift.to} lb.` });
+export function recommendations({ p, week, completed, scheduled, missed, avgSleep, soreness, energy, pain, ill, soccer, lift, today, over = true }) {
+  const out = [], dayWord = (d) => parseYMD(d).toLocaleDateString('en-US', { weekday: 'long' });
+  if (pain || ill) out.push({ level: 'red', text: `You were ${ill ? 'ill' : 'hurt'} this week, so nothing goes up. Come back gradually, and have it looked at if it goes on.` });
+  // A week still running is not judged: there are days left in it.
+  if (over && scheduled && completed / scheduled < 0.6) out.push({ level: 'amber', text: `${completed} of ${scheduled} sessions done. Stay with these weights next week and get more of them in.` });
+  else if (scheduled && completed === scheduled) out.push({ level: 'green', text: `Every session done, ${completed} of ${scheduled}.` });
+  if (avgSleep != null && avgSleep < 6.5) out.push({ level: 'amber', text: `You slept ${avgSleep.toFixed(1)} hours a night. Under seven, stop three reps short and leave out the third run.` });
+  if (soreness != null && soreness >= 7) out.push({ level: 'amber', text: `Soreness was ${soreness.toFixed(1)} of 10. Do one set less on each lift on Monday and Thursday.` });
+  if (energy != null && energy <= 3) out.push({ level: 'amber', text: `Energy was ${energy.toFixed(1)} of 10. Put in an extra recovery day in the middle of the week.` });
+  if ((soccer || []).some((s) => ['High', 'Max'].includes(s.intensity) || Number(s.rpe) >= 8)) out.push({ level: 'amber', text: 'A hard match counted as conditioning. If your legs are heavy on Monday, keep the deadlift where it is.' });
+  if (lift) out.push({ level: lift.change > 0 ? 'green' : lift.change < 0 ? 'amber' : 'info', text: 'Deadlift', lift });
   for (const m of missed || []) {
     const opts = rescheduleOptions(p, m.date, today);
-    out.push({ level: 'info', text: opts.length ? `Missed ${m.name} (${m.date}) — it fits on ${opts[0]} without stacking hard days.` : `Missed ${m.name} (${m.date}) — no slot this week avoids back-to-back hard days, so let it go; the plan carries on.`, move: opts[0] ? { from: m.date, to: opts[0] } : null });
+    if (opts.length) out.push({ level: 'info', text: `${m.name} from ${dayWord(m.date)} still fits on ${dayWord(opts[0])}.`, move: { from: m.date, to: opts[0] } });
+    else if (over) continue;
+    else out.push({ level: 'info', text: `${m.name} from ${dayWord(m.date)} has no day left without two hard ones in a row. Let it go.` });
   }
   const next = week + 1;
-  if (next <= P500.weeks && isDeload(next)) out.push({ level: 'info', text: `Week ${next} is a deload${P500.fullTestWeeks.includes(next) ? ' with a full simulated AFT on Saturday' : ' with event checks'}: less volume, sharper results.` });
+  if (next <= P500.weeks && isDeload(next)) out.push({ level: 'info', text: `Week ${next} is a lighter one, with ${P500.fullTestWeeks.includes(next) ? 'a full practice test on Saturday' : 'event checks'}.` });
   return out;
 }
 
@@ -710,7 +760,7 @@ export function toICS(p, fromDate, { weeks = 52 } = {}) {
   for (let d = fromDate, n = 0; end && d <= end && n < weeks * 7; d = addDays(d, 1), n++) {
     const plan = dayPlan(p, d);
     if (!plan || plan.kind !== 'plan' || plan.tpl === 'rest') continue;
-    events.push({ uid: `p500-${d.replace(/-/g, '')}`, date: d, time, min: plan.tpl === 'aft' ? 120 : plan.load === 'easy' ? 40 : 60, title: `P500 W${plan.week}: ${plan.name}${plan.deload ? ' (deload)' : ''}` });
+    events.push({ uid: `p500-${d.replace(/-/g, '')}`, date: d, time, min: plan.tpl === 'aft' ? 120 : plan.load === 'easy' ? 40 : 60, title: `${plan.name}, week ${plan.week} of 52${plan.deload ? ' (lighter)' : ''}` });
   }
   return makeICS(events, { name: 'Project 500' });
 }

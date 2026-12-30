@@ -36,18 +36,18 @@ export const P500 = {
 // two sessions that load the same thing on consecutive days.
 export const DAY_TEMPLATES = {
   lower:    { id: 'lower',    name: 'Lower-body strength',            dur: '55–65 min', load: 'hard',     stress: ['hinge', 'legs'], icon: '🏋' },
-  speed:    { id: 'speed',    name: 'Running speed + muscular endurance', dur: '45–60 min', load: 'hard', stress: ['run-hard'],      icon: '⚡' },
+  speed:    { id: 'speed',    name: 'Speed and push-ups', dur: '45–60 min', load: 'hard', stress: ['run-hard'],      icon: '⚡' },
   recovery: { id: 'recovery', name: 'Active recovery',                dur: '35–45 min', load: 'easy',     stress: [],                icon: '🏊' },
   full:     { id: 'full',     name: 'Full-body strength',             dur: '55–65 min', load: 'hard',     stress: ['hinge', 'legs'], icon: '💪' },
-  aerobic:  { id: 'aerobic',  name: 'Aerobic endurance + core',       dur: '40–60 min', load: 'moderate', stress: ['run-easy'],      icon: '🏃' },
+  aerobic:  { id: 'aerobic',  name: 'Easy run and core',       dur: '40–60 min', load: 'moderate', stress: ['run-easy'],      icon: '🏃' },
   military: { id: 'military', name: 'Military conditioning',          dur: '40–55 min', load: 'moderate', stress: ['run-mod', 'carry'], icon: '🎖' },
-  soccer:   { id: 'soccer',   name: 'Soccer session',    dur: 'your session', load: 'moderate', stress: ['run-mod'],   icon: '⚽' },
-  rest:     { id: 'rest',     name: 'Rest + weekly review',           dur: 'optional walk', load: 'rest', stress: [],                icon: '☾' },
+  soccer:   { id: 'soccer',   name: 'Soccer',    dur: 'your session', load: 'moderate', stress: ['run-mod'],   icon: '⚽' },
+  rest:     { id: 'rest',     name: 'Rest day',           dur: 'optional walk', load: 'rest', stress: [],                icon: '☾' },
   // Assessment days replace the normal session in their week.
-  checkA:   { id: 'checkA',   name: 'Event check: push-ups + plank',  dur: '30–40 min', load: 'moderate', stress: [],                icon: '🎯', test: ['hrp', 'plk'] },
-  checkRun: { id: 'checkRun', name: 'Event check: 2-mile time trial', dur: '30–40 min', load: 'hard',     stress: ['run-hard'],      icon: '🎯', test: ['tmr'] },
-  checkSdc: { id: 'checkSdc', name: 'Event check: sprint-drag-carry', dur: '30–40 min', load: 'moderate', stress: ['carry'],         icon: '🎯', test: ['sdc'] },
-  aft:      { id: 'aft',      name: 'Simulated AFT — all five events', dur: '90–120 min', load: 'hard',   stress: ['hinge', 'legs', 'run-hard', 'carry'], icon: '🎖', test: ['mdl', 'hrp', 'sdc', 'plk', 'tmr'] },
+  checkA:   { id: 'checkA',   name: 'Push-up and plank check',  dur: '30–40 min', load: 'moderate', stress: [],                icon: '🎯', test: ['hrp', 'plk'] },
+  checkRun: { id: 'checkRun', name: '2-mile time trial', dur: '30–40 min', load: 'hard',     stress: ['run-hard'],      icon: '🎯', test: ['tmr'] },
+  checkSdc: { id: 'checkSdc', name: 'Sprint-drag-carry check', dur: '30–40 min', load: 'moderate', stress: ['carry'],         icon: '🎯', test: ['sdc'] },
+  aft:      { id: 'aft',      name: 'Practice test, all five events', dur: '90–120 min', load: 'hard',   stress: ['hinge', 'legs', 'run-hard', 'carry'], icon: '🎖', test: ['mdl', 'hrp', 'sdc', 'plk', 'tmr'] },
   // Placed by the person (rescheduling / recovery management).
   recover:  { id: 'recover',  name: 'Recovery day',                   dur: '20–30 min', load: 'easy',     stress: [],                icon: '🛌' },
 };
@@ -85,8 +85,8 @@ export const CFT = {
 
 // Self-reported running ability → where the aerobic work starts.
 export const RUN_LEVELS = [
-  { id: 'none',    label: 'Not running yet',               easyMin: 20, runWalk: '1 min run / 1 min walk' },
-  { id: 'runwalk', label: 'Can run/walk 20 minutes',       easyMin: 20, runWalk: '3 min run / 1 min walk' },
-  { id: 'c20',     label: 'Can run 20 minutes continuously', easyMin: 25, runWalk: null },
-  { id: 'c30',     label: 'Can run 30+ minutes',           easyMin: 30, runWalk: null },
+  { id: 'none',    label: 'Not running yet',               easyMin: 20, runWalk: '1 minute running, 1 walking' },
+  { id: 'runwalk', label: '20 minutes, with walking breaks',       easyMin: 20, runWalk: '3 minutes running, 1 walking' },
+  { id: 'c20',     label: '20 minutes without stopping', easyMin: 25, runWalk: null },
+  { id: 'c30',     label: '30 minutes or more',           easyMin: 30, runWalk: null },
 ];

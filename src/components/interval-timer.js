@@ -27,21 +27,21 @@ const MODES = [
 ];
 
 const ABOUT = {
-  tabata:    'Hard work, short rest, repeated. The classic is 20s on, 10s off, eight rounds — four minutes that feel like forty.',
-  emom:      'Every minute on the minute: do the reps when the minute starts, rest whatever is left. Faster reps buy you more rest.',
-  amrap:     'As many rounds as possible before the clock runs out. Tap +1 each time you finish a round.',
-  intervals: 'Your own work and rest. Add sets with a longer break between them for circuits.',
-  stopwatch: 'Counts up. Lap it for splits — rounds “for time”, a run, a carry.',
-  countdown: 'A plain countdown — a plank, a hold, a rest you want to respect.',
+  tabata:    '20 seconds of hard work, 10 of rest, eight times. Just under four minutes.',
+  emom:      'Every minute on the minute: do your reps when it starts, and rest for what is left of it.',
+  amrap:     'As many rounds as you can before the time is up. Tap once for each round.',
+  intervals: 'Your own work and rest, in one set or several.',
+  stopwatch: 'Counts up, with laps.',
+  countdown: 'Counts down, for a hold or a rest.',
 };
 
 // Field definitions per mode: [key, label, min, max, step, unit]
 const FIELDS = {
   tabata:    [['work', 'Work', 5, 300, 5, 's'], ['rest', 'Rest', 0, 300, 5, 's'], ['rounds', 'Rounds', 1, 50, 1, ''], ['sets', 'Sets', 1, 10, 1, ''], ['setRest', 'Rest between sets', 0, 600, 15, 's']],
   emom:      [['every', 'Every', 15, 600, 15, 's'], ['rounds', 'Rounds', 1, 60, 1, '']],
-  amrap:     [['duration', 'Time cap', 60, 7200, 60, 's']],
+  amrap:     [['duration', 'Time', 60, 7200, 60, 's']],
   intervals: [['work', 'Work', 5, 1800, 5, 's'], ['rest', 'Rest', 0, 900, 5, 's'], ['rounds', 'Rounds', 1, 60, 1, ''], ['sets', 'Sets', 1, 10, 1, ''], ['setRest', 'Rest between sets', 0, 900, 15, 's']],
-  stopwatch: [['cap', 'Time cap (0 = none)', 0, 7200, 60, 's']],
+  stopwatch: [['cap', 'Stop at', 0, 7200, 60, 's']],
   countdown: [['duration', 'Duration', 5, 7200, 5, 's']],
 };
 
@@ -55,12 +55,12 @@ const DEFAULTS = {
 };
 
 const PRESETS = {
-  tabata:    [['Classic 20/10 × 8', { work: 20, rest: 10, rounds: 8, sets: 1 }], ['Double Tabata', { work: 20, rest: 10, rounds: 8, sets: 2, setRest: 60 }], ['Tabata × 4', { work: 20, rest: 10, rounds: 8, sets: 4, setRest: 60 }]],
-  emom:      [['EMOM 10', { every: 60, rounds: 10 }], ['EMOM 20', { every: 60, rounds: 20 }], ['E2MOM × 6', { every: 120, rounds: 6 }]],
-  amrap:     [['AMRAP 8', { duration: 480 }], ['AMRAP 12', { duration: 720 }], ['AMRAP 20', { duration: 1200 }]],
-  intervals: [['40 / 20 × 10', { work: 40, rest: 20, rounds: 10, sets: 1 }], ['30 / 30 × 12', { work: 30, rest: 30, rounds: 12, sets: 1 }], ['45 / 15 × 8 · 3 sets', { work: 45, rest: 15, rounds: 8, sets: 3, setRest: 90 }]],
-  stopwatch: [['No cap', { cap: 0 }], ['20-min cap', { cap: 1200 }]],
-  countdown: [['1 min', { duration: 60 }], ['3 min', { duration: 180 }], ['10 min', { duration: 600 }]],
+  tabata:    [['20/10 × 8', { work: 20, rest: 10, rounds: 8, sets: 1 }], ['2 sets', { work: 20, rest: 10, rounds: 8, sets: 2, setRest: 60 }], ['4 sets', { work: 20, rest: 10, rounds: 8, sets: 4, setRest: 60 }]],
+  emom:      [['10 minutes', { every: 60, rounds: 10 }], ['20 minutes', { every: 60, rounds: 20 }], ['Every 2 minutes × 6', { every: 120, rounds: 6 }]],
+  amrap:     [['8 minutes', { duration: 480 }], ['12 minutes', { duration: 720 }], ['20 minutes', { duration: 1200 }]],
+  intervals: [['40/20 × 10', { work: 40, rest: 20, rounds: 10, sets: 1 }], ['30/30 × 12', { work: 30, rest: 30, rounds: 12, sets: 1 }], ['45 / 15 × 8 · 3 sets', { work: 45, rest: 15, rounds: 8, sets: 3, setRest: 90 }]],
+  stopwatch: [['No limit', { cap: 0 }], ['20 minutes', { cap: 1200 }]],
+  countdown: [['1 minute', { duration: 60 }], ['3 minutes', { duration: 180 }], ['10 minutes', { duration: 600 }]],
 };
 
 const PREP = 10;   // seconds of "get ready" before the first work phase
@@ -150,7 +150,7 @@ function phaseAt(t) {
   return P.length;   // finished
 }
 
-const LABEL = { prep: 'Get ready', work: 'Work', rest: 'Rest', setrest: 'Set rest' };
+const LABEL = { prep: 'Get ready', work: 'Work', rest: 'Rest', setrest: 'Rest between sets' };
 function phaseLabel(p) {
   if (!p) return 'Done';
   if (R.mode === 'emom' && p.kind === 'work') return `Minute ${p.round}`;
@@ -169,7 +169,7 @@ function start() {
   acquireWakeLock();
   cue('start'); keep();
   loop();
-  render();
+  render(); window.scrollTo(0, 0);
 }
 
 function stop(finished = false) {
@@ -282,7 +282,7 @@ function _paint(t) {
   const left = isStop ? t : p.start + p.dur - t;
   const frac = isStop ? (R.cfg.cap ? t / R.cfg.cap : (t % 60) / 60) : 1 - (left / p.dur);
   const label = isStop ? (R.pausedAt != null ? 'Paused' : 'Running') : (R.pausedAt != null ? 'Paused' : phaseLabel(p));
-  _title(`${fmt(isStop ? t : left)} ${label.toUpperCase()}`);
+  _title(`${fmt(isStop ? t : left)} ${label}`);
   _mini({ time: fmt(isStop ? t : left), label, kind: isStop ? 'work' : p.kind });
   if (!root) return;
   root.dataset.kind = isStop ? 'work' : p.kind;
@@ -293,17 +293,17 @@ function _paint(t) {
   const arc = root.querySelector('.it-arc');
   if (arc) arc.style.strokeDashoffset = String(RING_C * (1 - Math.max(0, Math.min(1, frac))));
   if (!isStop) {
-    const sub = p.round ? `Round ${p.round} / ${p.rounds}${p.sets > 1 ? ` · Set ${p.set} / ${p.sets}` : ''}`
-      : p.kind === 'setrest' ? `Set ${p.set} done · ${p.sets - p.set} to go` : p.kind === 'prep' ? 'Starting soon' : '';
+    const sub = p.round ? `Round ${p.round} of ${p.rounds}${p.sets > 1 ? `, set ${p.set} of ${p.sets}` : ''}`
+      : p.kind === 'setrest' ? `${p.sets - p.set} ${p.sets - p.set === 1 ? 'set' : 'sets'} to go` : '';
     set('.it-sub', sub);
     const nx = R.phases[i + 1];
-    set('.it-next', nx ? `Next: ${phaseLabel(nx)} ${fmt(nx.dur)}` : 'Last one — finish strong');
+    set('.it-next', nx ? `Next: ${phaseLabel(nx)} ${fmt(nx.dur)}` : R.phases.filter((x) => x.kind === 'work').length > 1 ? 'The last one' : '');
     const tot = root.querySelector('.it-total i');
     if (tot) tot.style.width = `${Math.min(100, (t / R.total) * 100).toFixed(1)}%`;
     set('.it-remaining', `${fmt(Math.max(0, R.total - t))} left`);
   } else {
     set('.it-sub', R.laps.length ? `Lap ${R.laps.length + 1}` : '');
-    set('.it-next', R.cfg.cap ? `Cap ${fmt(R.cfg.cap)}` : 'No time cap');
+    set('.it-next', R.cfg.cap ? `Stops at ${fmt(R.cfg.cap)}` : '');
   }
 }
 
@@ -333,35 +333,54 @@ function _mini(info) {
     document.body.appendChild(el);
   }
   el.dataset.kind = info.kind;
-  const txt = `⏱ ${info.time} · ${info.label}`;
+  const txt = `⏱ ${info.time} ${info.label}`;
   if (el.textContent !== txt) el.textContent = txt;
 }
 
+const valOf = (k, unit, v) => (unit === 's' ? (v === 0 && k === 'cap' ? 'No limit' : fmt(v)) : v);
+// The rest between sets is nothing to ask about with one set.
+const fieldsOf = (mode, c) => FIELDS[mode].filter(([k]) => k !== 'setRest' || c.sets > 1);
 function fieldHTML(mode, c) {
-  return FIELDS[mode].map(([k, label, min, max, step, unit]) => `
-    <div class="it-field">
+  return fieldsOf(mode, c).map(([k, label, min, max, , unit]) => `
+    <div class="it-field" data-k="${k}">
       <span class="label">${label}</span>
       <div class="it-stepper">
-        <button class="bs-x it-step" onclick="itStep('${k}', -1)" aria-label="Less ${label.toLowerCase()}" ${c[k] <= min ? 'disabled' : ''}>−</button>
-        <span class="mono it-val">${unit === 's' ? (c[k] === 0 && k === 'cap' ? 'none' : fmt(c[k])) : c[k]}</span>
-        <button class="bs-x it-step" onclick="itStep('${k}', 1)" aria-label="More ${label.toLowerCase()}" ${c[k] >= max ? 'disabled' : ''}>＋</button>
+        <button class="it-step" data-it="${k}:-1" aria-label="Less, ${label.toLowerCase()}" ${c[k] <= min ? 'disabled' : ''}>−</button>
+        <span class="it-val">${valOf(k, unit, c[k])}</span>
+        <button class="it-step" data-it="${k}:1" aria-label="More, ${label.toLowerCase()}" ${c[k] >= max ? 'disabled' : ''}>+</button>
       </div>
     </div>`).join('');
 }
+// Tapped once, or held to run: the numbers change where they stand.
+{
+  let h = 0, ran = false; const stop = () => { clearTimeout(h); clearInterval(h); h = 0; }, go = (b) => { const [k, d] = b.dataset.it.split(':'); window.itStep(k, Number(d)); };
+  document.addEventListener('pointerdown', (e) => { const b = e.target.closest?.('[data-it]'); if (!b || e.button > 0) return; stop(); ran = false; h = setTimeout(() => { ran = true; go(b); h = setInterval(() => (b.isConnected && !b.disabled ? go(b) : stop()), 110); }, 420); });
+  for (const ev of ['pointerup', 'pointercancel', 'blur']) window.addEventListener(ev, stop);
+  document.addEventListener('contextmenu', (e) => { if (e.target.closest?.('[data-it]')) e.preventDefault(); });
+  document.addEventListener('click', (e) => { const b = e.target.closest?.('[data-it]'); if (!b) return; if (ran) { ran = false; return; } go(b); });
+}
+
+// Timers someone keeps, beside the usual ones.
+const mine = () => (Array.isArray(store().mine) ? store().mine : []).filter((x) => x && MODES.some((m) => m.id === x.mode) && x.cfg && typeof x.cfg === 'object').slice(0, 20);
+const tidy = (mode, cfg) => Object.fromEntries(FIELDS[mode].map(([k, , min, max]) => [k, clampNum(cfg[k] ?? DEFAULTS[mode][k], min, max)]));
+const same = (mode, a, b) => fieldsOf(mode, a).every(([k]) => a[k] === b[k]);
+const say = (mode, c) => (mode === 'emom' ? `Every ${fmt(c.every)} × ${c.rounds}` : mode === 'amrap' || mode === 'countdown' ? fmt(c.duration) : mode === 'stopwatch' ? (c.cap ? `Stops at ${fmt(c.cap)}` : 'No limit') : `${fmt(c.work)} and ${fmt(c.rest)} × ${c.rounds}${c.sets > 1 ? `, ${c.sets} sets` : ''}`);
+function presetsHTML(mode, c) {
+  const own = mine().filter((x) => x.mode === mode).map((x) => tidy(mode, x.cfg)), usual = PRESETS[mode].map(([name, x]) => [name, { ...DEFAULTS[mode], ...x }]), kept = own.findIndex((x) => same(mode, x, c)), known = usual.some(([, x]) => same(mode, x, c));
+  const chip = (name, x, call) => { const on = same(mode, x, c); return `<button class="seg-btn${on ? ' active' : ''}" aria-pressed="${on}" onclick="${call}">${name}</button>`; };
+  return `<div class="it-presets">${own.map((x, i) => chip(say(mode, x), x, `itMine(${i})`)).join('')}${usual.map(([name, x], i) => chip(name, x, `itPreset(${i})`)).join('')}</div>${kept >= 0 ? `<button class="sec-link it-keep" onclick="itForget(${kept})">Forget this timer</button>` : known ? '' : '<button class="sec-link it-keep" onclick="itKeep()">Keep this timer</button>'}`;
+}
+const startSay = (mode, c) => `Start${mode === 'stopwatch' ? '' : `, ${fmt(totalOf(buildPhases(mode, c)) - PREP)}`}`;
 
 function setupHTML() {
-  const t = store();
-  const mode = t.mode;
-  const c = cfgFor(mode);
-  const P = buildPhases(mode, c);
-  const total = totalOf(P);
+  const mode = store().mode, c = cfgFor(mode);
   return `
 <div class="card it-setup">
   ${segGroup(MODES, mode, "itMode('%')")}
-  <p class="muted fs13 it-about">${ABOUT[mode]}</p>
-  <div class="it-presets">${PRESETS[mode].map(([name], i) => `<button class="seg-btn" onclick="itPreset(${i})">${name}</button>`).join('')}</div>
+  <p class="it-about">${ABOUT[mode]}</p>
+  <div class="it-pre">${presetsHTML(mode, c)}</div>
   <div class="it-fields">${fieldHTML(mode, c)}</div>
-  <button class="btn btn-fire btn-lg w100 it-start" onclick="itStart()">Start${mode === 'stopwatch' ? '' : `, ${fmt(total)}`}</button>
+  <button class="btn btn-fire btn-lg w100 it-start" onclick="itStart()">${startSay(mode, c)}</button>
 </div>`;
 }
 
@@ -375,21 +394,21 @@ function runHTML() {
       <circle cx="120" cy="120" r="${RING_R}" class="it-arc" style="stroke-dasharray:${RING_C.toFixed(1)};stroke-dashoffset:${RING_C.toFixed(1)}"/>
     </g></svg>
     <div class="it-center" role="timer" aria-live="off">
-      <div class="it-phase label">Get ready</div>
-      <div class="it-time display">0:00</div>
-      <div class="it-sub muted fs12"></div>
+      <div class="it-phase">Get ready</div>
+      <div class="it-time">0:00</div>
+      <div class="it-sub"></div>
     </div>
   </div>
-  <div class="it-next muted fs12"></div>
-  ${sw ? '' : `<div class="gm-bar it-total"><i style="width:0%"></i></div><div class="it-remaining muted fs11"></div>`}
-  ${amrap ? `<button class="btn btn-fire it-round" onclick="itRound()">＋1 round <span class="mono" id="it-rounds">${R.rounds}</span></button>` : ''}
-  ${sw ? `<button class="btn btn-fire it-round" onclick="itLap()">Lap</button><div class="it-laps" id="it-laps">${_lapsHTML()}</div>` : ''}
+  <div class="it-next"></div>
+  ${sw ? '' : '<div class="gm-bar it-total"><i style="width:0%"></i></div><div class="it-remaining"></div>'}
+  ${amrap ? `<button class="btn btn-fire btn-lg it-round" onclick="itRound()">Round done <span id="it-rounds">${R.rounds}</span></button>` : ''}
+  ${sw ? `<button class="btn btn-fire btn-lg it-round" onclick="itLap()">Lap</button><div class="it-laps" id="it-laps">${_lapsHTML()}</div>` : ''}
   <div class="it-controls">
-    <button class="btn btn-secondary" onclick="itPause()">${R.pausedAt != null ? '▶ Resume' : '❚❚ Pause'}</button>
-    ${sw ? '' : '<button class="btn btn-secondary" onclick="itSkip()">⏭ Skip</button>'}
-    <button class="btn btn-danger" onclick="itStop()">■ Stop</button>
+    <button class="btn btn-secondary btn-lg" onclick="itPause()">${R.pausedAt != null ? 'Carry on' : 'Pause'}</button>
+    ${sw ? '' : '<button class="btn btn-secondary btn-lg" onclick="itSkip()">Skip</button>'}
+    <button class="btn btn-danger btn-lg" onclick="itStop()">Stop</button>
   </div>
-  <div class="muted fs11 it-hint">Space to pause · the timer keeps running if you leave this page</div>
+  <p class="it-hint">It goes on if you leave this page.</p>
 </div>`;
 }
 
@@ -398,24 +417,22 @@ function _lapsHTML() {
   return R.laps.map((l, i) => `<div class="it-lap"><span class="muted">Lap ${i + 1}</span><span class="mono">${fmt(l.split)}</span><span class="mono muted">${fmt(l.at)}</span></div>`).reverse().join('');
 }
 
+// Time in the session itself, without the ten seconds to get ready.
+const worked = () => Math.max(0, (R.endElapsed || 0) - (R.mode === 'stopwatch' ? 0 : PREP));
 function doneHTML() {
-  const mins = Math.max(1, Math.round((R.endElapsed || 0) / 60));
-  const name = MODES.find((m) => m.id === R.mode).label;
-  const workRounds = R.phases.filter((p) => p.kind === 'work').length;
-  const doneRounds = R.mode === 'amrap' ? R.rounds : R.mode === 'stopwatch' ? R.laps.length
-    : R.phases.filter((p) => p.kind === 'work' && p.start + p.dur <= (R.endElapsed || 0) + 0.5).length;
+  const name = MODES.find((m) => m.id === R.mode).label, sec = worked(), works = R.phases.filter((p) => p.kind === 'work'), n = works.filter((p) => p.start + p.dur <= (R.endElapsed || 0) + 0.5).length, s = (k, w) => `${k} ${w}${k === 1 ? '' : 's'}`;
+  const what = R.mode === 'amrap' ? s(R.rounds, 'round') : R.mode === 'stopwatch' ? (R.laps.length ? s(R.laps.length, 'lap') : '') : R.mode === 'countdown' ? '' : R.finished ? `All ${s(works.length, 'round')}` : `${n} of ${s(works.length, 'round')}`;
+  const train = !['stopwatch', 'countdown'].includes(R.mode), mins = Math.max(1, Math.round(sec / 60));
   return `
-<div class="card it-done ${R.finished ? 'is-finished' : ''}">
-  <div class="label">${R.finished ? 'Complete' : 'Stopped'}</div>
-  <div class="display it-done-title">${name} · ${fmt(R.endElapsed || 0)}</div>
-  <div class="muted fs13">${R.mode === 'amrap' ? `${R.rounds} round${R.rounds === 1 ? '' : 's'} in ${fmt(R.cfg.duration)}`
-    : R.mode === 'stopwatch' ? `${R.laps.length} lap${R.laps.length === 1 ? '' : 's'}`
-    : R.mode === 'countdown' ? 'Held to the end' : `${doneRounds} of ${workRounds} work rounds`}</div>
-  ${R.logged ? '<div class="fs13" style="color:var(--green)">✓ Logged — counts toward your daily fire and XP</div>'
-    : (R.endElapsed || 0) >= 30 ? `<button class="btn btn-fire" onclick="itLog()">Log this session (${mins} min)</button>` : ''}
-  <div class="it-controls">
-    <button class="btn btn-secondary" onclick="itAgain()">↻ Again</button>
-    <button class="btn btn-secondary" onclick="itReset()">Change settings</button>
+<div class="card it-done">
+  <h2>${name}, ${R.finished ? 'done' : 'stopped'}</h2>
+  <p class="big-n">${fmt(sec)}</p>
+  ${what ? `<p class="it-what">${what}</p>` : ''}
+  ${R.mode === 'stopwatch' && R.laps.length ? `<div class="it-laps">${_lapsHTML()}</div>` : ''}
+  ${R.logged ? '<p class="it-ok">✓ In your log</p>' : sec < 30 ? '' : train ? `<button class="btn btn-fire btn-lg w100" onclick="itLog()">Log it, ${mins} min</button>` : R.mode === 'stopwatch' ? '<button class="btn btn-secondary btn-lg w100" onclick="logActivity()">Log it as an activity</button>' : ''}
+  <div class="today-two">
+    <button class="btn btn-secondary btn-lg" onclick="itAgain()">Again</button>
+    <button class="btn btn-secondary btn-lg" onclick="itReset()">Change it</button>
   </div>
 </div>`;
 }
@@ -451,7 +468,23 @@ window.itStep = (k, dir) => {
   // Bigger jumps once the numbers get big, so a 20-minute AMRAP is not 20 taps.
   const big = f[5] === 's' && c[k] >= (dir > 0 ? 300 : 360) ? 60 : step;
   c[k] = clampNum(c[k] + dir * big, min, max);
-  t.cfg[mode] = c; save(); cue('select'); render();
+  t.cfg[mode] = c; save(); cue('select'); _again(mode, c, k);
+};
+// The numbers change in place, so a held button stays under the finger.
+function _again(mode, c, k) {
+  const root = document.querySelector('.it-setup'); if (!root) return;
+  if (root.querySelectorAll('.it-field').length !== fieldsOf(mode, c).length) { root.querySelector('.it-fields').innerHTML = fieldHTML(mode, c); root.querySelector(`[data-it="${k}:1"]`)?.focus(); }
+  for (const [key, , min, max, , unit] of fieldsOf(mode, c)) { const el = root.querySelector(`[data-k="${key}"]`), b = el.querySelectorAll('button'); el.querySelector('.it-val').textContent = valOf(key, unit, c[key]); b[0].disabled = c[key] <= min; b[1].disabled = c[key] >= max; }
+  root.querySelector('.it-pre').innerHTML = presetsHTML(mode, c); root.querySelector('.it-start').textContent = startSay(mode, c);
+}
+window.itKeep = () => {
+  const t = store(), was = mine(); if (was.length >= 20) return toast('Twenty is as many as fit. Forget one first.', { type: 'danger' });
+  t.mine = [{ mode: t.mode, cfg: cfgFor(t.mode) }, ...was]; save(); cue('setDone'); render(); document.querySelector('.it-keep')?.focus();
+};
+window.itMine = (i) => { const t = store(), x = mine().filter((y) => y.mode === t.mode)[i]; if (!x) return; t.cfg[t.mode] = tidy(t.mode, x.cfg); save(); cue('select'); render(); };
+window.itForget = (i) => {
+  const t = store(), was = mine(), x = was.filter((y) => y.mode === t.mode)[i]; if (!x) return;
+  t.mine = was.filter((y) => y !== x); save(); render(); toast('Timer forgotten', { action: { label: 'Undo', fn: () => { store().mine = was; save(); render(); } } });
 };
 window.itPreset = (i) => {
   const t = store(); const mode = t.mode;
@@ -486,9 +519,9 @@ window.itAgain = () => { R = null; start(); };
 window.itReset = () => { R = null; render(); };
 window.itLog = () => {
   if (!R || !R.done || R.logged) return;
-  const mins = Math.max(1, Math.round((R.endElapsed || 0) / 60));
+  const mins = Math.max(1, Math.round(worked() / 60));
   const name = MODES.find((m) => m.id === R.mode).label;
-  const notes = R.mode === 'amrap' ? `${R.rounds} rounds` : R.mode === 'stopwatch' && R.laps.length ? `${R.laps.length} laps` : '';
+  const notes = R.mode === 'amrap' ? `${R.rounds} round${R.rounds === 1 ? '' : 's'}` : R.mode === 'stopwatch' && R.laps.length ? `${R.laps.length} laps` : '';
   const h = state.hiitState;
   if (!Array.isArray(h.logs)) h.logs = [];
   // Logged as a HIIT session, so it shows in HIIT history and counts toward
@@ -496,7 +529,7 @@ window.itLog = () => {
   h.logs.unshift({ date: localDateStr(), type: `${name} (timer)`, mins, cals: Math.round(mins * 8.5), weight: null, notes, energy: 0, effort: 0, ts: Date.now() });
   const ok = save();
   R.logged = ok !== false;
-  toast(R.logged ? `✓ ${name} logged — ${mins} min` : '⚠ Not saved — storage unavailable', { type: R.logged ? 'green' : 'danger' });
+  toast(R.logged ? `${name} logged, ${mins} min` : 'Not saved. There is no room left on this device.', { type: R.logged ? 'green' : 'danger' });
   render();
 };
 

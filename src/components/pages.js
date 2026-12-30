@@ -1,6 +1,6 @@
 import { state, save, setWhen, setPlanDays, setProgram, formatWeight, weightUnitLabel, distUnitLabel, localDateStr, pruneIdMap, cleanCustomExercise, cleanMetricDefs, cleanMetricLog, renameSavedWorkout, deleteSavedWorkout, todayMods, setTodayMods } from '../store.js';
 import { rankWidgetHTML } from './achievements.js';
-import { p500DashCardHTML } from './project500.js';
+import { p5Today, p5DayHTML, p5FeelHTML, p5RowHTML, p5Week, leads as p5Leads } from './project500.js';
 import { trainingWeek } from '../engine/gamify.js';
 import { generateProgram, buildPhaseWorkouts, fewReps } from '../engine/generator.js';
 import { PHASE_NAMES, PHASE_DESCS, EXERCISES, goalsOf, toItemSet } from '../data/exercises.js';
@@ -138,9 +138,8 @@ export function renderDashboard() {
   return `
 <div class="dash">
   <div class="dash-main">
-    ${back ? backHTML(day.next || program.ended ? '' : `Your plan waited at week ${state.currentWeek}.`) : `${easy}${day.next ? '' : planNoteHTML()}`}${_todayCardHTML(day)}
+    ${back ? backHTML(day.p5 || day.next || program.ended ? '' : `Your plan waited at week ${state.currentWeek}.`) : `${easy}${day.p5 || day.next ? '' : planNoteHTML()}`}${day.p5 ? `${p5DayHTML(undefined, { also: _alsoHTML(day) })}${back ? '' : p5FeelHTML()}` : _todayCardHTML(day)}
     ${hurtTodayHTML()}${asks ? '' : coach}${back || day.away ? '' : _smallHTML()}
-    ${p500DashCardHTML()}
     ${day.open ? '' : _recoveryCardHTML(!!day.did)}
   </div>
   <div class="dash-side">
@@ -159,12 +158,14 @@ function _day() {
   const next = nextSession(), t = planNow(), isToday = (d) => localDateStr(new Date(d)) === localDateStr(), byDate = new Map((state.sessions || []).map((s) => [s?.date, s]));
   const lifts = (state.workoutLog || []).filter((l) => l?.date && l.type !== 'rest' && isToday(l.date)), side = (l) => l.type === 'mobility' || !!byDate.get(l.date)?.game;
   const up = !!next && (next.due || !!todayMods().run), planned = next ? up : t.slot?.type === 'strength', acts = pastList(state).filter((x) => isToday(x.t)), hiit = (state.hiitState?.logs || []).filter((h) => h?.date === localDateStr());
+  const p5 = p5Today();
+  if (p5) return { p5, next: null, t, away: false, planned: p5.need, rest: !p5.need, open: p5.open, did: p5.done ? {} : null, lifts: lifts.filter((l) => !p5.counted('s', byDate.get(l.date)?.id)), acts: acts.filter((x) => !p5.counted(x.log, x.id)), hiit };
   const main = lifts.find((l) => !side(l)) || null;
   const did = main ? { log: main } : planned ? null : acts[0] ? { act: acts[0] } : hiit[0] ? { hiit: hiit[0] } : lifts[0] ? { log: lifts[0] } : null;
   return { next, t, away: !up && t.away && !t.picked, planned, rest: !!next && !up && !did, open: planned && !did, did, lifts: lifts.filter((l) => l !== did?.log), acts: acts.filter((x) => x !== did?.act), hiit: hiit.filter((h) => h !== did?.hiit) };
 }
 // What someone does beside their plan: today's part of a challenge, and HIIT.
-function _smallHTML() { const l = challengeRowHTML() + hiitRowHTML(); return l ? `<section class="card list-card" id="today-small"><h2>On the side</h2>${l}</section>` : ''; }
+function _smallHTML() { const l = p5RowHTML() + challengeRowHTML() + hiitRowHTML(); return l ? `<section class="card list-card" id="today-small"><h2>On the side</h2>${l}</section>` : ''; }
 // What else was done today, under what heads it.
 function _alsoHTML({ did, lifts, acts, hiit }) {
   const rows = [...lifts.map((l) => logRowHTML(l)), ...acts.map(activityRowHTML), ...hiit.map((h) => `<button class="ex-row" onclick="navigate('hiit')"><span class="ex-thumb log-ic">⚡</span><span class="ex-row-main"><span class="ex-row-name">${esc(h.type || 'HIIT')}</span></span><span class="ex-row-n">${Math.round(Number(h.mins) || 0)} min</span></button>`)];
@@ -183,7 +184,7 @@ function _upNow({ next, t, rest }) {
   return { sched, fit, w, has, start: !has ? '' : next ? `programStartSession(${next.index}, ${next.week})` : startCall(w, t.day, state.currentPhase) };
 }
 // What is still to do today, for the page of an exercise in it.
-window.todayIds = () => { if (!state.program) return []; const d = _day(); return d.open ? (_upNow(d).w?.exercises || []).map((e) => e.id) : []; };
+window.todayIds = () => { if (!state.program) return []; const d = _day(); if (d.p5) return d.p5.list.map((e) => e.id); return d.open ? (_upNow(d).w?.exercises || []).map((e) => e.id) : []; };
 function _todayCardHTML(day) {
   const { program, currentWeek } = state;
   const now = new Date();
@@ -263,14 +264,15 @@ const _monday = (d = new Date()) => { const m = new Date(d); m.setHours(0, 0, 0,
 
 // Monday to Sunday against the person's own goal, the same week and number the
 // training-week streak uses.
-function _weekCardHTML({ next, t }) {
+function _weekCardHTML({ next, t, p5 }) {
   const { trained, count: n, goal } = trainingWeek();
   const mon = _monday(), now = dayIndex(new Date());
+  const five = p5 ? p5Week(localDateStr(mon)).days : null;
   const cells = WEEK.map((name, i) => {
     const d = new Date(mon); d.setDate(mon.getDate() + i);
-    const key = localDateStr(d), on = trained.has(key), plan = next ? !on && next.days.includes(key) && { label: next.prog.name } : !on && i >= now && !t.loose && t.slots[i].open ? t.slots[i] : null, off = !on && !plan && !!offOn(state.when, key) && i >= now;
+    const key = localDateStr(d), on = trained.has(key), plan = five ? !on && five[i].open && { label: five[i].name } : next ? !on && next.days.includes(key) && { label: next.prog.name } : !on && i >= now && !t.loose && t.slots[i].open ? t.slots[i] : null, off = !on && !plan && !!offOn(state.when, key) && i >= now;
     const say = `${name} ${d.getDate()}${on ? ', trained' : plan ? `, ${plan.label}` : off ? ', time off' : ''}`;
-    return `<button class="wk-day ${on ? 'on' : plan ? 'plan' : ''} ${i === now ? 'today' : ''}" title="${esc(say)}" aria-label="${esc(say)}" onclick="${on ? `weekDay('${key}')` : `navigate('schedule')`}"><span>${name[0]}</span><i>${on ? '✓' : d.getDate()}</i></button>`;
+    return `<button class="wk-day ${on ? 'on' : plan ? 'plan' : ''} ${i === now ? 'today' : ''}" title="${esc(say)}" aria-label="${esc(say)}" onclick="${on ? `weekDay('${key}')` : five ? `p5Open('${key}')` : `navigate('schedule')`}"><span>${name[0]}</span><i>${on ? '✓' : d.getDate()}</i></button>`;
   }).join('');
   const kg = (state.workoutLog || []).reduce((a, l) => a + (l?.totalVolume > 0 && new Date(l.date) >= mon ? l.totalVolume : 0), 0);
   const games = gamesRowHTML(), lifted = kg ? `<button class="sec-link" onclick="navigate('analytics')">${formatWeight(kg, false)} ${weightUnitLabel()} lifted</button>` : '';
@@ -305,7 +307,8 @@ function _recoveryCardHTML(trained = false) {
 // The same day Today shows, in one card: start it, or see all of it.
 export function upNextHTML() {
   if (!state.profile || !state.program) return '';
-  const day = _day(), { next, t, did } = day, gone = day.away && !did, { sched, fit, w, has, start } = _upNow(day), live = document.body.classList.contains('session-on');
+  const day = _day(); if (day.p5) return _p5UpHTML(day.p5);
+  const { next, t, did } = day, gone = day.away && !did, { sched, fit, w, has, start } = _upNow(day), live = document.body.classList.contains('session-on');
   const ex = !did && has ? EXERCISES[(w.exercises.find((e) => EXERCISES[e.id]?.imgKey) || w.exercises[0]).id] : null, id = ex && w.exercises.find((e) => EXERCISES[e.id] === ex).id;
   const none = !did && !has && fit?.dropped.some((x) => x.why === 'hurt');
   const title = did ? did.log?.label || esc(did.act?.name || did.hiit?.type || 'HIIT') : gone ? 'Time off' : sched?.label === 'Rest' ? 'Rest day' : sched?.label || 'Rest day', sets = has ? w.exercises.reduce((a, e) => a + setsOf(e), 0) : 0;
@@ -314,6 +317,11 @@ export function upNextHTML() {
   return `<section class="card tr-up"><div class="tr-top">${id ? exThumbHTML({ ...ex, id }) : ''}<div><div class="tr-when">${next && !did ? next.prog.name : t.picked && !did && !t.loose ? `From ${t.on}` : 'Today'}</div><h2>${title}</h2><p>${sub}</p></div></div>
   ${live ? '<button class="btn btn-fire btn-lg w100" onclick="openWorkout()">Back to your workout</button>' : did ? '' : has ? `<div class="tr-go"><button class="btn btn-fire btn-lg" onclick='${start}'>Start workout</button>${see}</div>` : sched?.type === 'cardio' ? '<button class="btn btn-fire btn-lg w100" onclick="navigate(\'run\')">Start activity</button>' : ''}
   ${gone ? '' : next ? _runLineHTML(day) : did ? _nextLineHTML(t) : otherSessionHTML(t, true)}</section>`;
+}
+function _p5UpHTML(x) {
+  const live = document.body.classList.contains('session-on'), id = x.list.find((e) => EXERCISES[e.id]?.imgKey)?.id, see = `<button class="btn btn-secondary btn-lg" onclick="navigate('project500')">See it</button>`;
+  return `<section class="card tr-up"><div class="tr-top">${id ? exThumbHTML({ ...EXERCISES[id], id }) : ''}<div><div class="tr-when">Project 500, week ${x.week}</div><h2>${esc(x.name)}</h2><p>${esc(x.facts)}</p></div></div>
+  ${live ? '<button class="btn btn-fire btn-lg w100" onclick="openWorkout()">Back to your workout</button>' : x.open ? `<div class="tr-go"><button class="btn btn-fire btn-lg" onclick="${x.start}">${x.label}</button>${see}</div>` : see}</section>`;
 }
 // Where the plan stands, in a few words.
 export const planWords = () => { const t = planNow(), l = (state.program.splitDays || []).filter((d) => d.type === 'strength'); return `Week ${state.currentWeek} of ${state.program.totalWeeks}, ${l.filter((d) => t.done[d.day]).length} of ${l.length} done this week`; };
@@ -494,6 +502,7 @@ function _runRow(prog, d, i, next) {
   if (!x) return _schedRow({ day, n: date.getDate(), name: d.off && !d.off.items ? 'Away' : 'Rest day', facts: 'Nothing planned', end: today ? _tag('Today') : '', call: d.off && !d.off.items ? 'offOpen()' : '', rest: true });
   return _schedRow({ day, n: date ? date.getDate() : i + 1, name: x.label, facts: `${x.facts}${d.off?.items ? `, ${esc(d.off.place).toLowerCase()}` : ''}`, end: today ? _tag('Today') : '', call: `programOpen('${prog.id}', ${x.i}, ${x.w})`, move: d.key ? `moveRun('${d.key}')` : '' });
 }
+const _p5Row = (d) => { const at = new Date(`${d.key}T12:00:00`), now = d.key === localDateStr(); return _schedRow({ day: WEEK[dayIndex(at)], n: at.getDate(), name: esc(d.name), facts: d.done ? 'Done' : d.half ? 'Half done' : d.late ? 'Not done' : d.need ? 'Planned' : 'Nothing planned', end: d.done ? _TICK : now ? _tag('Today') : '', call: `p5Open('${d.key}')`, rest: !d.need, move: d.open && !d.half ? `p5Change('${d.key}')` : '' }); };
 let _other = false;   // the weekly plan is shown though a program leads
 let _nextOpen = null;   // as they left it, over a redraw
 window.schedNext = (on) => { _nextOpen = on; };
@@ -503,9 +512,15 @@ const _workouts = (n) => `${n} workout${n === 1 ? '' : 's'}`;
 export function renderSchedule() {
   const { profile, program, currentPhase, currentWeek } = state;
   if (!profile || !program) return '<p class="dim">No program found.</p>';
-  const run = runWeeks(), away = offLine(), loose = !!state.when?.loose, B = (l, c) => `<button class="btn btn-secondary btn-lg" onclick="${c}">${l}</button>`;
-  const side = run ? `<div class="snd-chips sc-side" role="group" aria-label="Which plan">${[[false, run.nx.prog.name], [true, 'Weekly plan']].map(([v, l]) => `<button class="seg-btn${v === _other ? ' active' : ''}" aria-pressed="${v === _other}" onclick="scheduleSide(${v})">${esc(l)}</button>`).join('')}</div>` : '';
+  const p5 = p5Leads(), run = p5 ? null : runWeeks(), away = offLine(), loose = !!state.when?.loose, B = (l, c) => `<button class="btn btn-secondary btn-lg" onclick="${c}">${l}</button>`;
+  const side = run || p5 ? `<div class="snd-chips sc-side" role="group" aria-label="Which plan">${[[false, p5 ? 'Project 500' : run.nx.prog.name], [true, 'Weekly plan']].map(([v, l]) => `<button class="seg-btn${v === _other ? ' active' : ''}" aria-pressed="${v === _other}" onclick="scheduleSide(${v})">${esc(l)}</button>`).join('')}</div>` : '';
   const note = `${away ? `<button class="sc-away" onclick="offOpen()">${away}</button>` : ''}${loose ? '<p class="sc-lead">No fixed days. Do the next one whenever you train.</p>' : ''}`;
+  if (p5 && !_other) {
+    const [a, z] = [0, 1].map((n) => p5Week(keyOf(_weekKey(n)))), all = a.days.filter((d) => d.need);
+    return `${pageHeader('Schedule', { sub: a.week ? `Project 500, week ${a.week} of 52` : 'Project 500' })}${side}${away ? `<button class="sc-away" onclick="offOpen()">${away}</button>` : ''}
+${_weeksHTML({ say: all.length ? `${all.filter((d) => d.done).length} of ${all.length} done` : '', rows: a.days.map((d) => _p5Row(d)).join('') }, z.week ? { say: _workouts(z.days.filter((d) => d.need).length).replace('workout', 'session'), rows: z.days.map((d) => _p5Row(d)).join('') } : null)}
+<div class="sc-acts">${B('All 52 weeks', "navigate('project500');p5Calendar()")}${B('Time away', 'offOpen()')}${B('Add to calendar', 'p5ExportICS()')}</div>`;
+  }
   if (run && !_other) {
     const { prog, week } = run.nx, [a, z] = run.weeks, n = a.filter((d) => d.done).length;
     return `${pageHeader('Schedule', { sub: `${esc(prog.name)}, week ${week} of ${prog.weeks}` })}${side}${note}
