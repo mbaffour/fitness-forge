@@ -27,7 +27,7 @@ const exOf = (id) => (EXERCISES[id] ? { id, ...EXERCISES[id] } : null);
 // both hands or worked one side at a time.
 export const perHand = (ex) => (ex?.requires || []).some((r) => r === 'dumbbells' || r === 'kettlebell')
   && !/goblet|single[- ]?arm|one[- ]?arm|suitcase|swing|halo/i.test(ex?.name || '');
-const attr = (x) => String(x ?? '').replace(/[<>"&]/g, '');
+export const attr = (x) => String(x ?? '').replace(/[<>"&]/g, '');
 
 // ── EQUIPMENT ───────────────────────────────────────────────────────────────
 const ITEM = Object.fromEntries(EQUIP_ITEMS.map((i) => [i.id, { label: i.label, icon: i.icon }]));

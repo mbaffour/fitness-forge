@@ -1,5 +1,5 @@
 import { exThumbHTML } from './modal.js';
-import { exFacts, feelChanges } from './session-view.js';
+import { exFacts, feelChanges, equipOf, equipText, lastOf, setsShort, attr } from './session-view.js';
 import { plateSet, loadFor, PLATE_SIZES, BARS } from '../engine/plates.js';
 import { couldBeSore, trainedIn, breakNow, sayGap } from '../engine/checkin.js';
 import { summary as gamifySummary, enabled as gamifyEnabled, levelFor } from '../engine/gamify.js';
@@ -16,7 +16,7 @@ import { state, savePlan, replaceWorkout, logSession, saveOk, recordPR, clampRep
 import { detectPR, implementOf, computeSessionVolume, estimateOneRepMax, suggestAdded, carriesOwnWeight, correctStart, nextOnRack } from '../engine/overload.js';
 import { openPicker, closePicker } from './picker.js';
 import { placeOf, repsAt, moveFor, firstSetSays } from '../engine/ladders.js';
-import { warmupSets, estMinutes, altFor } from '../engine/session-fit.js';
+import { warmupSets, estMinutes, altFor, altsFor } from '../engine/session-fit.js';
 import { EXERCISES, isTimedMove, isStretch, subOf, regionOf, hurtOf } from '../data/exercises.js';
 import { cue, ring, hush, queueCues, clearQueue, speak, setting, acquireWakeLock, releaseWakeLock, notify, countUp, reducedMotion } from './feedback.js';
 import { toast, hideToast, icon, leave, sheet, sure, announce } from './ui.js';
@@ -563,6 +563,16 @@ window.swapInWorkout = (from, to) => {
   if (at < 0 || !EXERCISES[to]) return; if (window.inWorkout(to)) { toast('It is already in your workout'); return; }
   _swapTo(at, to); if (_aside) { _paintBar(); _saveDraft(); }
 };
+// What is still to do, for a station that is free.
+window.workoutLeft = () => (sessionState?.exercises || []).filter(_owes).map((e) => e.exId);
+// Standing at it now: swapped in if it is another, opened, and next.
+window.doHere = (from, to = from) => {
+  const l = sessionState?.exercises; if (!l || (from !== to && window.inWorkout(to))) return;
+  if (from !== to) window.swapInWorkout(from, to);
+  window.openWorkout();
+  const i = l.findIndex((e) => e.exId === to && _owes(e)); if (i < 0) return;
+  _setCur(l[i]); _showNext(true); setTimeout(() => document.querySelector(`#next-set-${i} .btn-log-set`)?.focus({ preventScroll: true }), 60);
+};
 window.leaveWorkout = (move = true) => {
   const ov = document.getElementById('active-session-overlay');
   if (!sessionState || _aside || !ov) return;
@@ -868,6 +878,7 @@ window.toggleExMenu = (exIdx) => {
   const isBodyweight = _suggest(ex).isBodyweight, own = !ex.timed && carriesOwnWeight(ex.exId), groupedAbove = exIdx > 0 && ex.groupId && sessionState.exercises[exIdx - 1]?.groupId === ex.groupId;
   const el = sheet({ id: 'ex-menu', title: ex.exName, body: `<div class="sx-menu" id="sx-menu-${exIdx}">
     <button onclick="openExDetail('${ex.exId}')">${icon('circle-play')} How to do it</button>
+    ${_owes(ex) && _kitOf(ex.exId) ? `<button onclick="takenOpen(${exIdx})">${icon('lock')} It is taken</button>` : ''}
     <button onclick="swapExercise(${exIdx})">${icon('repeat-2')} Swap exercise</button>
     ${exIdx > 0 ? `<button onclick="toggleSuperset(${exIdx})">${icon('link-2')} ${groupedAbove ? 'Remove from superset' : 'Superset with the one above'}</button>` : ''}
     ${!ex.timed ? `<button onclick="logRemainingSets(${exIdx})">${icon('list-checks')} Log all remaining sets</button>` : ''}
@@ -883,6 +894,39 @@ window.toggleExMenu = (exIdx) => {
 };
 
 // ── GLOBAL HANDLERS ──
+
+// ── IT IS TAKEN ──
+// Someone is on it. Do it later, or the same job on something else: never on
+// the same equipment, which is what is taken.
+const _kitOf = (id) => { const l = equipOf(id).map((e) => e.label).filter((x) => x !== 'No equipment'); return l.filter((x) => x !== 'Bench').join(' + ') || l.join(); };
+function _elsewhere(ex) {
+  const kit = _kitOf(ex.exId), used = new Set(sessionState.exercises.map((e) => e.exId));
+  return altsFor(ex.exId, { owned: ownedToday(), level: state.profile?.level || 'intermediate', used }, 14).filter((a) => _kitOf(a.id) !== kit && a.how !== 'cardio').slice(0, 4);
+}
+// The one it would wait for: the next still to do, with its superset.
+function _after(ex) {
+  const l = sessionState.exercises, g = ex.groupId, next = [...l.slice(l.indexOf(ex) + 1), ...l.slice(0, l.indexOf(ex))].find((e) => _owes(e) && !(g && e.groupId === g));
+  return next || null;
+}
+window.takenOpen = (exIdx) => {
+  const ex = sessionState?.exercises[exIdx]; if (!ex) return;
+  const next = _after(ex), l = _elsewhere(ex), how = { same: 'Same movement', close: 'Close to it', muscle: 'Same muscle' };
+  sheet({ id: 'ex-taken', title: `${ex.exName} is taken`, body: `
+    ${next ? `<button class="btn btn-fire btn-lg w100" onclick="takenLater(${exIdx})">Do it later</button><p class="dim fs13 tk-next">Next is ${next.exName}. ${ex.exName} comes after it.</p>` : ''}
+    ${l.length ? `<h3 class="brief-h">Or on something else</h3><div class="ex-list">${l.map((a) => { const e = EXERCISES[a.id], last = lastOf(a.id); return `<div class="pick-row"><button class="pl-ex-open" onclick="openExDetail('${a.id}','${ex.exId}')">${exThumbHTML({ id: a.id, ...e })}<span class="ex-row-main"><span class="ex-row-name">${e.name}</span><span class="ex-row-sub">${how[a.how]} · ${equipText(a.id)}</span>${last ? `<span class="ex-row-sub">Last ${setsShort(a.id, last.sets)}</span>` : ''}</span></button><button class="btn btn-secondary ex-use" aria-label="Swap in ${attr(e.name)}" onclick="takenSwap(${exIdx},'${a.id}')">Swap</button></div>`; }).join('')}</div>` : ''}
+    <button class="set-link" onclick="takenFree()">Show me what each station can do</button>` });
+};
+window.takenSwap = (exIdx, id) => { window.closeSheet('ex-taken'); _swapTo(exIdx, id); const i = sessionState.exercises.findIndex((e) => e.exId === id); if (i >= 0) { _setCur(sessionState.exercises[i]); _showNext(true); } };
+window.takenFree = () => { window.closeSheet('ex-taken'); window.leaveWorkout(false); window.navigate('stations'); };
+window.takenLater = (exIdx) => {
+  const s = sessionState, ex = s?.exercises[exIdx], next = ex && _after(ex); if (!next) return;
+  window.closeSheet('ex-taken');
+  const was = s.exercises.slice(), part = (e) => (e.groupId ? s.exercises.filter((x) => x.groupId === e.groupId) : [e]), mine = part(ex), theirs = part(next);
+  if (_setTimer && mine.includes(_setTimer.ex)) _stopSetTimer();
+  _rebuild(() => { const l = was.filter((e) => !mine.includes(e)); l.splice(l.indexOf(theirs.at(-1)) + 1, 0, ...mine); s.exercises.splice(0, l.length, ...l); });
+  _setCur(next); _showNext(true); _saveDraft(); cue('select');
+  toast(`${ex.exName} after ${theirs.at(-1).exName}`, { action: { label: 'Undo', fn: () => { if (sessionState !== s || was.length !== s.exercises.length || was.some((e) => !s.exercises.includes(e))) return; _rebuild(() => s.exercises.splice(0, was.length, ...was)); _setCur(ex); _showNext(true); _saveDraft(); } } });
+};
 
 // One set fewer: a set still to do goes first, then the last one done. Taking
 // away the only one takes the exercise. All of it can be taken back.

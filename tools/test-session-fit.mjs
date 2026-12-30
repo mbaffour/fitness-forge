@@ -1,5 +1,5 @@
 // node tools/test-session-fit.mjs — today's session: swaps, time, warm-ups.
-import { fitSession, fitToTime, estMinutes, altFor, warmupSets, setsOf } from '../src/engine/session-fit.js';
+import { fitSession, fitToTime, estMinutes, altFor, warmupSets, setsOf, hereFor, hereAgain } from '../src/engine/session-fit.js';
 import { EXERCISES, setExercisePrefs, getExercisesForItems, rankedForGroup, exerciseAvailable, EQUIP_ITEMS, subOf } from '../src/data/exercises.js';
 import { buildPhaseWorkouts, generateProgram, buildFullBodyOverload } from '../src/engine/generator.js';
 let n = 0, bad = 0, r; const ok = (c, m) => { n++; if (!c) { bad++; console.log('FAIL', m); } };
@@ -99,4 +99,12 @@ ok(W(200, { short: true }) === '120x5', 'short: ' + W(200, { short: true }));
 ok(warmupSets(220.462, { kg: true }).every((x) => Math.abs((x.w / 2.20462) % 2.5) < 0.02 || Math.abs((x.w / 2.20462) % 2.5 - 2.5) < 0.02), 'kilos land on plates');
 for (let w = 20; w < 600; w += 5) for (const impl of ['barbell', 'dumbbell', 'cable', 'machine']) { const l = warmupSets(w, { impl }); ok(l.every((x, i) => x.w < w && (!i || x.w > l[i - 1].w)), `${impl} ${w}: rising, below the work weight`); }
 ok(!warmupSets(100, { impl: 'band' }).length, 'bands have none');
+
+// what a free station can do
+const all = Object.keys(EXERCISES), on = (re) => all.filter((id) => re.test(EXERCISES[id].name)), nm = (id) => EXERCISES[id].name;
+r = hereFor(['bench_bb', 'squat_bb', 'lat_raise'], on(/smith/i)); ok(r.length === 2 && /Bench Press/.test(nm(r[0].to)) && /Smith Machine Squat/.test(nm(r[1].to)), `smith: ${r.map((x) => nm(x.to))}`);
+r = hereFor(['bench_bb', 'row_bb'], ['bench_bb']); ok(r.length === 1 && r[0].how === 'it' && r[0].to === 'bench_bb', 'the exercise itself');
+r = hereFor(['bench_bb', 'bench_db'], on(/cable/i)); ok(r.length === 2 && r[0].to !== r[1].to, 'nothing twice');
+ok(!hereFor(['bench_bb'], on(/throw|slam|jump/i)).length, 'a throw is not a press'); ok(!hereFor([], all).length && !hereFor(['bench_bb', 'nope', '__proto__'], []).length, 'nothing');
+setExercisePrefs({ [hereFor(['bench_bb'], on(/smith/i))[0].to]: 'never' }); hereAgain(); ok(!/^Smith Machine Bench Press$/.test(nm(hereFor(['bench_bb'], on(/smith/i))[0].to)), 'never means never here too'); setExercisePrefs({}); hereAgain();
 console.log(`${n - bad}/${n} passed`); process.exit(bad ? 1 : 0);
