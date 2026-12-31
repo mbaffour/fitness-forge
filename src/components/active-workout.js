@@ -80,6 +80,7 @@ function startRestTimer(seconds, ex) {
       <button class="rest-btn" onclick="adjustRest(30)" aria-label="30 seconds more">+30s</button>
       <button class="rest-btn" id="rest-keep" onclick="restKeep()" hidden>Always this</button>
       <button class="rest-btn" id="rest-pause" onclick="toggleRestPause()">Pause</button>
+      ${state.play?.quick?.rest ? '<button class="rest-btn" onclick="arcMenu()">Play</button>' : ''}
       <button class="rest-btn" onclick="skipRest()">Skip</button>
     </div>`;
   document.body.appendChild(bar);
@@ -210,6 +211,8 @@ window.adjustRest = (delta) => {
   tickRest();
 };
 window.restKeep = () => { const ex = _rest?.ex; if (!ex || !_rest.want) return; setExRest(ex.exId, _rest.want); document.getElementById('rest-keep').hidden = true; _restSpace(); cue('select'); const i = sessionState?.exercises.indexOf(ex) ?? -1; if (i >= 0) refreshExerciseBlock(i); toast(`${_restSay(_rest.want)} after ${ex.exName} from now on`); };
+/** For a game played meanwhile: seconds left, 0 when it is over, null without one. */
+window.restNow = () => { const ex = _rest?.ex || _over?.ex; if (!ex) return null; const [name, load] = _nextLoad(sessionState?.exercises.indexOf(ex) ?? -1); return { left: _rest ? Math.max(0, Math.ceil(_restMs() / 1000)) : 0, next: [name, load].filter(Boolean).join(', ') }; };
 window.skipRest = () => { _ask = []; stopRestTimer(); _restDraft(); };
 
 // ── REPS LEFT ──
