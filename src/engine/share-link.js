@@ -7,7 +7,7 @@
 //
 //   { kind: 'workout', name, exercises } or
 //   { kind: 'plan', name, weeks, easyEvery, progress, rest, days: [{ label, exercises }] }
-//   { kind: 'done', name, by, at, min, exercises: [{ id, sets: [{ w, r } | { s }] }] }, sets someone did
+//   { kind: 'done', name, by, at, min, exercises: [{ id, sets: [{ w, r } | { h, r } | { b, r } | { s, w? }] }] }, sets someone did
 //   exercises: [{ id, sets, reps, pair? }]; custom: { id: exercise } for the
 //   ones the sender made
 // ═══════════════════════════════════════════
@@ -34,7 +34,7 @@ const pack = (list) => list.map((e) => [e.id, whole(e.sets, 1, 10, 3), text(e.re
 export async function encodeShare(x) {
   const small = x.kind === 'plan'
     ? { k: 'p', n: x.name, w: x.weeks, d: x.easyEvery || 0, o: x.progress, r: x.rest, s: x.days.map((d) => [d.label, pack(d.exercises)]) }
-    : x.kind === 'done' ? { k: 'd', n: x.name, b: x.by || '', t: x.at, m: x.min || 0, e: x.exercises.map((e) => [e.id, e.sets.map((s) => (s.s ? [s.s] : [s.w || 0, s.r]))]) }
+    : x.kind === 'done' ? { k: 'd', n: x.name, b: x.by || '', t: x.at, m: x.min || 0, e: x.exercises.map((e) => [e.id, e.sets.map((s) => (s.s ? (s.w ? [s.s, s.w, 's'] : [s.s]) : s.b ? [s.b, s.r, 'b'] : s.h != null ? [s.h, s.r, 'h'] : [s.w || 0, s.r]))]) }
     : { k: 'w', n: x.name, e: pack(x.exercises) };
   if (x.custom && Object.keys(x.custom).length) small.c = x.custom;
   const bytes = new TextEncoder().encode(JSON.stringify(small));
@@ -64,7 +64,7 @@ export async function decodeShare(code) {
     const custom = x.c && typeof x.c === 'object' && !Array.isArray(x.c) ? Object.fromEntries(Object.entries(x.c).filter(([k]) => isId(k)).slice(0, 60)) : {};
     if (x.k === 'w') { const exercises = unpack(x.e); return exercises.length ? { kind: 'workout', name: text(x.n, 60) || 'Shared workout', exercises, custom } : null; }
     if (x.k === 'd') {
-      const set = (s) => { if (!Array.isArray(s)) return null; const n = (v, hi) => { const k = Math.round(Number(v)); return k >= 1 && k <= hi ? k : 0; }; if (s.length === 1) return n(s[0], 3600) ? { s: n(s[0], 3600) } : null; const w = Number(s[0]); return n(s[1], 100) ? { w: w > 0 && w <= 1500 ? Math.round(w * 1e4) / 1e4 : 0, r: n(s[1], 100) } : null; };
+      const set = (s) => { if (!Array.isArray(s)) return null; const n = (v, hi) => { const k = Math.round(Number(v)); return k >= 1 && k <= hi ? k : 0; }; if (s.length === 1) return n(s[0], 3600) ? { s: n(s[0], 3600) } : null; const lb = (v) => { const w = Number(v); return w > 0 && w <= 1500 ? Math.round(w * 1e4) / 1e4 : 0; }; if (s[2] === 's') return n(s[0], 3600) ? { s: n(s[0], 3600), ...(lb(s[1]) ? { w: lb(s[1]) } : {}) } : null; const r = n(s[1], 100); return !r ? null : s[2] === 'b' ? (n(s[0], 5) ? { b: n(s[0], 5), r } : { w: 0, r }) : s[2] === 'h' ? { h: lb(s[0]), r } : { w: lb(s[0]), r }; };
       const seen = new Set(), exercises = (Array.isArray(x.e) ? x.e : []).slice(0, 30).filter((e) => Array.isArray(e) && isId(e[0]) && !seen.has(e[0]) && seen.add(e[0])).map(([id, l]) => ({ id, sets: (Array.isArray(l) ? l : []).slice(0, 20).map(set).filter(Boolean) })).filter((e) => e.sets.length), at = Number(x.t);
       return exercises.length && at > 1.4e12 && at < Date.now() + 864e5 ? { kind: 'done', name: text(x.n, 60) || 'Workout', by: text(x.b, 24), at: Math.round(at), min: whole(x.m, 0, 600, 0), exercises, custom } : null;
     }

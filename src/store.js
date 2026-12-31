@@ -239,11 +239,12 @@ function _cleanSets(s) {
     // Before 3.121 the number on the assisted machine was kept as a weight.
     for (const e of s.exercises) for (const x of helpedMove(e.exId) && e.sets || []) { if (x.weight > 0 && x.help == null) x.help = x.weight; if ('help' in x) { x.weight = 0; const h = Number(x.help); if (h >= 0 && h <= 1500) x.help = h; else delete x.help; } } }
 }
-/** One set of someone else's: { w, r } or { s }, or null. */
+/** One set of someone else's: { w, r }, { h, r } (help), { b, r } (a band) or { s, w? }, or null. */
 export function cleanMateSet(x) {
   const n = (v, hi) => { const k = Math.round(Number(v)); return k >= 1 && k <= hi ? k : 0; }; if (!x || typeof x !== 'object') return null;
-  if (x.s != null) { const s = n(x.s, 3600); return s ? { s } : null; }
-  const r = n(x.r, 100), w = Number(x.w); return r ? { w: w > 0 && w <= 1500 ? Math.round(w * 1e4) / 1e4 : 0, r } : null;
+  const lb = (v) => { const w = Number(v); return w > 0 && w <= 1500 ? Math.round(w * 1e4) / 1e4 : 0; };
+  if (x.s != null) { const s = n(x.s, 3600), w = lb(x.w); return s ? { s, ...(w ? { w } : {}) } : null; }
+  const r = n(x.r, 100); return !r ? null : x.b != null ? (n(x.b, 5) ? { b: n(x.b, 5), r } : { w: 0, r }) : x.h != null ? { h: lb(x.h), r } : { w: lb(x.w), r };
 }
 /** Workouts from a file or the second store, put right the way the boot scrub does. */
 export function cleanSessions(list) {

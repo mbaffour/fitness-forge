@@ -779,7 +779,7 @@ function renderExerciseBlock(ex, exIdx) {
   const inSuperset = !!(groupedAbove || groupedBelow);
 
   const unit = weightUnitLabel(), impl = implementOf(ex.exId, exData);
-  const pal = cardio || sessionState.edit || sessionState.workoutType === 'mobility' ? '' : mateHTML(ex, exIdx, isBodyweight || help || !!band);   // whoever trains along
+  const pal = cardio || sessionState.edit || sessionState.workoutType === 'mobility' ? '' : mateHTML(ex, exIdx, isBodyweight);   // whoever trains along
   const pill = (f, word, less, more) => `<div class="set-step" role="group"><button type="button" data-step="-1" data-f="${f}" aria-label="${less}">−</button><span aria-hidden="true">${word}</span><button type="button" data-step="1" data-f="${f}" aria-label="${more}">+</button></div>`;
   return `
 <section class="session-ex-block${_curEx() === ex ? ' is-on' : ''}${inSuperset ? ' in-superset' : ''}${cardio ? ` is-cardio${cardio.far ? '' : ' is-bw'}` : isBodyweight ? ' is-bw' : ''}" id="ex-block-${exIdx}" data-group="${ex.groupId || ''}" aria-label="${ex.exName}">
@@ -1105,7 +1105,7 @@ function _nextWeight(ex, v, dir) {
   else if (impl === 'barbell' && _own() && v >= bar) { to = v; for (let t = v + dir * 0.5; t >= bar && t <= v + 120; t += dir * 0.5) { const x = _load(t, bar).total; if (dir > 0 ? x > v : x < v) { to = x; break; } } }
   return Math.max(0, to);
 }
-setMateHooks({ session: () => sessionState, draft: () => _saveDraft(), read: (el) => _readWeight(el), count: (el, timed) => _readCount(el, timed), flag: (el, why) => _flagInput(el, why), step: _nextWeight, side: (ex, v) => (implementOf(ex.exId, EXERCISES[ex.exId]) === 'barbell' ? _sideSay(v) : null), done: (ex) => _doneSets(ex),
+setMateHooks({ session: () => sessionState, draft: () => _saveDraft(), read: (el) => _readWeight(el), count: (el, timed) => _readCount(el, timed), flag: (el, why) => _flagInput(el, why), step: _nextWeight, kind: (ex) => (_band(ex) ? 'b' : !ex.timed && helpedMove(ex.exId) ? 'h' : ''), side: (ex, v) => (implementOf(ex.exId, EXERCISES[ex.exId]) === 'barbell' ? _sideSay(v) : null), done: (ex) => _doneSets(ex),
   draw: (i) => { if (i != null) return refreshExerciseBlock(i); _rebuild(); const p = document.getElementById('pal-ask'); if (p) p.innerHTML = mateLink(); if (sessionState.mate) _showNext(true); },
   after: (i) => { const ex = sessionState?.exercises[i]; if (ex && !_owes(ex) && !mateOwes(ex) && _curEx() === ex) _goOn(i); } });
 function _step(btn) {
