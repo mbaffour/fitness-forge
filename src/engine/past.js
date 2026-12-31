@@ -5,6 +5,7 @@
 //   into the places they were done. Pure; tools/test-past.mjs.
 // ═══════════════════════════════════════════
 import { haversine, viewPath } from './run-tracker.js';
+import { cardioOf } from '../data/exercises.js';
 
 const MI = 1609.344;
 const KIND = { run: 'run', walk: 'walk', hike: 'hike', bike: 'ride', ride: 'ride', Running: 'run', Walking: 'walk', Hiking: 'hike', Cycling: 'ride' };
@@ -26,9 +27,26 @@ const KEY = { swim: 'swim', Swimming: 'swim', row: 'row', Rowing: 'row', ellipti
 const SPORT = ['Soccer', 'Basketball', 'Tennis', 'Boxing', 'Dancing', 'Yoga', 'HIIT', 'Weightlifting'];
 const keyOf = (type, kind, what) => (kind !== 'other' ? kind : own(KEY, type) || (SPORT.includes(type) ? type : `~${what.toLowerCase()}`));
 
+// The run on the treadmill between two lifts is a run too. Cardio in saved
+// workouts, in the shape of a cardio entry, with the workout it is in (`within`).
+// Its minutes are already in that workout's, so whoever adds up time leaves it out.
+export function inWorkouts(sessions) {
+  const out = [];
+  for (const s of Array.isArray(sessions) ? sessions : []) {
+    const t = Date.parse(s?.date); if (!Number.isFinite(t) || s.game || !Array.isArray(s.exercises)) continue;
+    s.exercises.forEach((e, i) => {
+      const c = cardioOf(e?.exId); if (!c) return;
+      const l = (Array.isArray(e.sets) ? e.sets : []).filter((x) => x?.completed && x.timed && pos(x.seconds)), sec = l.reduce((a, x) => a + pos(x.seconds), 0); if (!sec) return;
+      const far = l.reduce((a, x) => a + pos(x.dist), 0), type = { run: 'run', walk: 'walk', bike: 'bike', row: 'row' }[c.as] || 'other', kind = c.kit === 'Elliptical' ? 'elliptical' : c.kit === 'Jump rope' ? 'jumprope' : type;
+      out.push({ id: t * 100 + (i % 100), date: s.date, type: kind, ...(['run', 'walk'].includes(kind) ? { activity: kind } : {}), durationMinutes: Math.round(sec / 60), durationSeconds: sec, ...(far ? { distanceMiles: far } : {}), ...(kind === 'other' ? { title: c.kit } : {}), within: { t, label: s.workoutLabel } });
+    });
+  }
+  return out;
+}
+
 // Everything done, newest first. `log` and `id` find the entry again.
 // `exact`: its time is known to the second.
-export function pastList({ cardioLog = [], activityLog = [] } = {}) {
+export function pastList({ cardioLog = [], activityLog = [], gym = [] } = {}) {
   const out = [];
   for (const e of Array.isArray(cardioLog) ? cardioLog : []) {
     const t = Date.parse(e?.date);
@@ -46,6 +64,7 @@ export function pastList({ cardioLog = [], activityLog = [] } = {}) {
     out.push({ log: 'a', id: Number(e.id) || 0, t, kind, key: keyOf(e.type, kind, what), what, name: said(e.title) || what,
       sec: pos(e.durationMin) * 60, distM: pos(e.distance) * MI, tracked: false, exact: false, timed: pos(e.start) > 0, entry: e });
   }
+  if (gym.length) for (const x of pastList({ cardioLog: gym })) out.push({ ...x, log: 'w', within: x.entry.within });
   return out.sort((a, b) => b.t - a.t);
 }
 

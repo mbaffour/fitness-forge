@@ -6,6 +6,7 @@
 
 import { EXERCISES, regionOf, isStretch } from '../data/exercises.js';
 import { loads } from './recovery.js';
+import { inWorkouts } from './past.js';
 import { estimateOneRepMax } from './overload.js';
 
 const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
@@ -35,7 +36,7 @@ function totals(data, from, to) {
   const days = new Set([...logs, ...cardio, ...active, ...hiit].map((x) => dayKey(x.date)));
   let sets = 0, reps = 0;
   for (const s of sessions) if (s.workoutType !== 'mobility') for (const e of s.exercises || []) for (const x of working(e)) { if (!x.drop) sets++; if (!x.timed) reps += num(x.reps); }
-  const miles = cardio.reduce((a, c) => a + (num(c.distM) > 0 ? num(c.distM) / 1609.344 : num(c.distanceMiles)), 0);
+  const miles = cardio.reduce((a, c) => a + (num(c.distM) > 0 ? num(c.distM) / 1609.344 : num(c.distanceMiles)), 0) + inWorkouts(sessions).reduce((a, c) => a + num(c.distanceMiles), 0);
   const minutes = logs.reduce((a, l) => a + Math.min(300, num(l.duration)), 0) + cardio.reduce((a, c) => a + Math.min(600, num(c.durationMinutes)), 0) + active.reduce((a, c) => a + Math.min(600, num(c.durationMin)), 0) + hiit.reduce((a, h) => a + Math.min(240, num(h.mins)), 0);
   return { days: days.size, workouts: logs.length, active: cardio.length + active.length + hiit.length, minutes: Math.round(minutes), volume: logs.reduce((a, l) => a + num(l.totalVolume), 0), sets, reps, miles, sessions, logs, dayset: days };
 }

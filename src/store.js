@@ -14,7 +14,7 @@ import { startWeek, phaseOfWeek, firstWeekOf, mondayOf, advance, arrange, moveWo
 import { setLoadUnit, setEased, setOwnRack, estimateOneRepMax } from './engine/overload.js';
 import { recordFrom, recordsIn, liftLog, splitOff } from './engine/lifts.js';
 import { newLifts } from './engine/csv-workouts.js';
-import { cleanGear, gearFor, kindOf, pastList } from './engine/past.js';
+import { cleanGear, gearFor, inWorkouts, kindOf, pastList } from './engine/past.js';
 import { cleanCoach, cleanPast } from './engine/coach.js';
 import { cleanPlay, cleanPlayed } from './engine/games.js';
 import { TRAILS } from './data/trails.js';
@@ -765,6 +765,10 @@ export function toDisplayWeight(lbs) {
 const KM_PER_MILE = 1.609344;
 const _km = () => state.settings?.distanceUnit === 'km';
 export function distUnitLabel() { return _km() ? 'km' : 'mi'; }
+// Runs, rides and sports, the ones in the middle of a workout too: for what
+// asks how far, how fast or how often. For minutes the workout itself counts.
+export const everyCardio = () => [...(state.cardioLog || []), ...inWorkouts(state.sessions)].sort((a, b) => (Date.parse(b?.date) || 0) - (Date.parse(a?.date) || 0));
+export const everyMove = () => pastList({ ...state, gym: inWorkouts(state.sessions) });
 export function toDisplayDist(mi) {
   const n = Number(mi);
   if (!Number.isFinite(n) || n <= 0) return null;

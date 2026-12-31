@@ -7,7 +7,7 @@
 //   one of your own (state.myPlans), so it runs, edits and shares like any.
 // ═══════════════════════════════════════════
 
-import { state, save, savePlan, deletePlan, getOwnedItems, setGoals, setEasyWeek, easeLift, formatWeight, distUnitLabel } from '../store.js';
+import { state, everyCardio, save, savePlan, deletePlan, getOwnedItems, setGoals, setEasyWeek, easeLift, formatWeight, distUnitLabel } from '../store.js';
 import { EXERCISES, LOCATION_PRESETS, EQUIP_ITEMS, goalsOf, regionOf } from '../data/exercises.js';
 import { COACH_GOALS, SOURCES, RUN_STEPS, RUN_WEEKS, PARQ, coachGoal } from '../data/coach-goals.js';
 import { buildPlan, whyOf, stageOf, nextMark, markers, loggedTest, loggedSets, planSets, weekReview, applyReview, runStart, runText, runGoal, runsSince, stepsOf, weekStart, weekTicks, fastText, metresOf, secsOf, farthest, weeksDue, isReview, stalled, swapFor, runsInARow, stepBack, RUN_BREAK, DAY_CHOICES } from '../engine/coach.js';
@@ -52,7 +52,7 @@ function now_() {
   const mine = (state.sessions || []).filter((s) => s?.programId === c.planId && new Date(s.date).getTime() >= c.startedAt - DAY).sort((a, b) => new Date(a.date) - new Date(b.date));
   const p = gp && prog ? programProgress(gp, prog) : null, done = !!p && p.done >= p.total;
   // For a run it is the runs that count: strength days beside them may lapse.
-  const every = g.run ? runsSince(state.cardioLog, c.startedAt).map((e) => new Date(e.date).getTime()) : mine.map((s) => new Date(s.date).getTime()), last = every.length ? Math.max(...every) : 0;
+  const every = g.run ? runsSince(_cardio(), c.startedAt).map((e) => new Date(e.date).getTime()) : mine.map((s) => new Date(s.date).getTime()), last = every.length ? Math.max(...every) : 0;
   const planned = plan.days.filter((d) => d.exercises.length).length, gap = last ? Math.floor((now - last) / DAY) : 0;
   let ask = null, dirty = false;
   if (gp && ((gp.done || []).join() !== (c.done || []).join() || (gp.at || null) !== (c.at || null))) { c.done = [...gp.done || []]; if (gp.at) c.at = gp.at; else delete c.at; dirty = true; }
@@ -71,13 +71,13 @@ function now_() {
     const t = stalled(g, plan.days, state.sessions, { now, skip: (id) => now - Math.max(c.stuck?.[id] || 0, state.eased?.[id] || 0) < 35 * DAY });
     if (t) ask = { type: 'stuck', t, to: swapFor(g, t.id, plan.days, itemsOf(c.kit), c.test) };
   }
-  const runs = g.run ? runsInARow(runsSince(state.cardioLog, c.stepAt || c.startedAt)) : [];
+  const runs = g.run ? runsInARow(runsSince(_cardio(), c.stepAt || c.startedAt)) : [];
   // Having run the distance is the goal reached, whatever week it is.
   const ran = g.run && farthest(runs.filter((e) => e.goal?.kind !== 'intervals'));
   if (ran && !ask && metresOf(ran) >= TARGET[g.id] * 0.995) ask = { type: 'ran', e: ran };
   if (g.run && !ask && (g.id === 'run10k' ? Object.values(weekTicks(RUN_WEEKS[c.step || 0], runs)).every(Boolean) : runs.length >= 3)) ask = { type: 'step' };
   // The strength days beside the runs go on for as long as the runs do.
-  if (done && g.run && !ask && plan.weeks < 49 && metresOf(farthest(runsSince(state.cardioLog, c.startedAt))) < TARGET[g.id] * 0.995) {
+  if (done && g.run && !ask && plan.weeks < 49 && metresOf(farthest(runsSince(_cardio(), c.startedAt))) < TARGET[g.id] * 0.995) {
     savePlan({ ...plan, weeks: plan.weeks + 4 }); note(c, 0, 'The strength part goes on for four more weeks, beside your runs.'); save(); return now_();
   }
   if (done && !(g.run && ask)) ask = { type: 'done' };
@@ -89,7 +89,9 @@ function now_() {
 const weekNo = (c, key) => 1 + Math.max(0, Math.round((new Date(`${key}T12:00`) - new Date(`${mondayOf(c.startedAt)}T12:00`)) / (7 * DAY)));
 // Something that was changed, or with `of` a week that was looked at.
 const note = (c, by, text, { missed, kept, of } = {}) => { c.log.push({ week: weekNo(c, of || mondayOf(Date.now())), by, text, at: Date.now(), ...(missed ? { missed: true } : {}), ...(kept ? { kept: true } : {}), ...(of ? { of } : {}) }); if (of) c.judged = of; };
-const longestLately = () => Math.max(0, ...runsSince(state.cardioLog, Date.now() - 30 * DAY).filter((e) => e.goal?.kind !== 'intervals').map((e) => Math.round(secsOf(e) / 60)));
+// A run on the treadmill inside a workout is one of the runs, from ten minutes on: less is a warm-up.
+const _cardio = () => everyCardio().filter((e) => !e.within || e.durationMinutes >= 10);
+const longestLately = () => Math.max(0, ...runsSince(_cardio(), Date.now() - 30 * DAY).filter((e) => e.goal?.kind !== 'intervals').map((e) => Math.round(secsOf(e) / 60)));
 // The weeks since the last one looked at. An older one nobody answered about is
 // written down as it was; only the latest can ask.
 function judge(s, dirty) {
@@ -336,7 +338,7 @@ function askHTML(s) {
       : card('You ran 10K', `<p>${distOut(metresOf(ask.e))}${s ? ` in ${t}` : ''}. A long run most weeks and two shorter ones will keep it.</p>`, fire('Keep running', "coachStep('same')"), link('Pick something else', 'coachNew()'));
   }
   if (ask.type === 'step' && g.id === 'run10k') {
-    const i = c.step || 0, last = i >= RUN_WEEKS.length - 1, far = farthest(runsSince(state.cardioLog, s.now - 30 * DAY)), near = metresOf(far) >= 9000, w = RUN_WEEKS[i + 1];
+    const i = c.step || 0, last = i >= RUN_WEEKS.length - 1, far = farthest(runsSince(_cardio(), s.now - 30 * DAY)), near = metresOf(far) >= 9000, w = RUN_WEEKS[i + 1];
     if (near || last) return card(near ? '10K is close' : 'All three runs done', `<p>${near ? `You have run ${distOut(metresOf(far))}.` : `You have run for ${RUN_WEEKS[i].long} minutes.`} Go slow, and walk for a minute whenever you want to.</p>`, fire('Run a 10K', "coachStep('10k')"), last ? link('Same again', "coachStep('same')") : link('One more week first', "coachStep('next')"));
     return card('All three runs done', `<p>If they felt all right, the next long run is ${w.long} minutes. If you are tired or something is sore, the same week again is not a step back.</p>`, fire('Next week', "coachStep('next')"), link('Same again', "coachStep('same')"));
   }
@@ -353,12 +355,12 @@ function askHTML(s) {
 const TESTED = { pullups: 'Pull-ups in a row', pushups: 'Push-ups in a row', plankhold: 'Plank', toes: 'Fingertips to floor', jumphigh: 'Jump', over60: 'Chair stands in 30 seconds', run5k: 'Jog without stopping', run10k: 'Longest run, in time' };
 // Start against now, from the logs. Only what was really done is shown.
 function rowsOf({ c, g, plan }, sessions = state.sessions, end = Infinity) {
-  const m = markers(g, plan.days, sessions, c.startedAt), t = g.test, rows = [], cardio = state.cardioLog.filter((e) => new Date(e?.date).getTime() <= end);
+  const m = markers(g, plan.days, sessions, c.startedAt), t = g.test, rows = [], cardio = _cardio().filter((e) => new Date(e?.date).getTime() <= end);
   if (t && c.tests.length) {
     const a = c.tests[0].v, b = c.tests.at(-1).v, mark = nextMark(g, b), say = (v) => (t.unit === 'len' ? lenOut(v) : t.unit === 'reps' ? plural(v, 'rep') : `${v} ${unitOf(t)}`);
     rows.push([TESTED[g.id], say(a), say(b), c.tests.length > 1 && a !== b, mark != null ? (t.dir === 'down' ? 'Next: the floor' : `Next: ${say(mark)}`) : '']);
   }
-  if (g.run) { const a = farthest(runsSince(state.cardioLog, c.startedAt - 60 * DAY).filter((e) => new Date(e.date).getTime() < c.startedAt)), b = farthest(runsSince(cardio, c.startedAt)); if (b) { const x = a ? distOut(metresOf(a)) : '', y = distOut(metresOf(b)); rows.push(['Farthest run', x, y, !!a && metresOf(b) > metresOf(a) && x !== y, a ? 'Beside the 60 days before' : '']); } }
+  if (g.run) { const a = farthest(runsSince(_cardio(), c.startedAt - 60 * DAY).filter((e) => new Date(e.date).getTime() < c.startedAt)), b = farthest(runsSince(cardio, c.startedAt)); if (b) { const x = a ? distOut(metresOf(a)) : '', y = distOut(metresOf(b)); rows.push(['Farthest run', x, y, !!a && metresOf(b) > metresOf(a) && x !== y, a ? 'Beside the 60 days before' : '']); } }
   m.filter((x) => !(t && x.id === g.ex)).forEach((x) => rows.push([EXERCISES[x.id].name, amount(x, x.from), amount(x, x.to), x.times > 1 && x.from !== x.to, x.times < 2 ? 'Compared from the second time' : '', x.unit === 'lb']));
   // Tape measurements they already take, if they have one from about the start.
   for (const k of g.tape || []) {
@@ -439,7 +441,7 @@ window.coachRun = (kind) => {
 // From one distance to the other, with the answers already given.
 window.coachRunTo = (id, test = null) => {
   if (!TARGET[id]) return; const c = state.coach, was = _set || c;
-  const done = Math.max(0, ...runsSince(state.cardioLog, Date.now() - 30 * DAY).filter((e) => e.goal?.kind !== 'intervals').map((e) => Math.round(secsOf(e) / 60)));
+  const done = Math.max(0, ...runsSince(_cardio(), Date.now() - 30 * DAY).filter((e) => e.goal?.kind !== 'intervals').map((e) => Math.round(secsOf(e) / 60)));
   begin(id); Object.assign(_set, { days: DAY_CHOICES(coachGoal(id)).includes(was?.days) ? was.days : _set.days, ...(was?.minutes ? { minutes: was.minutes, kit: was.kit } : {}), test: test ?? Math.min(120, Math.max(c?.goal === 'run5k' ? RUN_STEPS[c.step || 0][0] : 0, done)) });
   cue('select'); again();
 };
