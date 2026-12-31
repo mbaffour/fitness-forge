@@ -46,7 +46,7 @@ const CATEGORIES = [['free', 'Free weights'], ['rig', 'Bars and benches'], ['mac
 // kit, or another station has it already ('' is none); each was looked at. A
 // station with no movements is dropped rather than shown as an empty
 // room — nothing here is padded to look fuller than it is.
-const CATALOG = [
+export const CATALOG = [
   // ── free weights ─────────────────────────────────────────────────────────
   { id:'barbell',    cat:'free', label:'Barbell',          item:'barbell',    blurb:'Heaviest loads, the classic strength lifts' },
   { id:'dumbbells',  cat:'free', label:'Dumbbells',        item:'dumbbells',  blurb:'The most versatile thing in any gym' },

@@ -1,6 +1,6 @@
 // node tools/test-find.mjs — nothing is ever missing from the exercise picker, and words find what people mean
 import { EXERCISES, MUSCLE_GROUPS, LOCATION_PRESETS, exerciseAvailable, setExercisePrefs } from '../src/data/exercises.js';
-import { findExercises as find, forgetIndex, KINDS } from '../src/engine/find.js';
+import { findExercises as find, forgetIndex, KINDS, rankEntries, askWords } from '../src/engine/find.js';
 let n = 0, bad = 0; const ok = (c, m) => { n++; if (!c) { bad++; if (bad < 30) console.log('FAIL', m); } };
 const all = Object.keys(EXERCISES), both = (r) => [...r.here, ...r.away], top = (q, o = {}) => EXERCISES[both(find({ q, ...o }))[0]]?.name || '-';
 for (const p of [null, ...LOCATION_PRESETS]) { const r = find({ owned: p?.items || null }), l = both(r); ok(l.length === all.length && new Set(l).size === all.length, `${p?.id}: ${l.length} of ${all.length}`); if (p) { const k = new Set(p.items); ok(r.here.every((id) => exerciseAvailable(EXERCISES[id], k, id)) && r.away.every((id) => !exerciseAvailable(EXERCISES[id], k, id)), `${p.id}: what is here comes first`); } }
@@ -15,4 +15,7 @@ for (const [q, id] of [['bench press', 'bench_bb'], ['deadlift', 'deadlift'], ['
 ok(find({ q: 'zzzzqq' }).here.length === 0, 'nonsense finds nothing'); ok(!both(find({ skip: new Set(['bench_bb']) })).includes('bench_bb'), 'skips'); ok(both(find({ kind: 'chest', first: 'dips' }))[0] === 'dips', 'the closest leads');
 setExercisePrefs({ bench_bb: 'never' }); forgetIndex(); ok(both(find({ q: 'barbell bench press' })).includes('bench_bb') && both(find({ kind: 'chest' }))[0] !== 'bench_bb', 'never suggested, still findable'); setExercisePrefs({});
 { const t = performance.now(); for (let i = 0; i < 50; i++) find({ q: 'press' }); ok((performance.now() - t) / 50 < 15, 'fast enough to type into'); }
+{ const L = [{ title: 'Theme', alias: 'dark mode' }, { title: 'Themes of the week' }, { title: 'Rest between sets', sub: 'seconds' }], t = (q) => rankEntries(L, askWords(q)).rows.map((r) => r.title);
+  for (const [q, want] of [['theme', ['Theme', 'Themes of the week']], ['how do I turn on dark mode?', ['Theme']], ['seconds', ['Rest between sets']], ['theem', ['Theme', 'Themes of the week']], ['resting', ['Rest between sets']], ['', []], ['qqqq', []], [null, []], ['(.*)[', []]]) { n++; if (JSON.stringify(t(q)) !== JSON.stringify(want)) { bad++; console.log('FAIL', q, t(q)); } }
+  n++; if (askWords('how do i').join() !== 'how,do,i') { bad++; console.log('FAIL small words', askWords('how do i')); } }
 console.log(`${n - bad}/${n} passed`); process.exit(bad ? 1 : 0);

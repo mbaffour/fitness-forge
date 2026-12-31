@@ -3,7 +3,7 @@
 // `wordOpen(id)` opens the list there. They explain, they promise nothing.
 import { sheet } from './ui.js';
 
-const WORDS = {
+export const WORDS = {
   rep: ['Rep', 'One time through the movement: down and up again. Short for repetition. “3 × 10” is three sets of ten reps.'],
   set: ['Set', 'A few reps in a row, without putting the weight down. Then you rest and do the next one.'],
   warmup: ['Warm-up set', 'A light set first, to get used to the movement. It is not counted in your totals or records.'],
