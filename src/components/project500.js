@@ -231,7 +231,7 @@ function partsHTML(p, pl, parts, live) {
       const rec = E.recoveryPrescription(pl, p), ball = pl.tpl === 'soccer';
       return `<div class="p5-part-do">${title('activity')}<p class="p5-run">${ball ? 'A match or a training session' : `${rec.min} minutes, easy`}</p><p class="pg-lead">${ball ? 'It is this week’s conditioning, not something extra.' : `${rec.options.join(', ').replace(/, ([^,]*)$/, ' or $1').replace(/^./, (c) => c.toUpperCase())}. You should finish fresher than you started.`}</p>${can && !ball ? `${btn('Start activity', "navigate('run')", true)}` : ''}${!live ? '' : can && ball ? btn('Log it', `logActivity('Soccer', '${d}')`, true) : after(ball ? 'Soccer' : '')}</div>`;
     }
-    if (x.id === 'mobility') return can ? `<div class="p5-part-do">${title('mobility')}<p class="pg-lead">Hips, ankles and shoulders, five minutes each.</p>${btn('Start mobility', `p5StartLift('${d}')`, false)}</div>` : '';
+    if (x.id === 'mobility') return can ? `<div class="p5-part-do">${title('mobility')}<p class="pg-lead">Hips, ankles and shoulders, about two minutes each.</p>${btn('Start mobility', `p5StartLift('${d}')`, false)}</div>` : '';
     const ids = pl.test || [];
     return `<div class="p5-part-do"><p class="pg-lead">${pl.tpl === 'aft' ? 'All five, in this order, with a full rest between them. Leave it for another day if you are ill or hurt.' : 'Warm up well, then one honest try.'}</p><ol class="p5-tests">${ids.map((id) => { const best = E.bestResults(p)[id]?.raw; return `<li><span>${esc(eventDef(id).name)}</span><b>${best ? `Best ${fmtEvent(id, best)}` : ''}</b></li>`; }).join('')}</ol>${live ? btn('Write down the results', `p5TestOpen('${d}')`, true) : ''}${can && ids.includes('tmr') ? btn('Track the 2 miles', `p5Run('${d}')`, false) : ''}</div>`;
   }).join('');
@@ -264,7 +264,7 @@ export function p5DayHTML(d = today(), { page = false, also = '', quiet = false 
     const to = E.rescheduleOptions(p, d, t);
     body += to.length ? alt('Not done. It still fits this week.', to[0] === t ? 'Do it today' : `Move to ${fmtDate(to[0], DAY)}`, `p5Move('${d}','${to[0]}')`) : alt('Not done, and that is fine. The program goes on, and no weight goes up from a session that did not happen.');
   }
-  if (!parts.length) body += `${say('Easy movement, sleep and food.')}${isNow ? '<button class="btn btn-secondary btn-lg w100" onclick="bodyMapStretchFor([])">Stretch</button>' : ''}`;
+  if (!parts.length) body += `${say('Easy movement, sleep and food.')}${isNow ? '<button class="btn btn-secondary btn-lg w100" onclick="stretchFor([])">Stretch</button>' : ''}`;
   else body += partsHTML(p, pl, parts, live);
   if (late) body += alt(`${late.plan.name} from ${fmtDate(late.d, DAY)} is still to do.`, 'Do it today', `p5Move('${late.d}','${t}')`);
   else if (isNow && (done || !parts.length) && nextSay) body += alt(nextSay);
@@ -297,7 +297,8 @@ window.p5StartLift = (d) => {
   const { list } = sessionOf(p, pl); if (!list.length) return;
   const exercises = list.map((e) => { const r = rxOf(e); return { id: e.id, name: EXERCISES[e.id]?.name, sets: e.sets, reps: e.reps, muscle: e.muscle, ...(e.pair ? { pair: e.pair } : {}),
     ...(e.rx ? { prescribed: { sets: e.sets, reps: e.reps, weight: r && !r.auto ? r.weight : null, rir: r?.rir || '', note: r?.note || '', sub: !r || !!r.sub } } : {}) }; });
-  window.startActiveWorkout(`p500-${d}`, pl.name, exercises, MOBILE.includes(pl.tpl) ? 'mobility' : 'strength', { p500: { date: d, tpl: pl.tpl, week: pl.week } });
+  if (MOBILE.includes(pl.tpl)) { window.stretchRun(`p500-${d}`, pl.name, exercises, { p500: { date: d, tpl: pl.tpl, week: pl.week } }); return; }
+  window.startActiveWorkout(`p500-${d}`, pl.name, exercises, 'strength', { p500: { date: d, tpl: pl.tpl, week: pl.week } });
 };
 window.p5Run = (d) => {
   const p = P(), pl = E.dayPlan(p, d), r = pl && runOf(p, pl); if (!r) return;

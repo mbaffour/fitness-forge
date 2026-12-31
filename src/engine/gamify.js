@@ -118,7 +118,7 @@ function hash(s) { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^=
 const QUESTS = {
   train:   { slot: 'move',  icon: '⚡', label: 'Log a workout',            hint: 'Lifting, cardio, HIIT or a logged activity', xp: 20, test: (d) => d.strength + d.cardio + d.hiit + d.activity > 0 },
   move20:  { slot: 'move',  icon: '🚶', label: 'Move for 20 minutes',      hint: 'Any workout, cardio or activity counts',     xp: 20, test: (d) => d.moveMin >= 20, prog: (d) => [Math.min(20, Math.round(d.moveMin)), 20] },
-  stretch: { slot: 'move',  icon: '🧘', label: 'Do a stretch routine',     hint: 'Body Map → Stretch, or after a workout',     xp: 15, test: (d) => d.mobility > 0 },
+  stretch: { slot: 'move',  icon: '🧘', label: 'Do a stretch routine',     hint: 'Train → Stretch, or after a workout',     xp: 15, test: (d) => d.mobility > 0 },
   sets12:  { slot: 'move',  icon: '🏋️', label: 'Complete 12 working sets', hint: 'Warm-ups don’t count',                        xp: 30, test: (d) => d.sets >= 12, prog: (d) => [Math.min(12, d.sets), 12] },
   checkin: { slot: 'log',   icon: '⚖️', label: 'Log a weigh-in',           hint: 'Body & Metrics',                              xp: 10, test: (d) => d.checkin },
   sleep:   { slot: 'log',   icon: '🌙', label: 'Log last night’s sleep',   hint: 'Sleep page',                                  xp: 10, test: (d) => d.sleep },

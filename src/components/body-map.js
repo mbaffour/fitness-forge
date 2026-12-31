@@ -6,14 +6,14 @@
 // ═══════════════════════════════════════════
 
 import { state, logWorkout, deleteWorkout, ownedToday, formatWeight, save, setMuscleFeel } from '../store.js';
-import { EXERCISES, getExercisesForItems, isStrengthExercise, isStretch, rankedForGroup, equipTags, isTimedMove, regionOf, parentOf, subOf, targetsOf } from '../data/exercises.js';
+import { EXERCISES, getExercisesForItems, isStrengthExercise, rankedForGroup, isTimedMove, regionOf, parentOf, subOf, targetsOf } from '../data/exercises.js';
 import { renderBodyFigures } from './analytics.js';
 import { exFacts, sessionBriefHTML, sessionStatsHTML, fitNoteHTML, fitToday, forLogger, saveSession, exRowsHTML, perHand, muscleTileHTML, recoveryNow, weekNow, needNow, recLegendHTML } from './session-view.js';
 import { freshSplit, byFreshness, readyText, lastText } from '../engine/recovery.js';
 import { suggestNextSet } from '../engine/overload.js';
 import { cue, reducedMotion } from './feedback.js';
 import { toast } from './ui.js';
-import { exThumbHTML, hasMotion } from './modal.js';
+import { exThumbHTML } from './modal.js';
 
 // A selection id is a REGION: one of the 12 groups, or a refinement (lower
 // back, obliques, adductors, neck) that the figure draws on its own.
@@ -28,9 +28,6 @@ const selSet = () => new Set(sel());
 let _showAll = false;
 let _added = [], _left = new Set();
 const clearPicks = () => { _added = []; _left.clear(); };
-// 'train' lists strength work with a load for every set; 'stretch' lists the
-// stretches for the same muscles and builds a timed hold routine instead.
-let _mode = 'train';
 
 // How hard to go, for this session only. (Freestyle's three intensities, from
 // before it became part of this page.) A small exercise is never taken to 4–6.
@@ -112,94 +109,6 @@ function toSessionExercise(ex) {
   return { id: ex.id, name: ex.name, sets, reps, muscle: ex.muscle || GROUP(subOf(ex))?.label || '' };
 }
 
-// ── STRETCHES ────────────────────────────────────────────────────────────────
-// A stretch is held (force: static) or moved through (circles, swings). The
-// source's force field decides which, so the logger opens a hold timer for
-// one and a rep count for the other.
-const isSMR = (ex) => equipTags(ex.id).includes('foam_roller') || /\bsmr\b/i.test(ex.name || '');
-
-function stretchDose(ex) {
-  if (isSMR(ex)) return { sets: 1, reps: '45s', label: 'Roll 45s' };
-  return ex.timed ? { sets: 2, reps: '30s', label: 'Hold 30s × 2' } : { sets: 1, reps: '10', label: '10 reps' };
-}
-
-// Stretches whose PRIMARY target is this muscle, then ones that reach it as a
-// secondary if the primary list is thin. Kit you do not own is left out (a
-// stability ball); a foam roller is not a tracked item, so foam-roller work is
-// kept but labelled and ranked last. Animated ones lead: a moving demo teaches
-// a stretch better than a still.
-function pickStretches(groupId) {
-  const owned = new Set(ownedToday());
-  const rank = (ex) =>
-    (isSMR(ex) ? 4 : 0) + (hasMotion(ex.id) ? 0 : 1) + (ex.timed ? 0 : 1);
-  const all = Object.entries(EXERCISES)
-    .map(([id, ex]) => ({ id, ...ex }))
-    .filter((ex) => isStretch(ex) && (ex.requires || []).every((r) => owned.has(r)));
-  const primary = all.filter((ex) => subOf(ex) === groupId);
-  const secondary = primary.length >= 4 ? [] : all.filter((ex) => subOf(ex) !== groupId && targetsOf(ex).has(groupId));
-  const byRank = (a, b) => rank(a) - rank(b) || (a.name || '').localeCompare(b.name || '');
-  return [...primary.sort(byRank), ...secondary.sort(byRank)];
-}
-
-function stretchRowHTML(ex) {
-  const dose = stretchDose(ex);
-  const tags = [isSMR(ex) ? 'Foam roller' : ex.timed ? 'Static' : 'Dynamic',
-                hasMotion(ex.id) ? 'Animated' : ''].filter(Boolean).join(' · ');
-  return `
-  <div class="bm-ex">
-    <div class="bm-ex-top">
-      ${exThumbHTML(ex)}
-      <div class="bm-ex-main">
-        <div class="bm-ex-name">${ex.name}</div>
-        <div class="bm-ex-meta">${tags}</div>
-      </div>
-      <div class="bm-ex-target">${dose.label}</div>
-      <button class="bm-demo" onclick="event.stopPropagation();openExDetail('${ex.id}')"
-              title="How to do it — demo and step-by-step"
-              aria-label="How to do ${ex.name}">▶</button>
-    </div>
-  </div>`;
-}
-
-function stretchSectionHTML(groupId) {
-  const g = GROUP(groupId);
-  const all = pickStretches(groupId);
-  const picks = _showAll ? all : all.slice(0, 5);
-  return `
-  <div class="bm-sec">
-    <div class="bm-sec-head">
-      <div>
-        <div class="bm-panel-title">${g.label}</div>
-        <div class="bm-recov bm-fresh">${all.length} stretch${all.length === 1 ? '' : 'es'}</div>
-      </div>
-      <button class="btn btn-ghost btn-sm" onclick="bodyMapTap('${groupId}')">Remove</button>
-    </div>
-    ${all.length
-      ? `<div class="bm-ex-list">${picks.map(stretchRowHTML).join('')}</div>`
-      : '<div class="dim fs13 tc p-4">No stretches for this muscle with your current kit.</div>'}
-  </div>`;
-}
-
-// Two or three per muscle — a routine, not an inventory. Holds first: they are
-// what most of a cool-down is.
-function selectedStretches() {
-  const chosen = sel();
-  const per = chosen.length <= 2 ? 3 : 2;
-  const out = [], seen = new Set();
-  for (const id of chosen) {
-    let taken = 0;
-    for (const ex of pickStretches(id)) {
-      if (taken >= per) break;
-      if (seen.has(ex.id) || isSMR(ex)) continue;
-      seen.add(ex.id);
-      const d = stretchDose(ex);
-      out.push({ id: ex.id, name: ex.name, sets: d.sets, reps: d.reps, muscle: GROUP(id)?.label || '' });
-      taken++;
-    }
-  }
-  return out;
-}
-
 // ── TARGET PANEL (one section per selected muscle) ───────────────────────────
 function exRowHTML(ex, picked, groupId) {
   const plan = setPlan(ex);
@@ -262,33 +171,7 @@ function freshHTML(recs) {
 function panelHTML(recs = recoveryNow()) {
   const chosen = sel();
   if (!chosen.length) {
-    return _mode === 'stretch' ? `
-    <div class="card tc p-6 bm-empty">
-      <div class="fs13" style="margin-bottom:4px">Tap any muscle to stretch it</div>
-      <div class="dim fs12">Pick what feels tight — or what you just trained — and get a timed hold routine.</div>
-    </div>` : freshHTML(recs);
-  }
-  if (_mode === 'stretch') {
-    const labels = chosen.map(id => GROUP(id)?.label).filter(Boolean).join(' + ');
-    const anyMore = chosen.some(id => pickStretches(id).length > 5);
-    const routine = selectedStretches();
-    return `
-  <div class="bm-panel card">
-    <div class="bm-panel-head">
-      <div>
-        <div class="label" style="margin-bottom:4px">Stretching ${chosen.length} muscle${chosen.length === 1 ? '' : 's'}</div>
-        <div class="bm-panel-title">${labels}</div>
-      </div>
-      <button class="btn btn-ghost btn-sm" onclick="bodyMapClearSel()">Clear</button>
-    </div>
-    ${chosen.map(stretchSectionHTML).join('')}
-    ${anyMore ? `<button class="btn btn-ghost btn-sm bm-more" onclick="bodyMapToggleAll()">${_showAll ? 'Show top 5 each ▲' : 'Show all ▼'}</button>` : ''}
-    <div class="bm-panel-actions">
-      <button class="btn btn-fire" style="flex:1" onclick="bodyMapStartStretch()" ${routine.length ? '' : 'disabled'}>
-        🧘 Start stretch routine (${routine.length})</button>
-    </div>
-    <div class="dim fs11 tc" style="margin-top:8px">Holds open a timer · ▶ on any stretch for its demo and steps</div>
-  </div>`;
+    return freshHTML(recs);
   }
   const picks = selectedExercises(recs), fit = fitToday(picks), session = fit.list, picked = new Set(picks.map((e) => e.id));
   const week = Object.fromEntries(weekNow().map((w) => [w.id, w]));
@@ -335,13 +218,7 @@ export function renderBodyMap() {
   return `
   <div class="page-header">
     <h1 class="display page-title">Body map</h1>
-    <div class="page-sub">${_mode === 'stretch'
-      ? 'Tap a muscle to stretch it. Holds get a timer.'
-      : 'How recovered each muscle is. Tap the ones you want to train.'}</div>
-  </div>
-  <div class="seg bm-mode" role="tablist" aria-label="Body map mode">
-    <button class="seg-btn ${_mode === 'train' ? 'active' : ''}" role="tab" aria-selected="${_mode === 'train'}" onclick="bodyMapMode('train')">Train</button>
-    <button class="seg-btn ${_mode === 'stretch' ? 'active' : ''}" role="tab" aria-selected="${_mode === 'stretch'}" onclick="bodyMapMode('stretch')">Stretch</button>
+    <div class="page-sub">How recovered each muscle is. Tap the ones you want to train.</div>
   </div>
   <div class="card">
     <div class="bm-figure">${renderBodyFigures(recs, { interactive: true, selected: selSet(), recovery: true })}</div>
@@ -442,46 +319,11 @@ window.bodyMapFeel = (id, to) => {
   rerender();
 };
 
-window.bodyMapMode = (mode) => {
-  if (mode !== 'train' && mode !== 'stretch') return;
-  _mode = mode;
-  _showAll = false;
-  cue('select');
-  rerender();
-};
-
-window.bodyMapStartStretch = () => {
-  const chosen = sel();
-  const routine = selectedStretches();
-  if (!routine.length) { toast('No stretches available for those muscles.'); return; }
-  const label = chosen.length === 1
-    ? `${GROUP(chosen[0])?.label} STRETCH`
-    : `Stretch · ${chosen.map(id => GROUP(id)?.label).join(' + ')}`;
-  state.bodyMapSel = [];
-  save();
-  window.startActiveWorkout(`stretch-${chosen.join('-')}`, label, routine, 'mobility');
-};
-
-// Entry point from anywhere that knows which muscles were just worked — the
-// post-workout summary uses it for "stretch what you trained".
-window.bodyMapStretchFor = (groups) => {
-  const valid = (groups || []).filter((g) => GROUP(g));
-  state.bodyMapSel = [...new Set(valid)];
-  save();
-  _mode = 'stretch';
-  _showAll = false;
-  window.navigate('bodymap');
-};
-
-// Opens on stretches, from the Train page, with whatever was chosen before.
-window.bodyMapStretch = () => { _mode = 'stretch'; _showAll = false; window.navigate('bodymap'); };
-
 // Entry point for "train what is lagging" — the push/pull card in Analytics.
 window.bodyMapTarget = (groups) => {
   const valid = (groups || []).filter((g) => GROUP(g));
   state.bodyMapSel = [...new Set(valid)]; clearPicks();
   save();
-  _mode = 'train';
   _showAll = false;
   // Already here ("Build this session"): show it, rather than navigate to nothing.
   if (!document.getElementById('page-bodymap')?.classList.contains('active')) window.navigate('bodymap');

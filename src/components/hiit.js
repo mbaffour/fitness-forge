@@ -188,7 +188,7 @@ function heroHTML(w, t) {
     <div class="today-id"><div class="today-when">${done ? '<span class="today-done">✓ Completed</span>' : new_ ? 'HIIT, your first session' : `HIIT, ${DAYS[t]}`}</div><h1 class="hero-title">${s ? s.name : 'Rest day'}</h1></div></div>
   <div class="today-body">${show ? `<div class="today-stats">${stat(minsOf(show), 'min')}${stat(show.moves.length, 'moves')}${stat(show.rounds, show.rounds === 1 ? 'round' : 'rounds')}</div>${changedHTML(show)}
     <button class="btn ${start} btn-lg w100" onclick="hiitStart(${w}, ${at.d})">Start</button><div class="hiit-under"><button class="sec-link" onclick="hiitDay(${w}, ${at.d})">See the moves</button></div>`
-    : `<p class="dim today-note">${none ? 'Everything here leans on what hurts, or is something you never want.' : done ? `${l ? `${l.mins} min done. ` : ''}${alt ? '' : 'That was the last one this week.'}` : `Easy movement and sleep today.${alt ? '' : ' Every session this week is done.'}`}</p>${none ? '<button class="btn btn-secondary btn-lg w100" onclick="bodyMapStretch()">Stretch instead</button>' : ''}
+    : `<p class="dim today-note">${none ? 'Everything here leans on what hurts, or is something you never want.' : done ? `${l ? `${l.mins} min done. ` : ''}${alt ? '' : 'That was the last one this week.'}` : `Easy movement and sleep today.${alt ? '' : ' Every session this week is done.'}`}</p>${none ? '<button class="btn btn-secondary btn-lg w100" onclick="stretchFor([])">Stretch instead</button>' : ''}
     ${alt ? `<div class="today-alt"><p>${late ? `${alt.name} from ${DAYS[other.day]} is still to do.` : `Next is ${alt.name} on ${DAYS[other.day]}.`}</p><button class="btn btn-secondary" onclick="hiitDay(${w}, ${other.d})">${late ? 'Do it today' : 'Do it now'}</button></div>` : ''}`}</div></section>`;
 }
 function dayRow(w, i, d, now) {
@@ -339,7 +339,7 @@ function resume() { NOW.pausedMs += Date.now() - NOW.pausedAt; NOW.pausedAt = nu
 
 function show() {
   if (document.getElementById('hiit-on')) return;
-  const el = document.createElement('div'); el.id = 'hiit-on'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', NOW.s.name); el._back = document.activeElement; el._title = document.title;
+  const el = document.createElement('div'); el.id = 'hiit-on'; el.className = 'ho-on'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', NOW.s.name); el._back = document.activeElement; el._title = document.title;
   el.innerHTML = `<header class="gp-top"><button class="btn btn-ghost" onclick="hiitPause()">Leave</button><span class="ho-at"></span><button class="btn btn-ghost" onclick="hiitFinish()">Finish</button></header><div class="gp-bar"><i></i></div>
     <div class="ho-main"><button class="ho-pic" aria-label="How to do it"></button><div class="ho-say"><h2></h2><p class="ho-next"></p></div>
       <div class="it-ring-wrap"><svg class="it-ring" viewBox="0 0 240 240" aria-hidden="true">${tickMask('ho-ticks')}<g mask="url(#ho-ticks)"><circle cx="120" cy="120" r="108" class="it-track"/><circle cx="120" cy="120" r="108" class="it-arc" pathLength="1" stroke-dasharray="1"/></g></svg><div class="it-center" role="timer" aria-live="off"><div class="it-phase label"></div><div class="it-time display"></div><div class="ho-left"></div></div></div></div>
@@ -436,3 +436,4 @@ addEventListener('pagehide', () => { if (NOW) keep(); });
 NOW = readDraft();
 if (NOW && NOW.pausedAt == null) setTimeout(() => { if (!NOW) return; if (state.onboarded && state.program && !document.body.classList.contains('session-on')) show(); else window.hiitPause(); }, 0);
 else if (!NOW) keep();
+window.hiitForget = () => { NOW = null; };      // everything deleted

@@ -38,7 +38,7 @@ export function renderTrain() {
     row(photo('mtn_climber'), 'HIIT', 'Short and hard, with a clock', to('hiit')),
     row(photo('pullup'), 'Calisthenics', 'Circuits and skills with your bodyweight', to('calisthenics')),
     row(photo('lat_pull'), 'Stations', 'Everything one piece of kit can do', to('stations')),
-    row(photo('fx_Runners_Stretch'), 'Stretch', 'Timed holds for the muscles you pick', 'bodyMapStretch()'),
+    row(photo('fx_Runners_Stretch'), 'Stretch', 'Routines that tell you when to change sides', to('stretch')),
     row(mark('A♠'), 'Games', 'Cards, dice and sealed workouts', to('games')),
   ])}
   ${savedHTML()}
