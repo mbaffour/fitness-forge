@@ -193,3 +193,4 @@ addEventListener('pagehide', () => { if (NOW) keep(); });
 NOW = readDraft();
 if (NOW && NOW.pausedAt == null) setTimeout(() => { if (!NOW) return; if (state.onboarded && state.program && !live()) show(); else window.stretchPause(); }, 0);
 else if (!NOW) keep();
+window.stretchForget = () => { NOW = null; };      // everything deleted

@@ -3451,4 +3451,4 @@ html.hi, html.hi[data-theme] { --text-2: color-mix(in srgb, var(--text) 90%, var
 .stx-mus { display: grid; grid-template-columns: repeat(auto-fill, minmax(5.4rem, 1fr)); gap: 8px; margin: 4px 0 14px; } .stx-mus .mt { width: auto; }
 .ho-on[data-kind="switch"] { --it-c: var(--ember); } .ho-say .ho-side { min-height: 1.4em; color: var(--text); font-weight: 600; } .stx-foot .btn { padding-inline: 6px; }
 @media (min-width: 1000px) { .stx-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; align-items: start; } .stx-page > .seg { max-width: 420px; } }
-.sx-time { white-space: nowrap; min-width: max-content; }
+.sx-tool.sx-time { display: flex; align-items: center; justify-content: center; gap: 6px; flex: 0 0 auto; width: auto; height: auto; min-height: 44px; padding: 0 12px; white-space: nowrap; font: 600 .875rem var(--ff-body); color: var(--text); } .sx-tool.sx-time.active { color: var(--bg); }

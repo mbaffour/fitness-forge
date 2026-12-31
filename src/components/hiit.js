@@ -436,3 +436,4 @@ addEventListener('pagehide', () => { if (NOW) keep(); });
 NOW = readDraft();
 if (NOW && NOW.pausedAt == null) setTimeout(() => { if (!NOW) return; if (state.onboarded && state.program && !document.body.classList.contains('session-on')) show(); else window.hiitPause(); }, 0);
 else if (!NOW) keep();
+window.hiitForget = () => { NOW = null; };      // everything deleted

@@ -791,6 +791,7 @@ window.clearWorkoutLog = () => {
 };
 
 window.resetProgram = async () => {
+  window.stretchForget(); window.hiitForget();
   window.discardActiveWorkout();
   resetAll();
   // A run put aside, a timer, the last backup's day: everything means these too.
