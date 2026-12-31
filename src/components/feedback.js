@@ -174,6 +174,10 @@ const SOUNDS = {
   finish:     () => { anvil(0, 0.22, 1); [N(12), N(16), N(19), N(24)].forEach((f, i) => voice({ freq: f, start: 0.15 + i * 0.09, dur: 0.5, vol: 0.12, type: 'triangle' })); },
   // ── v3.67: a card turned over, and three dice coming to rest ──
   deal:       () => { noise({ dur: 0.09, vol: 0.16, freq: 5200, freqEnd: 1800, q: 0.8 }); voice({ freq: 240, start: 0.07, dur: 0.04, vol: 0.12 }); },
+  pad0:       () => voice({ freq: 330, dur: 0.28, vol: 0.24, type: 'triangle' }),
+  pad1:       () => voice({ freq: 415, dur: 0.28, vol: 0.24, type: 'triangle' }),
+  pad2:       () => voice({ freq: 494, dur: 0.28, vol: 0.24, type: 'triangle' }),
+  pad3:       () => voice({ freq: 659, dur: 0.28, vol: 0.22, type: 'triangle' }),
   roll:       () => [0, 0.09, 0.16, 0.27, 0.33, 0.42].forEach((t, i) => voice({ freq: 1500 - i * 130, start: t, dur: 0.03, vol: 0.12, type: 'triangle' })),
   // ── v3.29 ──
   select:     () => voice({ freq: 1200, dur: 0.03, vol: 0.10 }),

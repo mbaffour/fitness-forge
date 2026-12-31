@@ -131,7 +131,7 @@ export function readDare(text) {
 export const SQUARES = [
   ['early', 'Train before 7 am', 'Any workout you start before seven.', (f) => f.early],
   ['late', 'Train after 9 pm', 'Any workout after nine in the evening.', (f) => f.late],
-  ['stretch', 'Stretch', 'A stretch routine: Body Map, then Stretch.', (f) => f.stretch],
+  ['stretch', 'Stretch', 'A routine from the Stretch page.', (f) => f.stretch],
   ['new', 'Try a new exercise', 'One you have never logged before.', (f) => f.fresh],
   ['record', 'Set a record', 'Beat your best on any lift.', (f) => f.records],
   ['walk', 'Walk a mile or more', 'A walk or a hike, in one go.', (f) => f.walkM >= 1600],

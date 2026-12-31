@@ -19,6 +19,7 @@ import { cleanCoach, cleanPast } from './engine/coach.js';
 import { cleanPlay, cleanPlayed } from './engine/games.js';
 import { TRAILS } from './data/trails.js';
 import { cleanFeel } from './engine/checkin.js';
+import { cleanQuick } from './engine/arcade.js';
 import { cleanPlates, cleanSizes, cleanWeights } from './engine/plates.js';
 
 const KEY = 'fitness_forge_v1';
@@ -374,7 +375,7 @@ function _deepClean(v, depth) {
     state.burn = cleanBurn(state.burn);
     state.coach = cleanCoach(state.coach);
     state.coachPast = cleanPast(state.coachPast, _cleanPlan);
-    state.play = cleanPlay(state.play, TRAILS, state.profile?.level);
+    { const quick = state.play?.quick; state.play = cleanPlay(state.play, TRAILS, state.profile?.level); if (quick) state.play.quick = cleanQuick(quick); }
     for (const s of state.sessions) if (s?.game) { const g = cleanPlayed(s.game); if (g) s.game = g; else delete s.game; }
     const ew = state.easyWeek;
     state.easyWeek = Number.isFinite(ew?.from) && Number.isFinite(ew?.until) && ew.until > ew.from && ew.until - ew.from < 15 * 864e5 ? { from: ew.from, until: ew.until } : null;

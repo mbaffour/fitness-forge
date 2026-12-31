@@ -39,7 +39,7 @@ export function renderTrain() {
     row(photo('pullup'), 'Calisthenics', 'Circuits and skills with your bodyweight', to('calisthenics')),
     row(photo('lat_pull'), 'Stations', 'Everything one piece of kit can do', to('stations')),
     row(photo('fx_Runners_Stretch'), 'Stretch', 'Routines that tell you when to change sides', to('stretch')),
-    row(mark('A♠'), 'Games', 'Cards, dice and sealed workouts', to('games')),
+    row(mark('A♠'), 'Games', 'Cards, dice, sealed workouts, and quick games for a rest', to('games')),
   ])}
   ${savedHTML()}
   </div>

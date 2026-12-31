@@ -15,6 +15,7 @@ import { kindOf } from '../engine/past.js';
 import { fmtTime } from '../engine/project500.js';
 import { recoveryNow, needNow, sessionStatsHTML, sessionBriefHTML, exListHTML, fitToday, fitNoteHTML, forLogger } from './session-view.js';
 import { exThumbHTML, exPhotoURL } from './modal.js';
+import { quickHTML } from './arcade.js';
 import { pageHeader, sectionHead, sheet, sure, toast, icon } from './ui.js';
 import { cue, speak, setting, ring, acquireWakeLock, releaseWakeLock, reducedMotion } from './feedback.js';
 
@@ -48,10 +49,10 @@ const titleOf = (g) => (g.k === 'deck' ? (g.n === 52 ? 'Full deck' : `${g.n} car
 const freshSeed = () => { try { return crypto.getRandomValues(new Uint32Array(1))[0]; } catch { return Math.floor(Math.random() * 4294967296); } };
 
 // ── THE PAGE ────────────────────────────────────────────────────────────────
-export function renderGames() { return `${pageHeader('Games', { sub: 'A workout, without it feeling like one. Everything here counts.' })}<div id="games-root" class="gm-page">${bodyHTML()}</div>`; }
+export function renderGames() { return `${pageHeader('Games', { sub: 'Workouts that do not feel like one, and a few quick games just for fun.' })}<div id="games-root" class="gm-page">${bodyHTML()}</div>`; }
 function bodyHTML() {
   const p = play();
-  return `${dareHTML()}${handHTML()}${cardsHTML(p)}${sealedHTML()}${bingoHTML(p)}${walkHTML(p)}`;
+  return `${dareHTML()}${handHTML()}${cardsHTML(p)}${quickHTML()}${sealedHTML()}${bingoHTML(p)}${walkHTML(p)}`;
 }
 function dareHTML() {
   if (!_dare) return '';
