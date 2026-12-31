@@ -51,6 +51,7 @@ import { renderMyPlans, openShared } from './components/my-plans.js';
 import { renderSettings } from './components/settings.js';
 import './components/calendar.js';
 import './components/words.js';
+import './components/search.js';
 import { renderReview } from './components/review.js';
 import { codeIn } from './engine/share-link.js';
 import { renderStretch } from './components/stretch.js';
@@ -566,6 +567,7 @@ function buildShell() {
 
     <div class="sidebar-body">
       <button class="btn btn-secondary side-add" onclick="addOpen()">${icon('plus')} Add</button>
+      <button class="side-find" onclick="searchOpen()">${icon('search')}<span>Search</span></button>
       ${NAV_GROUPS.map(group => {
         const btn = (p) => `
             <button class="nav-btn ${p.id === currentPage ? 'active' : ''}" data-page="${p.id}" onclick="navigate('${p.id}')">

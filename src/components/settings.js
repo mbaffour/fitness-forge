@@ -76,6 +76,7 @@ export function renderSettings() {
   const p = state.profile, S = state.settings || {}, picks = Object.keys(state.exPrefs || {}).filter((id) => EXERCISES[id]).length;
   return `
 ${pageHeader('Settings')}
+<button class="side-find set-find" onclick="searchOpen()">${icon('search')}<span>Search settings and everything else</span></button>
 <div class="set-page">
 ${group('You', [
     row('about', p?.name ? displayName() : 'About you', about(p)),

@@ -71,3 +71,23 @@ export function findExercises({ q = '', kind = 'all', owned = null, skip = null,
   const near = (r) => !kit || exerciseAvailable(r.x, kit, r.id);
   return { here: rows.filter(near).map((r) => r.id), away: rows.filter((r) => !near(r)).map((r) => r.id), guess, fixed };
 }
+
+// ── ANYTHING IN THE APP ─────────────────────────────────────────────────────
+// Entries are { title, alias, … }; what someone types may be a whole question.
+const SMALL = new Set('a an the to of in on at my me i is are am be it its do does how what where when which can could should would want need please for and or with from your you change set turn show find open see make get this that'.split(' '));
+/** The words that matter in what was typed; all of them when none do. */
+export function askWords(q) { const all = plain(String(q ?? '').slice(0, 80)).trim().split(' ').filter(Boolean), l = all.filter((w) => !SMALL.has(w)); return (l.length ? l : all).slice(0, 8); }
+const near = (t, w) => t.includes(` ${w}`) || (w.length > 3 && w.endsWith('s') && t.includes(` ${w.slice(0, -1)}`)) || (w.length > 5 && w.endsWith('ing') && t.includes(` ${w.slice(0, -3)}`));
+/** → { rows: the entries that fit, best first, each with `at`, sure: false when a word had to be put right } */
+export function rankEntries(list, words) {
+  if (!words.length) return { rows: [], sure: true };
+  const L = list.map((x, i) => ({ x, i, t: plain(x.title), all: plain(`${x.title} ${x.alias || ''} ${x.sub || ''}`) }));
+  const go = (ws) => { const said = ` ${ws.join(' ')} `; return L.filter((r) => ws.every((w) => near(r.all, w))).map((r) => ({ ...r.x, i: r.i, len: r.t.length, at: r.t === said ? 0 : r.t.startsWith(said.trimEnd()) ? 1 : ws.every((w) => near(r.t, w)) ? 2 : 3 })).sort((a, b) => a.at - b.at || (a.at < 3 ? a.len - b.len : 0) || a.i - b.i); };
+  const rows = go(words); if (rows.length) return { rows, sure: true };
+  const vocab = new Set(L.flatMap((r) => r.all.trim().split(' '))), right = words.map((w) => {
+    if (w.length < 4 || /\d/.test(w)) return w; let best = w, d0 = w.length > 6 ? 3 : 2;
+    for (const v of vocab) { if (v.startsWith(w)) return w; if (v.length < 4) continue; const d = slips(w, v, d0) + (v[0] === w[0] ? 0 : 0.5); if (d < d0) { best = v; d0 = d; } }
+    return best;
+  });
+  return { rows: right.join() === words.join() ? [] : go(right).map((r) => ({ ...r, at: r.at + 2 })), sure: false };
+}

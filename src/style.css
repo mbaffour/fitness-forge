@@ -3269,6 +3269,13 @@ body.session-on:not(.session-active) .rest-timer-bar { display: none; }
 .hu-row { padding: 0 0 14px; margin-bottom: 14px; border-bottom: 1px solid var(--border); } .hu-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; } .hu-top .sec-link { margin: 0; min-height: 44px; } .hu-row p, .hu-note, .hu-ex { margin: 8px 0 0; font-size: .8125rem; line-height: 1.5; color: var(--text-2); } .hu-note { margin-top: 14px; } .hu-ex { margin: 0 0 12px; font-size: .875rem; }
 .hu-card { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; } .hu-card > div:first-child { flex: 1 1 200px; } .hu-card p { margin: 4px 0 0; font-size: .875rem; color: var(--text-2); } .hu-acts { display: flex; gap: 8px; }
 .add-list .set-go:last-child { border-bottom: 0; } .add-list .set-go > span { flex: 1; } .add-list .set-go.is-two > .ico:first-child { flex: none; width: 24px; font-size: 1.25rem; color: var(--text-2); }
+.side-find { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; margin-bottom: 14px; padding: 0 14px; background: var(--bg-3); border: 0; border-radius: 10px; font: 400 .9375rem var(--ff-body); color: var(--text-2); text-align: left; cursor: pointer; } .set-find { max-width: 720px; margin-bottom: 24px; }
+#search .modal.sheet { height: 88dvh; } #search .lib-search { width: 100%; margin: 0; position: sticky; top: 0; z-index: 1; } #search .modal-body { padding-top: 0; }
+@media (min-width: 769px) and (min-height: 501px), (min-width: 961px) { #search .modal.sheet { height: min(680px, 88dvh); } }
+#se-list h3 { margin: 20px 0 4px; font-size: .875rem; font-weight: 600; color: var(--text-2); } .se-none { margin: 20px 0 0; color: var(--text-2); }
+.se-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 6px 0; background: none; border: 0; border-bottom: 1px solid var(--border); font: inherit; color: var(--text); text-align: left; cursor: pointer; } .se-row:last-child { border-bottom: 0; }
+.se-row > span:last-child { flex: 1; min-width: 0; } .se-row b { display: block; font-size: .9375rem; font-weight: 600; } .se-row small { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: .8125rem; color: var(--text-2); }
+.se-ic { flex: none; display: grid; place-items: center; width: 48px; height: 48px; background: var(--bg-3); border-radius: 10px; font-size: 1.25rem; color: var(--text-2); } .se-more { min-height: 44px; }
 .side-add { width: 100%; margin-bottom: 14px; } @media (max-width: 768px), (max-height: 500px) and (max-width: 960px) { .side-add { display: none; } }
 
 /* v3.73: the workout clock, paused or put right */
