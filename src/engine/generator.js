@@ -58,7 +58,7 @@ const NO_KIT_DAYS = {
 function buildNoKit(kind, n, level, goal, phase) {
   const lv = Math.max(0, ['beginner', 'intermediate', 'advanced'].indexOf(level)), days = NO_KIT_DAYS[kind], out = [], legs = kind === 'lower' || kind === 'full';
   const idOf = (k) => { const l = LADDERS[k], id = l ? l[START[k][lv]][0] : [].concat(REST[k]).at(Array.isArray(REST[k]) ? lv : 0); return prefOf(id) !== 'never' ? id : harder(id) || easier(id) || id; };
-  if (has(goal, 'athletic') && legs && phase >= 3 && lv) out.push(exRow('jump_sq', '3', '5', '90s', 'Explosive, full rest between sets'));
+  if (has(goal, 'athletic') && legs && phase >= 3 && lv) out.push(exRow('jump_sq', '3', '5', '90s', 'As high as you can, and rest fully in between'));
   const keys = [...days[n % days.length], ...(has(goal, 'lose_fat') && kind === 'lower' ? ['kick'] : [])]; let main = 0;
   for (const k of keys) {
     const id = idOf(k); if (out.some((e) => e.id === id)) continue; const first = main++ < 2;
@@ -76,6 +76,25 @@ function topUp(list, ids, equip, level, min = 4) {
   for (const id of pool) if (out.length < min && !out.some((e) => e.id === id)) out.push(exRow(id, '3', '10–12', '60s', ''));
   return out;
 }
+
+// Hints of plans made before v3.111, in the words used now.
+const OLD_NOTES = {
+  'Explosive, full rest between sets': 'As high as you can, and rest fully in between',
+  'Explosive, step down carefully': 'Jump up, step down',
+  'External rotation at top — shoulder health': 'Pull towards your face, elbows high',
+  'Feel the hamstring stretch': 'Push your hips back until the backs of your legs pull',
+  'Hold at top': 'Hold for a second at the top',
+  'Light, strict form': 'Light, and no swinging',
+  'Neutral spine': 'Keep your lower back still',
+  'Squeeze contraction': 'Bring your hands together slowly',
+  'Squeeze shoulder blades': 'Pull your shoulder blades together',
+  'Strict form': 'No help from your legs',
+  'Vary grip': 'Pull your elbows back, not your hands',
+  'Full ROM': 'All the way down, all the way up',
+  '30-degree angle': 'A bench at a low slope',
+  'Progressive overload — beat last session': 'A little more than last time',
+};
+export const plainNote = (n) => (Object.hasOwn(OLD_NOTES, n) ? OLD_NOTES[n] : n || '');
 
 function exRow(id, sets, reps, rest, note='') {
   const ex = EXERCISES[id];
@@ -128,9 +147,9 @@ function buildLower(equip, level, goal, phase) {
   const exercises = [];
 
   if (phase === 4 && level === 'advanced' && equip === 'full_gym') {
-    exercises.push(exRow('boxjump', '3', '5', '90s', 'Explosive, step down carefully'));
+    exercises.push(exRow('boxjump', '3', '5', '90s', 'Jump up, step down'));
   } else if (sporty && phase >= 3 && level !== 'beginner') {
-    exercises.push(exRow(equip === 'full_gym' ? 'boxjump' : 'jump_sq', '3', '5', '90s', 'Explosive, full rest between sets'));
+    exercises.push(exRow(equip === 'full_gym' ? 'boxjump' : 'jump_sq', '3', '5', '90s', 'As high as you can, and rest fully in between'));
   }
 
   const sq = pickMain(squatPool, equip, level);
@@ -139,7 +158,7 @@ function buildLower(equip, level, goal, phase) {
 
   const hn = pick(hingPool, equip, level, 1)[0];
   const m2 = mainScheme(hn, s, goal, phase);
-  if (hn) exercises.push(exRow(hn, m2.sets, m2.reps, m2.rest, 'Feel the hamstring stretch'));
+  if (hn) exercises.push(exRow(hn, m2.sets, m2.reps, m2.rest, 'Push your hips back until the backs of your legs pull'));
 
   const acc = pick(accPool.filter((id) => id !== sq), equip, level, isFat ? 2 : 1);
   acc.forEach(id => exercises.push(exRow(id, '3', '10–12', '60s', 'Control throughout')));
@@ -148,7 +167,7 @@ function buildLower(equip, level, goal, phase) {
   iso.forEach(id => exercises.push(exRow(id, '3', '12–15', '60s', '')));
 
   const core = pick(corePool, equip, level, 1)[0];
-  if (core) exercises.push(exRow(core, '3', core === 'plank' ? '30–45s' : '10–12', '45s', 'Neutral spine'));
+  if (core) exercises.push(exRow(core, '3', core === 'plank' ? '30–45s' : '10–12', '45s', 'Keep your lower back still'));
 
   return finish(exercises, goal);
 }
@@ -178,21 +197,21 @@ function buildUpperPush(equip, level, goal, phase) {
   // Incline if full gym
   if (equip === 'full_gym' && level !== 'beginner') {
     const inc = pick(['incline_bb','incline_db'].filter((id) => id !== ch), equip, level, 1)[0];
-    if (inc) exercises.push(exRow(inc, '3', '8–10', '90s', '30-degree angle'));
+    if (inc) exercises.push(exRow(inc, '3', '8–10', '90s', 'A bench at a low slope'));
   }
 
   // Shoulder press
   const pr = pick(pressPool, equip, level, 1)[0];
-  if (pr) exercises.push(exRow(pr, '3', s.reps, '90s', 'Strict form'));
+  if (pr) exercises.push(exRow(pr, '3', s.reps, '90s', 'No help from your legs'));
 
   // Fly / isolation
   if (level !== 'beginner') {
     const fl = pick(fliesPool, equip, level, 1)[0];
-    if (fl) exercises.push(exRow(fl, '3', '12–15', '60s', 'Squeeze contraction'));
+    if (fl) exercises.push(exRow(fl, '3', '12–15', '60s', 'Bring your hands together slowly'));
   }
 
   // Delts
-  if (exerciseAvailable(EXERCISES.lat_raise, toItemSet(equip))) exercises.push(exRow('lat_raise', '3', '12–15', '60s', 'Light, strict form'));
+  if (exerciseAvailable(EXERCISES.lat_raise, toItemSet(equip))) exercises.push(exRow('lat_raise', '3', '12–15', '60s', 'Light, and no swinging'));
 
   // Tricep
   const tri = pick(triPool, equip, level, has(goal, 'build_muscle') ? 2 : 1);
@@ -221,22 +240,22 @@ function buildUpperPull(equip, level, goal, phase) {
   const pull = pick(pullPool, equip, level, 1)[0];
   const row1 = pick(rowPool, equip, level, 1)[0];
   const m1 = mainScheme(pull, s, goal, phase), m2 = mainScheme(row1, s, goal, phase);
-  if (pull) exercises.push(exRow(pull, m1.sets, m1.reps, m1.rest, level === 'beginner' ? 'Use lat pulldown if needed' : 'Full ROM'));
+  if (pull) exercises.push(exRow(pull, m1.sets, m1.reps, m1.rest, level === 'beginner' ? 'Use lat pulldown if needed' : 'All the way down, all the way up'));
 
-  if (row1) exercises.push(exRow(row1, m2.sets, m2.reps, m2 === s ? '90s' : m2.rest, 'Squeeze shoulder blades'));
+  if (row1) exercises.push(exRow(row1, m2.sets, m2.reps, m2 === s ? '90s' : m2.rest, 'Pull your shoulder blades together'));
 
   if (level !== 'beginner') {
     const row2 = pick(rowPool.filter(r => r !== row1), equip, level, 1)[0];
-    if (row2) exercises.push(exRow(row2, '3', '10–12', '90s', 'Vary grip'));
+    if (row2) exercises.push(exRow(row2, '3', '10–12', '90s', 'Pull your elbows back, not your hands'));
   }
 
   if (equip === 'full_gym') {
-    exercises.push(exRow('face_pull', '3', '15–20', '60s', 'External rotation at top — shoulder health'));
+    exercises.push(exRow('face_pull', '3', '15–20', '60s', 'Pull towards your face, elbows high'));
   }
 
   if (has(goal, 'build_muscle') || phase >= 2) {
     const sh = pick(shruPool, equip, level, 1)[0];
-    if (sh) exercises.push(exRow(sh, '3', '12–15', '60s', 'Hold at top'));
+    if (sh) exercises.push(exRow(sh, '3', '12–15', '60s', 'Hold for a second at the top'));
   }
 
   const curl = pick(curlPool, equip, level, has(goal, 'build_muscle') ? 2 : 1);
@@ -297,7 +316,7 @@ export function buildFullBodyOverload(equip, level, goal, phase, variant, seed =
   const used = new Set();
   const exercises = [];
   const legs = v.groups.includes('quads'), sporty = has(goal, 'athletic');
-  if (sporty && legs && phase >= 3 && level !== 'beginner') { used.add('jump_sq'); exercises.push(exRow('jump_sq', '3', '5', '90s', 'Explosive, full rest between sets')); }
+  if (sporty && legs && phase >= 3 && level !== 'beginner') { used.add('jump_sq'); exercises.push(exRow('jump_sq', '3', '5', '90s', 'As high as you can, and rest fully in between')); }
   let main = 0;
   v.groups.forEach(group => {
     const single = sporty && group === 'quads' && getExercisesForGroup(group, equip, level).filter((e) => SINGLE_LEG.includes(e.id) && !used.has(e.id));
@@ -313,7 +332,7 @@ export function buildFullBodyOverload(equip, level, goal, phase, variant, seed =
       isIso ? (has(goal, 'build_muscle') ? '4' : '3') : m.sets,
       isIso ? '12–15' : m.reps,
       isIso ? '60s' : m.rest,
-      isIso ? 'Full range, squeeze the contraction' : 'Progressive overload — beat last session'
+      isIso ? 'Full range, squeeze the contraction' : 'A little more than last time'
     ));
   });
   return finish(exercises, goal);
