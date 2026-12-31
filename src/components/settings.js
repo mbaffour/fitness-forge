@@ -6,7 +6,7 @@
 // ═══════════════════════════════════════════
 
 import { gymName } from './equipment.js';
-import { state, everySession, save, updateProfile, formatWeight, toDisplayWeight, toStoredWeight, weightUnitLabel, displayName, localDateStr, setGoals, setExPref, cleanText } from '../store.js';
+import { state, everySession, save, updateProfile, formatWeight, toDisplayWeight, toStoredWeight, weightUnitLabel, displayName, localDateStr, setGoals, setExPref, cleanText, ownRest } from '../store.js';
 import { deliver, saveCSV } from './photo-share.js';
 import { weeklyGoal } from '../engine/gamify.js';
 import { buildPhaseWorkouts, buildTargets, goalNotes, fewReps } from '../engine/generator.js';
@@ -70,7 +70,7 @@ const SCHEMES = [['double', 'Reps, then weight', 'Add reps until the top of the 
 const themeName = () => THEMES.flatMap(([, l]) => l).find(([id]) => id === (state.settings?.theme || 'heat'))?.[1] || 'Carbon';
 const about = (p) => [p?.weight ? formatWeight(p.weight) : '', p?.age || ''].filter(Boolean).join(', ') || 'Not filled in';
 const installable = () => !window.isStandalone?.();
-const restNow = () => { const r = Number(state.settings?.restSeconds) || 90; return REST.find(([v]) => v === r)?.[1] || spanWord(r / 60); };
+const restNow = () => { const r = ownRest(); if (!r) return 'As the plan says'; return REST.find(([v]) => v === r)?.[1] || spanWord(r / 60); };
 
 export function renderSettings() {
   const p = state.profile, S = state.settings || {}, picks = Object.keys(state.exPrefs || {}).filter((id) => EXERCISES[id]).length;
@@ -122,7 +122,7 @@ const SHEETS = {
   about: () => open({ row: 'about', id: 'set-about', title: 'About you', body: aboutHTML(), foot: '<button class="btn btn-fire btn-lg w100" onclick="saveBMR()">Save</button>' }),
   goals: () => state.profile && open({ row: 'goals', id: 'set-goals', title: 'Goals', body: `<p class="dim fs14" style="margin-bottom:14px">Pick as many as you like.</p>${_goalsHTML(state.profile)}` }),
   plan: () => open({ row: 'plan', id: 'set-plan', title: 'Start a new plan', body: `<p class="dim fs14" style="margin-bottom:8px">It takes the place of the plan on Today. Your history stays.</p>${[['coach', 'Let the coach build one', 'For a muscle, a look or an ability'], ['onboard', 'Answer the questions again', 'Goals, days and equipment, from the start'], ['programs', 'Pick a program', 'Written plans with an end'], ['builder', 'Set it up by hand', 'Choose the split yourself']].map(([go, l, n]) => `<button class="set-go is-two" onclick="closeSheet('set-plan');navigate('${go}')"><span>${l}<small>${n}</small></span>${icon('chevron-right')}</button>`).join('')}` }),
-  rest: () => open({ row: 'rest', id: 'set-rest', title: 'Rest between sets', body: `<p class="dim fs14" style="margin-bottom:8px">Starts by itself after each set. An exercise can have its own, from its ⋯ menu.</p>${choice(REST.map(([v, l]) => [String(v), l]), String(state.settings?.restSeconds ?? 90), 'saveRestSetting')}` }),
+  rest: () => open({ row: 'rest', id: 'set-rest', title: 'Rest between sets', body: `<p class="dim fs14" style="margin-bottom:8px">Starts by itself after each set. An exercise can have its own, from its ⋯ menu.</p>${choice([['0', 'As the plan says', 'Longer after heavy lifts, shorter after small ones. 90 seconds where a plan does not say.'], ...REST.map(([v, l]) => [String(v), `Always ${l}`]), ...(ownRest() && !REST.some(([v]) => v === ownRest()) ? [[String(ownRest()), `Always ${restNow()}`]] : [])], String(ownRest()), 'saveRestSetting')}<p class="dim fs13" style="margin-top:12px">A program from Programs, or one you built, keeps the rest it was made with.</p>` }),
   scheme: () => open({ row: 'scheme', id: 'set-scheme', title: 'Suggested weights', body: choice(SCHEMES, state.settings?.progression || 'double', 'setProgression') }),
   week: () => open({ row: 'week', id: 'set-week', title: 'Weekly goal', body: `<p class="dim fs14" style="margin-bottom:8px">Training days a week that keep your weekly streak going.</p>${choice([1, 2, 3, 4, 5, 6, 7].map((n) => [String(n), `${n} day${n > 1 ? 's' : ''}`]), String(weeklyGoal()), 'setWeekGoal')}` }),
   picks: () => open({ row: 'picks', id: 'set-picks', title: 'Exercise choices', body: _choicesCardHTML() }),
@@ -227,7 +227,7 @@ window.rebuildForGoals = () => {
 };
 
 window.saveRestSetting = (val) => {
-  state.settings.restSeconds = parseInt(val);
+  const n = parseInt(val) || 0; state.settings.restSeconds = n || 90; state.settings.restSet = n > 0;
   save(); cue('select'); window.closeSheet('set-rest');
 };
 

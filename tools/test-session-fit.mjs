@@ -1,5 +1,5 @@
 // node tools/test-session-fit.mjs — today's session: swaps, time, warm-ups.
-import { fitSession, fitToTime, estMinutes, altFor, warmupSets, setsOf, hereFor, hereAgain } from '../src/engine/session-fit.js';
+import { fitSession, fitToTime, estMinutes, altFor, warmupSets, setsOf, hereFor, hereAgain, plannedRest, setRestRule } from '../src/engine/session-fit.js';
 import { EXERCISES, setExercisePrefs, getExercisesForItems, rankedForGroup, exerciseAvailable, EQUIP_ITEMS, subOf } from '../src/data/exercises.js';
 import { buildPhaseWorkouts, generateProgram, buildFullBodyOverload } from '../src/engine/generator.js';
 let n = 0, bad = 0, r; const ok = (c, m) => { n++; if (!c) { bad++; console.log('FAIL', m); } };
@@ -107,4 +107,6 @@ r = hereFor(['bench_bb', 'row_bb'], ['bench_bb']); ok(r.length === 1 && r[0].how
 r = hereFor(['bench_bb', 'bench_db'], on(/cable/i)); ok(r.length === 2 && r[0].to !== r[1].to, 'nothing twice');
 ok(!hereFor(['bench_bb'], on(/throw|slam|jump/i)).length, 'a throw is not a press'); ok(!hereFor([], all).length && !hereFor(['bench_bb', 'nope', '__proto__'], []).length, 'nothing');
 setExercisePrefs({ [hereFor(['bench_bb'], on(/smith/i))[0].to]: 'never' }); hereAgain(); ok(!/^Smith Machine Bench Press$/.test(nm(hereFor(['bench_bb'], on(/smith/i))[0].to)), 'never means never here too'); setExercisePrefs({}); hereAgain();
+for (const [t, s] of [['90s', 90], ['2.5 min', 150], ['3–4 min', 180], ['45s', 45], ['60 sec', 60], ['0s', 0], ['99 min', 0], ['min', 0], ['', 0], [null, 0], ['x', 0]]) ok(plannedRest({ rest: t }) === s, `rest ${t}: ${plannedRest({ rest: t })}`);
+{ const l = ['bench_bb', 'row_bb', 'squat_bb'].map((id) => ({ id, sets: 4, reps: '5', rest: '3 min' })), a = estMinutes(l); setRestRule(() => 60); const b = estMinutes(l); setRestRule((id) => (id === 'bench_bb' ? 60 : 0)); const c = estMinutes(l); setRestRule(() => 0); ok(b < c && c < a && estMinutes(l) === a, `the rest they chose: ${b} ${c} ${a}`); }
 console.log(`${n - bad}/${n} passed`); process.exit(bad ? 1 : 0);

@@ -25,7 +25,7 @@ const esc = (v) => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').
 let C = null;   // the sheet: { from: 'week'|'program', days: [0–6], time, before, weeks, cardio }
 
 const running = () => { const gp = state.goalProgram, prog = gp && getProgram(gp.id); return prog?.sessions?.length ? { gp, prog } : null; };
-const listText = (list) => list.map((e) => { const x = EXERCISES[e.id]; return x ? `${x.name}: ${e.sets} × ${e.reps}` : ''; }).filter(Boolean).join('\n');
+const listText = (list) => list.map((e) => { const x = EXERCISES[e.id]; return x ? `${x.name}: ${parseInt(e.sets) || 3} × ${e.reps}` : ''; }).filter(Boolean).join('\n');
 
 // What is still to do in the program, in order.
 function programLeft() {

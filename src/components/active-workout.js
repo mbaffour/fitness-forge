@@ -13,11 +13,11 @@ import { programSuggestion, programProfile } from './program-coach.js';
 //   Live set-by-set session overlay
 // ═══════════════════════════════════════════
 
-import { state, everySession, savePlan, replaceWorkout, logSession, saveOk, recordPR, clampReps, clampSeconds, MAX_WEIGHT_LB, MAX_REPS, updateStreak, checkFirstSession, formatWeight, weightUnitLabel, toStoredWeight, toDisplayWeight, weightInputStep, todayMods, ownedToday, setExPref, setExNote, setExRest, save, easyNow, setFeel, cleanText, localDateStr, weightsHere, weightsAt, elsewhere, setWeights } from '../store.js';
+import { state, everySession, ownRest, savePlan, replaceWorkout, logSession, saveOk, recordPR, clampReps, clampSeconds, MAX_WEIGHT_LB, MAX_REPS, updateStreak, checkFirstSession, formatWeight, weightUnitLabel, toStoredWeight, toDisplayWeight, weightInputStep, todayMods, ownedToday, setExPref, setExNote, setExRest, save, easyNow, setFeel, cleanText, localDateStr, weightsHere, weightsAt, elsewhere, setWeights } from '../store.js';
 import { detectPR, implementOf, computeSessionVolume, estimateOneRepMax, suggestAdded, carriesOwnWeight, correctStart, nextOnRack, setLoad, howOf, howsFor, SET_HOW } from '../engine/overload.js';
 import { openPicker, closePicker } from './picker.js';
 import { placeOf, repsAt, moveFor, firstSetSays } from '../engine/ladders.js';
-import { warmupSets, estMinutes, altFor, altsFor } from '../engine/session-fit.js';
+import { plannedRest, setRestRule, warmupSets, estMinutes, altFor, altsFor } from '../engine/session-fit.js';
 import { EXERCISES, isTimedMove, isStretch, subOf, regionOf, hurtOf } from '../data/exercises.js';
 import { cue, ring, hush, queueCues, clearQueue, speak, setting, acquireWakeLock, releaseWakeLock, notify, countUp, reducedMotion } from './feedback.js';
 import { toast, hideToast, icon, leave, sheet, sure, announce } from './ui.js';
@@ -316,6 +316,7 @@ export async function startActiveWorkout(workoutId, workoutLabel, exercises, wor
         targetSets: parseInt(ex.sets) || 3,
         targetReps: ex.reps || '8–10',
         ...(howOf(ex.id, ex.how) ? { how: ex.how } : {}),
+        ...(plannedRest(ex) ? { rest: `${plannedRest(ex)}s` } : {}),
         timed:      isTimed(ex.id, exData),
         unilateral: isUnilateral(ex.id, exData),
         groupId:    Number.isFinite(ex.pair) ? `pair_${ex.pair}` : null,   // superset group (shared id links adjacent exercises)
@@ -895,11 +896,17 @@ window.addedLoad = (exIdx, on) => {
   if (on) document.getElementById(`wi-${exIdx}`)?.focus();
 };
 // How long to rest after this one: its own time, the plan's, or the usual.
-const _restFor = (ex) => state.exRest?.[ex.exId] ?? sessionState?.programRestSeconds ?? state.settings?.restSeconds ?? 90;
+// The rest after an exercise: their own for it, the program's, one they chose for
+// all, what the plan says for it, or 90 seconds.
+const _usualRest = (e, ctx = sessionState) => ctx?.programRestSeconds ?? (ownRest() || plannedRest(e) || 90);
+export const restAfter = (e, ctx = null) => state.exRest?.[e.id] ?? _usualRest(e, ctx);
+setRestRule((id) => state.exRest?.[id] || ownRest());
+const _restFor = (ex) => state.exRest?.[ex.exId] ?? _usualRest(ex);
+export const restSay = (s) => _restSay(s);
 const _restSay = (s) => (s < 120 && s % 60 ? `${s} sec` : s % 60 ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` : `${s / 60} min`);
 window.restPick = (exIdx) => {
   const ex = sessionState?.exercises[exIdx]; if (!ex) return;
-  const now = state.exRest?.[ex.exId] || 0, usual = sessionState.programRestSeconds ?? state.settings?.restSeconds ?? 90, chip = (v, l) => `<button class="seg-btn${v === now ? ' active' : ''}" aria-pressed="${v === now}" onclick="restSet(${exIdx}, ${v})">${l}</button>`;
+  const now = state.exRest?.[ex.exId] || 0, usual = _usualRest(ex), chip = (v, l) => `<button class="seg-btn${v === now ? ' active' : ''}" aria-pressed="${v === now}" onclick="restSet(${exIdx}, ${v})">${l}</button>`;
   sheet({ id: 'rest-pick', title: `Rest after ${ex.exName}`, body: `<div class="snd-chips" role="group" aria-label="Rest">${chip(0, `As usual, ${_restSay(usual)}`)}${[30, 45, 60, 90, 120, 150, 180, 240, 300].concat(now && ![30, 45, 60, 90, 120, 150, 180, 240, 300].includes(now) ? [now] : []).sort((a, b) => a - b).map((s) => chip(s, _restSay(s))).join('')}</div><p class="dim fs14" style="margin-top:14px">Remembered for this exercise, in every workout.</p>` });
 };
 window.restSet = (exIdx, sec) => {
