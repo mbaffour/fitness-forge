@@ -5,7 +5,7 @@ import { generateProgram, buildPhaseWorkouts } from '../engine/generator.js';
 import { state, setProfile, setProgram, setPlanDays, weightUnitLabel, toStoredWeight } from '../store.js';
 import { WEEK, dayIndex, daysFrom, startWeek } from '../engine/week-plan.js';
 import { estMinutes } from '../engine/session-fit.js';
-import { exRowsHTML, fitToday } from './session-view.js';
+import { exRowsHTML, fitToday, load } from './session-view.js';
 import { dayChipsHTML } from './pages.js';
 
 export function renderOnboarding(onComplete, onCancel) {
@@ -41,10 +41,10 @@ function planReady(profile, onComplete) {
   <p class="rdy-say" id="ready-say" aria-live="polite">Tap a day to move a workout. You can change this any time.</p>
   <h2 class="rdy-h">First workout, ${when}</h2>
   <p class="rdy-sub">${w.label} · ${list.length} exercises</p>
-  <div class="rdy-list">${exRowsHTML(list)}</div>
+  <div class="rdy-list">${exRowsHTML(list, load())}</div>
   <h2 class="rdy-h">How it works</h2>
   <ul class="rdy-how">
-    <li>${loaded ? (profile.weight ? 'Each lift comes with a weight to start on, worked out from yours and kept light on purpose.' : 'The first time, pick a weight you could lift about three more times than asked. After that, one is suggested.') : 'Do the reps you can with good form. The number to aim for goes up as you do.'}</li>
+    <li>${loaded ? (profile.weight ? 'Each lift comes with a weight to start on, worked out from yours and kept light on purpose. “About” means it is a first guess: your first sets put it right.' : 'The first time, pick a weight you could lift about three more times than asked. After that, one is suggested.') : 'Do the reps you can with good form. The number to aim for goes up as you do.'}</li>
     <li>Tap ✓ after each set. The rest timer starts by itself.</li>
     <li>Tap any exercise to see how it is done.</li>
     <li>Everything stays on this device. There is no account.</li>

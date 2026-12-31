@@ -2,7 +2,7 @@ import { state, everySession, save, setWhen, setPlanDays, setProgram, formatWeig
 import { rankWidgetHTML } from './achievements.js';
 import { p5Today, p5DayHTML, p5FeelHTML, p5RowHTML, p5Week, leads as p5Leads } from './project500.js';
 import { trainingWeek } from '../engine/gamify.js';
-import { generateProgram, buildPhaseWorkouts, fewReps } from '../engine/generator.js';
+import { generateProgram, buildPhaseWorkouts, fewReps, plainNote } from '../engine/generator.js';
 import { PHASE_NAMES, PHASE_DESCS, EXERCISES, goalsOf, toItemSet } from '../data/exercises.js';
 import { logRowHTML } from './history.js';
 import { exPhotoURL, exThumbHTML } from './modal.js';
@@ -393,7 +393,7 @@ function renderExerciseCard(plan, sched, currentPhase, dayName) {
   ${fitNoteHTML(fit)}
   <button class="btn btn-fire btn-lg w100" onclick='${startCall(workout, dayName, currentPhase)}'>Start workout</button>
   ${sessionBriefHTML(workout.exercises)}
-  ${exListHTML(workout.exercises, (ex) => ({ ...kg(ex), extra: [`Rest ${restSay(restAfter(ex))}`, ex.note || ''].filter(Boolean).join(' · ') }))}
+  ${exListHTML(workout.exercises, (ex) => ({ ...kg(ex), extra: [`Rest ${restSay(restAfter(ex))}`, plainNote(ex.note)].filter(Boolean).join(' · ') }))}
   <button class="btn btn-secondary w100 wo-edit" onclick="planEdit('main','${dayName}')">Edit this workout</button>
 </section>
 `;

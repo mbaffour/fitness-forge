@@ -85,6 +85,9 @@ export function renderQuiz({ units: own, onDone, onCancel }) {
     const d = JSON.parse(sessionStorage.getItem(DRAFT));
     if (d && STEPS[d.step] && d.answers && typeof d.answers === 'object') { answers = d.answers; currentStep = d.step; if (['lbs', 'kg'].includes(d.unit)) units.weightUnit = d.unit; if (!Array.isArray(answers.goals)) delete answers.goals; }
   } catch { /* from the start */ }
+  // The same weight in the other unit, so a wrong one is seen while typing.
+  const other = () => (units.weightUnit === 'kg' ? 'lbs' : 'kg'), inOther = (v) => { const n = parseFloat(v), k = units.weightUnit === 'kg' ? n * LBS_PER_KG : n / LBS_PER_KG; return n > 0 && n < 1000 ? `That is ${Math.round(k)} ${other()}` : ''; };
+  let sureOf = null;   // the weight they said is right, unit and all
   const toLbs = (v) => Math.round((units.weightUnit === 'kg' ? v * LBS_PER_KG : v) * 1000) / 1000;
   const done = (profile) => onDone(profile, units);
 
@@ -154,9 +157,10 @@ export function renderQuiz({ units: own, onDone, onCancel }) {
                  placeholder="${units.weightUnit === 'kg' ? '80' : '180'}" inputmode="decimal" aria-label="${step.q}"
                  value="${attr(answers[step.id])}"
                  style="font-size:1.125rem;padding:14px 16px;max-width:180px"
-                 onkeydown="if(event.key==='Enter') quizNext()"/>
+                 oninput="quizOther()" onkeydown="if(event.key==='Enter') { event.preventDefault(); quizNext(); }"/>
           <div class="snd-chips" role="group" aria-label="Unit">${[['lbs', 'lbs'], ['kg', 'kg']].map(([v, l]) => `<button class="seg-btn${units.weightUnit === v ? ' active' : ''}" aria-pressed="${units.weightUnit === v}" onclick="quizUnit('${v}')">${l}</button>`).join('')}</div>
         </div>
+        <p class="quiz-other" id="quiz-other">${inOther(answers[step.id])}</p>
       ` : ''}
 
       ${currentStep === 0 && !onCancel ? `<div class="quiz-had"><span>Used it before?</span><button class="sec-link" onclick="document.getElementById('quiz-file').click()">I have a backup</button><input type="file" id="quiz-file" accept=".json,application/json" aria-label="Backup file" hidden onchange="quizBackup(this)"></div>` : ''}
@@ -191,6 +195,8 @@ export function renderQuiz({ units: own, onDone, onCancel }) {
     const at = currentStep; clearTimeout(_go); _go = setTimeout(() => { if (currentStep === at) window.quizNext(); }, 220);
   };
 
+  window.quizOther = () => { sureOf = null; document.getElementById('quiz-other').textContent = inOther(document.querySelector('#num-input')?.value); document.getElementById('quiz-say').textContent = ''; };
+  window.quizMeant = (u) => { const v = document.querySelector('#num-input')?.value; if (u !== units.weightUnit) window.quizUnit(u); sureOf = `${v}${u}`; window.quizNext(); };
   window.quizUnit = (u) => { answers.weight = document.querySelector('#num-input')?.value || ''; units.weightUnit = u; render(); };
   window.quizToggle = (id, val) => {
     const cur = answers[id] || [];
@@ -264,6 +270,12 @@ export function renderQuiz({ units: own, onDone, onCancel }) {
       if (raw !== '' && raw != null) {
         const lbs = toLbs(val);
         if (!(lbs >= 60 && lbs <= 700)) { shake(`Enter a weight between ${units.weightUnit === 'kg' ? '28 and 317 kg' : '60 and 700 lbs'}, or skip.`); return; }
+        // 70 in pounds or 180 in kilos is far more often the wrong unit.
+        const u = units.weightUnit; if ((u === 'kg' ? val > 150 : val < 95) && sureOf !== `${raw}${u}` && (u === 'kg' ? val : val * LBS_PER_KG) <= 700) {
+          answers[step.id] = val; const say = document.getElementById('quiz-say');
+          say.innerHTML = `<span>${val} ${u} is ${Math.round(u === 'kg' ? val * LBS_PER_KG : val / LBS_PER_KG)} ${other()}. Did you mean ${val} ${other()}?</span><span class="quiz-meant"><button class="btn btn-secondary" onclick="quizMeant('${other()}')">Yes, ${val} ${other()}</button><button class="btn btn-secondary" onclick="quizMeant('${u}')">No, ${val} ${u}</button></span>`;
+          say.querySelector('button').focus({ preventScroll: true }); return;
+        }
         answers[step.id] = val;
       } else answers[step.id] = null;
     }
