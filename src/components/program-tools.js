@@ -44,6 +44,7 @@ export function prescribedSession(prog, index, week, profile = {}) {
   const deload = !!prog.deloadEvery && week % prog.deloadEvery === 0;
   return { ...session, deload, exercises: session.exercises.filter(e => week >= (e.from || 1) && week <= (e.to || Infinity)).map(({ from, to, ...e }) => ({
     ...e,
+    ...(prog.restSeconds && !e.rest ? { rest: `${prog.restSeconds}s` } : {}),   // what the logger counts, so the minutes do too
     reps: prog.personalized ? e.role === 'hold' ? (beginner ? '20s' : '30s') : e.role === 'core' ? '8-12' : e.role === 'isolation' ? '10-15' : prog.intent === 'strength' ? (beginner ? '6-8' : '5-8') : '8-12' : e.reps,
     sets: deload ? Math.max(1, Math.ceil(e.sets / 2)) :
       ((prog.personalized && beginner && week <= 2) || (prog.foundation && (week <= 2 || week === prog.weeks))) ? Math.max(1, e.sets - 1) : e.sets,

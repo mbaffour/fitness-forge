@@ -17,7 +17,7 @@ import { state, everySession, ownRest, savePlan, replaceWorkout, logSession, sav
 import { detectPR, implementOf, computeSessionVolume, estimateOneRepMax, suggestAdded, carriesOwnWeight, correctStart, nextOnRack, setLoad, howOf, howsFor, SET_HOW } from '../engine/overload.js';
 import { openPicker, closePicker } from './picker.js';
 import { placeOf, repsAt, moveFor, firstSetSays } from '../engine/ladders.js';
-import { plannedRest, setRestRule, warmupSets, estMinutes, altFor, altsFor } from '../engine/session-fit.js';
+import { plannedRest, setRestRule, warmupSets, estMinutes, altFor, altsFor, setsOf } from '../engine/session-fit.js';
 import { EXERCISES, isTimedMove, isStretch, subOf, regionOf, hurtOf } from '../data/exercises.js';
 import { cue, ring, hush, queueCues, clearQueue, speak, setting, acquireWakeLock, releaseWakeLock, notify, countUp, reducedMotion } from './feedback.js';
 import { toast, hideToast, icon, leave, sheet, sure, announce } from './ui.js';
@@ -739,6 +739,7 @@ function renderExerciseBlock(ex, exIdx) {
     ? (isBodyweight || own ? '' : lastSet ? fixed?.say || '' : suggestion.weight ? `Start around ${formatWeight(suggestion.weight)}${suggestion.own ? `. ${suggestion.rationale}` : ''}` : `Pick a weight you could lift about three more times than asked.`)
     : suggestion.quiet || (suggestion.added && !suggestion.rationale) ? '' : suggestion.added && !suggestion.weight ? 'Write down only the weight you add.' : `${isBodyweight ? `${suggestion.reps} reps` : `${suggestion.added ? '+' : ''}${formatWeight(suggestion.weight)} × ${suggestion.reps}`}. ${suggestion.rationale}`;
 
+  const howSaid = _howSay(ex, doneSets, steps);   // says the weight too, so a first guess is not said twice
   // With no weight to add, the way on is the next move (engine/ladders.js).
   const rung = _rung(ex, lastSet, suggestion);
 
@@ -770,8 +771,8 @@ function renderExerciseBlock(ex, exIdx) {
   </header>
   <div id="sx-own-${exIdx}">${_noteHTML(ex, exIdx)}</div>
   ${target ? `<p class="sx-note"><b>Prescribed</b> ${target}</p>` : ''}
-  ${rung ? `<p class="sx-note sx-rung">${rung.say} <button class="set-link" onclick="swapInWorkout('${ex.exId}','${rung.to}')">Do ${EXERCISES[rung.to].name}${doneSets ? ' for the rest' : ' instead'}</button></p>` : advice ? `<p class="sx-note">${advice}${_fewSizes(ex, impl, suggestion, lastSet) ? ` <button class="set-link" onclick="weightsOpen('${impl}s')">Only have some sizes?</button>` : ''}</p>` : ''}
-  ${_howSay(ex, doneSets, steps)}
+  ${rung ? `<p class="sx-note sx-rung">${rung.say} <button class="set-link" onclick="swapInWorkout('${ex.exId}','${rung.to}')">Do ${EXERCISES[rung.to].name}${doneSets ? ' for the rest' : ' instead'}</button></p>` : advice && !(howSaid && suggestion.isColdStart && !suggestion.own) ? `<p class="sx-note">${advice}${_fewSizes(ex, impl, suggestion, lastSet) ? ` <button class="set-link" onclick="weightsOpen('${impl}s')">Only have some sizes?</button>` : ''}</p>` : ''}
+  ${howSaid}
   ${cuesHTML}
 
   <div class="set-rows-header set-grid" aria-hidden="true">
@@ -948,11 +949,11 @@ function _howSay(ex, done, steps) {
 window.howPick = (exIdx) => {
   const ex = sessionState?.exercises[exIdx]; if (!ex) return;
   const row = (v, l) => `<button aria-pressed="${(ex.how || '') === v}" onclick="howSet(${exIdx},'${v}')"><span class="how-tick" aria-hidden="true">${(ex.how || '') === v ? '✓' : ''}</span> ${l}</button>`;
-  sheet({ id: 'how-pick', title: 'How the sets go', body: `<div class="sx-menu">${row('', 'All sets the same')}${howsFor(ex.exId).map((v) => row(v, SET_HOW[v])).join('')}</div><p class="dim fs13" style="margin-top:12px">For this workout. To have it every time, edit the exercise in your plan.</p>` });
+  sheet({ id: 'how-pick', title: 'How the sets go', body: `<div class="sx-menu">${row('', 'All sets the same')}${howsFor(ex.exId).map((v) => row(v, SET_HOW[v])).join('')}</div><p class="dim fs13" style="margin-top:12px">${planBehind(sessionState) ? 'For this workout. At the end you can keep it for next time.' : 'For this workout.'}</p>` });
 };
 window.howSet = (exIdx, v) => {
   const ex = sessionState?.exercises[exIdx]; window.closeSheet('how-pick'); if (!ex) return;
-  _rebuild(() => { _pending.delete(ex); if (howOf(ex.exId, v)) ex.how = v; else delete ex.how; }); _saveDraft(); cue('select');
+  _rebuild(() => { _pending.delete(ex); if (howOf(ex.exId, v)) ex.how = v; else delete ex.how; ex.howOwn = true; }); _saveDraft(); cue('select');
 };
 
 // ── GLOBAL HANDLERS ──
@@ -998,13 +999,13 @@ window.removeSet = (exIdx) => {
   if (ex.targetSets <= 1 && !ex.sets.length) return window.removeExerciseFromSession(exIdx);
   if (ex.targetSets <= done && last) return window.deleteSet(exIdx, last[1]);
   if (ex.targetSets <= 1) return last ? window.deleteSet(exIdx, last[1]) : window.removeExerciseFromSession(exIdx);
-  ex.targetSets -= 1; cue('select');
+  const own = ex.grown; ex.targetSets -= 1; if (own) ex.grown -= 1; cue('select');
   refreshExerciseBlock(exIdx); _saveDraft();
-  toast(`${ex.exName}: ${ex.targetSets} set${ex.targetSets === 1 ? '' : 's'}`, { action: { label: 'Undo', fn: () => { const i = sessionState?.exercises.indexOf(ex) ?? -1; if (i < 0) return; ex.targetSets += 1; refreshExerciseBlock(i); _saveDraft(); } } });
+  toast(`${ex.exName}: ${ex.targetSets} set${ex.targetSets === 1 ? '' : 's'}`, { action: { label: 'Undo', fn: () => { const i = sessionState?.exercises.indexOf(ex) ?? -1; if (i < 0) return; ex.targetSets += 1; if (own) ex.grown = own; refreshExerciseBlock(i); _saveDraft(); } } });
 };
 window.addSetRow = (exIdx) => {
   if (!sessionState) return;
-  sessionState.grown = true; sessionState.exercises[exIdx].targetSets += 1;   // was a no-op Math.min self-max
+  const ex = sessionState.exercises[exIdx]; sessionState.grown = true; ex.targetSets += 1; ex.grown = (Number(ex.grown) || 0) + 1;   // may be kept in the plan afterwards
   refreshExerciseBlock(exIdx);
 };
 
@@ -1860,21 +1861,32 @@ window.feelSore = (id, g) => { const now = state.sessions.find((x) => x.id === i
 let _keep = null;
 function planBehind(session) {
   const id = String(session.workoutId || ''); let m;
-  if ((m = /^program-(my_\w+)-w\d+d(\d+)$/.exec(id))) { const p = state.myPlans.find((x) => x.id === m[1]), days = p?.days.filter((d) => d.exercises.length), d = days?.[m[2]]; return d ? { name: p.name, lists: [d.exercises], all: days.map((x) => x.exercises), own: true, coached: state.coach?.planId === p.id } : null; }
-  if ((m = /^saved-(\d+)$/.exec(id))) { const w = state.savedWorkouts.find((x) => x.id === Number(m[1])); return w ? { name: w.name, lists: [w.exercises] } : null; }
-  if ((m = /^([A-Z][a-z]+day)-phase(\d)$/.exec(id))) { const all = Object.values(state.program?.phaseWorkouts || {}).map((w) => w?.[m[1]]?.exercises).filter(Array.isArray); return all.length ? { name: 'your program', lists: all, named: true, all: Object.values(state.program.phaseWorkouts).flatMap((w) => Object.values(w || {}).map((d) => d?.exercises).filter(Array.isArray)) } : null; }
+  if ((m = /^program-(my_\w+)-w\d+d(\d+)$/.exec(id))) { const p = state.myPlans.find((x) => x.id === m[1]), days = p?.days.filter((d) => d.exercises.length), d = days?.[m[2]]; return d ? { name: p.name, now: d.exercises, lists: [d.exercises], all: days.map((x) => x.exercises), own: true, coached: state.coach?.planId === p.id } : null; }
+  if ((m = /^saved-(\d+)$/.exec(id))) { const w = state.savedWorkouts.find((x) => x.id === Number(m[1])); return w ? { name: w.name, now: w.exercises, lists: [w.exercises] } : null; }
+  if ((m = /^([A-Z][a-z]+day)-phase(\d)$/.exec(id))) { const all = Object.values(state.program?.phaseWorkouts || {}).map((w) => w?.[m[1]]?.exercises).filter(Array.isArray); return all.length ? { name: 'your program', now: state.program.phaseWorkouts[`phase${m[2]}`]?.[m[1]]?.exercises || all[0], lists: all, named: true, all: Object.values(state.program.phaseWorkouts).flatMap((w) => Object.values(w || {}).map((d) => d?.exercises).filter(Array.isArray)) } : null; }
   return null;
+}
+// Another set, or sets that go another way: only what the person did themselves,
+// against what the plan has, since a short day or a check-in moves sets too. The
+// sets of a plan the coach wrote are the coach's.
+function _setChanges(session, plan) {
+  if (plan.coached) return [];
+  return session.exercises.flatMap((e) => {
+    const p = !e.from && !e.added && plan.now.find((x) => x.id === e.exId); if (!p || !_doneSets(e)) return [];
+    const more = session.easy ? 0 : Math.min(e.grown || 0, _doneSets(e) - setsOf(p), 10 - setsOf(p)), now = howOf(e.exId, e.how), turn = e.howOwn && now !== howOf(e.exId, p.how);
+    return more > 0 || turn ? [{ id: e.exId, more: Math.max(0, more), sets: setsOf(p) + Math.max(0, more), ...(turn ? { how: now || '' } : {}) }] : [];
+  });
 }
 function changesIn(session, plan) {
   const did = session.exercises.filter((e) => EXERCISES[e.exId] && _doneSets(e)), has = (id) => plan.lists.some((l) => l.some((e) => e.id === id));
-  return { swaps: did.filter((e) => e.from && e.from !== e.exId && has(e.from) && !has(e.exId)).map((e) => [e.from, e.exId]), adds: did.filter((e) => e.added && !e.from && !has(e.exId)).map((e) => ({ id: e.exId, sets: Math.min(10, _doneSets(e)), reps: e.timed ? '30s' : e.targetReps })) };
+  return { swaps: did.filter((e) => e.from && e.from !== e.exId && has(e.from) && !has(e.exId)).map((e) => [e.from, e.exId]), adds: did.filter((e) => e.added && !e.from && !has(e.exId)).map((e) => ({ id: e.exId, sets: Math.min(10, _doneSets(e)), reps: e.timed ? '30s' : e.targetReps, ...(howOf(e.exId, e.how) ? { how: e.how } : {}) })), sets: _setChanges(session, plan) };
 }
 function keepChangeHTML(session) {
   const plan = planBehind(session), c = plan && changesIn(session, plan); _keep = null;
-  if (!c || (!c.swaps.length && !c.adds.length)) return '';
+  if (!c || (!c.swaps.length && !c.adds.length && !c.sets.length)) return '';
   _keep = { session, c };
-  const n = (id) => EXERCISES[id].name, bits = [...c.swaps.map(([a, b]) => `${n(b)} in place of ${EXERCISES[a]?.name || 'another'}`), ...c.adds.map((a) => `${n(a.id)} added`)];
-  return `<div class="keep-change" id="keep-change"><p>${bits.join(', ')}. Do it this way next time?</p><button class="btn btn-secondary" onclick="keepChange()">Keep in ${plan.name}</button></div>`;
+  const n = (id) => EXERCISES[id].name, bits = [...c.swaps.map(([a, b]) => `${n(b)} in place of ${EXERCISES[a]?.name || 'another'}`), ...c.adds.map((a) => `${n(a.id)} added`), ...c.sets.map((x) => `${n(x.id)}: ${[x.more && `${x.sets} sets`, x.how != null && (x.how ? SET_HOW[x.how].toLowerCase() : 'all sets the same')].filter(Boolean).join(', ')}`)];
+  return `<div class="keep-change" id="keep-change"><p>${bits.join('. ')}. Do it this way next time?</p><button class="btn btn-secondary" onclick="keepChange()">Keep in ${plan.name}</button></div>`;
 }
 const _otherId = (e, b, named) => {
   const ex = EXERCISES[b], reps = _repsOn(b, null); if (named) for (const k of Object.keys(e)) if (!['sets', 'reps', 'rest'].includes(k)) delete e[k];
@@ -1890,9 +1902,10 @@ function _putKept(el, session, plan, lists, change) {
 }
 window.keepChange = () => {
   const plan = _keep && planBehind(_keep.session), el = document.getElementById('keep-change'); if (!plan || !el) return;
-  const { swaps, adds } = _keep.c, session = _keep.session; _keep = null;
+  const { swaps, adds, sets } = _keep.c, session = _keep.session; _keep = null;
   _putKept(el, session, plan, plan.lists, (l) => {
     for (const [a, b] of swaps) { const e = l.find((x) => x.id === a); if (e && !l.some((x) => x.id === b)) _otherId(e, b, plan.named); }
+    for (const x of sets) { const e = l.find((y) => y.id === x.id); if (!e) continue; if (x.more) { const to = Math.min(10, setsOf(e) + x.more); e.sets = typeof e.sets === 'string' ? String(to) : to; } if (x.how) e.how = x.how; else if (x.how === '') delete e.how; }
     for (const a of adds) if (l.length < 20 && !l.some((x) => x.id === a.id)) l.push({ ...a, ...(plan.named ? { name: EXERCISES[a.id].name, muscle: EXERCISES[a.id].muscle } : {}) });
   });
 };
