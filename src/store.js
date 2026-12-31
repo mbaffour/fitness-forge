@@ -4,14 +4,14 @@
 //   or manual builder. Zero hardcoded values.
 // ═══════════════════════════════════════════
 
-import { EXERCISES, upsertExercise, removeExercise, EQUIP_ITEMS, goalsOf, setExercisePrefs, setHurtTest, regionOf, helpedMove } from './data/exercises.js';
+import { EXERCISES, upsertExercise, removeExercise, EQUIP_ITEMS, goalsOf, setExercisePrefs, setHurtTest, regionOf, helpedMove, bandMove } from './data/exercises.js';
 import { cleanHurts, hurtTest } from './engine/hurts.js';
 import { calcMacros, calcBMR, calcTDEE, whyNoDeficit } from './engine/bmr.js';
 import { learnBurn, stepBurn, useBurn, cleanBurn, BURN } from './engine/energy.js';
 import { sanitizeP500, syncLog } from './engine/project500.js';
 import { setOwnPlans } from './data/programs.js';
 import { startWeek, phaseOfWeek, firstWeekOf, mondayOf, advance, arrange, moveWorkouts, cleanWhen, offOn } from './engine/week-plan.js';
-import { setLoadUnit, setEased, setOwnRack, estimateOneRepMax } from './engine/overload.js';
+import { setLoadUnit, setEased, setOwnRack, setBandsOwned, estimateOneRepMax } from './engine/overload.js';
 import { recordFrom, recordsIn, liftLog, splitOff } from './engine/lifts.js';
 import { newLifts } from './engine/csv-workouts.js';
 import { cleanGear, gearFor, inWorkouts, kindOf, pastList } from './engine/past.js';
@@ -235,6 +235,7 @@ function _cleanSets(s) {
   if (s && 'feel' in s) { const f = cleanFeel(s.feel); if (f) s.feel = f; else delete s.feel; }
   if (s && 'prn' in s && !(s.prn >= 0 && s.prn <= 100)) delete s.prn;
   if (s && Array.isArray(s.exercises)) { s.exercises = s.exercises.filter((x) => x && isValidId(x.exId)); for (const x of s.exercises) if (x.sets) x.sets = Array.isArray(x.sets) ? x.sets.filter(Boolean) : [];
+    for (const e of s.exercises) for (const x of e.sets || []) if ('band' in x && !(Number.isInteger(x.band) && x.band >= 1 && x.band <= 5)) delete x.band;
     // Before 3.121 the number on the assisted machine was kept as a weight.
     for (const e of s.exercises) for (const x of helpedMove(e.exId) && e.sets || []) { if (x.weight > 0 && x.help == null) x.help = x.weight; if ('help' in x) { x.weight = 0; const h = Number(x.help); if (h >= 0 && h <= 1500) x.help = h; else delete x.help; } } }
 }
@@ -1030,6 +1031,16 @@ export function setWeights(kind, v) {
   if (g && !g.weights) g.weights = cleanWeights({ plates: s.plates, dumbbells: s.dumbbells, kettlebells: s.kettlebells });
   const to = g ? g.weights : s; to[kind] = { lbs: null, kg: null, ...(to[kind] || {}), [u]: kind === 'plates' ? cleanPlates(v, u) : cleanSizes(v) }; save();
 }
+// Bands: { by: 'name' | 'number', have: [1–5] | null }. Whoever wrote numbers
+// down before there was a choice goes on with numbers.
+let _bandBy = null;
+export function bandsNow() {
+  const b = state.settings?.bands, l = Array.isArray(b?.have) ? [1, 2, 3, 4, 5].filter((n) => b.have.includes(n)) : [];
+  if (!_bandBy) { let num = false, named = false; for (const s of state.sessions) for (const e of s?.exercises || []) if (bandMove(e?.exId)) for (const x of e.sets || []) { if (x?.band) named = true; else if (x?.weight > 0) num = true; } _bandBy = num && !named ? 'number' : 'name'; }
+  return { by: b?.by === 'number' || b?.by === 'name' ? b.by : _bandBy, have: l.length ? l : null };
+}
+export function setBandsNow(v) { state.settings = { ...state.settings, bands: { ...bandsNow(), ...v } }; save(); }
+setBandsOwned(() => { const b = bandsNow(); return b.by === 'number' ? false : elsewhere() ? null : b.have; });
 setOwnRack((impl) => (impl === 'dumbbell' ? weightsHere('dumbbells') : impl === 'kettlebell' ? weightsHere('kettlebells') : null));
 
 export function saveGymProfile(name, items) {

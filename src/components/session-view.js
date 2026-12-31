@@ -9,7 +9,7 @@
 import { coachGoal } from '../data/coach-goals.js';
 import { state, everySession, save, todayMods, setTodayMods, easyNow, setEasyWeek, setWeek, getOwnedItems, localDateStr, setExPref, setExNote, saveWorkoutAs, formatWeight, weightUnitLabel, toDisplayWeight, toDisplayDist, distUnitLabel } from '../store.js';
 import { hurtLabel } from '../engine/hurts.js';
-import { EXERCISES, EQUIP_ITEMS, LOCATION_PRESETS, ownPrefOf, equipTags, needsGym, regionOf, subOf, targetsOf, cardioOf, helpedMove, minSay } from '../data/exercises.js';
+import { EXERCISES, EQUIP_ITEMS, LOCATION_PRESETS, ownPrefOf, equipTags, needsGym, regionOf, subOf, targetsOf, cardioOf, helpedMove, bandSay, BANDS, minSay } from '../data/exercises.js';
 import { recovery, readyText, lastText } from '../engine/recovery.js';
 import { fitSession, estMinutes, setsOf, asCardio, blocksOf, turnWord } from '../engine/session-fit.js';
 import { isResting } from '../engine/week-plan.js';
@@ -186,7 +186,7 @@ export function exRowsHTML(list, opt = () => ({})) {
 export const load = (ctx = null) => (e) => {
   const s = opensAt(e, ctx); if (!s) return {};
   if (s.body) return s.cold || !s.reps ? {} : { load: `try ${s.reps}` };
-  if (s.help) return s.cold ? {} : { load: helpSay(s.w) };
+  if (s.help || s.band) return s.cold ? {} : { up: s.band && s.up, load: kindSay(s) };
   if (!s.w) return {};
   return { up: s.up, load: `${s.cold ? 'about ' : ''}${s.added ? '+' : ''}${s.top > s.w + 0.01 ? `${formatWeight(s.w, false)} to ${formatWeight(s.top)}` : formatWeight(s.w)}${perHand(EXERCISES[e.id]) ? ' each' : ''}` };
 };
@@ -368,11 +368,13 @@ window.exNote = (id, el) => { setExNote(id, el.value); };
 export const cardioSay = (x, far = true) => `${minSay(x.seconds || 0)}${far && x.dist > 0 ? `, ${toDisplayDist(x.dist)} ${distUnitLabel()}` : ''}`;
 // The help of an assisted machine: "40 lbs help", or that there was none.
 export const helpSay = (lbs, unit = true) => (lbs > 0 ? `${formatWeight(lbs, unit)} help` : 'no help');
+/** What opensAt() answers where it is not a weight: help, or a band. */
+export const kindSay = (s) => (s.band ? bandSay(s.w) : helpSay(s.w));
 const helped = (x) => Number.isFinite(x.help);
-const oneSet = (id) => (x) => (x.drop ? '↓ ' : '') + (helped(x) ? `${x.reps} (${helpSay(x.help, false)})` : x.timed && cardioOf(id) ? cardioSay(x) : x.timed ? `${x.weight > 0 ? `${carriesOwnWeight(id) ? '+' : ''}${formatWeight(x.weight, false)} × ` : ''}${x.seconds || 0}s` : x.weight > 0 ? `${carriesOwnWeight(id) ? '+' : ''}${formatWeight(x.weight, false)} × ${x.reps}` : `${x.reps}`);
+const oneSet = (id) => (x) => (x.drop ? '↓ ' : '') + (x.band ? `${BANDS[x.band]} × ${x.reps}` : helped(x) ? `${x.reps} (${helpSay(x.help, false)})` : x.timed && cardioOf(id) ? cardioSay(x) : x.timed ? `${x.weight > 0 ? `${carriesOwnWeight(id) ? '+' : ''}${formatWeight(x.weight, false)} × ` : ''}${x.seconds || 0}s` : x.weight > 0 ? `${carriesOwnWeight(id) ? '+' : ''}${formatWeight(x.weight, false)} × ${x.reps}` : `${x.reps}`);
 export const setsText = (id, sets, max = 6) => {
   const l = (sets || []).filter((x) => x?.completed && !x.warmup), t = l.slice(0, max).map(oneSet(id)).join(', '), more = l.length > max ? `, +${l.length - max}` : '';
-  return !l.length ? 'Warm-up only' : l.some((x) => x.weight > 0 || x.timed) ? t + more : `${t}${more} reps`;
+  return !l.length ? 'Warm-up only' : l.some((x) => x.weight > 0 || x.timed || x.band) ? t + more : `${t}${more} reps`;
 };
 
 // The last time it was done: { date, sets }, or null.
@@ -385,8 +387,9 @@ export function lastOf(id) {
 export function setsShort(id, sets) {
   const l = (sets || []).filter((x) => x?.completed && !x.warmup && !x.drop), a = l[0]; if (!a) return setsText(id, sets, 2);
   if (cardioOf(id) && a.timed) return setsText(id, sets, 3);
+  if (a.band && l.every((x) => x.band === a.band)) { const n = l.map((x) => x.reps); return `${n.every((v) => v === n[0]) && n.length > 1 ? `${n.length} × ${n[0]}` : n.slice(0, 4).join(', ')}, ${bandSay(a.band)}`; }
   if (l.every(helped) && l.every((x) => x.help === a.help)) { const n = l.map((x) => x.reps); return `${n.every((v) => v === n[0]) && n.length > 1 ? `${n.length} × ${n[0]}` : n.slice(0, 4).join(', ')}, ${helpSay(a.help)}`; }
-  const w = (x) => (x.weight > 0 ? x.weight : 0); if (l.some((x) => helped(x)) || l.some((x) => !!x.timed !== !!a.timed || w(x) !== w(a))) return setsText(id, sets, 2);
+  const w = (x) => (x.weight > 0 ? x.weight : 0); if (l.some((x) => helped(x) || x.band) || l.some((x) => !!x.timed !== !!a.timed || w(x) !== w(a))) return setsText(id, sets, 2);
   const n = l.map((x) => (a.timed ? x.seconds || 0 : x.reps)), one = n.every((v) => v === n[0]), u = a.timed ? 's' : '';
   if (one && l.length > 1) return `${l.length} × ${n[0]}${u}${w(a) ? ` at ${carriesOwnWeight(id) ? '+' : ''}${formatWeight(a.weight)}` : a.timed ? '' : ' reps'}`;
   const r = n.slice(0, 4).map((v) => v + u).join(', ') + (n.length > 4 ? `, +${n.length - 4}` : '');

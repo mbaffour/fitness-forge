@@ -3,7 +3,7 @@
 //   Pure functions — no side effects
 // ═══════════════════════════════════════════
 
-import { EXERCISES, cardioOf, helpedMove, isTimedMove, forceOf, isStretch } from '../data/exercises.js';
+import { EXERCISES, cardioOf, helpedMove, bandMove, isTimedMove, forceOf, isStretch } from '../data/exercises.js';
 import { harder } from './ladders.js';
 
 // ── WEIGHTS THAT EXIST ──────────────────────────────────────────────────────
@@ -19,6 +19,12 @@ export function setLoadUnit(unit) { _kg = unit === 'kg'; }
 // The dumbbells or kettlebells someone has, as written on them, or null.
 let _ownRack = () => null, _free = false;      // _free: what it would be with every size there is
 export function setOwnRack(fn) { _ownRack = fn; }
+// Bands: which of the five someone has (null: all), or false for one whose
+// bands have a number on them, who logs them like any weight.
+let _bands = () => null;
+export function setBandsOwned(fn) { _bands = fn; }
+export const namedBand = (id) => (_bands() === false ? 0 : bandMove(id));
+export function nextBand(n, dir) { const l = _bands() || [1, 2, 3, 4, 5]; return (dir > 0 ? l.find((x) => x > n) : l.findLast((x) => x < n)) || n; }
 const range = (a, b, step) => Array.from({ length: Math.floor((b - a) / step) + 1 }, (_, i) => a + i * step);
 const RACK = {
   lbs: { dumbbell: [3, 5, 8, 10, 12, ...range(15, 200, 5)], kettlebell: range(10, 200, 5), other: range(5, 1500, 5) },
@@ -52,7 +58,7 @@ export function nextOnRack(v, impl, dir) {
 // stops at four steps, are judgements.
 export const SET_HOW = { up: 'Heavier each set', top: 'Heaviest set first', max: 'Last set, as many as you can' };
 // What an exercise can have: a hold none of it, a bodyweight move only the last.
-export const howsFor = (id) => (!EXERCISES[id] || isTimedMove(id, EXERCISES[id]) ? [] : isUnloaded(id) ? ['max'] : Object.keys(SET_HOW));
+export const howsFor = (id) => (!EXERCISES[id] || isTimedMove(id, EXERCISES[id]) ? [] : isUnloaded(id) || namedBand(id) ? ['max'] : Object.keys(SET_HOW));
 export const howOf = (id, how) => (howsFor(id).includes(how) ? how : '');
 const part = (how, i, n) => (how === 'up' ? 1 - 0.1 * Math.min(4, Math.max(0, n - 1 - i)) : how === 'top' && i > 0 ? 0.9 : 1);
 const nearest = (lbs, impl, like) => { const v = shown(lbs), l = rack(impl, like); return l.length ? stored(l.reduce((a, b) => (Math.abs(b - v) < Math.abs(a - v) ? b : a))) : lbs; };
@@ -693,6 +699,23 @@ export function suggestHelp(exId, targetRepsStr, sessions, scheme = 'double') {
   if (least >= max) return { ...base, weight: 0, reps: max, better: true, rationale: 'All of it without help.' };
   if (h > 0 && Math.max(...at) < min) return { ...base, weight: h + step, reps: min, rationale: 'Short of the reps, so a little more help.' };
   return { ...base, weight: h, reps: Math.min(least + 1, max), rationale: h ? 'The same help, one more rep.' : 'One more rep.' };
+}
+// With bands: every set at the top of the range, then the next one up. From one
+// band to the next is a big step, so nothing less will do. Where the band helps
+// (an assisted pull-up) the next one is the lighter.
+export function suggestBand(exId, targetRepsStr, sessions, scheme = 'double', easy = false) {
+  const { min, max } = parseRepRange(targetRepsStr), dir = bandMove(exId) || 1, base = { band: true, isBodyweight: false };
+  const last = (sessions || []).filter((s) => !s.game).map((s) => (s.exercises || []).filter((e) => e.exId === exId).flatMap((e) => (e.sets || []).filter((x) => x?.completed && !x.warmup && !x.drop && x.band))).find((l) => l.length);
+  if (!last) return { ...base, weight: null, reps: min, rationale: '', isColdStart: true };
+  const b = last.reduce((a, x) => ((x.band - a) * dir > 0 ? x.band : a), last[0].band), at = last.filter((x) => x.band === b).map((x) => x.reps || 0), least = Math.min(...at), same = { ...base, weight: b };
+  if (scheme === 'none') return { ...same, reps: least, rationale: '', quiet: true };
+  if (easy) return { ...same, reps: min, rationale: 'An easier week: the same band, and stop early.' };
+  if (least >= max) {
+    const to = nextBand(b, dir); if (to !== b) return { ...same, weight: to, reps: min, better: true, rationale: `Every set at the top, so the next ${dir > 0 ? 'stronger' : 'lighter'} one.` };
+    return { ...same, reps: Math.min(30, least + 1), rationale: dir > 0 ? 'Your strongest, so more reps, or slower ones.' : 'Your lightest. Try a set without it.' };
+  }
+  if (Math.max(...at) < min - 2) { const to = nextBand(b, -dir); if (to !== b) return { ...same, weight: to, reps: min, rationale: `Short of the reps, so a ${dir > 0 ? 'lighter' : 'stronger'} one.` }; }
+  return { ...same, reps: Math.min(least + 1, max), rationale: 'The same band, one more rep.' };
 }
 // A hold or a carry with a weight in the hands (a farmer carry): held for the
 // whole time in every set it gets heavier, else five seconds longer.

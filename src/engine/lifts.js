@@ -5,7 +5,7 @@
 //   changed or deleted, and finding one again. Pure: tools/test-lifts.mjs.
 // ═══════════════════════════════════════════
 
-import { EXERCISES, isStretch, targetsOf, cardioOf, helpedMove } from '../data/exercises.js';
+import { EXERCISES, isStretch, targetsOf, cardioOf, helpedMove, bandMove } from '../data/exercises.js';
 import { estimateOneRepMax, carriesOwnWeight } from './overload.js';
 
 const WK = 6048e5, at = (s) => Date.parse(s?.date);
@@ -13,14 +13,15 @@ const counts = (x) => !!x?.completed && !x.warmup;
 const e1 = (x) => (x.weight > 0 && x.reps >= 1 && x.reps <= 30 && !x.timed ? estimateOneRepMax(x.weight, x.reps) || 0 : 0);
 
 // What one session was worth on one lift, in every way it can be measured.
-function markOf(sets) {
+function markOf(sets, id) {
+  const way = sets.some((x) => x.band) ? bandMove(id) || 1 : 0, bands = way ? sets.filter((x) => x.band && !x.drop).map((x) => x.band * way) : [];   // the one that helps: lighter is more
   let load = 0, reps = 0, sec = 0, added = 0, set = null, help = null, carry = 0;
   for (const x of sets) {
     if (Number.isFinite(x.help) && !x.drop) help = help == null ? x.help : Math.min(help, x.help);
     const e = e1(x); if (e > load) { load = e; set = x; }
     if (x.timed) { sec = Math.max(sec, Number(x.seconds) || 0); carry = Math.max(carry, x.weight > 0 ? x.weight : 0); } else { reps = Math.max(reps, Number(x.reps) || 0); added = Math.max(added, x.weight > 0 ? x.weight : 0); }
   }
-  return { load, reps, sec, added, set, ...(carry ? { carry } : {}), ...(help == null ? {} : { help: 0 - help }) };   // less help is more
+  return { load, reps, sec, added, set, ...(carry ? { carry } : {}), ...(bands.length ? { band: Math.max(...bands) } : {}), ...(help == null ? {} : { help: 0 - help }) };   // less help is more
 }
 
 /** Every session of every lift, newest first: Map(exId → [{ t, date, sets, load, reps, sec, added, set }]) */
@@ -30,7 +31,7 @@ export function liftLog(sessions, only = null) {
     const t = at(s); if (!Number.isFinite(t) || s.game || s.workoutType === 'mobility') continue;
     const mine = new Map();
     for (const e of s.exercises || []) { if (!e || (only && e.exId !== only)) continue; const sets = (e.sets || []).filter(counts); if (sets.length) mine.set(e.exId, [...(mine.get(e.exId) || []), ...sets]); }
-    for (const [id, sets] of mine) { if (!by.has(id)) by.set(id, []); by.get(id).push({ t, date: s.date, sets, ...markOf(sets) }); }
+    for (const [id, sets] of mine) { if (!by.has(id)) by.set(id, []); by.get(id).push({ t, date: s.date, sets, ...markOf(sets, id) }); }
   }
   for (const l of by.values()) l.sort((a, b) => b.t - a.t);
   return by;
@@ -41,6 +42,7 @@ export function liftLog(sessions, only = null) {
 export function measureOf(id, log) {
   const n = log.length, most = (k) => log.filter((x) => x[k] > 0).length * 2 >= n;
   if (helpedMove(id) && log.filter((x) => x.help != null).length * 2 >= n) return 'help';
+  const on = log.map((x) => x.band).filter(Boolean); if (on.length * 2 >= n && on.length) return new Set(on).size > 1 ? 'band' : 'reps';
   if (carriesOwnWeight(id)) return most('added') ? 'added' : most('sec') ? 'sec' : 'reps';
   if (most('carry') && new Set(log.map((x) => x.carry).filter(Boolean)).size > 1) return 'carry';   // the same weight every time: by how long
   return most('load') ? 'load' : most('sec') ? 'sec' : 'reps';
@@ -70,7 +72,7 @@ export function liftTrends(sessions, { now = Date.now(), from = 0 } = {}) {
   const out = [];
   for (const [id, log] of liftLog(sessions)) {
     const ex = EXERCISES[id]; if (!ex || isStretch({ id, ...ex }) || cardioOf(id)) continue;
-    const by = measureOf(id, log), every = log.filter((x) => (by === 'help' ? x.help != null : x[by] > 0) && x.t <= now).map((x) => ({ t: x.t, v: x[by], ...(by === 'load' ? { set: x.set } : {}) })), points = every.filter((p) => p.t >= from);
+    const by = measureOf(id, log), every = log.filter((x) => (by === 'help' || by === 'band' ? x[by] != null : x[by] > 0) && x.t <= now).map((x) => ({ t: x.t, v: x[by], ...(by === 'load' ? { set: x.set } : {}) })), points = every.filter((p) => p.t >= from);
     if (points.length < 2) continue;
     const k = Math.min(3, Math.floor(points.length / 2)), is = top(points.slice(0, k)), was = top(points.slice(-k));
     out.push({ id, by, times: points.length, last: points[0].t, points, now: is, was, diff: is - was, pct: was > 0 ? Math.round((is / was - 1) * 100) : 0, stuck: stuckFor(every, now), nowSet: points.slice(0, k).find((p) => p.v === is).set, wasSet: points.slice(-k).find((p) => p.v === was).set });
@@ -105,10 +107,12 @@ export function beside(session, sessions) {
   return [...mine].map(([id, [{ sets: all }]]) => {
     const sets = work(all), prev = work(before.get(id)?.find((x) => work(x.sets).length)?.sets || []); if (!sets.length) return null; if (!prev.length) return cardioOf(id) ? { id, sets, was: null, how: 'cardio' } : { id, sets, was: null, how: 'first' };
     if (cardioOf(id)) return { id, sets, was: prev, how: 'cardio' };   // longer is not better, only longer
-    const a = markOf(sets), b = markOf(prev), sum = (l, k) => l.reduce((n, x) => n + (Number(x[k]) || 0), 0), top = (l, m) => sum(l.filter((x) => (x.weight > 0 ? x.weight : 0) >= m.added - 0.01), 'reps');
+    const a = markOf(sets, id), b = markOf(prev, id), sum = (l, k) => l.reduce((n, x) => n + (Number(x[k]) || 0), 0), top = (l, m) => sum(l.filter((x) => (x.weight > 0 ? x.weight : 0) >= m.added - 0.01), 'reps');
     const at = (l, m) => l.filter((x) => (x.weight > 0 ? x.weight : 0) >= (m.carry || 0) - 0.01), longest = (l, m) => Math.max(0, ...at(l, m).map((x) => Number(x.seconds) || 0));   // a heavier carry is more, however long
+    const way = bandMove(id) || 1, onIt = (l, m) => l.filter((x) => (x.band || 0) * way >= m.band);
     const eased = (l, m) => sum(l.filter((x) => x.help <= 0.01 - m.help), 'reps');
     const d = a.help != null && b.help != null ? (Math.abs(a.help - b.help) < 0.5 ? 0 : Math.sign(a.help - b.help)) || near(eased(sets, a), eased(prev, b))
+      : a.band && b.band ? Math.sign(a.band - b.band) || near(markOf(onIt(sets, a)).reps, markOf(onIt(prev, b)).reps) || near(sum(onIt(sets, a), 'reps'), sum(onIt(prev, b), 'reps'))
       : a.sec && b.sec ? near(a.carry || 0, b.carry || 0) || near(longest(sets, a), longest(prev, b)) || near(sum(at(sets, a), 'seconds'), sum(at(prev, b), 'seconds'))
       : carriesOwnWeight(id) ? near(a.added, b.added) || near(a.reps, b.reps) || near(top(sets, a), top(prev, b)) : near(a.load, b.load) || near(a.reps, b.reps) * !(a.load && b.load) || (near(a.added, b.added) ? 0 : near(top(sets, a), top(prev, b)));
     return { id, sets, was: prev, how: d > 0 ? 'more' : d < 0 ? 'less' : 'same' };

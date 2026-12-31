@@ -8,7 +8,7 @@
 import { state, logWorkout, deleteWorkout, ownedToday, formatWeight, save, setMuscleFeel } from '../store.js';
 import { EXERCISES, getExercisesForItems, isStrengthExercise, rankedForGroup, isTimedMove, regionOf, parentOf, subOf, targetsOf } from '../data/exercises.js';
 import { renderBodyFigures } from './analytics.js';
-import { exFacts, sessionBriefHTML, sessionStatsHTML, fitNoteHTML, fitToday, forLogger, saveSession, exRowsHTML, load, perHand, muscleTileHTML, recoveryNow, weekNow, needNow, recLegendHTML } from './session-view.js';
+import { exFacts, kindSay, sessionBriefHTML, sessionStatsHTML, fitNoteHTML, fitToday, forLogger, saveSession, exRowsHTML, load, perHand, muscleTileHTML, recoveryNow, weekNow, needNow, recLegendHTML } from './session-view.js';
 import { freshSplit, byFreshness, readyText, lastText } from '../engine/recovery.js';
 import { opensAt } from './active-workout.js';
 import { cue, reducedMotion } from './feedback.js';
@@ -74,12 +74,12 @@ function pickForGroup(groupId, n = 8) {
 // falls back to a bodyweight-derived starting weight with no history).
 function setPlan(ex) {
   const { sets, reps } = prescribe(ex);
-  const at = opensAt({ id: ex.id, sets, reps }), sug = { weight: (!at?.help && at?.w) || null, reps: at?.reps, isBodyweight: !at || at.body || at.help, isColdStart: at?.cold };
+  const at = opensAt({ id: ex.id, sets, reps }), sug = { weight: (!at?.help && !at?.band && at?.w) || null, reps: at?.reps, isBodyweight: !at || at.body || at.help || at.band, said: (at?.help || at?.band) && !at.cold ? kindSay(at) : '', isColdStart: at?.cold };
   const r = sug.reps != null ? sug.reps : parseInt(reps, 10) || 10;
   return {
     sets, reps, weight: sug.weight,
     isBodyweight: !!sug.isBodyweight,
-    perHand: perHand(ex),
+    perHand: perHand(ex), said: sug.said,
     isColdStart: !!sug.isColdStart,
     perSet: Array.from({ length: sets }, () => ({
       w: sug.isBodyweight || sug.weight == null ? null : sug.weight,
@@ -91,6 +91,7 @@ function setPlan(ex) {
 // "135 lb × 8" / "BW × 12" — the headline load for an exercise.
 function loadText(plan) {
   const u = /\ds$/.test(plan.reps) ? 's' : '';
+  if (plan.said) return `${plan.said} × ${plan.perSet[0]?.r}`;
   if (plan.isBodyweight || plan.weight == null) return `BW × ${plan.perSet[0]?.r ?? plan.reps}${u}`;
   return `${formatWeight(plan.weight)}${plan.perHand ? '/hand' : ''} × ${plan.perSet[0].r}${u}`;
 }

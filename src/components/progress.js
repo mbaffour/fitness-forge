@@ -6,7 +6,7 @@
 // ═══════════════════════════════════════════
 
 import { state, everyMove, everySession, easeLift, formatWeight, toDisplayWeight, weightUnitLabel, distUnitLabel, localDateStr } from '../store.js';
-import { EXERCISES, goalsOf } from '../data/exercises.js';
+import { EXERCISES, goalsOf, bandSay } from '../data/exercises.js';
 import { liftTrends, liftLog } from '../engine/lifts.js';
 import { liftSignal, weightSignal, runSignal, daysSignal, answers, inTheWay } from '../engine/working.js';
 import { M_PER_MI } from '../engine/run-tracker.js';
@@ -33,9 +33,10 @@ const SPANS = [['3m', '3 months', 91], ['6m', '6 months', 182], ['1y', 'Year', 3
 let _span = '3m', _all = false;
 const EASED = 6 * WK;   // how long a lift started again lighter is left in peace
 const easedAt = (id) => { const t = state.eased?.[id]; return t && Date.now() - t < EASED ? t : 0; };
-const valueOf = (t, v) => (t.by === 'load' || t.by === 'carry' ? formatWeight(v) : t.by === 'added' ? `+${formatWeight(v)}` : t.by === 'help' ? helpSay(-v) : t.by === 'sec' ? `${Math.round(v)} sec` : `${Math.round(v)} reps`);
+const valueOf = (t, v) => (t.by === 'load' || t.by === 'carry' ? formatWeight(v) : t.by === 'added' ? `+${formatWeight(v)}` : t.by === 'help' ? helpSay(-v) : t.by === 'band' ? bandSay(Math.abs(Math.round(v))) : t.by === 'sec' ? `${Math.round(v)} sec` : `${Math.round(v)} reps`);
 const changeOf = (t) => {
   if (t.by === 'load') return t.pct ? `${t.pct > 0 ? '+' : '−'}${Math.abs(t.pct)}%` : 'level';
+  if (t.by === 'band') return t.diff ? (t.diff > 0) === (t.now > 0) ? 'stronger band' : 'lighter band' : 'level';
   if (t.by === 'help') { const d = Math.round(toDisplayWeight(Math.abs(t.diff))) * Math.sign(t.diff); return d ? `${Math.abs(d)} ${weightUnitLabel()} ${d > 0 ? 'less' : 'more'}` : 'level'; }
   const d = Math.round(t.by === 'added' || t.by === 'carry' ? toDisplayWeight(t.diff) : t.diff); return d ? `${d > 0 ? '+' : '−'}${Math.abs(d)}${t.by === 'added' || t.by === 'carry' ? ` ${weightUnitLabel()}` : t.by === 'sec' ? ' sec' : ' reps'}` : 'level';
 };
