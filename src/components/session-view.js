@@ -161,7 +161,7 @@ export function sessionFactsHTML(list) {
 
 // One exercise in a session: photo, name, muscles and equipment, and what to do.
 //   right — sets × reps by default; extra — anything the page adds to line two.
-export function exRowHTML(ex, { extra = '', right = `${ex.sets} × ${ex.reps}`, below = '', load: kg = '', up = false } = {}) {
+export function exRowHTML(ex, { extra = '', right = `${setsOf(ex)} × ${ex.reps}`, below = '', load: kg = '', up = false } = {}) {
   const facts = exFacts(ex.id) || attr(ex.muscle);
   return `
   <button class="ex-row" onclick="openExDetail('${ex.id}')">
@@ -214,7 +214,7 @@ export const feelChanges = () => {
 // weekly range.
 const roomNow = (list) => Object.fromEntries(weekNow().map((x) => [x.id, x.hi - x.done - (list || []).reduce((a, e) => a + (EXERCISES[e.id]?.groups?.[0] === x.id ? setsOf(e) : 0), 0)]));
 // What the logger needs from it.
-export const forLogger = (list) => list.map((e) => ({ id: e.id, name: e.name || EXERCISES[e.id]?.name, sets: e.sets, reps: e.reps, muscle: e.muscle || EXERCISES[e.id]?.muscle || '', ...(e.pair ? { pair: e.pair } : {}), ...(e.how ? { how: e.how } : {}) }));
+export const forLogger = (list) => list.map((e) => ({ id: e.id, name: e.name || EXERCISES[e.id]?.name, sets: e.sets, reps: e.reps, muscle: e.muscle || EXERCISES[e.id]?.muscle || '', ...(e.pair ? { pair: e.pair } : {}), ...(e.how ? { how: e.how } : {}), ...(e.rest ? { rest: e.rest } : {}) }));
 
 // Exercises, sets, minutes, and the way to change them for today.
 export function sessionStatsHTML(list, { adjust = true } = {}) {

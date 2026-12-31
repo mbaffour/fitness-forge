@@ -83,7 +83,7 @@ const PLACES = [
   ['About you', 'Name, age, height, weight', 'profile sex birthday calories bmr', set('about'), 'settings'],
   ['Goals', 'What you train for', 'muscle fat loss strength lose bulk cut', set('goals'), 'target'],
   ['Start a new plan', '', 'again restart quiz reset program', set('plan'), 'refresh-cw'],
-  ['Rest between sets', '', 'timer seconds minutes', set('rest'), 'timer'],
+  ['Rest between sets', '', 'timer seconds minutes how long between sets', set('rest'), 'timer'],
   ['Suggested weights', 'How your weights go up', 'progression overload linear greyskull', set('scheme'), 'trending-up'],
   ['Exercise choices', 'More, less, never', 'hate ban exclude avoid favourite favorite', set('picks'), 'sliders-horizontal'],
   ['Warm-up sets', '', 'warmup on off', sett('Warm-up sets'), 'flame'],

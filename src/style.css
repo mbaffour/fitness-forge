@@ -3290,7 +3290,7 @@ body.session-on:not(.session-active) .rest-timer-bar { display: none; }
 /* v3.74: a calorie goal that follows the scales, and workouts in the phone's calendar */
 .nu-how { margin-top: 12px; } .nu-say { margin: 0 0 14px; font-size: .9375rem; line-height: 1.5; color: var(--text-2); } .nu-sums { margin-bottom: 16px; } .nu-sums li { grid-template-columns: 1fr auto; font-variant-numeric: tabular-nums; } .nu-back { margin: 10px 0 6px; } #goal-how .snd-row + .dim, #cal .keep-note + .dim { margin-top: 14px; }
 #burn-offer, #page-nutrition .fast-ate { margin-bottom: 12px; } #burn-offer .nudge-acts, .fast-ate .nudge-acts { flex-wrap: wrap; }
-.sc-acts .btn:nth-child(3):last-child { grid-column: 1 / -1; } .pg-cal { margin-top: 14px; }
+.sc-acts .btn:nth-child(odd):last-child { grid-column: 1 / -1; } .pg-cal { margin-top: 14px; }
 .cal-time { max-width: 220px; margin-top: 18px; gap: 0; } .cal-time .brief-h { margin-top: 0; } #cal .keep-note { margin-top: 18px; }
 
 /* Body & Metrics (v3.75) */

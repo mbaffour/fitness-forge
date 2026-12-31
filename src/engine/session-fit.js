@@ -15,7 +15,12 @@ import { applySets, easySets } from './checkin.js';
 const WORK = 45, SETUP = 300;
 const ALL_KIT = EQUIP_ITEMS.map((i) => i.id);
 export const setsOf = (e) => parseInt(e?.sets) || 3;
-const restOf = (e) => (/min/.test(e?.rest || '') ? (parseFloat(e.rest) || 1) * 60 : parseInt(e?.rest) || 75);
+// The rest a plan asks for after a set, in seconds: '90s', '2.5 min'. 0 when it says nothing.
+export const plannedRest = (e) => { const t = String(e?.rest ?? ''), n = Math.round(/min/.test(t) ? parseFloat(t) * 60 : parseFloat(t)); return n >= 15 && n <= 600 ? n : 0; };
+// What someone chose themselves, for one exercise or for all, counts first.
+let _chosen = () => 0;
+export const setRestRule = (fn) => { _chosen = fn; };
+const restOf = (e) => _chosen(e?.id) || plannedRest(e) || 75;
 const exOf = (id) => (EXERCISES[id] ? { id, ...EXERCISES[id] } : null);
 
 // Minutes for a list: work, the prescribed rest and five minutes to set up, to

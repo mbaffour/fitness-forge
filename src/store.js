@@ -459,6 +459,9 @@ export function setExNote(id, text) {
   if (t) state.exNotes[id] = t; else delete state.exNotes[id];
   return save();
 }
+// One rest for everything, when someone chose it. 0: as the plan says for each
+// exercise. The 90 every save began with is not a choice, unless it was made.
+export const ownRest = () => { const r = Math.round(Number(state.settings?.restSeconds)); return r >= 15 && r <= 600 && (r !== 90 || state.settings.restSet === true) ? r : 0; };
 export function setMuscleFeel(id, to) {
   if (!regionOf(id)) return;
   if (to === 'sore' || to === 'fresh') state.recoveryAdj[id] = { t: Date.now(), to }; else delete state.recoveryAdj[id];
