@@ -88,6 +88,7 @@ const defaultState = {
   exPrefs:     {},    // { exId: 'more'|'less'|'never' }, what the person wants suggested
   exRest:      {},    // { exId: seconds to rest after it }, when not the usual
   exNotes:     {},    // { exId: text }, shown every time that exercise comes up
+  mates: [],          // [{ name, at, last: { exId: { w, r } | { s } } }], who they train with (mate.js)
   savedWorkouts: [],  // [{ id, name, exercises:[{ id, sets, reps }] }]
   meals:       [],    // [{ id, name, meal, items:[{ name, calories, protein, carbs, fat }] }], foods logged together in one tap
   burn:        null,  // { kcal|null, at, no }: what they burn in a day, learned from food and weight (engine/energy.js); read with burnNow()
@@ -127,7 +128,7 @@ export const state = (() => {
       const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
       for (const k of ['workoutLog', 'sessions', 'cardioLog', 'nutritionLog', 'bodyLog',
                        'achievements', 'fastingLog', 'sleepLog', 'activityLog',
-                       'gymProfiles', 'bodyMapTray', 'bodyMapSel', 'metricLog', 'savedWorkouts', 'myPlans', 'gear', 'meals', 'challengesPast', 'coachPast']) {
+                       'gymProfiles', 'bodyMapTray', 'bodyMapSel', 'metricLog', 'savedWorkouts', 'mates', 'myPlans', 'gear', 'meals', 'challengesPast', 'coachPast']) {
         parsed[k] = arr(parsed[k]);
       }
       for (const k of ['prs', 'customExercises', 'metricDefs', 'gamify', 'exPrefs', 'exNotes', 'exRest', 'recoveryAdj', 'eased', 'hurts']) parsed[k] = obj(parsed[k]);
@@ -234,10 +235,16 @@ function _cleanSets(s) {
   if (s && 'prn' in s && !(s.prn >= 0 && s.prn <= 100)) delete s.prn;
   if (s && Array.isArray(s.exercises)) { s.exercises = s.exercises.filter((x) => x && isValidId(x.exId)); for (const x of s.exercises) if (x.sets) x.sets = Array.isArray(x.sets) ? x.sets.filter(Boolean) : []; }
 }
+/** One set of someone else's: { w, r } or { s }, or null. */
+export function cleanMateSet(x) {
+  const n = (v, hi) => { const k = Math.round(Number(v)); return k >= 1 && k <= hi ? k : 0; }; if (!x || typeof x !== 'object') return null;
+  if (x.s != null) { const s = n(x.s, 3600); return s ? { s } : null; }
+  const r = n(x.r, 100), w = Number(x.w); return r ? { w: w > 0 && w <= 1500 ? Math.round(w * 1e4) / 1e4 : 0, r } : null;
+}
 /** Workouts from a file or the second store, put right the way the boot scrub does. */
 export function cleanSessions(list) {
   return (Array.isArray(list) ? list : []).slice(0, 5000).filter((s) => s && typeof s === 'object' && Array.isArray(s.exercises) && typeof s.date === 'string' && Number.isFinite(Date.parse(s.date))).map((s) => {
-    _deepClean(s, 0); _cleanSets(s); if (!Number.isFinite(s.id)) s.id = Date.parse(s.date);
+    _deepClean(s, 0); _cleanSets(s); if ('with' in s) s.with = cleanText(String(s.with), 130); if (!Number.isFinite(s.id)) s.id = Date.parse(s.date);
     for (const k of ['notes', 'workoutLabel', 'workoutType']) if (s[k] != null) s[k] = cleanText(String(s[k]), k === 'notes' ? 2000 : 120);
     if (s.game) { const g = cleanPlayed(s.game); if (g) s.game = g; else delete s.game; }
     return s;
@@ -384,6 +391,8 @@ export function cleanSessions(list) {
     state.todayMods = _cleanToday(state.todayMods);
     // The Body Map kept one unnamed session waiting; it is a saved workout now.
     if (state.bodyMapTray.length) { state.savedWorkouts.unshift({ id: _uid(), name: 'Body map session', exercises: state.bodyMapTray }); state.bodyMapTray = []; }
+    state.mates = state.mates.filter((m) => typeof m?.name === 'string' && cleanText(m.name, 24).trim()).slice(0, 5).map((m) => ({ name: cleanText(m.name, 24).trim(), at: Number(m.at) || 0, last: Object.fromEntries(Object.entries(pruneIdMap(m.last)).slice(0, 150).map(([k, v]) => [k, cleanMateSet(v)]).filter(([, v]) => v)) }));
+    for (const s of state.sessions) if (s && 'with' in s) { if (typeof s.with === 'string') s.with = cleanText(s.with, 130); else delete s.with; }
     state.savedWorkouts = state.savedWorkouts.map(_cleanSaved).filter(Boolean).slice(0, 50);
     // v3.59: plan ids and exercise ids reach inline handlers.
     state.myPlans = state.myPlans.map(_cleanPlan).filter(Boolean).slice(0, PLANS_MAX);
@@ -1166,7 +1175,7 @@ export function addLifts({ sessions, own = {}, runs = [] }) {
     const by = new Map();
     for (const e of s.exercises) { const ex = e.exId || (own[e.own] ? idOf(e.own) : null); if (!isValidId(ex)) continue; if (!by.has(ex)) by.set(ex, []); by.get(ex).push(...e.sets); }
     const exercises = _cleanLogged([...by].map(([exId, sets]) => ({ exId, exName: EXERCISES[exId]?.name || exId, sets: sets.map((x, i) => ({ setNum: i + 1, ...x })) })));
-    return { id, date: new Date(id).toISOString(), workoutLabel: cleanText(s.label, 120) || 'Workout', workoutType: 'strength', exercises, totalVolume: Math.round(exercises.reduce((a, e) => a + e.sets.reduce((b, x) => b + (x.warmup ? 0 : x.weight * x.reps), 0), 0)), durationMinutes: s.min || 0, notes: cleanText(s.notes, 2000) || '', imported: true, from: cleanText(s.from, 20) };
+    return { id, date: new Date(id).toISOString(), workoutLabel: cleanText(s.label, 120) || 'Workout', workoutType: 'strength', exercises, totalVolume: Math.round(exercises.reduce((a, e) => a + e.sets.reduce((b, x) => b + (x.warmup ? 0 : x.weight * x.reps), 0), 0)), durationMinutes: s.min || 0, notes: cleanText(s.notes, 2000) || '', imported: true, from: cleanText(s.from, 20), ...(s.with ? { with: cleanText(s.with, 24) } : {}) };
   }).filter((s) => s.exercises.length);
   const every = [...list, ...all.filter((x) => !drop(x))].sort(_late);
   // The records of all of it, also of what is too old to keep set by set.

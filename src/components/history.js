@@ -77,7 +77,7 @@ const here = () => { const l = (state.workoutLog || []).find((x) => x.date === W
 function bodyHTML({ l, s }) {
   const d = new Date(l.date), did = (s?.exercises || []).filter((e) => (e.sets || []).some((x) => x?.completed)), best = new Set(s?.prExIds || []), left = (s?.exercises || []).length - did.length;
   return `${W.naming ? `<form class="wk-name" onsubmit="event.preventDefault();workoutName(this.elements.n.value)"><input class="input" name="n" value="${attr(l.label)}" maxlength="60" aria-label="Name" enterkeyhint="done"><button class="btn btn-secondary">Save</button></form>` : ''}
-  <p class="wk-when">${isNaN(d) ? 'No date' : d.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}<span>${factsOf(l, s)}</span></p>
+  <p class="wk-when">${isNaN(d) ? 'No date' : d.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}<span>${factsOf(l, s)}${s?.with ? `${factsOf(l, s) ? ' · ' : ''}with ${attr(s.with)}` : ''}</span></p>
   ${l.notes ? `<p class="wk-note">${l.notes}</p>` : ''}
   ${did.length ? `<div class="wk-list">${did.map((e) => { const ex = EXERCISES[e.exId], name = ex?.name || attr(e.exName) || 'An exercise', said = e.sets.filter((x) => x?.completed && x.note);
     return `<div class="wk-ex">${ex ? `<button class="pl-ex-open" onclick="openExDetail('${e.exId}')" aria-label="${attr(name)}: how to do it, and your history">` : '<span class="pl-ex-open">'}${exThumbHTML({ ...(ex || {}), id: e.exId })}<span class="ex-row-main"><span class="ex-row-name">${name}${best.has(e.exId) ? '<span class="tag tag-rec">Record</span>' : ''}</span>

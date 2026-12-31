@@ -19,7 +19,7 @@ const SAME = {
   cardioLog: (x) => `${str(x.date)}|${str(x.type)}|${str(x.activity)}`, activityLog: (x) => `${str(x.date)}|${str(x.type)}|${str(x.id)}`,
   bodyLog: (x) => day(x.date), sleepLog: (x) => `${day(x.date)}|${x.nap ? `nap ${str(x.bedtime)}` : ''}`,
   fastingLog: (x) => str(x.startTime || x.date), metricLog: (x) => `${str(x.metric)}|${str(x.date)}|${str(x.value)}`,
-  savedWorkouts: (x) => str(x.name).toLowerCase(), meals: (x) => str(x.name).toLowerCase(), myPlans: (x) => str(x.id),
+  savedWorkouts: (x) => str(x.name).toLowerCase(), mates: (x) => str(x.name).toLowerCase(), meals: (x) => str(x.name).toLowerCase(), myPlans: (x) => str(x.id),
   gymProfiles: (x) => str(x.name).toLowerCase(), gear: (x) => str(x.name).toLowerCase(), achievements: (x) => str(x.id), challengesPast: (x) => `${str(x.id)}|${str(x.at)}`, coachPast: (x) => `${str(x.coach?.goal)}|${str(x.coach?.startedAt)}`,
 };
 // What someone would miss, in their words, and in the order it is told.
@@ -54,7 +54,7 @@ const bite = (e) => `${str(e.meal)}|${str(e.name)}|${str(e.calories)}|${str(e.ti
 const folded = (d) => arr(d?.entries).some((e) => e?.sum);
 function moreFood(has, x) { if (arr(has.entries).length && arr(x.entries).length && (folded(has) || folded(x))) return []; const n = new Map(); for (const e of arr(has.entries)) n.set(bite(e), (n.get(bite(e)) || 0) + 1); return arr(x.entries).filter((e) => { const c = n.get(bite(e)) || 0; if (c) n.set(bite(e), c - 1); return !c; }); }
 
-const CAP = { workoutLog: 3000, cardioLog: 2500, activityLog: 2500, sleepLog: 2500, fastingLog: 1500, savedWorkouts: 50, meals: 60, myPlans: 20 };
+const CAP = { workoutLog: 3000, cardioLog: 2500, activityLog: 2500, sleepLog: 2500, fastingLog: 1500, savedWorkouts: 50, meals: 60, myPlans: 20, mates: 5 };
 const DATED = new Set(['workoutLog', 'sessions', 'cardioLog', 'activityLog', 'bodyLog', 'sleepLog', 'metricLog', 'fastingLog', 'nutritionLog']);
 /** Everything in `base`, with what only `more` has. Plan, settings and anything there is one of are `base`'s. */
 export function together(base, more) {
