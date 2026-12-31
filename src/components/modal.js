@@ -3,7 +3,7 @@
 //   The demo, the weight to use, then How to, Instead or Yours
 // ════════════════════════════════════
 
-import { exerciseBriefHTML, exerciseYoursHTML, exFacts, equipText, perHand, setsShort, lastOf } from './session-view.js';
+import { helpSay, exerciseBriefHTML, exerciseYoursHTML, exFacts, equipText, perHand, setsShort, lastOf } from './session-view.js';
 import { muscleFigure } from './analytics.js';
 import { GIF_BASE, EXERCISE_GIFS, GIF_ATTRIBUTION } from '../data/exercise-gifs.js';
 import { WG_BASE, WG_ATTRIBUTION, WG_ATTRIBUTION_URL, EXERCISE_ANIM } from '../data/exercise-anim.js';
@@ -324,7 +324,7 @@ function numsHTML(id) {
   if (lift && isTimedMove(id)) { if (!last) out.push(cell('To start', '3 × 30–45 seconds')); }
   else if (lift && !(last && scheme === 'none')) {
     // One of today's is asked for as today asks for it, so the page and the list agree.
-    const t = _liveOn() ? null : window.todayEx?.(id), r = String(t?.e.reps || _repsFor(id, ex)), q = opensAt(t?.e || { id, reps: r }, t?.ctx) || {}, w = q.w > 0 ? `${q.added ? '+' : ''}${formatWeight(q.w)}` : '';
+    const t = _liveOn() ? null : window.todayEx?.(id), r = String(t?.e.reps || _repsFor(id, ex)), q = opensAt(t?.e || { id, reps: r }, t?.ctx) || {}, w = q.help ? (q.cold ? '' : helpSay(q.w)) : q.w > 0 ? `${q.added ? '+' : ''}${formatWeight(q.w)}` : '';
     out.push(cell(last ? 'Next time' : 'To start', w ? `${w}${last ? ` × ${q.reps}` : ''}` : `${last ? q.reps : r} reps`, [w && perHand(ex) ? 'each hand' : '', !last && w ? `${r} reps` : ''].filter(Boolean).join(', ')));
   }
   return out.length ? `<div class="ex-nums">${out.join('')}</div>` : '';

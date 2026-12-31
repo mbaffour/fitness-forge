@@ -4,7 +4,7 @@
 //   or manual builder. Zero hardcoded values.
 // ═══════════════════════════════════════════
 
-import { EXERCISES, upsertExercise, removeExercise, EQUIP_ITEMS, goalsOf, setExercisePrefs, setHurtTest, regionOf } from './data/exercises.js';
+import { EXERCISES, upsertExercise, removeExercise, EQUIP_ITEMS, goalsOf, setExercisePrefs, setHurtTest, regionOf, helpedMove } from './data/exercises.js';
 import { cleanHurts, hurtTest } from './engine/hurts.js';
 import { calcMacros, calcBMR, calcTDEE, whyNoDeficit } from './engine/bmr.js';
 import { learnBurn, stepBurn, useBurn, cleanBurn, BURN } from './engine/energy.js';
@@ -234,7 +234,9 @@ function _deepClean(v, depth) {
 function _cleanSets(s) {
   if (s && 'feel' in s) { const f = cleanFeel(s.feel); if (f) s.feel = f; else delete s.feel; }
   if (s && 'prn' in s && !(s.prn >= 0 && s.prn <= 100)) delete s.prn;
-  if (s && Array.isArray(s.exercises)) { s.exercises = s.exercises.filter((x) => x && isValidId(x.exId)); for (const x of s.exercises) if (x.sets) x.sets = Array.isArray(x.sets) ? x.sets.filter(Boolean) : []; }
+  if (s && Array.isArray(s.exercises)) { s.exercises = s.exercises.filter((x) => x && isValidId(x.exId)); for (const x of s.exercises) if (x.sets) x.sets = Array.isArray(x.sets) ? x.sets.filter(Boolean) : [];
+    // Before 3.121 the number on the assisted machine was kept as a weight.
+    for (const e of s.exercises) for (const x of helpedMove(e.exId) && e.sets || []) { if (x.weight > 0 && x.help == null) x.help = x.weight; if ('help' in x) { x.weight = 0; const h = Number(x.help); if (h >= 0 && h <= 1500) x.help = h; else delete x.help; } } }
 }
 /** One set of someone else's: { w, r } or { s }, or null. */
 export function cleanMateSet(x) {
@@ -295,7 +297,7 @@ export function cleanSessions(list) {
     // Keys first: these two maps are keyed by exercise id and those ids reach
     // inline handlers verbatim. Then each custom record is reduced to the
     // fields this app actually writes.
-    state.prs = pruneIdMap(state.prs);
+    state.prs = pruneIdMap(state.prs); for (const id of Object.keys(state.prs)) if (helpedMove(id)) delete state.prs[id];
     state.customExercises = pruneIdMap(state.customExercises);
     for (const [id, ex] of Object.entries(state.customExercises)) {
       const clean = cleanCustomExercise(ex);
