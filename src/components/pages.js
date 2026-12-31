@@ -525,14 +525,14 @@ ${_weeksHTML({ say: all.length ? `${all.filter((d) => d.done).length} of ${all.l
     const { prog, week } = run.nx, [a, z] = run.weeks, n = a.filter((d) => d.done).length;
     return `${pageHeader('Schedule', { sub: `${esc(prog.name)}, week ${week} of ${prog.weeks}` })}${side}${note}
 ${_weeksHTML({ say: `${n} done`, rows: a.map((d, i) => _runRow(prog, d, i, 0)).join('') }, z.some((d) => d.item) ? { say: _workouts(z.filter((d) => d.item).length), rows: z.map((d, i) => _runRow(prog, d, i, 1)).join('') } : null)}
-<div class="sc-acts">${B('Change days', 'runDaysSheet()')}${B('Time away', 'offOpen()')}${B('Add to calendar', "calOpen('program')")}</div>`;
+<div class="sc-acts">${prog.own ? B('Edit workouts', `planEdit('${prog.id}')`) : ''}${B('Change days', 'runDaysSheet()')}${B('Time away', 'offOpen()')}${B('Add to calendar', "calOpen('program')")}</div>`;
   }
   const total = program.totalWeeks || 16, all = (k) => { const l = WEEK.map((d) => _dayInfo(d, k)); return loose ? l.filter((d) => d.fit || d.cardio).sort((x, y) => (y.slot.type === 'strength') - (x.slot.type === 'strength')) : l; };
   const week = all(0), lift = week.filter((d) => d.slot.type === 'strength' && !d.slot.skipped), n = lift.filter((d) => d.done).length;
   const soon = program.weekOf > keyOf(_monday()), nw = _nextWeek(), next = nw ? all(1) : [], np = nw && phaseOfWeek(nw, total);
   return `${pageHeader('Schedule', { sub: program.ended ? `All ${total} weeks are done` : soon ? `Week ${currentWeek} of ${total} starts on Monday` : `Week ${currentWeek} of ${total}, ${PHASE_NAMES[currentPhase - 1].toLowerCase()} phase` })}${side}${note}
 ${_weeksHTML({ say: `${n} of ${lift.length} done`, rows: week.map(_dayRow).join('') }, nw ? { say: np !== currentPhase ? `${PHASE_NAMES[np - 1]} phase begins` : _workouts(next.filter((d) => d.slot.open).length), rows: next.map(_dayRow).join('') } : null)}
-<div class="sc-acts">${B('Change days', 'daysSheet()')}${B('Time away', 'offOpen()')}${B('Phase and week', 'schedulePhase()')}${B('Add to calendar', 'calOpen()')}</div>`;
+<div class="sc-acts">${B('Edit workouts', "planEdit('main')")}${B('Change days', 'daysSheet()')}${B('Time away', 'offOpen()')}${B('Phase and week', 'schedulePhase()')}${B('Add to calendar', 'calOpen()')}</div>`;
 }
 window.schedulePhase = () => { _planOpen = true; window.navigate('workout'); setTimeout(() => document.querySelector('#page-workout .wo-plan')?.scrollIntoView({ block: 'center' }), 60); };
 window.scheduleOpen = (day, week = 0) => {

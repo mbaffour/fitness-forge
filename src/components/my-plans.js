@@ -5,8 +5,8 @@
 //   A saved workout or a plan can be sent as a link: engine/share-link.js.
 // ═══════════════════════════════════════════
 
-import { state, save, savePlan, deletePlan, addCustomExercise, cleanCustomExercise, cleanText, saveWorkoutAs, getOwnedItems } from '../store.js';
-import { EXERCISES, isTimedMove, isStretch, MUSCLE_GROUPS, PHASE_NAMES } from '../data/exercises.js';
+import { state, save, savePlan, deletePlan, clearMoves, addCustomExercise, cleanCustomExercise, cleanText, saveWorkoutAs, getOwnedItems } from '../store.js';
+import { EXERCISES, isTimedMove, isStretch, MUSCLE_GROUPS, PHASE_NAMES, goalsOf } from '../data/exercises.js';
 import { getProgram } from '../data/programs.js';
 import { estMinutes } from '../engine/session-fit.js';
 import { setTargets, TRACKED, weekSets } from '../engine/muscle-progress.js';
@@ -15,7 +15,11 @@ import { exFacts, exRowsHTML, fitToday, forLogger, sessionFactsHTML, saveSession
 import { readWorkout, SURE } from '../engine/read-workout.js';
 import { exThumbHTML } from './modal.js';
 import { openPicker, closePicker } from './picker.js';
-import { prescribedSession } from './program-tools.js';
+import { movedRun, programProgress, prescribedSession } from './program-tools.js';
+import { daysOf } from './programs.js';
+import { dayChipsHTML } from './pages.js';
+import { runDays } from '../engine/week-plan.js';
+import { buildDays } from '../engine/generator.js';
 import { icon, pageHeader, sheet, toast } from './ui.js';
 import { cue } from './feedback.js';
 
@@ -51,9 +55,36 @@ function putMain(next) {
   }
   return save() ? next : null;
 }
-const put = (p) => (p.id === 'main' ? putMain(p) : savePlan(p));
+// The weekdays of a plan of one's own, Monday 0, one for each of its days.
+const liftDays = () => (state.program?.splitDays || []).filter((d) => d?.type === 'strength').map((d) => WEEKDAYS.indexOf(d.day)).filter((d) => d >= 0);
+const running = (id) => (state.goalProgram?.id === id ? state.goalProgram : null);
+function onOf(p) {
+  const run = running(p.id), full = p.days.every((d) => d.exercises.length);
+  if (run?.on?.length === p.days.length && full) return [...run.on].sort((a, b) => a - b);
+  if (p.on?.length === p.days.length) return p.on;
+  return run && full ? daysOf(run, getProgram(p.id)) : runDays(null, p.days.length, liftDays());
+}
+// The free weekday furthest from the ones in use.
+function freeDay(on) {
+  const gap = (d) => Math.min(9, ...on.map((x) => Math.min((d - x + 7) % 7, (x - d + 7) % 7)));
+  return [0, 1, 2, 3, 4, 5, 6].filter((d) => !on.includes(d)).sort((a, b) => gap(b) - gap(a) || a - b)[0];
+}
+// Where each session was, so a plan changed while it runs keeps what is done.
+const tagged = (p) => { let n = 0; const c = copy(p); for (const d of c.days) d.was = d.exercises.length ? n++ : null; return c; };
+function put(p) {
+  if (p.id === 'main') return putMain(p);
+  const run = running(p.id), prog = run && getProgram(p.id), from = p.days.filter((d) => d.exercises.length).map((d) => d.was ?? null), tag = p.days.some((d) => 'was' in d);
+  const next = prog && tag && (from.length !== prog.sessions.length || from.some((x, i) => x !== i)) && from.length ? movedRun(run, prog, from) : null;
+  const saved = savePlan(p); if (!saved) return null;
+  if (run) {
+    const on = getProgram(p.id)?.on; if (next) state.goalProgram = next;
+    if (on && state.goalProgram.on?.join() !== on.join()) { state.goalProgram = { ...state.goalProgram, on }; clearMoves('on'); }
+    save();
+  }
+  return saved;
+}
 
-let _edit = null, _menu = null, _back = null;   // plan id; 'day' or 'day-exercise'
+let _edit = null, _open = null, _more = false, _back = null;   // plan id; the day that is open, and its menu; the page to go back to
 
 export function renderMyPlans() {
   const p = _edit && planOf(_edit);
@@ -75,21 +106,47 @@ function listHTML() {
   }).join('')}</div>` : `<section class="card"><h2 class="ex-row-name" style="font-size:1rem">How it works</h2><ul class="pl-how"><li>Name your days and pick the exercises, sets and reps.</li><li>The app works out the weights, tells you when to add more, and shows the next session on Today.</li><li>Or open any plan under Programs and make it yours.</li></ul></section>`}`;
 }
 
-window.planNew = () => {
-  const mine = Object.values(state.program?.phaseWorkouts?.[`phase${state.currentPhase || 1}`] || {}).filter((d) => d?.exercises?.length).length;
-  const row = (t, n, call) => `<button class="pl-from" onclick="${call}"><span><b>${t}</b><small>${n}</small></span>${icon('chevron-right')}</button>`;
-  sheet({ id: 'plan-new', title: 'Build a plan', body: `
-  ${row('Start empty', 'Three days to fill in', "planFrom('empty')")}
-  ${mine ? row('From my current workouts', `The ${mine} days of your current plan`, "planFrom('mine')") : ''}
-  ${(state.savedWorkouts || []).length ? row('From my saved workouts', `${plural(Math.min(7, state.savedWorkouts.length), 'day')}, one for each`, "planFrom('saved')") : ''}
-  ${row('From one of the app’s programs', 'Open it there and choose Make it mine', "closeSheet('plan-new');navigate('programs')")}` });
+// What a week of so many days can be split into; the first is what most people do.
+const SHAPES = {
+  1: [['Full body', ['Full body']]], 2: [['Full body', ['Full body A', 'Full body B']], ['Upper, lower', ['Upper body', 'Lower body']]],
+  3: [['Full body', ['Full body A', 'Full body B', 'Full body C']], ['Push, pull, legs', ['Push', 'Pull', 'Legs']]],
+  4: [['Upper, lower', ['Upper body A', 'Lower body A', 'Upper body B', 'Lower body B']], ['Push, pull, legs, full', ['Push', 'Pull', 'Legs', 'Full body']]],
+  5: [['Push, pull, legs, upper, lower', ['Push', 'Pull', 'Legs', 'Upper body', 'Lower body']]],
+  6: [['Push, pull, legs twice', ['Push A', 'Pull A', 'Legs A', 'Push B', 'Pull B', 'Legs B']], ['Upper, lower, three times', ['Upper body A', 'Lower body A', 'Upper body B', 'Lower body B', 'Upper body C', 'Lower body C']]],
+  7: [],
 };
+let _new = null;
+const shapesOf = (n) => [...(SHAPES[n] || []), ['My own', Array.from({ length: n }, (_, i) => `Day ${i + 1}`)]];
+function newBody() {
+  const n = _new.on.length, l = shapesOf(n), own = _new.shape >= l.length - 1, mine = Object.values(phaseDays(phase())).filter((d) => d?.exercises?.length).length;
+  const row = (t, s, call) => `<button class="pl-from" onclick="${call}"><span><b>${t}</b><small>${s}</small></span>${icon('chevron-right')}</button>`;
+  return `<h3 class="brief-h">Which days</h3>${dayChipsHTML(_new.on.map((d) => WEEKDAYS[d]), 'planNewDay')}
+  ${n ? `<h3 class="brief-h">What kind of week</h3><div class="snd-chips" role="group" aria-label="What kind of week">${l.map(([t], i) => `<button class="seg-btn${i === _new.shape ? ' active' : ''}" aria-pressed="${i === _new.shape}" onclick="planNewShape(${i})">${t}</button>`).join('')}</div>
+  ${own ? '<p class="keep-note">You name the days and pick everything.</p>' : `<div class="snd-row"><div><div class="snd-name">Pick exercises for me</div><div class="snd-note">For your equipment and level. Change any of them.</div></div><button class="switch" role="switch" aria-checked="${_new.fill}" aria-label="Pick exercises for me" onclick="planNewFill()"><i></i></button></div>`}` : '<p class="keep-note">Pick at least one day.</p>'}
+  <h3 class="brief-h">Or start from</h3>
+  ${mine ? row('My current workouts', `The ${mine} days of your weekly plan`, "planFrom('mine')") : ''}
+  ${(state.savedWorkouts || []).length ? row('My saved workouts', `${plural(Math.min(7, state.savedWorkouts.length), 'day')}, one for each`, "planFrom('saved')") : ''}
+  ${row('One of the app’s programs', 'Open it there and choose Make it mine', "closeSheet('plan-new');navigate('programs')")}`;
+}
+const newDraw = (sel) => { const el = document.querySelector('#plan-new .modal-body'); if (!el) return; cue('select'); el.innerHTML = newBody(); el.querySelector(sel)?.focus({ preventScroll: true }); document.querySelector('#plan-new .btn-fire').disabled = !_new.on.length; };
+window.planNew = () => {
+  const own = liftDays(); _new = { on: own.length ? own : [0, 2, 4], shape: 0, fill: true };
+  sheet({ id: 'plan-new', title: 'Build a plan', body: newBody(), foot: '<button class="btn btn-fire btn-lg w100" onclick="planFrom(\'new\')">Build it</button>' });
+};
+window.planNewDay = (name) => { const d = WEEKDAYS.indexOf(name); if (!_new || d < 0) return; const was = shapesOf(_new.on.length), own = _new.on.length && _new.shape === was.length - 1; _new.on = (_new.on.includes(d) ? _new.on.filter((x) => x !== d) : [..._new.on, d]).sort((a, b) => a - b); _new.shape = own && was.length > 1 ? shapesOf(_new.on.length).length - 1 : 0; newDraw(`[aria-label="${name}"]`); };
+window.planNewShape = (i) => { if (_new && shapesOf(_new.on.length)[i]) { _new.shape = i; newDraw('.snd-chips .active'); } };
+window.planNewFill = () => { if (_new) { _new.fill = !_new.fill; newDraw('.switch'); } };
+const filled = (labels) => buildDays(labels, getOwnedItems(), state.profile?.level || 'beginner', goalsOf(state.profile || {})).map(strip);
 const strip = (list) => list.filter((e) => has(e.id)).map((e) => ({ id: e.id, sets: parseInt(e.sets) || 3, reps: cleanText(e.reps, 20), ...(e.pair ? { pair: e.pair } : {}) }));
 window.planFrom = (what) => {
   let p = { name: 'My plan', weeks: 8, easyEvery: 0, progress: 'double', rest: 90, days: ['Day 1', 'Day 2', 'Day 3'].map((label) => ({ label, exercises: [] })) };
-  if (what === 'mine') {
-    const w = state.program?.phaseWorkouts?.[`phase${state.currentPhase || 1}`] || {};
-    p.days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'].filter((d) => w[d]?.exercises?.length).map((d) => ({ label: w[d].label || d, exercises: strip(w[d].exercises) }));
+  if (what === 'new') {
+    if (!_new?.on.length) return;
+    const l = shapesOf(_new.on.length), i = Math.min(_new.shape, l.length - 1), labels = l[i][1], lists = i < l.length - 1 && _new.fill ? filled(labels) : [];
+    p.on = _new.on; p.days = labels.map((label, k) => ({ label, exercises: lists[k] || [] })); if (i < l.length - 1) p.name = l[i][0];
+  } else if (what === 'mine') {
+    const w = phaseDays(phase()), days = WEEKDAYS.filter((d) => w[d]?.exercises?.length);
+    p.days = days.map((d) => ({ label: w[d].label || d, exercises: strip(w[d].exercises) })); p.on = days.map((d) => WEEKDAYS.indexOf(d));
   } else if (what === 'saved') { p.days = state.savedWorkouts.slice(0, 7).map((w) => ({ label: w.name, exercises: strip(w.exercises) })); p.name = 'My workouts'; }
   else if (what !== 'empty') {
     const g = getProgram(what); if (!g) return;
@@ -98,23 +155,24 @@ window.planFrom = (what) => {
   const saved = savePlan(p);
   if (!saved) return toast('There is room for 20 plans. Delete one you no longer use.', { type: 'danger' });
   window.closeSheet('plan-new'); cue('select');
-  _edit = saved.id; _menu = null;
+  _edit = saved.id; _back = null; _more = false; _open = saved.days[0].exercises.length ? null : 0;
   window.navigate('myplans'); rerender(); window.scrollTo(0, 0);
 };
 // `at` is an exercise or a weekday to open on.
 window.planEdit = (id, at = null) => {
-  _edit = planOf(id) ? id : null; _menu = null; _back = id === 'main' ? (document.querySelector('.page.active')?.id.slice(5) || 'workout') : null;
-  const i = _edit && at ? planOf(id).days.findIndex((d) => d.key === at || d.exercises.some((e) => e.id === at)) : -1, k = i >= 0 ? planOf(id).days[i].exercises.findIndex((e) => e.id === at) : -1;
-  if (k >= 0) _menu = `${i}-${k}`;
+  const p = planOf(id), here = document.querySelector('.page.active')?.id.slice(5); _edit = p ? id : null; _more = false; _back = here && here !== 'myplans' ? here : null;
+  const i = p && at ? p.days.findIndex((d) => d.key === at || d.exercises.some((e) => e.id === at)) : -1, k = i >= 0 ? p.days[i].exercises.findIndex((e) => e.id === at) : -1;
+  _open = i >= 0 ? i : p?.days.length === 1 ? 0 : null;
   window.navigate('myplans'); rerender(); window.scrollTo(0, 0);
-  if (i >= 0) document.querySelector(k >= 0 ? '#page-myplans .pl-ex [aria-expanded="true"]' : `#pl-day-${i}`)?.scrollIntoView({ block: k >= 0 ? 'center' : 'start' });
+  if (i > 0) document.getElementById(`pl-day-${i}`)?.scrollIntoView({ block: 'start' });
+  if (k >= 0) window.planExOpen(i, k);
 };
-window.planDone = () => { const to = _back; _edit = null; _menu = null; _back = null; rerender(); if (to) window.navigate(to); window.scrollTo(0, 0); };
+window.planDone = () => { const to = _back; _edit = null; _open = null; _back = null; rerender(); if (to) window.navigate(to); window.scrollTo(0, 0); };
 window.planCopy = (id) => { const p = planOf(id); if (!p) return; const c = savePlan({ ...copy(p), id: null, name: `${p.name} copy` }); if (!c) return toast('There is room for 20 plans.', { type: 'danger' }); rerender(); };
 window.planDelete = (id) => { const undo = deletePlan(id); if (!undo) return; _edit = null; rerender(); toast('Plan deleted', { action: { label: 'Undo', fn: () => { undo(); rerender(); } } }); };
 window.planStart = (id) => {
   const on = state.goalProgram, p = planOf(id); if (!p) return;
-  const go = () => { _edit = null; window.programStart(id); window.navigate('programs'); };
+  const go = () => { _edit = null; _open = null; window.programStart(id); window.navigate('dashboard'); window.refreshCurrentPage?.(); };
   const cur = on && on.id !== id && getProgram(on.id);
   if (!cur) return go();
   sheet({ id: 'plan-swap', title: `Start ${p.name}?`, body: `<p>You are on ${cur.name}, with ${plural((on.done || []).length, 'session')} done. Starting this one ends it. Your workouts stay in your history.</p>`, foot: `<button class="btn btn-fire btn-lg w100" onclick="planSwapGo()">Start ${p.name}</button>` });
@@ -128,19 +186,22 @@ function editorHTML(p) {
   if (p.id === 'main') return `<div class="pl-edit"><div class="pl-head"><button class="sec-link" onclick="planDone()">${icon('chevron-left')} Back</button></div>
   <div><h1 class="page-title">Your workouts</h1><p class="page-sub">${phase() < 4 ? `The ${PHASE_NAMES[phase() - 1].toLowerCase()} phase. What you add, swap or remove carries on into the next phases; sets and reps are for this one.` : 'The last phase of your program.'}</p></div>
   <div id="pl-sets">${setsHTML(p)}</div>
-  ${p.days.map((d, i) => dayHTML(p, d, i)).join('')}
-  <div class="pl-end"><button class="btn btn-secondary btn-lg w100" onclick="daysSheet()">Change days</button><button class="btn btn-fire btn-lg w100" onclick="planDone()">Done</button></div></div>`;
+  <section class="card list-card pl-days">${p.days.map((d, i) => dayHTML(p, d, i)).join('')}</section>
+  <div class="pl-end is-two"><button class="btn btn-secondary btn-lg" onclick="daysSheet()">Change days</button><button class="btn btn-fire btn-lg" onclick="planDone()">Done</button></div></div>`;
+  const run = running(p.id), on = onOf(p), at = run ? programProgress(run, getProgram(p.id) || { sessions: [], weeks: p.weeks }).week : 1, full = p.days.filter((d) => d.exercises.length).length, bare = p.days.map((d, i) => (d.exercises.length ? '' : WEEKDAYS[on[i]])).filter(Boolean);
+  const how = `<details class="card pl-sets pl-set"${document.querySelector('.pl-set')?.open ? ' open' : ''}><summary><b>How it runs</b><span>${plural(p.weeks, 'week')}, ${p.easyEvery ? `easier every ${p.easyEvery}th` : 'no easier weeks'}, ${p.rest < 120 ? `${p.rest} sec` : `${p.rest / 60} min`} rest</span></summary><div class="pl-row"><span>Weeks</span>${stepper(p.weeks, at, 52, 'planSet(\'weeks\', V)', 'weeks')}</div>
+    ${chips('Easier week', EASY, p.easyEvery, (v) => `planSet('easyEvery', ${v})`)}
+    ${chips('Getting stronger', [['double', 'More reps, then more weight'], ['linear', 'More weight every time']], p.progress, (v) => `planSet('progress', '${v}')`)}
+    ${chips('Rest between sets', REST.concat(REST.includes(p.rest) ? [] : [p.rest]).sort((a, b) => a - b).map((s) => [s, s < 120 ? `${s} sec` : `${s / 60} min`]), p.rest, (v) => `planSet('rest', ${v})`)}</details>`;
   return `<div class="pl-edit"><div class="pl-head"><button class="sec-link" onclick="planDone()">${icon('chevron-left')} My plans</button></div>
   <h1 class="page-title sr-only">Edit ${p.name}</h1>
   <input class="input pl-title" value="${attr(p.name)}" maxlength="60" aria-label="Plan name" oninput="planSet('name', this.value)">
-  <details class="card pl-sets pl-set"${document.querySelector('.pl-set')?.open ? ' open' : ''}><summary><b>How it runs</b><span>${plural(p.weeks, 'week')}, ${p.easyEvery ? `easier every ${p.easyEvery}th` : 'no easier weeks'}, ${p.rest < 120 ? `${p.rest} sec` : `${p.rest / 60} min`} rest</span></summary><div class="pl-row"><span>Weeks</span>${stepper(p.weeks, 1, 52, 'planSet(\'weeks\', V)', 'weeks')}</div>
-    ${chips('Easier week', EASY, p.easyEvery, (v) => `planSet('easyEvery', ${v})`)}
-    ${chips('Getting stronger', [['double', 'More reps, then more weight'], ['linear', 'More weight every time']], p.progress, (v) => `planSet('progress', '${v}')`)}
-    ${chips('Rest between sets', REST.concat(REST.includes(p.rest) ? [] : [p.rest]).sort((a, b) => a - b).map((s) => [s, s < 120 ? `${s} sec` : `${s / 60} min`]), p.rest, (v) => `planSet('rest', ${v})`)}</details>
+  <section class="card list-card pl-days"><div class="card-head"><h2>Your week</h2><button class="sec-link" onclick="planDays()">Change days</button></div>${p.days.map((d, i) => dayHTML(p, d, i, on[i])).join('')}
+  ${p.days.length < 7 ? `<button class="log-row pl-more" onclick="planDay('add')"><span class="ex-row-main"><span class="ex-row-name">${icon('plus')} Add a day</span></span></button>` : ''}</section>
+  ${full && bare.length ? `<p class="dim fs14">${bare.join(' and ')} ${bare.length > 1 ? 'have' : 'has'} no exercises yet, so ${bare.length > 1 ? 'they are' : 'it is'} left out.</p>` : ''}
   <div id="pl-sets">${setsHTML(p)}</div>
-  ${p.days.map((d, i) => dayHTML(p, d, i)).join('')}
-  ${p.days.length < 7 ? `<button class="btn btn-secondary btn-lg w100" onclick="planDay('add')">${icon('plus')} Add a day</button>` : ''}
-  <div class="pl-end"><button class="btn btn-fire btn-lg w100" onclick="planDone()">Done</button></div></div>`;
+  ${how}
+  ${run ? '<div class="pl-end"><button class="btn btn-fire btn-lg w100" onclick="planDone()">Done</button></div>' : `<div class="pl-end is-two"><button class="btn btn-secondary btn-lg" onclick="planDone()">Keep for later</button><button class="btn btn-fire btn-lg" onclick="planStart('${p.id}')" ${full ? '' : 'disabled'}>Start plan</button></div>`}</div>`;
 }
 const stepper = (v, lo, hi, call, name) => `<span class="pl-step"><button aria-label="Fewer ${name}" onclick="${call.replace('V', v - 1)}" ${v <= lo ? 'disabled' : ''}>−</button><b>${v}</b><button aria-label="More ${name}" onclick="${call.replace('V', v + 1)}" ${v >= hi ? 'disabled' : ''}>+</button></span>`;
 
@@ -150,47 +211,84 @@ function setsHTML(p) {
   const now = Date.now(), done = weekSets([{ date: new Date(now).toISOString(), exercises: all.map((e) => ({ exId: e.id, sets: Array(e.sets).fill({ completed: true }) })) }], now - 1000), goal = setTargets(state.profile || {}, p.days.length);
   const rows = TRACKED.map((g) => ({ g, label: MUSCLE_GROUPS.find((x) => x.id === g).label, n: Math.floor(done[g] || 0), lo: goal[g][0], hi: goal[g][1] })), low = rows.filter((r) => r.n < r.lo), high = rows.filter((r) => r.n > r.hi * 1.25);
   const names = (l) => l.map((r) => r.label.toLowerCase()).join(', ').replace(/, ([^,]*)$/, ' and $1');
-  const say = !low.length ? 'Every muscle gets enough' : low.length > 6 ? 'Most muscles need more' : `Light on ${names(low)}`;
+  const say = !low.length ? 'Every muscle gets enough' : p.days.some((d) => !d.exercises.length) || low.length > 8 ? 'Fills in as you add exercises' : `Light on ${names(low)}`;
   return `<details class="card pl-sets"${document.querySelector('.pl-sets')?.open ? ' open' : ''}><summary><b>Sets a week</b><span>${say}${high.length ? `. A lot for ${names(high)}` : ''}</span></summary>
-  ${rows.map((x) => `<div class="sets-row"><span>${x.label}</span><i class="sets-bar"><u class="${x.n >= x.lo ? 'full' : ''}" style="width:${Math.min(100, (x.n / x.hi) * 100).toFixed(0)}%"></u><s style="left:${((x.lo / x.hi) * 100).toFixed(0)}%"></s></i><b>${x.n}<small> of ${x.lo}–${x.hi}</small></b></div>`).join('')}
-  <p class="dim fs13" style="margin-top:10px">A muscle that helps counts half. The mark is where most of the benefit starts for your level and goal.</p></details>`;
+  ${rows.map((x) => `<${x.n < x.lo ? `button onclick="planFor('${x.g}')" aria-label="Add an exercise for ${x.label.toLowerCase()}, ${x.n} of ${x.lo} sets"` : 'div'} class="sets-row"><span>${x.label}</span><i class="sets-bar"><u class="${x.n >= x.lo ? 'full' : ''}" style="width:${Math.min(100, (x.n / x.hi) * 100).toFixed(0)}%"></u><s style="left:${((x.lo / x.hi) * 100).toFixed(0)}%"></s></i><b>${x.n}<small> of ${x.lo}–${x.hi}</small></b></${x.n < x.lo ? 'button' : 'div'}>`).join('')}
+  <p class="dim fs13" style="margin-top:10px">A muscle that helps counts half. The mark is where most of the benefit starts for your level and goal. Tap a muscle that is short of it to add something.</p></details>`;
 }
 
-const RANGES = ['3–5', '5–8', '6–10', '8–12', '10–15', '15–20'], HOLDS = ['20s', '30s', '45s', '60s'];
+const RANGES = ['5', '3–5', '5–8', '6–10', '8–12', '10–15', '15–20'], HOLDS = ['20s', '30s', '45s', '60s'];
 const same = (a, b) => String(a).replace(/-/g, '–') === String(b).replace(/-/g, '–');
-function dayHTML(p, d, i) {
-  const open = _menu === `${i}`;
-  let html = '';
-  d.exercises.forEach((e, k) => {
-    const next = d.exercises[k + 1], prev = d.exercises[k - 1], first = e.pair && next?.pair === e.pair, second = e.pair && prev?.pair === e.pair, key = `${i}-${k}`, name = EXERCISES[e.id]?.name || 'An exercise', timed = EXERCISES[e.id]?.timed || /s$/.test(e.reps), opts = timed ? HOLDS : RANGES;
-    html += `${first ? '<div class="ex-pair pl-pair"><span class="ex-pair-tag">Superset: one set of each, then rest</span>' : ''}
-    <div class="pl-ex"><button class="pl-ex-open" onclick="openExDetail('${e.id}')">${exThumbHTML({ ...(EXERCISES[e.id] || {}), id: e.id })}<span class="ex-row-main"><span class="ex-row-name">${name}</span><span class="ex-row-sub">${exFacts(e.id)}</span></span></button>
-      <button class="sx-more" aria-label="More for ${name}" aria-expanded="${_menu === key}" onclick="planMenu('${key}')">${icon('ellipsis')}</button>
-      <div class="pl-nums"><span class="pl-num"><span>Sets</span>${stepper(e.sets, 1, 10, `planEx(${i},${k},'sets',V)`, `sets of ${name}`)}</span><label class="pl-num"><span>${timed ? 'Hold' : 'Reps'}</span><select onchange="planEx(${i},${k},'reps',this.value)" aria-label="Reps of ${name}">${(opts.some((r) => same(r, e.reps)) ? opts : [e.reps, ...opts]).map((r) => `<option${same(r, e.reps) ? ' selected' : ''}>${attr(r)}</option>`).join('')}</select></label></div>
-      ${_menu === key ? `<div class="sx-menu">${k ? `<button onclick="planMove(${i},${k},-1)">Move up</button>` : ''}${next ? `<button onclick="planMove(${i},${k},1)">Move down</button>` : ''}
-        ${e.pair ? `<button onclick="planPair(${i},${k})">${icon('link-2')} Undo the superset</button>` : next && !next.pair ? `<button onclick="planPair(${i},${k})">${icon('link-2')} Superset with the next one</button>` : ''}
-        <button onclick="planPick(${i},${k})">${icon('repeat-2')} Swap it</button><button class="is-danger" onclick="planDrop(${i},${k})">${icon('trash-2')} Remove</button></div>` : ''}</div>${second ? '</div>' : ''}`;
-  });
-  return `<section class="card pl-day" id="pl-day-${i}"><div class="pl-day-head">${d.key ? `<h2>${d.key}<span>${d.label}</span></h2></div>` : `<input class="input" value="${attr(d.label)}" maxlength="40" aria-label="Name of day ${i + 1}" oninput="planDay('name', ${i}, this.value)">
-    <button class="sx-more" aria-label="More for ${attr(d.label)}" aria-expanded="${open}" onclick="planMenu('${i}')">${icon('ellipsis')}</button></div>`}
-    ${open ? `<div class="sx-menu">${i ? `<button onclick="planDay('up', ${i})">Move up</button>` : ''}${i < p.days.length - 1 ? `<button onclick="planDay('down', ${i})">Move down</button>` : ''}${p.days.length < 7 ? `<button onclick="planDay('copy', ${i})">Copy this day</button>` : ''}${p.days.length > 1 ? `<button class="is-danger" onclick="planDay('drop', ${i})">${icon('trash-2')} Remove this day</button>` : ''}</div>` : ''}
-    ${d.exercises.length ? `<div class="ex-row-sub">${plural(d.exercises.length, 'exercise')}, ${d.exercises.reduce((a, e) => a + e.sets, 0)} sets, about ${estMinutes(d.exercises)} min</div>` : ''}
-    ${html}<button class="btn btn-secondary w100 pl-add" onclick="planPick(${i})">${icon('plus')} Add exercises</button></section>`;
+const timedRow = (e) => isTimedMove(e.id, EXERCISES[e.id]) || /s$/.test(e.reps);
+// What someone typed as reps or seconds: one number or a range, or null.
+function readReps(v, timed) {
+  const m = /^\s*(\d{1,3})\s*(?:s|sec)?\s*(?:(?:[-–]|to)\s*(\d{1,3})\s*(?:s|sec)?)?\s*$/i.exec(String(v)), hi = timed ? 600 : 100; if (!m) return null;
+  const l = [m[1], m[2]].filter(Boolean).map(Number).sort((a, b) => a - b); if (l[0] < 1 || l.at(-1) > hi) return null;
+  return [...new Set(l)].join('–') + (timed ? 's' : '');
 }
+const exName = (e) => EXERCISES[e.id]?.name || 'An exercise';
+const pairNote = (l, k) => { const e = l[k]; return !e.pair ? '' : l[k + 1]?.pair === e.pair ? 'first' : l[k - 1]?.pair === e.pair ? 'second' : ''; };
+function dayHTML(p, d, i, wd) {
+  const open = _open === i, n = d.exercises.length, when = d.key ? d.key.slice(0, 3) : WEEKDAYS[wd].slice(0, 3), l = d.exercises;
+  const head = `<button class="log-row pl-day-open" aria-expanded="${open}" onclick="planOpen(${i})"><span class="pl-wd">${when}</span><span class="ex-row-main"><span class="ex-row-name">${attr(d.label)}</span><span class="ex-row-sub">${n ? `${plural(n, 'exercise')}, ${l.reduce((a, e) => a + e.sets, 0)} sets, about ${estMinutes(l)} min` : 'Nothing yet'}</span></span>${icon('chevron-right')}</button>`;
+  if (!open) return `<div class="pl-day" id="pl-day-${i}">${head}</div>`;
+  return `<div class="pl-day is-open" id="pl-day-${i}">${head}
+    ${d.key ? '' : `<div class="pl-day-head"><input class="input" value="${attr(d.label)}" maxlength="40" aria-label="Name of ${WEEKDAYS[wd]}" oninput="planDay('name', ${i}, this.value)"><button class="sx-more" aria-label="More for ${attr(d.label)}" aria-expanded="${_more}" onclick="planMore()">${icon('ellipsis')}</button></div>
+    ${_more ? `<div class="sx-menu">${i ? `<button onclick="planDay('up', ${i})">Do it earlier in the week</button>` : ''}${i < p.days.length - 1 ? `<button onclick="planDay('down', ${i})">Do it later in the week</button>` : ''}${p.days.length < 7 ? `<button onclick="planDay('copy', ${i})">Copy this day</button>` : ''}${p.days.length > 1 ? `<button class="is-danger" onclick="planDay('drop', ${i})">${icon('trash-2')} Remove this day</button>` : ''}</div>` : ''}`}
+    <div class="pl-exs">${l.map((e, k) => { const pn = pairNote(l, k); return `${pn === 'first' ? '<p class="pl-pair-say">Superset: one set of each, then rest</p>' : ''}<div class="pl-ex${pn ? ` is-pair is-${pn}` : ''}" data-k="${k}"><button class="pl-ex-open" onclick="planExOpen(${i},${k})" aria-haspopup="dialog">${exThumbHTML({ ...(EXERCISES[e.id] || {}), id: e.id })}<span class="ex-row-main"><span class="ex-row-name">${exName(e)}</span><span class="ex-row-sub">${exFacts(e.id)}</span></span><span class="ex-row-n">${e.sets} × ${attr(e.reps)}</span></button>${n > 1 ? `<span class="pl-grab" data-day="${i}" aria-hidden="true"><i></i></span>` : ''}</div>`; }).join('')}</div>
+    <div class="pl-acts"><button class="btn btn-secondary pl-add" onclick="planPick(${i})">${icon('plus')} Add exercises</button><button class="btn btn-secondary" onclick="planFill(${i})">Copy in</button></div></div>`;
+}
+window.planOpen = (i) => { _open = _open === i ? null : i; _more = false; const el = () => document.querySelector(`#pl-day-${i} .pl-day-open`), y = el().getBoundingClientRect().top; rerender(); window.scrollBy(0, el().getBoundingClientRect().top - y); el().focus({ preventScroll: true }); };
+window.planMore = () => { _more = !_more; const y = window.scrollY; rerender(); window.scrollTo(0, y); document.querySelector('#page-myplans .pl-day-head .sx-more')?.focus({ preventScroll: true }); };
+
+// ── ONE EXERCISE OF A DAY ───────────────────────────────────────────────────
+let _ex = null;   // [day, place]
+function exBody() {
+  const p = planOf(_edit), [i, k] = _ex, l = p.days[i].exercises, e = l[k], timed = timedRow(e), opts = timed ? HOLDS : RANGES, own = !opts.some((r) => same(r, e.reps)), next = l[k + 1], on = p.id === 'main' ? null : onOf(p);
+  const b = (label, call, ic = '', cls = '') => `<button class="${cls}" onclick="${call}">${ic ? `${icon(ic)} ` : ''}${label}</button>`;
+  return `<div class="pl-row"><span>Sets</span>${stepper(e.sets, 1, 10, `planEx(${i},${k},'sets',V)`, `sets of ${exName(e)}`)}</div>
+  <h3 class="brief-h">${timed ? 'Hold for' : 'Reps'}</h3><div class="snd-chips" role="group" aria-label="${timed ? 'Seconds' : 'Reps'}">${opts.map((r) => `<button class="seg-btn${same(r, e.reps) ? ' active' : ''}" aria-pressed="${same(r, e.reps)}" onclick="planEx(${i},${k},'reps','${r}')">${timed ? `${parseInt(r)} sec` : r}</button>`).join('')}</div>
+  <label class="pl-own"><span>${timed ? 'Other, in seconds' : 'Other, like 4 or 12–20'}</span><input class="input" maxlength="9" value="${own ? attr(e.reps.replace(/s$/, '')) : ''}" aria-label="${timed ? 'Seconds of your own' : 'Reps of your own'}" onchange="planOwn(this)"></label>
+  <div class="sx-menu pl-ex-acts">${b('How to do it', `openExDetail('${e.id}')`, 'circle-play')}${b('Swap it', `planPick(${i},${k})`, 'repeat-2')}
+  ${e.pair ? b('Undo the superset', `planPair(${i},${k})`, 'link-2') : next && !next.pair ? b(`Superset with ${exName(next)}`, `planPair(${i},${k})`, 'link-2') : ''}
+  ${k ? b('Move up', `planMove(${i},${k},-1)`) : ''}${next ? b('Move down', `planMove(${i},${k},1)`) : ''}</div>
+  ${p.days.length > 1 ? `<h3 class="brief-h">Move to another day</h3><div class="snd-chips">${p.days.map((d, j) => (j === i ? '' : `<button class="seg-btn" ${d.exercises.some((x) => x.id === e.id) || d.exercises.length >= 20 ? 'disabled' : ''} onclick="planTo(${j})">${(d.key || WEEKDAYS[on[j]]).slice(0, 3)}, ${attr(d.label)}</button>`)).join('')}</div>` : ''}
+  <button class="btn btn-danger btn-lg w100 pl-drop" onclick="planDrop(${i},${k})">Remove</button>`;
+}
+window.planExOpen = (i, k) => {
+  const e = planOf(_edit)?.days[i]?.exercises[k]; if (!e) return; _ex = [i, k];
+  sheet({ id: 'plan-ex', title: exName(e), body: exBody(), foot: '<button class="btn btn-fire btn-lg w100" onclick="closeSheet(\'plan-ex\')">Done</button>', onClose: () => { _ex = null; } });
+};
+// The sheet follows the exercise it is about, wherever that has moved to.
+function exDraw() {
+  const s = document.getElementById('plan-ex'), el = s?.querySelector('.modal-body'); if (!el || !_ex) return;
+  const at = document.activeElement?.getAttribute?.('aria-label') || document.activeElement?.textContent; el.innerHTML = exBody();
+  ([...el.querySelectorAll('button, input')].find((x) => !x.disabled && at && (x.getAttribute('aria-label') || x.textContent) === at) || s.querySelector('.sheet-foot .btn')).focus({ preventScroll: true });
+}
+window.planOwn = (el) => {
+  const e = _ex && planOf(_edit)?.days[_ex[0]]?.exercises[_ex[1]]; if (!e || !el.value.trim()) return;
+  const v = readReps(el.value, timedRow(e)); if (!v) { el.value = ''; return toast(timedRow(e) ? 'A number of seconds, up to 600' : 'A number or a range, like 5 or 8–12', { type: 'danger' }); }
+  window.planEx(_ex[0], _ex[1], 'reps', v);
+};
+window.planTo = (j) => {
+  if (!_ex) return; const [i, k] = _ex;
+  const ok = change((p) => { const [e] = p.days[i].exercises.splice(k, 1); delete e.pair; settle(p.days[i].exercises); p.days[j].exercises.push(e); }, { undo: 'Moved' });
+  if (ok) window.closeSheet('plan-ex');
+};
 
 // Change the plan being edited, store it, draw it again where it was.
 function change(fn, { draw = true, undo = '' } = {}) {
-  const p = planOf(_edit); if (!p) return;
-  const before = copy(p), next = copy(p); if (fn(next) === false) return;
+  const p = planOf(_edit); if (!p) return false;
+  const before = copy(p), next = tagged(p), run = state.goalProgram; if (next.id !== 'main') next.on = onOf(p); if (fn(next) === false) return false;
   const wk = p.id === 'main' && undo ? copy(state.program.phaseWorkouts) : null;
-  if (!put(next)) return toast('Not saved: storage is full', { type: 'danger' });
-  if (!draw) return;
-  const at = document.activeElement?.getAttribute?.('aria-label'), y = window.scrollY;
-  _menu = null; rerender(); window.scrollTo(0, y);
-  if (at) [...document.querySelectorAll('#page-myplans [aria-label]')].find((x) => x.getAttribute('aria-label') === at)?.focus({ preventScroll: true });
-  if (undo) toast(undo, { action: { label: 'Undo', fn: () => { if (wk) { state.program.phaseWorkouts = wk; save(); } else put(before); _edit = before.id; rerender(); } } });
+  if (!put(next)) { toast('Not saved: storage is full', { type: 'danger' }); return false; }
+  if (!draw) return true;
+  const at = document.activeElement?.getAttribute?.('aria-label'), y = window.scrollY, inSheet = !!document.getElementById('plan-ex');
+  _more = false; rerender(); window.scrollTo(0, y); if (inSheet) exDraw();
+  else if (at) [...document.querySelectorAll('#page-myplans [aria-label]')].find((x) => x.getAttribute('aria-label') === at)?.focus({ preventScroll: true });
+  if (undo) toast(undo, { action: { label: 'Undo', fn: () => { if (wk) state.program.phaseWorkouts = wk; else savePlan(before); if (run && run.id === before.id) state.goalProgram = run; save(); _edit = before.id; rerender(); } } });
+  return true;
 }
-window.planMenu = (k) => { _menu = _menu === k ? null : k; const y = window.scrollY; rerender(); window.scrollTo(0, y); document.querySelector('#page-myplans [aria-expanded="true"]')?.focus({ preventScroll: true }); };
 window.planSet = (k, v) => {
   if (k === 'name') return change((p) => { p.name = v || 'My plan'; }, { draw: false });
   if (['weeks', 'easyEvery', 'progress', 'rest'].includes(k)) change((p) => { p[k] = v; });
@@ -199,35 +297,105 @@ window.planDay = (what, i, v) => {
   if (what === 'name') return change((p) => { if (p.days[i]) p.days[i].label = v; }, { draw: false });
   change((p) => {
     const d = p.days;
-    if (what === 'add') d.push({ label: `Day ${d.length + 1}`, exercises: [] });
+    // A new day goes on the free weekday furthest from the others, in its place.
+    const add = (x) => { const w = freeDay(p.on), k = p.on.filter((y) => y < w).length; d.splice(k, 0, x); p.on = [...p.on, w].sort((a, b) => a - b); _open = k; };
+    if (what === 'add') { if (d.length >= 7) return false; add({ label: `Day ${d.length + 1}`, exercises: [] }); }
     else if (!d[i]) return false;
-    else if (what === 'copy') d.splice(i + 1, 0, { ...copy(d[i]), label: `${d[i].label} 2`.slice(0, 40) });
-    else if (what === 'drop') d.splice(i, 1);
-    else { const j = i + (what === 'up' ? -1 : 1); if (!d[j]) return false; [d[i], d[j]] = [d[j], d[i]]; }
+    else if (what === 'copy') { if (d.length >= 7) return false; add({ label: `${d[i].label} 2`.slice(0, 40), exercises: copy(d[i].exercises) }); }
+    else if (what === 'drop') { d.splice(i, 1); p.on = p.on.filter((_, x) => x !== i); _open = null; }
+    else { const j = i + (what === 'up' ? -1 : 1); if (!d[j]) return false; [d[i], d[j]] = [d[j], d[i]]; _open = j; }
   }, { undo: what === 'drop' ? 'Day removed' : '' });
 };
 window.planEx = (i, k, what, v) => change((p) => { const e = p.days[i]?.exercises[k]; if (!e) return false; e[what] = v; });
-window.planDrop = (i, k) => change((p) => { if (!p.days[i]?.exercises[k]) return false; p.days[i].exercises.splice(k, 1); }, { undo: 'Exercise removed' });
+window.planDrop = (i, k) => change((p) => { if (!p.days[i]?.exercises[k]) return false; window.closeSheet('plan-ex'); p.days[i].exercises.splice(k, 1); settle(p.days[i].exercises); }, { undo: 'Exercise removed' });
 // Pairs only make sense side by side; one moved apart is a pair no more.
 const settle = (l) => { l.forEach((e, k) => { if (e.pair && l[k - 1]?.pair !== e.pair && l[k + 1]?.pair !== e.pair) delete e.pair; }); };
-window.planMove = (i, k, by) => change((p) => { const l = p.days[i]?.exercises; if (!l?.[k] || !l[k + by]) return false; [l[k], l[k + by]] = [l[k + by], l[k]]; settle(l); });
+window.planMove = (i, k, by) => change((p) => { const l = p.days[i]?.exercises; if (!l?.[k] || !l[k + by]) return false; [l[k], l[k + by]] = [l[k + by], l[k]]; settle(l); if (_ex) _ex = [i, k + by]; });
 window.planPair = (i, k) => change((p) => { const l = p.days[i]?.exercises, e = l?.[k]; if (!e) return false; if (e.pair) { const n = e.pair; l.forEach((x) => { if (x.pair === n) delete x.pair; }); } else if (l[k + 1] && !l[k + 1].pair) e.pair = l[k + 1].pair = Math.max(0, ...l.map((x) => x.pair || 0)) + 1; else return false; });
 
 // ── PICKING EXERCISES ───────────────────────────────────────────────────────
-window.planPick = (i, k = null) => {
+window.planPick = (i, k = null, kind = 'all') => {
   const p = planOf(_edit), old = k == null ? null : p?.days[i]?.exercises[k]; if (!p?.days[i]) return;
-  _menu = null;
+  window.closeSheet('plan-ex');
   const day = () => planOf(_edit)?.days[i]?.exercises || [], g = old && EXERCISES[old.id]?.groups?.[0], used = new Set(day().map((e) => e.id));
-  openPicker({ title: old ? `Instead of ${EXERCISES[old.id]?.name || 'this'}` : `Add to ${p.days[i].key || p.days[i].label}`, one: !!old, owned: getOwnedItems(), kind: old ? (isStretch({ id: old.id, ...EXERCISES[old.id] }) ? 'stretch' : g || 'all') : 'all', skip: old ? used : null,
+  openPicker({ title: old ? `Instead of ${EXERCISES[old.id]?.name || 'this'}` : `Add to ${p.days[i].key || p.days[i].label}`, one: !!old, owned: getOwnedItems(), kind: old ? (isStretch({ id: old.id, ...EXERCISES[old.id] }) ? 'stretch' : g || 'all') : kind, skip: old ? used : null,
     on: () => new Set(day().map((e) => e.id)), done: () => (day().length ? `Done, ${plural(day().length, 'exercise')}` : 'Done'),
     pick: (id) => {
-      const next = copy(planOf(_edit)), l = next.days[i].exercises, at = l.findIndex((e) => e.id === id), ex = EXERCISES[id], timed = isTimedMove(id, ex);
+      const next = tagged(planOf(_edit)), l = next.days[i].exercises, at = l.findIndex((e) => e.id === id), ex = EXERCISES[id], timed = isTimedMove(id, ex);
       if (old) { l[k] = { ...l[k], id, reps: timed ? '30s' : /s$/.test(l[k].reps) ? '8–12' : l[k].reps }; put(next); cue('select'); return closePicker(); }
       if (at >= 0) { l.splice(at, 1); settle(l); } else if (l.length >= 20) return toast('Twenty exercises is as many as a day can hold.'); else l.push({ id, sets: 3, reps: timed ? '30s' : ex.type === 'isolation' ? '10–15' : '8–12' });
-      put(next);
+      if (next.id !== 'main') next.on = onOf(planOf(_edit)); put(next);
     },
     onClose: () => { const y = window.scrollY; rerender(); window.scrollTo(0, y); } });
 };
+
+// For a muscle that gets too little: on the day that already trains it least,
+// of the days with the fewest sets.
+window.planFor = (g) => {
+  const p = planOf(_edit); if (!p || !MUSCLE_GROUPS.some((m) => m.id === g)) return;
+  const hits = (d) => d.exercises.filter((e) => EXERCISES[e.id]?.groups?.includes(g)).length, sets = (d) => d.exercises.reduce((a, e) => a + e.sets, 0);
+  const i = p.days.map((d, k) => k).sort((a, b) => hits(p.days[a]) - hits(p.days[b]) || sets(p.days[a]) - sets(p.days[b]))[0]; _open = i; window.planPick(i, null, g);
+};
+
+// ── ITS WEEKDAYS ────────────────────────────────────────────────────────────
+let _days = null;
+const daysBody = (n) => `${dayChipsHTML(_days.map((d) => WEEKDAYS[d]), 'planDayFlip')}<p class="keep-note" aria-live="polite">${_days.length === n ? 'Its workouts come in order, one on each of these days.' : `Pick ${plural(n, 'day')}, one for each workout. You have ${_days.length}.`}</p>`;
+window.planDays = () => { const p = planOf(_edit); if (!p || p.id === 'main') return; _days = [...onOf(p)]; sheet({ id: 'plan-days', title: 'Which days', body: daysBody(p.days.length), foot: '<button class="btn btn-fire btn-lg w100" onclick="planDaysSave()">Save</button>' }); };
+window.planDayFlip = (name) => {
+  const d = WEEKDAYS.indexOf(name), n = planOf(_edit)?.days.length, el = document.querySelector('#plan-days .modal-body'); if (d < 0 || !n || !el) return;
+  _days = _days.includes(d) ? _days.filter((x) => x !== d) : [..._days, d]; cue('select'); el.innerHTML = daysBody(n); el.querySelector(`[aria-label="${name}"]`).focus({ preventScroll: true }); document.querySelector('#plan-days .btn-fire').disabled = _days.length !== n;
+};
+window.planDaysSave = () => { const n = planOf(_edit)?.days.length; if (_days?.length !== n) return; window.closeSheet('plan-days'); change((p) => { p.on = [..._days].sort((a, b) => a - b); }, { undo: 'Days changed' }); };
+
+// ── A DAY FROM SOMETHING ELSE ───────────────────────────────────────────────
+const KIND_LIST = ['Full body', 'Upper body', 'Lower body', 'Push', 'Pull', 'Legs'];
+let _from = [];
+window.planFill = (i) => {
+  const p = planOf(_edit), d = p?.days[i]; if (!d) return;
+  const seen = new Set(), past = [];
+  for (const s of state.sessions || []) {
+    const l = (s?.exercises || []).filter((e) => has(e?.exId) && e.sets?.some((x) => x.completed && !x.warmup)), key = l.map((e) => e.exId).sort().join(); if (!l.length || s.game || seen.has(key)) continue; seen.add(key);
+    past.push({ name: s.workoutLabel || 'Workout', sub: new Date(s.date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }), list: l.map((e) => ({ id: e.exId, sets: Math.min(10, e.sets.filter((x) => x.completed && !x.warmup && !x.drop).length) || 3, reps: cleanText(e.targetReps, 20) || (isTimedMove(e.exId) ? '30s' : '8–12') })) }); if (past.length === 6) break;
+  }
+  const other = p.days.filter((x, j) => j !== i && x.exercises.length).map((x) => ({ name: attr(x.label), sub: 'In this plan', list: x.exercises })), saved = (state.savedWorkouts || []).slice(0, 10).map((w) => ({ name: attr(w.name), sub: 'Saved', list: w.exercises }));
+  _from = [...other, ...saved, ...past];
+  const rows = (l, at, title) => (l.length ? `<h3 class="brief-h">${title}</h3>${l.map((x, k) => `<button class="pl-from" onclick="planFillGo(${i}, ${at + k})"><span><b>${attr(cleanText(x.name, 60))}</b><small>${x.sub}, ${plural(x.list.length, 'exercise')}</small></span>${icon('plus')}</button>`).join('')}` : '');
+  sheet({ id: 'plan-fill', title: `Copy into ${attr(d.key || d.label)}`, body: `<h3 class="brief-h">Picked for you</h3><div class="snd-chips" role="group" aria-label="Picked for you">${KIND_LIST.map((x) => `<button class="seg-btn" onclick="planFillGo(${i}, '${x}')">${x}</button>`).join('')}</div>${rows(other, 0, 'Another day')}${rows(saved, other.length, 'Saved workouts')}${rows(past, other.length + saved.length, 'Workouts you did')}` });
+};
+window.planFillGo = (i, x) => {
+  const list = typeof x === 'number' ? _from[x]?.list : KIND_LIST.includes(x) ? filled([x])[0] : null; if (!list) return;
+  let n = 0; const ok = change((p) => {
+    const l = p.days[i]?.exercises; if (!l) return false; const top = Math.max(0, ...l.map((e) => e.pair || 0));
+    for (const e of strip(list)) if (l.length < 20 && !l.some((y) => y.id === e.id)) { l.push({ ...e, ...(e.pair ? { pair: e.pair + top } : {}) }); n++; }
+    settle(l); return n > 0;
+  }, { undo: 'Copied in' });
+  window.closeSheet('plan-fill'); if (!ok && !n) toast('Those are all in this day already.');
+};
+
+// ── MOVING ONE WITH A FINGER ────────────────────────────────────────────────
+// By the handle. A superset moves as one. Move up and Move down in the sheet of
+// an exercise do the same without dragging.
+document.addEventListener('pointerdown', (ev) => {
+  const grab = ev.target.closest?.('.pl-grab'); if (!grab || ev.button > 0) return; ev.preventDefault();
+  const i = Number(grab.dataset.day), box = grab.closest('.pl-exs'), all = [...box.querySelectorAll('.pl-ex')], l = planOf(_edit)?.days[i]?.exercises; if (!l) return;
+  const units = []; l.forEach((e, k) => { if (e.pair && l[k - 1]?.pair === e.pair) units.at(-1).push(k); else units.push([k]); });
+  const k0 = Number(grab.parentElement.dataset.k), u = units.findIndex((x) => x.includes(k0)), y0 = ev.clientY + window.scrollY;
+  const spot = units.map((x) => { const a = all[x[0]].getBoundingClientRect(), z = all[x.at(-1)].getBoundingClientRect(); return { top: a.top + window.scrollY, h: z.bottom - a.top, mid: (a.top + z.bottom) / 2 + window.scrollY }; }), els = units.map((x) => x.map((k) => all[k]));
+  let to = u, y = ev.clientY, raf = 0; box.classList.add('is-moving'); els[u].forEach((e) => e.classList.add('is-held')); cue('select');
+  const place = () => {
+    const dy = y + window.scrollY - y0, mid = spot[u].mid + dy, now = spot.filter((s, j) => j !== u && s.mid < mid).length;
+    if (now !== to) { to = now; cue('select'); }
+    els.forEach((x, j) => { const by = j === u ? dy : j > u && j <= to ? -spot[u].h : j < u && j >= to ? spot[u].h : 0; x.forEach((e) => { e.style.transform = by ? `translateY(${by}px)` : ''; }); });
+  };
+  const edge = () => { const by = y < 90 ? -8 : y > window.innerHeight - 150 ? 8 : 0; if (by) { window.scrollBy(0, by); place(); } raf = requestAnimationFrame(edge); }; raf = requestAnimationFrame(edge);
+  const move = (e) => { y = e.clientY; place(); };
+  const end = (e) => {
+    cancelAnimationFrame(raf); for (const n of ['pointermove', 'pointerup', 'pointercancel']) document.removeEventListener(n, n === 'pointermove' ? move : end);
+    box.classList.remove('is-moving'); els.flat().forEach((x) => { x.style.transform = ''; x.classList.remove('is-held'); });
+    if (e.type === 'pointerup' && to !== u) change((p) => { const list = p.days[i].exercises, order = units.map((x) => x.map((k) => list[k])), [m] = order.splice(u, 1); order.splice(to, 0, m); p.days[i].exercises = order.flat(); });
+  };
+  document.addEventListener('pointermove', move); document.addEventListener('pointerup', end); document.addEventListener('pointercancel', end);
+});
 
 // ── SENDING ─────────────────────────────────────────────────────────────────
 async function send(x) {

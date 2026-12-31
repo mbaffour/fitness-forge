@@ -6,9 +6,25 @@ export function programProgress(gp, prog) {
   for (let w = 1; w <= prog.weeks; w++)
     for (let i = 0; i < perWeek; i++) valid.add(sessionKey(w, i));
   const completed = new Set((Array.isArray(gp.done) ? gp.done : []).filter(k => valid.has(k)));
+  // A plan changed while it runs is measured by its new days from that week on;
+  // the weeks behind it are over, with what was done in them.
+  const from = Number.isInteger(gp.at) ? Math.min(prog.weeks, Math.max(1, gp.at)) : 1;
+  if (from > 1) {
+    const past = new Set((Array.isArray(gp.done) ? gp.done : []).filter((k) => { const m = /^w(\d+)d\d+$/.exec(k); return m && m[1] >= 1 && +m[1] < from; }));
+    const now = [...completed].filter((k) => +/^w(\d+)/.exec(k)[1] >= from).length, all = past.size + perWeek * (prog.weeks - from + 1);
+    let w = from; while (w < prog.weeks && prog.sessions.every((_, i) => completed.has(sessionKey(w, i)))) w++;
+    return { done: past.size + now, total: all, perWeek, week: w, pct: Math.round((past.size + now) / all * 100) };
+  }
   let week = 1;
   while (week < prog.weeks && prog.sessions.every((_, i) => completed.has(sessionKey(week, i)))) week++;
   return { done: completed.size, total, perWeek, week, pct: total ? Math.round(completed.size / total * 100) : 0 };
+}
+// The run after its days were moved, added or taken out. `from[i]` is the place
+// session i had before, null when it is new.
+export function movedRun(gp, prog, from) {
+  const { week } = programProgress(gp, prog), pre = `w${week}d`, done = Array.isArray(gp.done) ? gp.done : [];
+  const kept = from.flatMap((was, i) => (was != null && done.includes(pre + was) ? [pre + i] : []));
+  return { ...gp, at: week, done: [...done.filter((k) => !String(k).startsWith(pre)), ...kept] };
 }
 export function requiredItems(prog, exercises) {
   return [...new Set([...(prog.requires || []),

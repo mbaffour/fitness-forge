@@ -458,7 +458,9 @@ function _cleanPlan(p) {
     exercises: _pairsOf((Array.isArray(d.exercises) ? d.exercises : []).filter((e) => isValidId(e?.id)).slice(0, 20).map((e) => ({
       id: e.id, sets: whole(e.sets, 1, 10, 3), reps: cleanText(e.reps, 20) || '8–12', ...(Number.isInteger(e.pair) && e.pair > 0 ? { pair: e.pair } : {}) }))) }));
   if (!days.length) return null;
-  return { id: /^my_\d{1,20}$/.test(p.id) ? p.id : `my_${_uid()}`, name: cleanText(p.name, 60) || 'My plan', weeks: whole(p.weeks, 1, 52, 8), easyEvery: whole(p.easyEvery, 0, 12, 0),
+  // Its weekdays, Monday 0: one for each day, in order.
+  const on = Array.isArray(p.on) && p.on.length === days.length && new Set(p.on).size === days.length && p.on.every((d) => Number.isInteger(d) && d >= 0 && d < 7) ? [...p.on].sort((a, b) => a - b) : null;
+  return { ...(on ? { on } : {}), id: /^my_\d{1,20}$/.test(p.id) ? p.id : `my_${_uid()}`, name: cleanText(p.name, 60) || 'My plan', weeks: whole(p.weeks, 1, 52, 8), easyEvery: whole(p.easyEvery, 0, 12, 0),
            progress: p.progress === 'linear' ? 'linear' : 'double', rest: whole(p.rest, 30, 300, 90), days };
 }
 // Add or replace one. Returns the plan as stored, or null when there is no room.

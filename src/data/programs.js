@@ -606,7 +606,7 @@ export const PROGRAMS = [
 // run through the same page, logger and progress.
 let OWN = [];
 const asProgram = (p) => ({ id: p.id, own: true, name: p.name, cat: 'own', icon: '📋', weeks: p.weeks, days: p.days.length, requires: [], blurb: '', goal: '',
-  sessions: p.days.map((d) => ({ label: d.label, exercises: d.exercises.map((e) => ({ ...e })) })).filter((d) => d.exercises.length), overload: p.progress, deloadEvery: p.easyEvery || 0, restSeconds: p.rest,
+  sessions: p.days.map((d) => ({ label: d.label, exercises: d.exercises.map((e) => ({ ...e })) })).filter((d) => d.exercises.length), overload: p.progress, on: Array.isArray(p.on) ? p.on.filter((_, i) => p.days[i]?.exercises.length) : null, deloadEvery: p.easyEvery || 0, restSeconds: p.rest,
   schedule: '', progression: p.progress === 'linear' ? 'Add weight each time you hit your reps.' : 'Add reps until you reach the top of the range, then add weight.', milestones: [] });
 export const setOwnPlans = (plans) => { OWN = (plans || []).map(asProgram).filter((p) => p.sessions.length); };
 export const getProgram = (id) => OWN.find(p => p.id === id) || PROGRAMS.find(p => p.id === id) || null;

@@ -66,7 +66,7 @@ function sessionToday(prog, i, week) {
 }
 // ── ITS DAYS, AND HOW IT GOES ──
 const startOf = (gp) => Number(gp?.startedAt) || Date.parse(gp?.startedAt) || 0;
-export const daysOf = (gp, prog) => runDays(gp.on, prog.sessions.length, (state.program?.splitDays || []).filter((d) => d?.type === 'strength').map((d) => WEEK.indexOf(d.day)), startOf(gp));
+export const daysOf = (gp, prog) => runDays(gp.on?.length === prog.sessions.length ? gp.on : prog.on, prog.sessions.length, (state.program?.splitDays || []).filter((d) => d?.type === 'strength').map((d) => WEEK.indexOf(d.day)), startOf(gp));
 const runSessions = (gp) => (state.sessions || []).filter((s) => String(s?.workoutId || '').startsWith(`program-${gp.id}-`) && Date.parse(s.date) >= startOf(gp));
 const dayWords = (gp, prog) => { const l = daysOf(gp, prog); return state.when?.loose ? `${l.length} a week, on any days` : l.length === 7 ? 'Every day' : l.map((d) => WEEK[d].slice(0, 3)).join(', '); };
 const dateOf = (t) => new Date(t).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
