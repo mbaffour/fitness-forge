@@ -23,6 +23,24 @@ export const setRestRule = (fn) => { _chosen = fn; };
 const restOf = (e) => _chosen(e?.id) || plannedRest(e) || 75;
 const exOf = (id) => (EXERCISES[id] ? { id, ...EXERCISES[id] } : null);
 
+// Exercises done in turn, a set of each and then the rest: two are a superset,
+// three or more a circuit. They stand side by side and share a number (`pair`).
+/** The list in blocks: [[e], [e, e, e], …]. */
+export function blocksOf(list, key = 'pair') {
+  const out = [];
+  for (const e of list || []) { const g = out.at(-1); if (g && e?.[key] && g[0]?.[key] === e[key]) g.push(e); else out.push([e]); }
+  return out;
+}
+/** One left alone is in no group, and each group gets a number of its own. Changes the list it is given. */
+export function settlePairs(list) {
+  let n = 0;
+  for (const g of blocksOf(list)) { if (g.length > 1) { n++; for (const e of g) e.pair = n; } else if (g[0] && 'pair' in g[0]) delete g[0].pair; }
+  return list;
+}
+/** Which were done in turn in a saved workout: a number, or nothing, for each. */
+export const pairsIn = (exercises) => { let n = 0; return blocksOf(exercises, 'groupId').flatMap((g) => { const k = g.length > 1 ? ++n : 0; return g.map(() => (k ? { pair: k } : {})); }); };
+export const turnWord = (n) => (n > 2 ? 'Circuit' : 'Superset');
+
 // Minutes for a list: work, the prescribed rest and five minutes to set up, to
 // the nearest five. A pair shares its rests, which is what makes it quicker.
 // A plan from before cardio was in minutes, or a swap from a lift, has reps on it.
@@ -32,11 +50,11 @@ const seconds = (list) => {
   // Stretches need no setting up and hardly any rest, but most are done twice, once a side.
   if (list.length && list.every((e) => isStretch(exOf(e.id)))) return list.reduce((a, e) => a + setsOf(e) * 80, 0);
   let s = SETUP;
-  for (let i = 0; i < list.length; i++) {
-    const a = asCardio(list[i]), b = list[i + 1];
-    if (cardioOf(a.id)) { s += setsOf(a) * (secsOf(a.reps) + 60); continue; }   // the minutes themselves, and getting on and off
-    if (a.pair && b?.pair === a.pair) { s += Math.max(setsOf(a), setsOf(b)) * (WORK * 2 + Math.max(restOf(a), restOf(b)) * 0.8); i++; }
-    else s += setsOf(a) * (WORK + restOf(a));
+  for (const g of blocksOf(list.map(asCardio))) {
+    const lifts = g.filter((e) => !cardioOf(e.id));
+    for (const e of g) if (cardioOf(e.id)) s += setsOf(e) * (secsOf(e.reps) + 60);   // the minutes themselves, and getting on and off
+    if (lifts.length > 1) s += Math.max(...lifts.map(setsOf)) * (WORK * lifts.length + Math.max(...lifts.map(restOf)) * 0.8);
+    else for (const e of lifts) s += setsOf(e) * (WORK + restOf(e));
   }
   return s;
 };
@@ -169,7 +187,7 @@ export function fitToTime(input, minutes, { supersets = true, more = null } = {}
     if (drop) {
       cut.push(drop.id);
       list = list.filter((e) => e !== drop);
-      for (const e of list) if (e.pair && e.pair === drop.pair) delete e.pair;
+      settlePairs(list);
       continue;
     }
     if (rev().some((e) => less(e, 2))) continue;

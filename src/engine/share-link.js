@@ -11,6 +11,7 @@
 //   exercises: [{ id, sets, reps, pair? }]; custom: { id: exercise } for the
 //   ones the sender made
 // ═══════════════════════════════════════════
+import { settlePairs } from './session-fit.js';
 
 const LIMIT = 200_000;    // characters once unpacked; a big plan is about 5,000
 const isId = (k) => typeof k === 'string' && /^[A-Za-z0-9][A-Za-z0-9_]{0,63}$/.test(k) && !(k in {});
@@ -43,14 +44,12 @@ export async function encodeShare(x) {
 }
 
 function unpack(list) {
-  const pairs = {};
   const out = (Array.isArray(list) ? list : []).slice(0, 30).filter((e) => Array.isArray(e) && isId(e[0])).map(([id, sets, reps, pair, how]) => {
     const e = { id, sets: whole(sets, 1, 10, 3), reps: text(reps, 20) || '8–12', ...(HOW.includes(how) ? { how } : {}) };
-    if (Number.isInteger(pair) && pair > 0 && pair < 40) { e.pair = pair; pairs[pair] = (pairs[pair] || 0) + 1; }
+    if (Number.isInteger(pair) && pair > 0 && pair < 40) e.pair = pair;
     return e;
   });
-  for (const e of out) if (e.pair && pairs[e.pair] !== 2) delete e.pair;
-  return out;
+  return settlePairs(out);
 }
 
 // The code, or a whole link or message with one in it. null when it is not ours.
