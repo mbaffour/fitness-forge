@@ -15,6 +15,7 @@ import { photoLayer, pageHeader, toast, sheet, sure, icon } from './ui.js';
 import { backupNudgeHTML } from './vault.js';
 import { pastList } from '../engine/past.js';
 import { activityRowHTML } from './past.js';
+import { prescribedSession } from './program-tools.js';
 import { nextSession, runDoneHTML, runWeeks } from './programs.js';
 import { hurtTodayHTML, hurtWords } from './hurts.js';
 import { coachTodayHTML } from './coach.js';
@@ -185,6 +186,14 @@ function _upNow({ next, t, rest }) {
 }
 // What is still to do today, for the page of an exercise in it.
 window.todayIds = () => { if (!state.program) return []; const d = _day(); if (d.p5) return d.p5.list.map((e) => e.id); return d.open ? (_upNow(d).w?.exercises || []).map((e) => e.id) : []; };
+// The exercises of the week ahead, what is up next first: [ids, how many are the next session's].
+export function weekIds() {
+  if (!state.program) return [[], 0];
+  const up = window.todayIds(), nx = nextSession(), ids = (l) => (l || []).map((e) => e.id);
+  const all = nx ? nx.prog.sessions.map((_, k) => ids(prescribedSession(nx.prog, (nx.index + k) % nx.of, nx.week, state.profile || {})?.exercises))
+    : Object.values(state.program.phaseWorkouts?.[phaseKey(state.currentPhase)] || {}).filter((w) => w?.exercises?.length).map((w) => ids(fitToday(w.exercises, { plan: true }).list));
+  return [[...up, ...all.flat()], (up.length ? up : all[0] || []).length];
+}
 function _todayCardHTML(day) {
   const { program, currentWeek } = state;
   const now = new Date();

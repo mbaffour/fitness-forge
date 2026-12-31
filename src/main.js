@@ -2,6 +2,7 @@ import { renderOnboarding, renderBuilder } from './components/onboarding.js';
 import { startIconizer, startHolds, startSliders, icon, toast } from './components/ui.js';
 import {
   renderDashboard, renderWorkout, renderSchedule,
+  weekIds,
 } from './components/pages.js';
 import { renderHistory } from './components/history.js';
 import { renderProgress } from './components/progress.js';
@@ -13,7 +14,7 @@ import { renderNutrition, scheduleNutritionCharts } from './components/nutrition
 import { renderBodyStats, scheduleBodyCharts } from './components/body-stats.js';
 import { renderAchievements, initGamifyCelebrations } from './components/achievements.js';
 import { summary as gamifySummary, enabled as gamifyEnabled, leadStreak } from './engine/gamify.js';
-import { showExerciseModal, closeExModal, refreshSteps } from './components/modal.js';
+import { showExerciseModal, closeExModal, refreshSteps, keepDemos } from './components/modal.js';
 import { renderFasting, scheduleFastingTimer } from './components/fasting.js';
 import { renderSleep, scheduleSleepCharts } from './components/sleep.js';
 import './components/activity.js';
@@ -1050,6 +1051,11 @@ document.addEventListener('visibilitychange', () => {
 
 boot();
 if (document.readyState === 'complete') setTimeout(loadCues, 800); else addEventListener('load', () => setTimeout(loadCues, 800));
+// ── DEMOS FOR THE GYM ── once the app has settled, and whenever it is opened again.
+window.keepAhead = () => { if (state.onboarded && !document.hidden) try { keepDemos(...weekIds()); } catch (e) { console.warn('[forge] demos', e); } };
+setTimeout(window.keepAhead, 6000);
+addEventListener('online', () => setTimeout(window.keepAhead, 2000));
+document.addEventListener('visibilitychange', () => { if (!document.hidden) setTimeout(window.keepAhead, 3000); });
 guard();
 // Anything opened over the page gets its entry in the history as it opens.
 new MutationObserver(syncLayers).observe(document.body, { childList: true });

@@ -104,36 +104,83 @@ export const hasMotion = (id) => !!(demoFor(id) || EXERCISE_ANIM[id] || EXERCISE
 
 // `preload="none"` and no src yet: a view that is never opened costs nothing.
 // startDemos() fills the src in when its view is on screen.
-export function demoPlayerHTML(kind, src, name) {
+// `still`: the photo its row in the list already showed, so there is a picture at once.
+export function demoPlayerHTML(kind, src, name, still = '', m = '') {
   return `<div class="ex-clip is-${kind}">
+    ${m ? `<span class="ex-clip-mus" aria-hidden="true">${muscleFigure(m)}</span>` : ''}${still ? `<img class="ex-clip-still" src="${still}" alt="" onerror="this.remove()">` : ''}
     <video data-src="${src}" muted loop playsinline preload="none" disablepictureinpicture
       aria-label="${name}: ${kind === 'clip' ? 'video of the lift' : 'animation'}, no sound" onclick="exClipToggle(this)"></video>
     <div class="ex-clip-bar">
       <button type="button" class="ex-clip-btn ex-clip-slow" aria-pressed="false" aria-label="Half speed" onclick="exClipSlow(this)">½×</button>
       <button type="button" class="ex-clip-btn ex-clip-play" aria-label="Pause" onclick="exClipToggle(this)">${icon('pause')}</button>
     </div>
-    <p class="ex-clip-msg" role="status" hidden>This demo needs a connection the first time. After that it works offline.</p>
+    <p class="ex-clip-msg" role="status" hidden></p>
   </div>`;
 }
 const _clipLabel = (v) => {
   const b = v.closest('.ex-clip')?.querySelector('.ex-clip-play');
   if (b) { b.innerHTML = icon(v.paused ? 'ff-play' : 'pause'); b.setAttribute('aria-label', v.paused ? 'Play' : 'Pause'); }
 };
+// ── A WEAK CONNECTION ──
+// Nothing is ever just an empty box: the photo is there at once, the wait is
+// said, and a video that is slow or does not come gives way to the drawing,
+// which is an eighth of its size. What someone picked themselves stays.
+const SLOW = { say: 1200, next: 4000, long: 12000 };
+const _say = (box, t = '') => { const m = box?.querySelector('.ex-clip-msg'); if (m) { m.textContent = t; m.hidden = !t; } };
+const _note = (box, t = '') => { const m = box?.querySelector('.ex-media-note'); if (m) { m.textContent = t; m.hidden = !t; } };
+const _giveWay = (v, t) => {
+  const box = v.closest('.ex-media'), at = v.closest('.ex-media-view'), to = box?.querySelector('.ex-media-view[data-k="loop"]');
+  if (!to || to === at || box.dataset.chosen || at.hidden || to.querySelector('.is-failed')) return false;
+  _view(box, 'loop'); _note(box, t); return true;
+};
+function _watch(v) {
+  const box = v.closest('.ex-clip'), what = box.classList.contains('is-clip') ? 'video' : 'animation', on = () => v.isConnected && !v.classList.contains('is-ready') && !box.classList.contains('is-failed');
+  clearTimeout(v._t1); clearTimeout(v._t2); clearTimeout(v._t3);
+  v._t1 = setTimeout(() => on() && _say(box, `Loading the ${what}…`), SLOW.say);
+  v._t2 = setTimeout(() => on() && _giveWay(v, 'The video is slow to arrive, so this is the drawing.'), SLOW.next);
+  v._t3 = setTimeout(() => on() && _say(box, 'Slow connection. It plays as soon as it is here. The steps are below.'), SLOW.long);
+}
+const _again = (box) => { const v = box.querySelector('video'); box.classList.remove('is-failed'); _say(box); v.load(); _watch(v); return v; };
+addEventListener('online', () => document.querySelectorAll('.ex-clip.is-failed').forEach((box) => { const v = _again(box); if (v.offsetParent && !_stillMotion()) v.play().catch(() => _clipLabel(v)); }));
+
+// The drawings for the workouts coming up, fetched before someone is in a
+// basement with no signal: the loops for the week, the photos for the next one.
+// The service worker keeps them. One at a time, and it stops at the first that fails.
+let _keeping = false;
+export async function keepDemos(ids, next = ids.length) {
+  if (_keeping || state.settings?.demos === false || !('caches' in window) || !navigator.serviceWorker?.controller || navigator.onLine === false || navigator.connection?.saveData) return;
+  _keeping = true;
+  try {
+    const media = await caches.open('media-v1'), photos = await caches.open('photos-v1');
+    for (const [i, id] of [...new Set(ids)].slice(0, 60).entries()) {
+      while (document.querySelector('.ex-clip video:not(.is-ready)[src]')?.offsetParent) await new Promise((r) => setTimeout(r, 1500));   // what is being looked at goes first
+      const f = Object.hasOwn(EXERCISE_LOOPS, id) ? EXERCISE_LOOPS[id] : Object.hasOwn(EXERCISE_NEAR, id) ? EXERCISE_NEAR[id][0] : '', url = f ? new URL(`${LOOP_BASE}${f}.mp4`, location.href).href : '';
+      if (url && !await media.match(url)) { const r = await fetch(url, { signal: AbortSignal.timeout?.(20000) }); if (!r.ok) return; await r.arrayBuffer(); }
+      const pic = i < next ? exPhotoURL(EXERCISES[id]) : '';
+      if (pic && !await photos.match(pic) && !await new Promise((done) => { const im = new Image(); im.onload = () => done(true); im.onerror = () => done(false); im.src = pic; })) return;
+    }
+  } catch { /* no line: the next time the app is opened */ } finally { _keeping = false; }
+}
+
 export function startDemos(root) {
   root?.querySelectorAll('.ex-clip video').forEach((v) => {
     const shown = v.offsetParent !== null;
     if (!shown) { v.pause(); return; }
     if (!v.src) {
       ['play', 'pause'].forEach((e) => v.addEventListener(e, () => _clipLabel(v)));
-      v.addEventListener('loadeddata', () => v.classList.add('is-ready'), { once: true });
+      v.addEventListener('loadeddata', () => { v.classList.add('is-ready'); const box = v.closest('.ex-clip'); box.classList.remove('is-failed'); box.classList.add('is-in'); _say(box); if (box.classList.contains('is-clip')) _note(box.closest('.ex-media')); });
       v.addEventListener('error', () => {
         const box = v.closest('.ex-clip');
-        box.classList.add('is-failed');
-        box.querySelector('.ex-clip-msg').hidden = false;
+        box.classList.add('is-failed'); v.classList.remove('is-ready');
+        _say(box, `No connection for the ${box.classList.contains('is-clip') ? 'video' : 'animation'}. The steps are below.`);
+        _clipLabel(v);
+        if (box.classList.contains('is-loop')) _note(box.closest('.ex-media'));   // said once is enough
+        _giveWay(v, 'No connection for the video, so this is the drawing.');
       });
       v.muted = true;                    // the attribute alone does not count in every browser
       v.preload = 'auto';
       v.src = v.dataset.src + '#t=0.01'; // iPhones draw no first frame without a time to show
+      _watch(v);
     }
     if (_stillMotion()) _clipLabel(v);
     else v.play().catch(() => _clipLabel(v));   // Low Power Mode refuses autoplay: Play is there
@@ -141,9 +188,7 @@ export function startDemos(root) {
 }
 window.exClipToggle = (el) => {
   const box = el.closest('.ex-clip'), v = box.querySelector('video');
-  if (box.classList.contains('is-failed')) {
-    box.classList.remove('is-failed'); box.querySelector('.ex-clip-msg').hidden = true; v.load();
-  }
+  if (box.classList.contains('is-failed')) _again(box);
   if (v.paused) v.play().catch(() => {}); else v.pause();
 };
 window.exClipSlow = (btn) => {
@@ -163,13 +208,13 @@ export function demoCreditHTML(id, kind) {
 // Every view an exercise has, best first. Motion teaches a lift better than a
 // still, so the exercise page opens on it; the photos are one tap away.
 function mediaViews(ex) {
-  const id = ex?.id, name = ex?.name || 'exercise', cls = 'ex-gif-wrap', v = [];
-  if (id && Object.hasOwn(EXERCISE_CLIPS, id)) v.push({ k: 'clip', label: 'Video', html: demoPlayerHTML('clip', `${CLIP_BASE}${EXERCISE_CLIPS[id].f}.mp4`, name), credit: demoCreditHTML(id, 'clip') });
-  if (id && Object.hasOwn(EXERCISE_LOOPS, id)) v.push({ k: 'loop', label: 'Animation', html: demoPlayerHTML('loop', `${LOOP_BASE}${EXERCISE_LOOPS[id]}.mp4`, name), credit: demoCreditHTML(id, 'loop') });
+  const still = exPhotoURL(ex), m = ex?.groups?.[0] || 'core', id = ex?.id, name = ex?.name || 'exercise', cls = 'ex-gif-wrap', v = [];
+  if (id && Object.hasOwn(EXERCISE_CLIPS, id)) v.push({ k: 'clip', label: 'Video', html: demoPlayerHTML('clip', `${CLIP_BASE}${EXERCISE_CLIPS[id].f}.mp4`, name, still, m), credit: demoCreditHTML(id, 'clip') });
+  if (id && Object.hasOwn(EXERCISE_LOOPS, id)) v.push({ k: 'loop', label: 'Animation', html: demoPlayerHTML('loop', `${LOOP_BASE}${EXERCISE_LOOPS[id]}.mp4`, name, still, m), credit: demoCreditHTML(id, 'loop') });
   else if (id && !ex.coached && (EXERCISE_ANIM[id] || EXERCISE_GIFS[id])) v.push({ k: 'draw', label: 'Animation', html: drawnDemoHTML(ex), credit: EXERCISE_ANIM[id] ? `Animation: ${_link(WG_ATTRIBUTION_URL, WG_ATTRIBUTION)}` : `Animation ${GIF_ATTRIBUTION}` });
   // Nothing of its own: the closest movement, always with what is different.
   const near = !v.length && id && Object.hasOwn(EXERCISE_NEAR, id) ? EXERCISE_NEAR[id] : null;
-  if (near) v.push({ k: 'loop', label: 'Animation', html: demoPlayerHTML('loop', `${LOOP_BASE}${near[0]}.mp4`, name) + `<p class="ex-near"><b>Closest match.</b> ${near[1]}</p>`, credit: demoCreditHTML(id, 'loop') });
+  if (near) v.push({ k: 'loop', label: 'Animation', html: demoPlayerHTML('loop', `${LOOP_BASE}${near[0]}.mp4`, name, still, m) + `<p class="ex-near"><b>Closest match.</b> ${near[1]}</p>`, credit: demoCreditHTML(id, 'loop') });
   if (ex?.imgKey) v.push({ k: 'photo', label: 'Photos', html: _staticPreview(ex, cls, name), credit: 'Photos: free-exercise-db · public domain' });
   else if (ex?.img?.src) v.push({ k: 'photo', label: ex.img.src2 ? 'Photos' : 'Photo', html: _staticPreview(ex, cls, name), credit: imgCreditHTML(ex) });
   return v;
@@ -211,20 +256,21 @@ export function exPreviewHTML(ex, { variant = 'full' } = {}) {
       <div class="ex-gif-source">No demo for this one yet: the figure shows the muscle it trains. Follow the steps below.</div>` : _staticPreview(ex, 'ex-gif-wrap', name);
   }
   return `<div class="ex-media" data-view="${views[0].k}">
+    <p class="ex-media-note" role="status" hidden></p>
     ${views.map((v) => `<div class="ex-media-view" data-k="${v.k}"${v === views[0] ? '' : ' hidden'}>${v.html}<div class="ex-gif-source">${v.credit}</div></div>`).join('')}
     ${views.length > 1 ? `<div class="seg ex-media-seg" role="group" aria-label="Demo type">
-      ${views.map((v, i) => `<button class="seg-btn${i ? '' : ' active'}" aria-pressed="${!i}" onclick="exMediaView(this,'${v.k}')">${v.label}</button>`).join('')}
+      ${views.map((v, i) => `<button class="seg-btn${i ? '' : ' active'}" data-k="${v.k}" aria-pressed="${!i}" onclick="exMediaView(this,'${v.k}')">${v.label}</button>`).join('')}
     </div>` : ''}
   </div>`;
 }
 
-window.exMediaView = (btn, view) => {
-  const box = btn.closest('.ex-media');
+window.exMediaView = (btn, view) => { const box = btn.closest('.ex-media'); box.dataset.chosen = '1'; _note(box); _view(box, view); };
+function _view(box, view) {
   box.dataset.view = view;
   box.querySelectorAll('.ex-media-view').forEach((v) => { v.hidden = v.dataset.k !== view; });
   startDemos(box);
-  btn.parentElement.querySelectorAll('.seg-btn').forEach((b) => { const on = b === btn; b.classList.toggle('active', on); b.setAttribute('aria-pressed', String(on)); });
-};
+  box.querySelectorAll('.ex-media-seg .seg-btn').forEach((b) => { const on = b.dataset.k === view; b.classList.toggle('active', on); b.setAttribute('aria-pressed', String(on)); });
+}
 
 // Compact still thumbnail for list rows — one image, no animation loop, so a
 // long list stays cheap. Prefers the workout-guide frame (the 157 wg_ exercises
@@ -250,9 +296,11 @@ export function exThumbHTML(ex) {
   if (wg && wg.frames > 1) f2 = `${WG_BASE}${wg.slug}/frame-2.svg`;
   else if (ex.imgKey) f2 = `${GIF_CDN}/${ex.imgKey}/1.jpg`;
   else if (!wg && !EXERCISE_GIFS[ex.id] && ex.img?.src2) f2 = _creditedSrc(ex, 1);
-  return `<span class="ex-thumb${wg ? ' is-wg' : ex.imgKey ? ' is-photo' : ''}"${f2 ? ` data-f2="${f2}"` : ''}><img src="${src}" alt="" loading="lazy"
-    onerror="this.closest('.ex-thumb')?.classList.add('ex-thumb-none');this.remove()"></span>`;
+  return `<span data-m="${ex.groups?.[0] || 'core'}" class="ex-thumb${wg ? ' is-wg' : ex.imgKey ? ' is-photo' : ''}"${f2 ? ` data-f2="${f2}"` : ''}><img src="${src}" alt="" loading="lazy"
+    onerror="exThumbGone(this)"></span>`;
 }
+// No picture without a line: the muscle it trains, drawn here, instead of a gap.
+window.exThumbGone = (img) => { const t = img.closest('.ex-thumb'); if (!t) return; delete t.dataset.f2; t.className = 'ex-thumb is-mus'; t.setAttribute('aria-hidden', 'true'); t.innerHTML = muscleFigure(t.dataset.m); };
 
 // ── THE EXERCISE PAGE ───────────────────────────────────────────────────────
 // Three questions someone has in front of a rack: how do I do this, what else

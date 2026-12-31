@@ -14,7 +14,7 @@ import { freshSplit } from '../engine/recovery.js';
 import { kindOf } from '../engine/past.js';
 import { fmtTime } from '../engine/project500.js';
 import { recoveryNow, needNow, sessionStatsHTML, sessionBriefHTML, exListHTML, fitToday, fitNoteHTML, forLogger } from './session-view.js';
-import { exThumbHTML } from './modal.js';
+import { exThumbHTML, exPhotoURL } from './modal.js';
 import { pageHeader, sectionHead, sheet, sure, toast, icon } from './ui.js';
 import { cue, speak, setting, ring, acquireWakeLock, releaseWakeLock, reducedMotion } from './feedback.js';
 
@@ -133,7 +133,8 @@ function tick() {
   if (NOW.k === 'dice' && !_rang && G.spentMs(NOW) >= NOW.n * 60000) { _rang = true; ring(); draw(false); }
   if (Date.now() - (tick._at || 0) > 5000) { tick._at = Date.now(); keep(); }
 }
-export const loopHTML = (id) => { const f = Object.hasOwn(EXERCISE_LOOPS, id) && EXERCISE_LOOPS[id]; return f && !reducedMotion() ? `<video src="${LOOP_BASE}${f}.mp4" autoplay muted loop playsinline disablepictureinpicture aria-hidden="true"></video>` : exThumbHTML({ ...EXERCISES[id], id }); };
+export const loopHTML = (id) => { const f = Object.hasOwn(EXERCISE_LOOPS, id) && EXERCISE_LOOPS[id]; return f && !reducedMotion() ? `<video src="${LOOP_BASE}${f}.mp4"${EXERCISES[id]?.imgKey ? ` poster="${exPhotoURL(EXERCISES[id])}"` : ''} onerror="loopGone(this, '${id}')" autoplay muted loop playsinline disablepictureinpicture aria-hidden="true"></video>` : exThumbHTML({ ...EXERCISES[id], id }); };
+window.loopGone = (v, id) => { v.outerHTML = exThumbHTML({ ...EXERCISES[id], id }); };   // no line: its photo
 function draw(fresh = true) {
   const el = document.getElementById('play-on'); if (!el || !NOW) return;
   const deck = NOW.k === 'deck', t = G.turnAt(NOW, NOW.turn), up = !deck && G.spentMs(NOW) >= NOW.n * 60000, last = deck && NOW.turn === NOW.n - 1;
