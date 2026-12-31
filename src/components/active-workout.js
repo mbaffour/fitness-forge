@@ -14,7 +14,7 @@ import { programSuggestion, programProfile } from './program-coach.js';
 // ═══════════════════════════════════════════
 
 import { state, everySession, savePlan, replaceWorkout, logSession, saveOk, recordPR, clampReps, clampSeconds, MAX_WEIGHT_LB, MAX_REPS, updateStreak, checkFirstSession, formatWeight, weightUnitLabel, toStoredWeight, toDisplayWeight, weightInputStep, todayMods, ownedToday, setExPref, setExNote, setExRest, save, easyNow, setFeel, cleanText, localDateStr, weightsHere, weightsAt, elsewhere, setWeights } from '../store.js';
-import { detectPR, implementOf, computeSessionVolume, estimateOneRepMax, suggestAdded, carriesOwnWeight, correctStart, nextOnRack } from '../engine/overload.js';
+import { detectPR, implementOf, computeSessionVolume, estimateOneRepMax, suggestAdded, carriesOwnWeight, correctStart, nextOnRack, setLoad, howOf, howsFor, SET_HOW } from '../engine/overload.js';
 import { openPicker, closePicker } from './picker.js';
 import { placeOf, repsAt, moveFor, firstSetSays } from '../engine/ladders.js';
 import { warmupSets, estMinutes, altFor, altsFor } from '../engine/session-fit.js';
@@ -315,6 +315,7 @@ export async function startActiveWorkout(workoutId, workoutLabel, exercises, wor
         exName: ex.name || exData.name || ex.id,
         targetSets: parseInt(ex.sets) || 3,
         targetReps: ex.reps || '8–10',
+        ...(howOf(ex.id, ex.how) ? { how: ex.how } : {}),
         timed:      isTimed(ex.id, exData),
         unilateral: isUnilateral(ex.id, exData),
         groupId:    Number.isFinite(ex.pair) ? `pair_${ex.pair}` : null,   // superset group (shared id links adjacent exercises)
@@ -376,11 +377,14 @@ const _suggestPlain = (ex, ctx) => programSuggestion(ex.exId, ex.targetReps, sta
 // ctx: a program's { programProgression, programDeload }.
 export function opensAt(e, ctx = null) {
   const d = EXERCISES[e.id]; if (!d || isTimed(e.id, d)) return null;
-  const ex = { exId: e.id, targetReps: e.reps || '8–10', targetSets: parseInt(e.sets) || 3 };
+  const ex = { exId: e.id, targetReps: e.reps || '8–10', targetSets: parseInt(e.sets) || 3, how: howOf(e.id, e.how) };
   const had = (state.sessions || []).map((x) => x?.exercises?.find?.((y) => y?.exId === e.id)?.sets?.filter((y) => y?.completed && !y.warmup && !y.drop) || []).find((l) => l.length) || [];
-  const last = Math.max(0, ...had.map((x) => x.weight || 0)), s = _suggest(ex, ctx), w = s.isBodyweight ? 0 : Number(_loadable(ex, s.weight, last)) || 0;
-  return { w, reps: s.reps, added: !!s.added, body: !!s.isBodyweight, cold: !!s.isColdStart, up: last > 0 && w > last + 0.01 };
+  const last = Math.max(0, ...had.map((x) => x.weight || 0)), s = _suggest(ex, ctx), top = s.isBodyweight ? 0 : Number(_loadable(ex, s.weight, last)) || 0, w = _stepped(ex) && top ? _setAt(ex, top, 0) : top;
+  return { w, top, reps: s.reps, added: !!s.added, body: !!s.isBodyweight, cold: !!s.isColdStart, up: last > 0 && top > last + 0.01 };
 }
+// Sets that differ (SET_HOW): what set i weighs, on plates they have.
+const _stepped = (ex) => !ex.prescribed && (ex.how === 'up' || ex.how === 'top');
+const _setAt = (ex, heavy, i, last = null) => { const w = setLoad(ex.how, { heavy, i, n: ex.targetSets, impl: implementOf(ex.exId, EXERCISES[ex.exId]), last }); return w > 0 && w !== heavy && w !== last ? _loadable(ex, w) : w; };
 
 function _cleanPrescribed(x) {
   if (!x || typeof x !== 'object') return null;
@@ -715,8 +719,11 @@ function renderExerciseBlock(ex, exIdx) {
   // kind that was, and takes as many reps as it takes.
   const dropping = !!ex.dropNext && !!lastSet, before = dropping ? [...ex.sets].reverse().find((x) => x.completed && !x.warmup) : null;
   // A first-time weight is a guess; the set just done says how good a one.
-  const fixed = !dropping && lastSet && suggestion.isColdStart && !isBodyweight && !own && !ex.timed && !ex.prescribed ? correctStart(ex.exId, lastSet, ex.targetReps) : null;
-  const nextW = toDisplayWeight(dropping ? _loadable(ex, before.weight * 0.8) : fixed ? _loadable(ex, fixed.weight) : lastSet ? lastSet.weight : ex.prescribed?.weight || _loadable(ex, suggestion.weight, Math.max(0, ...prevSets.map((x) => x.weight || 0)))) || '';
+  const fixed = !dropping && lastSet && suggestion.isColdStart && !isBodyweight && !own && !ex.timed && !ex.prescribed && !_stepped(ex) ? correctStart(ex.exId, lastSet, ex.targetReps) : null;
+  const heavy = _loadable(ex, suggestion.weight, Math.max(0, ...prevSets.map((x) => x.weight || 0))), stepped = _stepped(ex) && !isBodyweight, sure = _doneSets(ex);
+  // Every set still to do, from the one being done.
+  const steps = []; if (stepped) for (let i = sure, l = lastSet?.weight; i < Math.max(ex.targetSets, sure + 1); i++) { l = _setAt(ex, heavy, i, l); steps.push(l); }
+  const nextW = toDisplayWeight(stepped && !dropping ? steps[0] : dropping ? _loadable(ex, before.weight * 0.8) : fixed ? _loadable(ex, fixed.weight) : lastSet ? lastSet.weight : ex.prescribed?.weight || heavy) || '';
   // A hold starts from the last one, then the plan's seconds, then half a minute.
   const holdFor = lastSet?.seconds || prevSets[_doneSets(ex)]?.seconds || prevSets.at(-1)?.seconds || (/\d+\s*s/.test(`${ex.prescribed?.reps || ex.targetReps}`) ? parseInt(ex.prescribed?.reps || ex.targetReps) : 0) || 30;
   const nextR = ex.timed ? holdFor : dropping ? before.reps : lastSet?.reps || (/^\d+$/.test(ex.prescribed?.reps || '') ? Number(ex.prescribed.reps) : 0) || suggestion.reps || '';
@@ -763,6 +770,7 @@ function renderExerciseBlock(ex, exIdx) {
   <div id="sx-own-${exIdx}">${_noteHTML(ex, exIdx)}</div>
   ${target ? `<p class="sx-note"><b>Prescribed</b> ${target}</p>` : ''}
   ${rung ? `<p class="sx-note sx-rung">${rung.say} <button class="set-link" onclick="swapInWorkout('${ex.exId}','${rung.to}')">Do ${EXERCISES[rung.to].name}${doneSets ? ' for the rest' : ' instead'}</button></p>` : advice ? `<p class="sx-note">${advice}${_fewSizes(ex, impl, suggestion, lastSet) ? ` <button class="set-link" onclick="weightsOpen('${impl}s')">Only have some sizes?</button>` : ''}</p>` : ''}
+  ${_howSay(ex, doneSets, steps)}
   ${cuesHTML}
 
   <div class="set-rows-header set-grid" aria-hidden="true">
@@ -795,7 +803,7 @@ function renderExerciseBlock(ex, exIdx) {
     </div>
   </div>
   ${pal}
-  ${upcoming && doneSets < ex.targetSets ? `<span class="sr-only">Then ${upcoming} more set${upcoming === 1 ? '' : 's'}</span>` : ''}${Array.from({ length: doneSets < ex.targetSets ? upcoming + (dropping ? 1 : 0) : 0 }, (_, k) => `<div class="set-grid set-next" aria-hidden="true"><span>${doneSets + (dropping ? 1 : 2) + k}</span><span class="set-prevcell">${prevCell(doneSets + (dropping ? 0 : 1) + k)}</span>${isBodyweight ? '' : `<span>${(dropping ? toDisplayWeight(lastSet.weight) : nextW) || '–'}</span>`}<span>${nextR || ex.targetReps}${ex.timed ? 's' : ''}</span><i></i></div>`).join('')}` : pal}
+  ${upcoming && doneSets < ex.targetSets ? `<span class="sr-only">Then ${upcoming} more set${upcoming === 1 ? '' : 's'}</span>` : ''}${Array.from({ length: doneSets < ex.targetSets ? upcoming + (dropping ? 1 : 0) : 0 }, (_, k) => `<div class="set-grid set-next" aria-hidden="true"><span>${doneSets + (dropping ? 1 : 2) + k}</span><span class="set-prevcell">${prevCell(doneSets + (dropping ? 0 : 1) + k)}</span>${isBodyweight ? '' : `<span>${(stepped ? toDisplayWeight(steps[k + (dropping ? 0 : 1)]) : dropping ? toDisplayWeight(lastSet.weight) : nextW) || '–'}</span>`}<span>${ex.how === 'max' && k === upcoming + (dropping ? 1 : 0) - 1 ? 'Max' : `${nextR || ex.targetReps}${ex.timed ? 's' : ''}`}</span><i></i></div>`).join('')}` : pal}
   ${!_rest && !_askMore && _asking()?.ex === ex ? _askHTML() : ''}
   <div class="sx-adds"><button class="sx-add" onclick="removeSet(${exIdx})" aria-label="Remove set, ${ex.exName}"><span aria-hidden="true">−</span> Remove set</button><button class="sx-add" onclick="addSetRow(${exIdx})" aria-label="Add set, ${ex.exName}">${icon('plus')} Add set</button>${lastSet && !dropping && !isBodyweight && !ex.timed ? `<button class="sx-add" onclick="dropSet(${exIdx})">Drop set</button>` : ''}</div>
 </section>
@@ -911,6 +919,7 @@ window.toggleExMenu = (exIdx) => {
     ${!ex.timed ? `<button onclick="logRemainingSets(${exIdx})">${icon('list-checks')} Log all remaining sets</button>` : ''}
     ${own ? `<button onclick="addedLoad(${exIdx}, ${isBodyweight})">${icon('dumbbell')} ${isBodyweight ? 'Add weight (belt, vest, plate)' : 'Only my bodyweight'}</button>` : ''}
     ${{ dumbbell: 1, kettlebell: 1 }[implementOf(ex.exId, EXERCISES[ex.exId])] ? `<button onclick="closeSheet('ex-menu');weightsOpen('${implementOf(ex.exId, EXERCISES[ex.exId])}s')">${icon('dumbbell')} The ${implementOf(ex.exId, EXERCISES[ex.exId])}s you have</button>` : ''}
+    ${!ex.prescribed && _owes(ex) && howsFor(ex.exId).length ? `<button onclick="howPick(${exIdx})">${icon('trending-up')} ${SET_HOW[howOf(ex.exId, ex.how)] || 'All sets the same'}</button>` : ''}
     <button onclick="restPick(${exIdx})">${icon('timer')} Rest: ${_restSay(_restFor(ex))}${state.exRest?.[ex.exId] ? '' : ' (usual)'}</button>
     <button onclick="noteEdit(${exIdx})">${icon('scroll-text')} ${state.exNotes?.[ex.exId] ? 'Edit your note' : 'Add a note'}</button>
     ${sessionState.edit || sessionState.workoutType === 'mobility' ? '' : `<button onclick="mateOpen()">${icon('handshake')} ${sessionState.mate ? 'Who is training with you' : 'Training with someone'}</button>`}
@@ -920,6 +929,23 @@ window.toggleExMenu = (exIdx) => {
   </div>` });
   // Closed first, so what the button opens is on top and keeps the focus.
   el.querySelector('.sx-menu').addEventListener('click', (e) => { if (e.target.closest('button')) window.closeSheet('ex-menu'); }, true);
+};
+
+// ── SETS THAT DIFFER ──
+function _howSay(ex, done, steps) {
+  if (!howOf(ex.exId, ex.how) || ex.prescribed || done >= ex.targetSets) return '';
+  const w = (x) => formatWeight(x), last = steps.at(-1);
+  const say = ex.how === 'max' ? (done === ex.targetSets - 1 ? 'Last set: as many as you can do well.' : '') : ex.how === 'up' ? (steps.length > 1 && last > steps[0] ? `Heavier each set, up to ${w(last)}.` : done && steps.length === 1 ? 'The heaviest set.' : '') : !done ? `The heaviest set first${steps.length > 1 && last < steps[0] ? `, then ${w(last)}` : ''}.` : '';
+  return say ? `<p class="sx-note sx-how">${say}</p>` : '';
+}
+window.howPick = (exIdx) => {
+  const ex = sessionState?.exercises[exIdx]; if (!ex) return;
+  const row = (v, l) => `<button aria-pressed="${(ex.how || '') === v}" onclick="howSet(${exIdx},'${v}')"><span class="how-tick" aria-hidden="true">${(ex.how || '') === v ? '✓' : ''}</span> ${l}</button>`;
+  sheet({ id: 'how-pick', title: 'How the sets go', body: `<div class="sx-menu">${row('', 'All sets the same')}${howsFor(ex.exId).map((v) => row(v, SET_HOW[v])).join('')}</div><p class="dim fs13" style="margin-top:12px">For this workout. To have it every time, edit the exercise in your plan.</p>` });
+};
+window.howSet = (exIdx, v) => {
+  const ex = sessionState?.exercises[exIdx]; window.closeSheet('how-pick'); if (!ex) return;
+  _rebuild(() => { _pending.delete(ex); if (howOf(ex.exId, v)) ex.how = v; else delete ex.how; }); _saveDraft(); cue('select');
 };
 
 // ── GLOBAL HANDLERS ──
@@ -1445,7 +1471,7 @@ function _swapTo(i, exId) {
       const was = { ...cur }, did = _doneSets(cur);
       // Sets already done stay where they were; the new one takes what is left.
       if (did) {
-        const next = { exId, exName: exData.name || exId, from: cur.from || cur.exId, targetSets: Math.max(1, cur.targetSets - did), targetReps: _repsOn(exId, cur.targetReps),
+        const next = { exId, exName: exData.name || exId, from: cur.from || cur.exId, targetSets: Math.max(1, cur.targetSets - did), targetReps: _repsOn(exId, cur.targetReps), ...(cur.how === 'max' && howOf(exId, 'max') ? { how: 'max' } : {}),
           timed: isTimed(exId, exData), unilateral: isUnilateral(exId, exData), groupId: cur.groupId || null, sets: [], warm: [], prescribed: cur.prescribed ? { ...cur.prescribed, weight: null, sub: true } : null };
         _pending.delete(cur);
         _rebuild(() => { cur.targetSets = did; s.exercises.splice(i + 1, 0, next); });
@@ -1462,6 +1488,7 @@ function _swapTo(i, exId) {
         exId,
         exName: exData.name || exId,
         targetReps: _repsOn(exId, cur.targetReps),
+        how: howOf(exId, cur.how) || undefined,
         timed: isTimed(exId, exData),
         unilateral: isUnilateral(exId, exData),
         loaded: undefined,

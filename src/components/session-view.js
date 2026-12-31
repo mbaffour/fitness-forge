@@ -15,7 +15,7 @@ import { fitSession, estMinutes, setsOf } from '../engine/session-fit.js';
 import { isResting } from '../engine/week-plan.js';
 import { weekProgress } from '../engine/muscle-progress.js';
 import { setChanges, wantsEasyWeek, breakNow, sayGap } from '../engine/checkin.js';
-import { estimateOneRepMax, carriesOwnWeight } from '../engine/overload.js';
+import { estimateOneRepMax, carriesOwnWeight, SET_HOW, howOf } from '../engine/overload.js';
 import { weeklyGoal } from '../engine/gamify.js';
 import { muscleFigure } from './analytics.js';
 import { opensAt } from './active-workout.js';
@@ -166,7 +166,7 @@ export function exRowHTML(ex, { extra = '', right = `${ex.sets} × ${ex.reps}`, 
   return `
   <button class="ex-row" onclick="openExDetail('${ex.id}')">
     ${exThumbHTML({ ...(EXERCISES[ex.id] || {}), id: ex.id })}
-    <span class="ex-row-main"><span class="ex-row-name">${ex.name || EXERCISES[ex.id]?.name || ''}</span><span class="ex-row-sub">${facts}</span>${extra ? `<span class="ex-row-sub">${extra}</span>` : ''}</span>
+    <span class="ex-row-main"><span class="ex-row-name">${ex.name || EXERCISES[ex.id]?.name || ''}</span><span class="ex-row-sub">${facts}</span>${howOf(ex.id, ex.how) ? `<span class="ex-row-sub">${SET_HOW[ex.how]}</span>` : ''}${extra ? `<span class="ex-row-sub">${extra}</span>` : ''}</span>
     <span class="ex-row-n">${right}${kg ? `<br><b class="ex-load">${up ? '<i class="ex-up" aria-hidden="true">↑</i><span class="sr-only">up to </span>' : ''}${kg}</b>` : ''}${below ? `<br><span class="muted">${below}</span>` : ''}</span>
   </button>`;
 }
@@ -186,7 +186,7 @@ export const load = (ctx = null) => (e) => {
   const s = opensAt(e, ctx); if (!s) return {};
   if (s.body) return s.cold || !s.reps ? {} : { load: `try ${s.reps}` };
   if (!s.w) return {};
-  return { up: s.up, load: `${s.cold ? 'about ' : ''}${s.added ? '+' : ''}${formatWeight(s.w)}${perHand(EXERCISES[e.id]) ? ' each' : ''}` };
+  return { up: s.up, load: `${s.cold ? 'about ' : ''}${s.added ? '+' : ''}${s.top > s.w + 0.01 ? `${formatWeight(s.w, false)} to ${formatWeight(s.top)}` : formatWeight(s.w)}${perHand(EXERCISES[e.id]) ? ' each' : ''}` };
 };
 export const exHeadHTML = (list, opt = () => ({})) => `<h2 class="brief-h ex-h">Exercises${list.some((e) => opt(e).up) ? '<span class="ex-key"><i class="ex-up" aria-hidden="true">↑</i> more than last time</span>' : ''}</h2>`;
 export const exListHTML = (list, opt = () => ({})) => `${exHeadHTML(list, opt)}<div class="ex-list">${exRowsHTML(list, opt)}</div>`;
@@ -214,7 +214,7 @@ export const feelChanges = () => {
 // weekly range.
 const roomNow = (list) => Object.fromEntries(weekNow().map((x) => [x.id, x.hi - x.done - (list || []).reduce((a, e) => a + (EXERCISES[e.id]?.groups?.[0] === x.id ? setsOf(e) : 0), 0)]));
 // What the logger needs from it.
-export const forLogger = (list) => list.map((e) => ({ id: e.id, name: e.name || EXERCISES[e.id]?.name, sets: e.sets, reps: e.reps, muscle: e.muscle || EXERCISES[e.id]?.muscle || '', ...(e.pair ? { pair: e.pair } : {}) }));
+export const forLogger = (list) => list.map((e) => ({ id: e.id, name: e.name || EXERCISES[e.id]?.name, sets: e.sets, reps: e.reps, muscle: e.muscle || EXERCISES[e.id]?.muscle || '', ...(e.pair ? { pair: e.pair } : {}), ...(e.how ? { how: e.how } : {}) }));
 
 // Exercises, sets, minutes, and the way to change them for today.
 export function sessionStatsHTML(list, { adjust = true } = {}) {

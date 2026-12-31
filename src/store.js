@@ -466,10 +466,11 @@ export function setMuscleFeel(id, to) {
 }
 
 // ── SAVED WORKOUTS ──
+function _how(e) { return ['up', 'top', 'max'].includes(e.how) ? { how: e.how } : {}; }   // how the sets differ (SET_HOW in engine/overload.js)
 function _cleanSaved(w) {
   if (!w || typeof w !== 'object' || !Array.isArray(w.exercises)) return null;
   const exercises = w.exercises.filter((e) => isValidId(e?.id)).slice(0, 30).map((e) => ({
-    id: e.id, sets: Math.min(10, Math.max(1, parseInt(e.sets) || 3)), reps: cleanText(e.reps, 20) || '8–12' }));
+    id: e.id, sets: Math.min(10, Math.max(1, parseInt(e.sets) || 3)), reps: cleanText(e.reps, 20) || '8–12', ..._how(e) }));
   if (!exercises.length) return null;
   return { id: Number.isFinite(w.id) ? w.id : _uid(), name: cleanText(w.name, 60) || 'My workout', exercises };
 }
@@ -494,7 +495,7 @@ function _cleanPlan(p) {
   const whole = (v, lo, hi, d) => { const n = Math.round(Number(v)); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d; };
   const days = p.days.filter((d) => d && typeof d === 'object').slice(0, 7).map((d, i) => ({ label: cleanText(d.label, 40) || `Day ${i + 1}`,
     exercises: _pairsOf((Array.isArray(d.exercises) ? d.exercises : []).filter((e) => isValidId(e?.id)).slice(0, 20).map((e) => ({
-      id: e.id, sets: whole(e.sets, 1, 10, 3), reps: cleanText(e.reps, 20) || '8–12', ...(Number.isInteger(e.pair) && e.pair > 0 ? { pair: e.pair } : {}) }))) }));
+      id: e.id, sets: whole(e.sets, 1, 10, 3), reps: cleanText(e.reps, 20) || '8–12', ...(Number.isInteger(e.pair) && e.pair > 0 ? { pair: e.pair } : {}), ..._how(e) }))) }));
   if (!days.length) return null;
   // Its weekdays, Monday 0: one for each day, in order.
   const on = Array.isArray(p.on) && p.on.length === days.length && new Set(p.on).size === days.length && p.on.every((d) => Number.isInteger(d) && d >= 0 && d < 7) ? [...p.on].sort((a, b) => a - b) : null;

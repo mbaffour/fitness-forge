@@ -28,7 +28,8 @@ async function squeeze(bytes, Stream, limit = Infinity) {
   return out;
 }
 
-const pack = (list) => list.map((e) => [e.id, whole(e.sets, 1, 10, 3), text(e.reps, 20), ...(e.pair ? [e.pair] : [])]);
+const HOW = ['up', 'top', 'max'];
+const pack = (list) => list.map((e) => [e.id, whole(e.sets, 1, 10, 3), text(e.reps, 20), ...(e.pair || HOW.includes(e.how) ? [e.pair || 0] : []), ...(HOW.includes(e.how) ? [e.how] : [])]);
 export async function encodeShare(x) {
   const small = x.kind === 'plan'
     ? { k: 'p', n: x.name, w: x.weeks, d: x.easyEvery || 0, o: x.progress, r: x.rest, s: x.days.map((d) => [d.label, pack(d.exercises)]) }
@@ -43,8 +44,8 @@ export async function encodeShare(x) {
 
 function unpack(list) {
   const pairs = {};
-  const out = (Array.isArray(list) ? list : []).slice(0, 30).filter((e) => Array.isArray(e) && isId(e[0])).map(([id, sets, reps, pair]) => {
-    const e = { id, sets: whole(sets, 1, 10, 3), reps: text(reps, 20) || '8–12' };
+  const out = (Array.isArray(list) ? list : []).slice(0, 30).filter((e) => Array.isArray(e) && isId(e[0])).map(([id, sets, reps, pair, how]) => {
+    const e = { id, sets: whole(sets, 1, 10, 3), reps: text(reps, 20) || '8–12', ...(HOW.includes(how) ? { how } : {}) };
     if (Number.isInteger(pair) && pair > 0 && pair < 40) { e.pair = pair; pairs[pair] = (pairs[pair] || 0) + 1; }
     return e;
   });

@@ -11,6 +11,7 @@ export const WORDS = {
   failure: ['Failure', 'When you cannot do another rep with good form. You do not need to get there: stopping one to three reps before it works too.'],
   superset: ['Superset', 'Two exercises back to back: a set of one, a set of the other, then the rest. It saves time.'],
   drop: ['Drop set', 'Straight after a set, with no rest: take some weight off and do as many as you can.'],
+  pyramid: ['Pyramid and top set', 'Sets that differ. In a pyramid each set is heavier than the one before. A top set is the heaviest one, done first, and the lighter ones after it are called back-off sets. Choose it for an exercise in your plan, or in ⋯ during a workout.'],
   compound: ['Compound and isolation', 'A compound exercise moves more than one joint and works several muscles, like a squat. An isolation exercise works mostly one, like a curl.'],
   overload: ['Progressive overload', 'Asking for a little more over time: a bit more weight, or one more rep. The app suggests when.'],
   max: ['Estimated max', 'The most you could probably lift once, worked out from a set of more. It is there to compare one day with another. You never have to try it.'],
