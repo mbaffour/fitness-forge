@@ -26,7 +26,7 @@ import { placeOf, repsAt } from '../engine/ladders.js';
 import { cue } from './feedback.js';
 import { pageHeader, sectionHead, emptyState, photoLayer, icon } from './ui.js';
 import { exThumbHTML, exPhotoURL } from './modal.js';
-import { attr, helpSay, exFacts, equipText, perHand, fitToday, forLogger, exRowHTML, exListHTML, load as loadOpt, sessionStatsHTML, sessionFactsHTML, fitNoteHTML, lastOf, setsShort } from './session-view.js';
+import { attr, kindSay, exFacts, equipText, perHand, fitToday, forLogger, exRowHTML, exListHTML, load as loadOpt, sessionStatsHTML, sessionFactsHTML, fitNoteHTML, lastOf, setsShort } from './session-view.js';
 import { muscleFigure } from './analytics.js';
 
 // A bench is a surface, not a second piece of kit — every press and row done
@@ -147,7 +147,7 @@ const mostTrained = (movs) => { const n = {}; for (const m of movs) { const g = 
 function loadFor(ex) {
   const s = opensAt({ id: ex.id, reps: isTimedMove(ex.id) ? '30–45s' : '8–10' }); if (!s) return '';
   if (s.body) return 'BW';
-  if (s.help) return s.cold ? '' : helpSay(s.w);
+  if (s.help || s.band) return s.cold ? '' : kindSay(s);
   if (!s.w) return '';
   return `${s.added ? '+' : ''}${formatWeight(s.w)}${perHand(ex) ? '/hand' : ''}`;
 }

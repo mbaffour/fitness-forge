@@ -809,6 +809,12 @@ export const CARDIO_MOVES = {
   fx_Stairmaster: ['Stair machine', 'stair', false], fx_Step_Mill: ['Stair machine', 'stair', false], fx_Rope_Jumping: ['Jump rope', 'run', false],
   fx_Bicycling: ['Bike', 'bike', true], fx_Trail_Running_Walking: ['No equipment', 'run', true], fx_Skating: ['Skates', 'run', true],
 };
+// Resistance bands: said by how strong they are, since few have a number on them
+// and the colours differ from maker to maker. A set keeps it as `band`, 1 to 5.
+export const BANDS = ['', 'X-light', 'Light', 'Medium', 'Heavy', 'X-heavy'];
+export const bandSay = (n) => (BANDS[n] ? `${BANDS[n].toLowerCase().replace('x-', 'extra ')} band` : 'no band');
+/** 1 for a move done against a band, -1 where the band helps (a lighter one is better), else 0. */
+export const bandMove = (id) => (!EXERCISES[id]?.requires?.includes('resistance_bands') || isStretch({ id, ...EXERCISES[id] }) || isTimedMove(id) ? 0 : /assisted/i.test(EXERCISES[id].name || '') ? -1 : 1);
 // Machines that take weight off: the number on them is help, so less is better.
 // A set keeps it as `help`, never as `weight`. The move it leads to stands beside it.
 export const HELPED_MOVES = { wg_assisted_chin_up: 'chinup', wg_assisted_dip: 'dips' };

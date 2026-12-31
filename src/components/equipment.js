@@ -5,9 +5,9 @@
 //   here and used all over the app.
 // ═══════════════════════════════════════════
 
-import { state, save, getOwnedItems, ownedToday, todayMods, setTodayMods, saveGymProfile, setActiveGym, deleteGymProfile, renameGymProfile, weightsAt, setWeights, elsewhere, weightUnitLabel } from '../store.js';
+import { state, save, getOwnedItems, ownedToday, todayMods, setTodayMods, saveGymProfile, setActiveGym, deleteGymProfile, renameGymProfile, weightsAt, setWeights, bandsNow, setBandsNow, elsewhere, weightUnitLabel } from '../store.js';
 import { SIZES, sizesBetween } from '../engine/plates.js';
-import { EQUIP_ITEMS, LOCATION_PRESETS } from '../data/exercises.js';
+import { EQUIP_ITEMS, LOCATION_PRESETS, BANDS } from '../data/exercises.js';
 import { icon, sheet, toast } from './ui.js';
 import { cue } from './feedback.js';
 
@@ -48,6 +48,7 @@ function weightRows(own) {
   const row = (name, say, call) => `<button class="snd-row wt-row" onclick="${call}"><span class="snd-name">${name}</span><span class="snd-note">${say}</span></button>`;
   const l = ['dumbbells', 'kettlebells'].filter((k) => own.has(k === 'dumbbells' ? k : 'kettlebell')).map((k) => { const v = weightsAt(k); return row(NAMES[k], v ? sizeText(v) : 'Every size', `weightsOpen('${k}')`); });
   if (own.has('barbell')) { const p = weightsAt('plates'); l.push(row('Plates', p ? `${Object.values(p).reduce((a, n) => a + n, 0)} pairs` : 'Every size', 'platesOpen()')); }
+  if (own.has('resistance_bands')) { const b = bandsNow(); l.push(row('Bands', b.by === 'number' ? `Marked in ${weightUnitLabel()}` : b.have ? andList(b.have.map((n) => BANDS[n])) : 'Any of five', 'bandsOpen()')); }
   return l.length ? `<h3 class="brief-h">Weights</h3><p class="dim fs14">Say which you have, and the app only suggests those.</p>${l.join('')}` : '';
 }
 let _w = null;
@@ -58,6 +59,14 @@ const weightsBody = () => { const k = _w.kind, u = weightUnitLabel(), l = weight
   <p class="dim fs14">${k === 'dumbbells' ? 'When the next pair is a big step, the app has you add reps first, and says how many.' : 'When the next one is a big step, the app has you add reps first, and says how many.'}</p>` : `<p class="dim fs14">For a home with a few ${one}, or adjustable ones. ${activeName()}</p>`}`; };
 const activeName = () => { const g = (state.gymProfiles || []).find((x) => x.id === state.activeGymId); return g ? `This is kept with ${attr(g.name)}.` : 'Save your home as a gym to keep it apart from where else you train.'; };
 const redrawWeights = () => { const b = document.querySelector('#wt-own .modal-body'); if (!b) return; const at = document.activeElement?.getAttribute?.('onclick'), sw = document.activeElement?.classList?.contains('switch'), y = b.scrollTop; b.innerHTML = weightsBody(); b.scrollTop = y; (sw ? b.querySelector('.switch') : [...b.querySelectorAll('[onclick]')].find((x) => x.getAttribute('onclick') === at))?.focus({ preventScroll: true }); };
+// Bands have no sizes, only how strong they are; some have a number on them.
+const bandsBody = () => { const b = bandsNow(), num = b.by === 'number';
+  return `<div class="snd-row"><div><div class="snd-name" id="bd-l">Mine have a number on them</div><div class="snd-note">Then you write down ${weightUnitLabel()}, as with any weight.</div></div><button class="switch" role="switch" aria-checked="${num}" aria-labelledby="bd-l" onclick="bandsBy(${!num})"><i></i></button></div>
+  ${num ? '' : `<h3 class="brief-h">Which ones</h3><div class="snd-chips" role="group" aria-label="The bands you have">${BANDS.slice(1).map((n, i) => { const on = !!b.have?.includes(i + 1); return `<button class="seg-btn${on ? ' active' : ''}" aria-pressed="${on}" onclick="bandsFlip(${i + 1})">${n}</button>`; }).join('')}</div><p class="dim fs13 bd-note">${b.have ? 'You are only given these.' : 'None chosen: any of the five may come next.'} Colours differ from maker to maker, so go by how they feel beside each other.</p>`}`; };
+const bandsDraw = () => { const x = document.querySelector('#bd-own .modal-body'); if (!x) return; const at = document.activeElement?.getAttribute?.('onclick') || '', sw = document.activeElement?.classList?.contains('switch'); x.innerHTML = bandsBody(); (sw ? x.querySelector('.switch') : [...x.querySelectorAll('[onclick]')].find((y) => y.getAttribute('onclick') === at))?.focus(); };
+window.bandsOpen = () => { const was = JSON.stringify(bandsNow()); sheet({ id: 'bd-own', title: 'Your bands', body: bandsBody(), foot: '<button class="btn btn-fire btn-lg w100" onclick="closeSheet(\'bd-own\')">Done</button>', onClose: () => { if (JSON.stringify(bandsNow()) !== was) { window.weightsMoved?.(); window.refreshCurrentPage?.(); } redrawEdit(); } }); };
+window.bandsBy = (num) => { setBandsNow({ by: num ? 'number' : 'name' }); cue('select'); bandsDraw(); };
+window.bandsFlip = (n) => { const l = bandsNow().have || []; setBandsNow({ by: 'name', have: l.includes(n) ? l.filter((x) => x !== n) : [...l, n].sort() }); cue('select'); bandsDraw(); };
 window.weightsOpen = (kind) => {
   if (!Object.hasOwn(NAMES, kind)) return; if (elsewhere()) { toast('Today you train somewhere else. Change this when you are back'); return; }
   _w = { kind, was: JSON.stringify(weightsAt(kind)) };

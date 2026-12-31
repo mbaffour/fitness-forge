@@ -24,7 +24,7 @@
 // ═══════════════════════════════════════════
 
 import { state, everySession, save, formatWeight, weightUnitLabel } from '../store.js';
-import { EXERCISES, cardioOf } from '../data/exercises.js';
+import { EXERCISES, cardioOf, bandSay } from '../data/exercises.js';
 import { coverCrop } from '../engine/run-tracker.js';
 import { estimateOneRepMax, carriesOwnWeight } from '../engine/overload.js';
 import { paintFigure } from './analytics.js';
@@ -380,7 +380,7 @@ function keep(change) { state.settings = { ...state.settings, picture: { ...(sta
 const working = (e) => (e?.sets || []).filter((x) => x?.completed && !x.warmup);
 // The set worth showing: heaviest by estimated max, else longest, else most reps.
 export function bestSet(sets) {
-  const score = (x) => (Number.isFinite(x.help) ? 1e4 - x.help * 100 + (x.reps || 0) : x.timed ? (x.weight > 0 ? x.weight * 1e4 : 0) + (x.seconds || 0) : x.weight > 0 ? 1e4 + (estimateOneRepMax(x.weight, x.reps) || x.weight) : x.reps || 0);
+  const score = (x) => (x.band ? 1e3 * x.band + (x.reps || 0) : Number.isFinite(x.help) ? 1e4 - x.help * 100 + (x.reps || 0) : x.timed ? (x.weight > 0 ? x.weight * 1e4 : 0) + (x.seconds || 0) : x.weight > 0 ? 1e4 + (estimateOneRepMax(x.weight, x.reps) || x.weight) : x.reps || 0);
   return sets.reduce((a, x) => (!a || score(x) > score(a) ? x : a), null);
 }
 const clock = (s) => (s >= 60 ? `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}` : `${Math.round(s)} s`);
@@ -388,6 +388,7 @@ export function setText(ex, x) {
   if (!x) return '';
   if (x.timed && ex && cardioOf(ex.id)) return cardioSay(x);
   if (x.timed) return `${x.weight > 0 ? `${formatWeight(x.weight)} · ` : ''}${clock(x.seconds || 0)}`;
+  if (x.band) return `${x.reps} reps, ${bandSay(x.band)}`;
   if (Number.isFinite(x.help)) return `${x.reps} reps${x.help > 0 ? `, ${formatWeight(x.help)} help` : ', no help'}`;
   return x.weight > 0 ? `${ex && carriesOwnWeight(ex.id) ? '+' : ''}${formatWeight(x.weight)}${ex && perHand(ex) ? '/hand' : ''} × ${x.reps}` : `${x.reps} reps`;
 }

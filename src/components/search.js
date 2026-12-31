@@ -73,6 +73,7 @@ const PLACES = [
   ['Time away', 'A holiday, a trip, being ill', 'vacation travel sick hotel pause break off', w('offOpen'), 'luggage'],
   ['Training days', 'Which days you train', 'change days week schedule frequency', w('daysSheet'), 'calendar'],
   ['Your equipment', 'What you train with', 'kit gym home dumbbells barbell', w('equipEdit'), 'dumbbell'],
+  ['The bands you have', '', 'resistance band colour color strength light heavy own', () => window.bandsOpen(), 'dumbbell'],
   ['The dumbbells you have', '', 'weights sizes own adjustable', () => window.weightsOpen('dumbbells'), 'dumbbell'],
   ['The plates you have', '', 'weights own barbell', w('platesOpen'), 'disc'],
   ['Add to calendar', 'Your workouts, with reminders', 'ics google apple reminder notify', w('calOpen'), 'calendar'],

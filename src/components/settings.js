@@ -10,7 +10,7 @@ import { state, everySession, save, updateProfile, formatWeight, toDisplayWeight
 import { deliver, saveCSV } from './photo-share.js';
 import { weeklyGoal } from '../engine/gamify.js';
 import { buildPhaseWorkouts, buildTargets, goalNotes, fewReps } from '../engine/generator.js';
-import { GOAL_OPTIONS, LEVEL_OPTIONS, EXERCISES, goalsOf, goalNames, exerciseAvailable, toItemSet } from '../data/exercises.js';
+import { bandSay, GOAL_OPTIONS, LEVEL_OPTIONS, EXERCISES, goalsOf, goalNames, exerciseAvailable, toItemSet } from '../data/exercises.js';
 import { amountText } from '../engine/foods.js';
 import { calcBMR, calcTDEE, calcMacros, ACTIVITY_MULTIPLIERS } from '../engine/bmr.js';
 import { setsText, helpSay } from './session-view.js';
@@ -326,7 +326,7 @@ window.exportCSV = (type) => {
     workouts: () => {
       const rows = [['Date','Workout','Exercise','Set','Kind','Weight(lbs)','Reps','Seconds','RepsLeft','Note']];
       [...everySession()].reverse().forEach((x) => (x.exercises || []).forEach((e) => (e.sets || []).filter((q) => q?.completed).forEach((q, i) => {
-        rows.push([localDay(x.date), x.workoutLabel || '', EXERCISES[e.exId]?.name || e.exName || e.exId, i + 1, q.warmup ? 'warm-up' : q.drop ? 'drop' : 'work', q.weight || '', q.timed ? '' : q.reps ?? '', q.timed ? q.seconds ?? '' : '', q.rir ?? '', [q.help >= 0 && q.help != null ? helpSay(q.help).replace('help', 'of help').replace('no of', 'no') : '', q.dist > 0 ? `${toDisplayDist(q.dist)} ${distUnitLabel()}` : '', q.note || ''].filter(Boolean).join(', ')]);
+        rows.push([localDay(x.date), x.workoutLabel || '', EXERCISES[e.exId]?.name || e.exName || e.exId, i + 1, q.warmup ? 'warm-up' : q.drop ? 'drop' : 'work', q.weight || '', q.timed ? '' : q.reps ?? '', q.timed ? q.seconds ?? '' : '', q.rir ?? '', [q.band ? bandSay(q.band) : '', q.help >= 0 && q.help != null ? helpSay(q.help).replace('help', 'of help').replace('no of', 'no') : '', q.dist > 0 ? `${toDisplayDist(q.dist)} ${distUnitLabel()}` : '', q.note || ''].filter(Boolean).join(', ')]);
       })));
       return rows;
     },

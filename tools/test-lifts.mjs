@@ -1,5 +1,5 @@
 // node tools/test-lifts.mjs
-import { suggestHelp, suggestCarry, loadedHold } from '../src/engine/overload.js';
+import { suggestHelp, suggestCarry, loadedHold, suggestBand, namedBand, setBandsOwned, howsFor } from '../src/engine/overload.js';
 import { liftLog, liftTrends, measureOf, stuckFor, recordFrom, recordsIn, findWorkouts, STUCK, sumOf, prCounts, splitOff, beside } from '../src/engine/lifts.js';
 let n = 0, bad = 0; const ok = (c, m) => { n++; if (!c) { bad++; console.log('FAIL', m); } }, eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m}: ${JSON.stringify(a)} not ${JSON.stringify(b)}`);
 const D = 864e5, NOW = Date.parse('2026-12-24T15:00:00Z'), day = (k) => new Date(NOW - k * D).toISOString();
@@ -45,5 +45,13 @@ const set = (w, r, o = {}) => ({ completed: true, weight: w, reps: r, ...o }), S
   eq(say([c(1, 50, 45, 45, 45)]), [55, 30], 'heavier once it was held'); eq(say([c(1, 50, 45, 40, 32)]), [50, 37], 'else longer'); eq(say([c(1, 50, 15, 12)]), [45, 30], 'lighter when far too short'); eq(say([c(1, 50, 45)], 'double', true), [50, 30], 'an easier week stays'); eq(say([c(1, 50, 45)], 'none'), [50, 45], 'no opinion'); eq(say([c(1, 50, 60)], 'double', false, '1 min'), [55, 60], 'a minute is sixty seconds'); eq(say([c(1, 50, 40)], 'double', false, '40s'), [55, 40], 'one number');
   const l = [c(1, 70, 30), c(8, 60, 40), c(15, 50, 45)], [t] = liftTrends(l, { now: NOW }); ok(t.by === 'carry' && t.diff === 20, `going up: ${JSON.stringify(t)}`); eq([beside(l[0], l)[0].how, beside(c(0, 70, 25), l)[0].how, beside(c(0, 60, 60), l)[0].how, beside(c(0, 70, 30), l)[0].how], ['more', 'less', 'less', 'same'], 'heavier is more');
   eq(liftTrends([c(1, 50, 45), c(8, 50, 30)], { now: NOW })[0].by, 'sec', 'by how long at the same weight');
+}
+{ // bands: how strong, not how heavy
+  const R = 'band_row', b = (k, band, ...r) => S(k, { [R]: r.map((x) => set(0, x, { band })) }), say = (l, how, easy, id = R) => { const x = suggestBand(id, '8–12', l, how, easy); return [x.weight, x.reps]; };
+  eq([namedBand(R), namedBand('bench_bb'), namedBand('fx_Band_Assisted_Pull_Up')], [1, 0, -1], 'which ones'); eq(howsFor(R), ['max'], 'no tenth lighter');
+  eq(say([]), [null, 8], 'nothing made up'); eq(say([b(1, 2, 12, 12)]), [3, 8], 'the next one up'); eq(say([b(1, 2, 12, 10)]), [2, 11], 'one more rep'); eq(say([b(1, 3, 5, 4)]), [2, 8], 'a lighter one'); eq(say([b(1, 5, 12)]), [5, 13], 'the strongest there is'); eq(say([b(1, 2, 12)], 'double', true), [2, 8], 'an easier week'); eq(say([b(1, 2, 12)], 'none'), [2, 12], 'no opinion');
+  setBandsOwned(() => [2, 4]); eq(say([b(1, 2, 12)]), [4, 8], 'only one they have'); eq(say([b(1, 4, 12)]), [4, 13], 'and no other'); setBandsOwned(() => false); eq(namedBand(R), 0, 'bands with a number'); setBandsOwned(() => null);
+  const P = 'fx_Band_Assisted_Pull_Up', p = (k, band, ...r) => S(k, { [P]: r.map((x) => set(0, x, { band })) }); eq(say([p(1, 4, 12, 12)], 'double', false, P), [3, 8], 'where it helps, a lighter one'); eq(beside(p(0, 3, 8), [p(1, 4, 12)])[0].how, 'more', 'which is more');
+  const l = [b(1, 3, 8), b(8, 2, 12), b(15, 2, 10)], [t] = liftTrends(l, { now: NOW }); ok(t.by === 'band' && t.diff > 0, `going up: ${JSON.stringify(t)}`); eq(beside(l[0], l)[0].how, 'more', 'stronger is more'); eq(beside(l[1], l)[0].how, 'more', 'more reps'); eq(beside(b(0, 2, 15), l)[0].how, 'less', 'a lighter band is less'); eq(liftTrends(l.slice(1), { now: NOW })[0].by, 'reps', 'one band: by reps');
 }
 console.log(`lifts: ${n - bad}/${n}`); process.exit(bad ? 1 : 0);
