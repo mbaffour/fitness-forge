@@ -533,9 +533,9 @@ const _schedRow = ({ day, n, name, facts, end, call, move, rest }) => {
 const _TICK = '<span class="pg-tick" role="img" aria-label="Done">✓</span>', _tag = (t) => `<span class="tag">${t}</span>`;
 function _dayRow(d, i) {
   const did = d.loose && !d.done ? null : _didOn(d.key, d.next), own = d.done && d.fit;   // the day's own workout, wherever it was done
-  if (did && !own && (d.cardio || !d.fit || d.slot.skipped)) return _schedRow({ day: d.day, n: d.date.getDate(), name: did.name, facts: did.facts, end: _TICK, call: did.call });
+  if (did && !own && (d.cardio || !d.fit)) return _schedRow({ day: d.day, n: d.date.getDate(), name: did.name, facts: did.facts, end: _TICK, call: did.call });
   const away = d.slot.off && !d.done, dim = away || d.slot.skipped || !d.fit && !d.cardio, open = d.fit && !d.done && !away && !d.slot.skipped && !d.loose;
-  return _schedRow({ day: d.loose ? '' : d.day, n: d.loose ? i + 1 : d.date.getDate(), name: away ? 'Away' : d.gone || d.slot.label === 'Rest' ? 'Rest day' : d.slot.label || d.day, facts: own ? (d.done !== d.key ? `Done on ${new Date(`${d.done}T12:00:00`).toLocaleDateString('en-US', { weekday: 'long' })}${did ? `. You did ${did.name}, ${did.facts}` : ''}` : did ? did.facts : _dayFacts(d)) : did ? `You did ${did.name}, ${did.facts}` : _dayFacts(d), rest: dim,
+  return _schedRow({ day: d.loose ? '' : d.day, n: d.loose ? i + 1 : d.date.getDate(), name: away ? 'Away' : d.gone || d.slot.label === 'Rest' ? 'Rest day' : d.slot.label || d.day, facts: own ? (d.done !== d.key ? `Done on ${new Date(`${d.done}T12:00:00`).toLocaleDateString('en-US', { weekday: 'long' })}${did ? `. You did ${did.name}, ${did.facts}` : ''}` : did ? did.facts : _dayFacts(d)) : did ? `${d.slot.skipped ? 'Left out this week. ' : ''}You did ${did.name}, ${did.facts}` : _dayFacts(d), rest: dim,
     end: d.done && !d.gone ? _TICK : d.picked ? _tag('Picked for today') : d.now ? _tag(d.loose ? 'Next' : 'Today') : d.late ? '<span class="sc-late">Still to do</span>' : '',
     call: dim && !(d.slot.skipped && d.fit) ? (away ? 'offOpen()' : '') : `scheduleOpen('${d.day}', ${d.next ? 1 : 0})`, move: open ? `moveOpen('${d.id}', ${d.next ? 1 : 0})` : '' });
 }
