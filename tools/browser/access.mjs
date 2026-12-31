@@ -2,7 +2,7 @@
 // Read through the browser's accessibility tree, which is what VoiceOver gets.
 import { ok, open, wait, go, clean, end, st, b, ph, NOW } from './lib.mjs';
 const OUT = process.env.SHOT, pic = (p, n) => OUT && p.screenshot({ path: `${OUT}/${ph ? 390 : 1100}-${n}.png` }), off = (o = {}) => ({ ...st().settings, autoWarmup: false, ...o });
-const PAGES = 'dashboard train workout project500 overload bodymap stations programs calisthenics hiit games timer run library schedule log nutrition fasting sleep body history past achievements analytics progress settings coach myplans review share'.split(' ');
+const PAGES = 'dashboard train workout project500 overload bodymap stations programs calisthenics hiit stretch games timer run library schedule log nutrition fasting sleep body history past achievements analytics progress settings coach myplans review share'.split(' ');
 const tree = async (p) => { const c = p._cdp ??= await p.context().newCDPSession(p); return (await c.send('Accessibility.getFullAXTree')).nodes.filter((n) => !n.ignored).map((n) => ({ r: n.role?.value, n: (n.name?.value || '').trim() })); };
 const CONTROL = /^(button|link|checkbox|radio|switch|tab|textbox|spinbutton|slider|combobox|searchbox)$/, ctl = (l) => l.filter((x) => CONTROL.test(x.r)), at = (p) => p.evaluate(() => { const a = document.activeElement; return a.getAttribute('aria-label') || a.innerText || a.tagName; }), said = (p) => p.evaluate(() => document.getElementById('forge-say').textContent), start = async (p) => { await p.evaluate(() => [...document.querySelectorAll('button')].find((x) => /Start workout/.test(x.innerText) && x.offsetParent).click()); await wait(p, 700); };
 // every control says what it is, headings are in order, nothing is too small to hit

@@ -53,6 +53,7 @@ import './components/calendar.js';
 import './components/words.js';
 import { renderReview } from './components/review.js';
 import { codeIn } from './engine/share-link.js';
+import { renderStretch } from './components/stretch.js';
 import { renderGames, takeDare } from './components/games.js';
 import { startActiveWorkout, resumeActiveWorkout } from './components/active-workout.js';
 
@@ -172,6 +173,7 @@ const PAGE_META = {
   programs:     { label: 'Programs',     icon: '🗺' },
   calisthenics: { label: 'Calisthenics', icon: '🤸' },
   hiit:         { label: 'HIIT',         icon: '🔥' },
+  stretch:      { label: 'Stretch',      icon: '🧘' },
   games:        { label: 'Games',        icon: '🎯' },
   timer:        { label: 'Timer',        icon: '⏲' },
   run:          { label: 'Activity Tracker', icon: '📍' },
@@ -202,7 +204,7 @@ const HUBS = [
   // Their first page (train.js, log.js, progress.js) lists them, and the sidebar groups them.
   { id: 'train',    label: 'Train',    icon: 'dumbbell', groups: [
       { label: '', pages: ['train','workout'] },
-      { label: 'Something else', pages: ['bodymap','overload','run','hiit','calisthenics','stations','games'] },
+      { label: 'Something else', pages: ['bodymap','overload','run','hiit','calisthenics','stations','stretch','games'] },
       { label: 'Your plan', pages: ['schedule','coach','programs','myplans','project500'] },
       { label: 'Look up and time', pages: ['library','timer'] },
     ] },
@@ -237,6 +239,7 @@ const PAGES = {
   programs:     { render: renderPrograms     },
   calisthenics: { render: renderCalisthenics },
   hiit:         { render: renderHIIT         },
+  stretch:      { render: renderStretch      },
   games:        { render: renderGames        },
   timer:        { render: renderTimer        },
   run:          { render: renderRunTracker   },
@@ -327,7 +330,7 @@ let _at = { i: 0, page: 'dashboard' };
 const _ys = {};                      // how far down each entry was
 try { history.scrollRestoration = 'manual'; } catch { /* it stays the browser's */ }
 const _put = (how, e) => { _at = e; try { history[how](e, '', `#${e.page}`); } catch { /* a browser that has had enough of them */ } };
-const OVER = '.modal-overlay:not(.is-leaving), #hiit-on, #run-on, .gm-lu:not(.is-shut), #play-on, .session-summary-toast, #rt-lock, .sidebar.open, body.session-active #active-session-overlay';
+const OVER = '.modal-overlay:not(.is-leaving), #hiit-on, #stretch-on, #run-on, .gm-lu:not(.is-shut), #play-on, .session-summary-toast, #rt-lock, .sidebar.open, body.session-active #active-session-overlay';
 // What is open over the page, the one on top last. An activity opened from the
 // list on Activities, or a station, counts too: it is a screen of its own.
 function layers() {
@@ -611,6 +614,7 @@ function navigate(pageId, pushHistory = true) {
   pageId = nowAt(pageId);
   // Clean up page-specific intervals/modals on navigate away
   if (currentPage === 'fasting') clearInterval(window._fastTimerInterval);
+  if (document.getElementById('stretch-on')) window.stretchPause();
   if (document.getElementById('hiit-on')) window.hiitPause();      // a session left running waits where it was
 
   // Both flows replace the whole shell. Done → a fresh dashboard (with the

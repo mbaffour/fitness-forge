@@ -381,6 +381,7 @@ window.exFoot = () => { const o = document.getElementById('ex-modal'), f = o?.qu
 window.exStart = (id) => {
   const ex = ex_(id); if (!ex) return; window.closeExModal(true);
   const st = isStretch(ex), timed = isTimedMove(id);
+  if (st) { window.stretchRun(`one-${id}`, ex.name, [{ id, sets: '2', reps: '30s' }]); return; }
   window.startActiveWorkout(`one-${Date.now()}`, ex.name, [{ id, name: ex.name, sets: st ? '2' : '3', reps: st || timed ? '30–45s' : _repsFor(id, ex), muscle: ex.muscle || '' }], st ? 'mobility' : 'strength');
 };
 // Into a saved workout, a day of a plan of their own, or a new workout.

@@ -224,7 +224,7 @@ function _todayCardHTML(day) {
   } else if (sched?.type === 'cardio') {
     cta = '<div class="today-two"><button class="btn btn-fire btn-lg" onclick="navigate(\'run\')">Start activity</button><button class="btn btn-secondary btn-lg" onclick="logActivity()">Log it after</button></div>';
   } else {
-    cta = '<button class="btn btn-secondary btn-lg w100" onclick="bodyMapStretchFor([])">Stretch</button>';
+    cta = '<button class="btn btn-secondary btn-lg w100" onclick="stretchFor([])">Stretch</button>';
   }
   // Everything in it leans on what hurts.
   const none = !did && !has && fit?.dropped.some((x) => x.why === 'hurt');
@@ -447,7 +447,7 @@ const _again = (id) => {
   const list = (s?.exercises || []).filter((e) => EXERCISES[e.exId]).map((e) => ({ id: e.exId, sets: Math.max(1, (e.sets || []).filter((x) => x.completed && !x.warmup && !x.drop).length || e.targetSets || 3), reps: e.targetReps || '8–12' }));
   return list.length ? { s, list } : null;
 };
-window.sessionAgain = (id) => { const x = _again(id); if (x) window.startActiveWorkout(`again-${Date.now()}`, x.s.workoutLabel || 'Workout', forLogger(fitToday(x.list).list), x.s.workoutType || 'strength'); };
+window.sessionAgain = (id) => { const x = _again(id); if (x?.s.workoutType === 'mobility') { window.stretchRun(/^p500-/.test(x.s.workoutId) ? 'stretch' : x.s.workoutId, x.s.workoutLabel || 'Stretch', x.s.exercises.map((e) => ({ id: e.exId, sets: 1, reps: `${e.sets?.find((z) => z?.seconds > 0)?.seconds || 30}s` }))); return; } if (x) window.startActiveWorkout(`again-${Date.now()}`, x.s.workoutLabel || 'Workout', forLogger(fitToday(x.list).list), x.s.workoutType || 'strength'); };
 // From the summary card the button itself answers: a message would cover it.
 window.sessionSave = (id, btn = null) => {
   const x = _again(id); if (!x) return;
@@ -463,7 +463,7 @@ function _otherDayHTML(sched, dayName, done, { next, loose, away, off }) {
   const c = sched?.type === 'cardio' ? _dayInfo(dayName, 0).cardio : null, li = (k, v) => (v ? `<li><span>${k}</span>${v}</li>` : '');
   if (sched?.type === 'cardio') return `<section class="card wo-other">${c ? `<p class="pg-lead">${_dashes(c.desc)}</p><ul class="pg-miles">${li('What', c.type === 'Zone 2 Easy Run' ? 'Easy run' : c.type)}${li('How long', c.duration)}${li('Heart rate', c.hrRange)}${li('Effort', c.zone)}</ul>` : '<p class="pg-lead">Easy to moderate effort, or a day off.</p>'}
     <button class="btn btn-fire btn-lg w100" onclick="navigate('run')">Start activity</button><button class="btn btn-secondary btn-lg w100" onclick="logActivity()">Log one you did</button></section>`;
-  return `<section class="card wo-other"><p class="pg-lead">Nothing to lift today. A walk or some stretching is fine if you feel like it.</p><button class="btn btn-secondary btn-lg w100" onclick="bodyMapStretchFor([])">Stretch</button><button class="btn btn-secondary btn-lg w100" onclick="logActivity()">Log an activity</button></section>`;
+  return `<section class="card wo-other"><p class="pg-lead">Nothing to lift today. A walk or some stretching is fine if you feel like it.</p><button class="btn btn-secondary btn-lg w100" onclick="stretchFor([])">Stretch</button><button class="btn btn-secondary btn-lg w100" onclick="logActivity()">Log an activity</button></section>`;
 }
 
 // ── SCHEDULE ──

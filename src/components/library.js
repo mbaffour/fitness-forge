@@ -70,6 +70,7 @@ function draw() {
 }
 
 window.libFind = (v) => { F.q = v || ''; F.n = PAGE; draw(); };
+window.libStretches = () => window.libKind('stretch');
 window.libKind = (k) => { F.kind = k; F.n = PAGE; cue('select'); draw(); };
 window.libSet = (k, v) => { if (!Object.hasOwn(NONE, k)) return; const a = document.activeElement?.dataset?.f; F[k] = v; F.n = PAGE; cue('select'); draw(); if (a) document.querySelector(`#lib-filters [data-f="${a}"]`)?.focus({ preventScroll: true }); };
 window.libClear = () => { F = { q: '', kind: 'all', n: PAGE, ...NONE }; const i = document.querySelector('#page-library .lib-search'); if (i) i.value = ''; draw(); };

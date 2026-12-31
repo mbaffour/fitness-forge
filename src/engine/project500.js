@@ -364,8 +364,8 @@ export function liftPrescription(p, plan) {
     return items;
   }
   if (plan.tpl === 'recovery' || plan.tpl === 'recover' || plan.tpl === 'rest') {
-    return [v('fx_Standing_Hip_Circles', 1, '5 min', { timed: true }), v('ff_ankle_rock', 1, '5 min', { timed: true }),
-            v('fx_Shoulder_Circles', 1, '5 min', { timed: true })];
+    return [v('fx_Standing_Hip_Circles', 1, '2 min', { timed: true }), v('ff_ankle_rock', 1, '2 min', { timed: true }),
+            v('fx_Shoulder_Circles', 1, '2 min', { timed: true })];
   }
   return [];
 }
