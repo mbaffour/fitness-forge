@@ -27,10 +27,10 @@ const nightOf = (d) => state.sleepLog.find((e) => e.date === d && !e.nap && e.du
 const napsOf = (d) => state.sleepLog.filter((e) => e.date === d && e.nap).reduce((a, e) => a + (Number(e.durationHours) || 0) * 60, 0);
 const weighOf = (d) => state.bodyLog.find((b) => Number(b?.weight) > 0 && keyOf(b.date) === d) || null;
 const ate = (d) => state.nutritionLog.some((x) => x?.date === d && x.calories > 0);
-function trainedOn(d) {
+export function trainedOn(d) {
   const l = (state.workoutLog || []).filter((x) => x?.date && x.type !== 'rest' && keyOf(x.date) === d).map((x) => ({ name: x.label || 'Workout', min: Number(x.duration) || 0, open: `histDay('${d}')` }));
   const a = pastList(state).filter((x) => localDateStr(new Date(x.t)) === d).map((x) => ({ name: x.name, min: x.sec / 60, open: `pastOpen('${x.log}', ${x.id})` }));
-  const h = (state.hiitState?.logs || []).filter((x) => keyOf(x?.date) === d).map((x) => ({ name: 'HIIT', min: Number(x.duration) || 0, open: "navigate('hiit')" }));
+  const h = (state.hiitState?.logs || []).filter((x) => keyOf(x?.date) === d).map((x) => ({ name: 'HIIT', min: Number(x.mins ?? x.duration) || 0, open: "navigate('hiit')" }));
   return [...l, ...a, ...h];
 }
 // Metrics of their own that they keep up: one logged in the last thirty days.

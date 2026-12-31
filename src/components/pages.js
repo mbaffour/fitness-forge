@@ -12,7 +12,7 @@ import { estMinutes, setsOf } from '../engine/session-fit.js';
 import { WEEK, dayIndex, todayPlan, phaseOfWeek, keyOf, offOn, weekSlots } from '../engine/week-plan.js';
 import { breakNow } from '../engine/checkin.js';
 import { freshSplit, byFreshness } from '../engine/recovery.js';
-import { photoLayer, pageHeader, toast, sheet, sure, icon } from './ui.js';
+import { photoLayer, pageHeader, toast, sheet, sure, icon, spanWord } from './ui.js';
 import { backupNudgeHTML } from './vault.js';
 import { pastList } from '../engine/past.js';
 import { activityRowHTML } from './past.js';
@@ -26,6 +26,7 @@ import { challengeRowHTML } from './challenges.js';
 import { hiitRowHTML } from './hiit.js';
 import { cue } from './feedback.js';
 import { looseRow, offLine, untilText } from './when.js';
+import { trainedOn } from './log.js';
 
 // ── HELPERS ──
 function phaseKey(n) { return `phase${n}`; }
@@ -515,16 +516,26 @@ function _dayInfo(day, week) {
   const since = planSince(), done = next ? null : slot.type === 'strength' ? t.done[id] || null : moved ? key : null;
   return { slot, id, day, date, key, phase, now, next, w, fit, cardio, done, off, loose, picked, gone: slot.type !== 'strength' && id !== day && key < localDateStr(), late: !next && !loose && !!fit && slot.open && i < dayIndex(new Date()) && (!since || key >= keyOf(since)) };
 }
-const _dayFacts = (d) => (d.slot.skipped ? 'Left out this week' : d.slot.off && !d.done || d.gone ? 'Nothing planned' : d.fit ? `${d.fit.list.length} exercises, ${estMinutes(d.fit.list)} min${d.off?.items ? `, ${esc(d.off.place).toLowerCase()}` : ''}` : d.slot.type === 'strength' ? 'No exercises yet' : d.cardio ? `${d.cardio.type === 'Zone 2 Easy Run' ? 'Easy run' : d.cardio.type}, ${d.cardio.duration}, ${d.cardio.hrRange}` : d.slot.type === 'cardio' ? 'Anything easy, or a day off' : 'A walk or some stretching, if you like');
+const _dayFacts = (d) => (d.slot.skipped ? 'Left out this week' : d.gone ? '' : d.slot.off && !d.done ? 'Nothing planned' : d.fit ? `${d.fit.list.length} exercises, ${estMinutes(d.fit.list)} min${d.off?.items ? `, ${esc(d.off.place).toLowerCase()}` : ''}` : d.slot.type === 'strength' ? 'No exercises yet' : d.cardio ? `${d.cardio.type === 'Zone 2 Easy Run' ? 'Easy run' : d.cardio.type}, ${d.cardio.duration}, ${d.cardio.hrRange}` : d.slot.type === 'cardio' ? 'Anything easy, or a day off' : '');
+// What was really done on a day that has begun, planned or not: a match on a day
+// off counts, and a day with something on it is not called empty.
+function _didOn(key, next = false) {
+  if (next || !key || key > localDateStr()) return null;
+  const l = trainedOn(key); if (!l.length) return null;
+  const min = l.reduce((a, x) => a + x.min, 0);
+  return { name: l.map((x) => esc(x.name)).join(', '), facts: min >= 1 ? spanWord(min) : 'Done', call: l.length === 1 ? l[0].open : `weekDay('${key}')` };
+}
 // One row for both: the day, the session, what about it, and moving it.
 const _schedRow = ({ day, n, name, facts, end, call, move, rest }) => {
-  const main = `<span class="sc-day">${day ? `<b>${day.slice(0, 3)}</b>${n}` : `<b>${n}</b>`}</span><span class="ex-row-main"><span class="ex-row-name">${name}</span><span class="ex-row-sub">${facts}</span></span>${end || ''}`;
+  const main = `<span class="sc-day">${day ? `<b>${day.slice(0, 3)}</b>${n}` : `<b>${n}</b>`}</span><span class="ex-row-main"><span class="ex-row-name">${name}</span>${facts ? `<span class="ex-row-sub">${facts}</span>` : ''}</span>${end || ''}`;
   return `<div class="sc-row">${call ? `<button class="log-row${rest ? ' sc-rest' : ''}" onclick="${call}">${main}${move || end ? '' : icon('chevron-right')}</button>` : `<div class="log-row sc-rest">${main}</div>`}${move ? `<button class="sc-move" aria-label="Move ${esc(name)}" onclick="${move}">Move</button>` : ''}</div>`;
 };
 const _TICK = '<span class="pg-tick" role="img" aria-label="Done">✓</span>', _tag = (t) => `<span class="tag">${t}</span>`;
 function _dayRow(d, i) {
+  const did = d.loose && !d.done ? null : _didOn(d.key, d.next), own = d.done && d.fit;   // the day's own workout, wherever it was done
+  if (did && !own && (d.cardio || !d.fit || d.slot.skipped)) return _schedRow({ day: d.day, n: d.date.getDate(), name: did.name, facts: did.facts, end: _TICK, call: did.call });
   const away = d.slot.off && !d.done, dim = away || d.slot.skipped || !d.fit && !d.cardio, open = d.fit && !d.done && !away && !d.slot.skipped && !d.loose;
-  return _schedRow({ day: d.loose ? '' : d.day, n: d.loose ? i + 1 : d.date.getDate(), name: away ? 'Away' : d.gone || d.slot.label === 'Rest' ? 'Rest day' : d.slot.label || d.day, facts: _dayFacts(d), rest: dim,
+  return _schedRow({ day: d.loose ? '' : d.day, n: d.loose ? i + 1 : d.date.getDate(), name: away ? 'Away' : d.gone || d.slot.label === 'Rest' ? 'Rest day' : d.slot.label || d.day, facts: own ? (d.done !== d.key ? `Done on ${new Date(`${d.done}T12:00:00`).toLocaleDateString('en-US', { weekday: 'long' })}${did ? `. You did ${did.name}, ${did.facts}` : ''}` : did ? did.facts : _dayFacts(d)) : did ? `You did ${did.name}, ${did.facts}` : _dayFacts(d), rest: dim,
     end: d.done && !d.gone ? _TICK : d.picked ? _tag('Picked for today') : d.now ? _tag(d.loose ? 'Next' : 'Today') : d.late ? '<span class="sc-late">Still to do</span>' : '',
     call: dim && !(d.slot.skipped && d.fit) ? (away ? 'offOpen()' : '') : `scheduleOpen('${d.day}', ${d.next ? 1 : 0})`, move: open ? `moveOpen('${d.id}', ${d.next ? 1 : 0})` : '' });
 }
@@ -532,10 +543,11 @@ function _dayRow(d, i) {
 function _runRow(prog, d, i, next) {
   const x = d.item, date = d.key && new Date(`${d.key}T12:00:00`), today = d.key === localDateStr(), day = date ? WEEK[dayIndex(date)] : '';
   if (d.done) return _schedRow({ day, n: date.getDate(), name: esc(String(d.done.workoutLabel || prog.name).split(' · ').pop()), facts: d.done.durationMinutes ? `${Math.round(d.done.durationMinutes)} min` : 'Done', end: _TICK, call: `histDay('${d.key}')` });
-  if (!x) return _schedRow({ day, n: date.getDate(), name: d.off && !d.off.items ? 'Away' : 'Rest day', facts: 'Nothing planned', end: today ? _tag('Today') : '', call: d.off && !d.off.items ? 'offOpen()' : '', rest: true });
+  const did = _didOn(d.key, next); if (did && !(x && today)) return _schedRow({ day, n: date.getDate(), name: did.name, facts: did.facts, end: _TICK, call: did.call });
+  if (!x) return _schedRow({ day, n: date.getDate(), name: d.off && !d.off.items ? 'Away' : 'Rest day', facts: d.off && !d.off.items ? 'Nothing planned' : '', end: today ? _tag('Today') : '', call: d.off && !d.off.items ? 'offOpen()' : '', rest: true });
   return _schedRow({ day, n: date ? date.getDate() : i + 1, name: x.label, facts: `${x.facts}${d.off?.items ? `, ${esc(d.off.place).toLowerCase()}` : ''}`, end: today ? _tag('Today') : '', call: `programOpen('${prog.id}', ${x.i}, ${x.w})`, move: d.key ? `moveRun('${d.key}')` : '' });
 }
-const _p5Row = (d) => { const at = new Date(`${d.key}T12:00:00`), now = d.key === localDateStr(); return _schedRow({ day: WEEK[dayIndex(at)], n: at.getDate(), name: esc(d.name), facts: d.done ? 'Done' : d.half ? 'Half done' : d.late ? 'Not done' : d.need ? 'Planned' : 'Nothing planned', end: d.done ? _TICK : now ? _tag('Today') : '', call: `p5Open('${d.key}')`, rest: !d.need, move: d.open && !d.half ? `p5Change('${d.key}')` : '' }); };
+const _p5Row = (d) => { const at = new Date(`${d.key}T12:00:00`), now = d.key === localDateStr(), did = !d.need && !d.done && !d.half && _didOn(d.key); if (did) return _schedRow({ day: WEEK[dayIndex(at)], n: at.getDate(), name: did.name, facts: did.facts, end: _TICK, call: did.call }); return _schedRow({ day: WEEK[dayIndex(at)], n: at.getDate(), name: esc(d.name), facts: d.done ? 'Done' : d.half ? 'Half done' : d.late ? 'Not done' : d.need ? 'Planned' : '', end: d.done ? _TICK : now ? _tag('Today') : '', call: `p5Open('${d.key}')`, rest: !d.need, move: d.open && !d.half ? `p5Change('${d.key}')` : '' }); };
 let _other = false;   // the weekly plan is shown though a program leads
 let _nextOpen = null;   // as they left it, over a redraw
 window.schedNext = (on) => { _nextOpen = on; };
@@ -557,7 +569,7 @@ ${_weeksHTML({ say: all.length ? `${all.filter((d) => d.done).length} of ${all.l
   if (run && !_other) {
     const { prog, week } = run.nx, [a, z] = run.weeks, n = a.filter((d) => d.done).length;
     return `${pageHeader('Schedule', { sub: `${esc(prog.name)}, week ${week} of ${prog.weeks}` })}${side}${note}
-${_weeksHTML({ say: `${n} done`, rows: a.map((d, i) => _runRow(prog, d, i, 0)).join('') }, z.some((d) => d.item) ? { say: _workouts(z.filter((d) => d.item).length), rows: z.map((d, i) => _runRow(prog, d, i, 1)).join('') } : null)}
+${_weeksHTML({ say: `${n} of ${n + a.filter((d) => d.item).length} done`, rows: a.map((d, i) => _runRow(prog, d, i, 0)).join('') }, z.some((d) => d.item) ? { say: _workouts(z.filter((d) => d.item).length), rows: z.map((d, i) => _runRow(prog, d, i, 1)).join('') } : null)}
 <div class="sc-acts">${prog.own ? B('Edit workouts', `planEdit('${prog.id}')`) : ''}${B('Change days', 'runDaysSheet()')}${B('Time away', 'offOpen()')}${B('Add to calendar', "calOpen('program')")}</div>`;
   }
   const total = program.totalWeeks || 16, all = (k) => { const l = WEEK.map((d) => _dayInfo(d, k)); return loose ? l.filter((d) => d.fit || d.cardio).sort((x, y) => (y.slot.type === 'strength') - (x.slot.type === 'strength')) : l; };
