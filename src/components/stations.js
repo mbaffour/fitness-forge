@@ -145,7 +145,7 @@ const mostTrained = (movs) => { const n = {}; for (const m of movs) { const g = 
 // What to load, from the same engine every other surface uses — so a movement
 // shows the weight your history says you should be on, not a generic number.
 function loadFor(ex) {
-  const s = opensAt({ id: ex.id, reps: '8–10' }); if (!s) return '';
+  const s = opensAt({ id: ex.id, reps: isTimedMove(ex.id) ? '30–45s' : '8–10' }); if (!s) return '';
   if (s.body) return 'BW';
   if (s.help) return s.cold ? '' : helpSay(s.w);
   if (!s.w) return '';

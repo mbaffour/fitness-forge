@@ -14,7 +14,7 @@ import { programSuggestion, programProfile } from './program-coach.js';
 // ═══════════════════════════════════════════
 
 import { state, everySession, ownRest, savePlan, replaceWorkout, logSession, saveOk, recordPR, clampReps, clampSeconds, MAX_WEIGHT_LB, MAX_REPS, updateStreak, checkFirstSession, formatWeight, weightUnitLabel, toStoredWeight, toDisplayWeight, weightInputStep, toStoredDist, toDisplayDist, distUnitLabel, todayMods, ownedToday, setExPref, setExNote, setExRest, save, easyNow, setFeel, cleanText, localDateStr, weightsHere, weightsAt, elsewhere, setWeights } from '../store.js';
-import { detectPR, implementOf, computeSessionVolume, estimateOneRepMax, suggestAdded, suggestHelp, carriesOwnWeight, correctStart, nextOnRack, setLoad, howOf, howsFor, SET_HOW } from '../engine/overload.js';
+import { detectPR, implementOf, computeSessionVolume, estimateOneRepMax, suggestAdded, suggestHelp, suggestCarry, loadedHold, carriesOwnWeight, correctStart, nextOnRack, setLoad, howOf, howsFor, SET_HOW } from '../engine/overload.js';
 import { openPicker, closePicker } from './picker.js';
 import { placeOf, repsAt, moveFor, firstSetSays } from '../engine/ladders.js';
 import { plannedRest, setRestRule, warmupSets, estMinutes, altFor, altsFor, setsOf, asCardio, swapReps, blocksOf, turnWord } from '../engine/session-fit.js';
@@ -381,6 +381,7 @@ function _planWarmups() {
 const _kgOf = (ex, x) => (helpedMove(ex.exId) ? x.help : x.weight) || 0;
 const _suggest = (ex, ctx = sessionState) => {
   if (!ex.timed && helpedMove(ex.exId)) return suggestHelp(ex.exId, ex.targetReps, state.sessions, state.settings?.progression);
+  if (ex.timed && loadedHold(ex.exId)) return suggestCarry(ex.exId, ex.targetReps, state.sessions, programProfile(state.profile || {}, state.bodyLog || []), state.settings?.progression, !!ctx?.programDeload);
   const base = _suggestPlain(ex, ctx); if (ex.timed || !carriesOwnWeight(ex.exId) || ex.loaded === false) return base;
   return suggestAdded(ex.exId, ex.targetReps, state.sessions, state.settings?.progression) || (ex.loaded ? { ...base, weight: null, added: true, isBodyweight: false } : base);
 };
@@ -392,11 +393,11 @@ const _suggestPlain = (ex, ctx) => programSuggestion(ex.exId, ex.targetReps, sta
 // the same sums as the logger's own, so a page never says another number.
 // ctx: a program's { programProgression, programDeload }.
 export function opensAt(e, ctx = null) {
-  const d = EXERCISES[e.id]; if (!d || isTimed(e.id, d)) return null;
-  const ex = { exId: e.id, targetReps: e.reps || '8–10', targetSets: parseInt(e.sets) || 3, how: howOf(e.id, e.how) };
+  const d = EXERCISES[e.id]; const timed = !!d && isTimed(e.id, d); if (!d || (timed && !loadedHold(e.id))) return null;
+  const ex = { exId: e.id, timed, targetReps: e.reps || '8–10', targetSets: parseInt(e.sets) || 3, how: howOf(e.id, e.how) };
   const had = (state.sessions || []).map((x) => x?.exercises?.find?.((y) => y?.exId === e.id)?.sets?.filter((y) => y?.completed && !y.warmup && !y.drop) || []).find((l) => l.length) || [];
   const last = Math.max(0, ...had.map((x) => x.weight || 0)), s = _suggest(ex, ctx), top = s.isBodyweight ? 0 : Number(_loadable(ex, s.weight, last)) || 0, w = _stepped(ex) && top ? _setAt(ex, top, 0) : top;
-  return { w, top, reps: s.reps, added: !!s.added, ...(s.help ? { help: true } : {}), body: !!s.isBodyweight, cold: !!s.isColdStart, up: last > 0 && top > last + 0.01 };
+  return { w, top, reps: s.reps, added: !!s.added, ...(s.help ? { help: true } : {}), ...(s.hold ? { hold: true } : {}), body: !!s.isBodyweight, cold: !!s.isColdStart, up: last > 0 && top > last + 0.01 };
 }
 // Sets that differ (SET_HOW): what set i weighs, on plates they have.
 const _stepped = (ex) => !ex.prescribed && (ex.how === 'up' || ex.how === 'top');
@@ -719,7 +720,7 @@ function renderExerciseBlock(ex, exIdx) {
   const prevCell = (k) => {
     const p = prevSets[k];
     if (!p) return '–';
-    if (p.timed) return cardio ? cardioSay(p, false) : `${p.seconds}s`;
+    if (p.timed) return cardio ? cardioSay(p, false) : `${p.weight > 0 ? `${own ? '+' : ''}${formatWeight(p.weight, false)} × ` : ''}${Number(p.seconds) || 0}s`;
     if (help) return p.help > 0 ? `${formatWeight(p.help, false)} × ${p.reps}` : `${p.reps}`;
     return !(p.weight > 0) ? `${p.reps}` : `${own ? '+' : ''}${formatWeight(p.weight, false)} × ${p.reps}`;
   };
@@ -742,7 +743,7 @@ function renderExerciseBlock(ex, exIdx) {
   const steps = []; if (stepped) for (let i = sure, l = lastSet?.weight; i < Math.max(ex.targetSets, sure + 1); i++) { l = _setAt(ex, heavy, i, l); steps.push(l); }
   const nextW = toDisplayWeight(stepped && !dropping ? steps[0] : dropping ? _loadable(ex, before.weight * 0.8) : fixed ? _loadable(ex, fixed.weight) : lastSet ? _kgOf(ex, lastSet) : ex.prescribed?.weight || heavy) || '';
   // A hold starts from the last one, then the plan's seconds, then half a minute.
-  const holdFor = lastSet?.seconds || prevSets[_doneSets(ex)]?.seconds || prevSets.at(-1)?.seconds || (/\d+\s*s/.test(`${ex.prescribed?.reps || ex.targetReps}`) ? parseInt(ex.prescribed?.reps || ex.targetReps) : 0) || 30;
+  const holdFor = lastSet?.seconds || (suggestion.hold && !ex.prescribed && suggestion.reps) || prevSets[_doneSets(ex)]?.seconds || prevSets.at(-1)?.seconds || (/\d+\s*s/.test(`${ex.prescribed?.reps || ex.targetReps}`) ? parseInt(ex.prescribed?.reps || ex.targetReps) : 0) || 30;
   const nextR = cardio ? minField(secsOf(ex.targetReps) || 600) : ex.timed ? holdFor : dropping ? before.reps : lastSet?.reps || (/^\d+$/.test(ex.prescribed?.reps || '') ? Number(ex.prescribed.reps) : 0) || suggestion.reps || '';
 
   const doneSets = _doneSets(ex);
@@ -751,7 +752,7 @@ function renderExerciseBlock(ex, exIdx) {
     ? `${ex.prescribed.sets ? `${ex.prescribed.sets} × ` : ''}${ex.prescribed.reps || ex.targetReps}${ex.prescribed.weight ? ` at ${formatWeight(ex.prescribed.weight)}` : ''}${ex.prescribed.rir ? `, ${ex.prescribed.rir} reps in reserve` : ''}${ex.prescribed.sub ? ' (substitute)' : ''}${ex.prescribed.note ? `. ${ex.prescribed.note}` : ''}`
     : '';
   const held = ex.timed ? Math.max(0, ...prevSets.map((x) => x.seconds || 0)) : 0;
-  const advice = cardio ? '' : ex.timed ? (held ? `Last time ${held} seconds. Try ${held + 5}.` : '') : ex.prescribed?.weight ? '' : suggestion.isColdStart
+  const advice = cardio ? '' : suggestion.hold && !ex.prescribed ? (suggestion.isColdStart ? (lastSet || !suggestion.weight ? '' : `Start around ${formatWeight(suggestion.weight)}`) : suggestion.quiet ? '' : `${formatWeight(suggestion.weight)} for ${suggestion.reps} seconds. ${suggestion.rationale}`) : ex.timed ? (held ? `Last time ${held} seconds. Try ${held + 5}.` : '') : ex.prescribed?.weight ? '' : suggestion.isColdStart
     ? (help ? (lastSet ? '' : 'The number is the help the machine gives. Set enough to do the reps, with one or two left.') : isBodyweight || own ? '' : lastSet ? fixed?.say || '' : suggestion.weight ? `Start around ${formatWeight(suggestion.weight)}${suggestion.own ? `. ${suggestion.rationale}` : ''}` : `Pick a weight you could lift about three more times than asked.`)
     : help ? (suggestion.quiet ? '' : `${helpSay(suggestion.weight)} × ${suggestion.reps}. ${suggestion.rationale}`.replace(/^n/, 'N')) : suggestion.quiet || (suggestion.added && !suggestion.rationale) ? '' : suggestion.added && !suggestion.weight ? 'Write down only the weight you add.' : `${isBodyweight ? `${suggestion.reps} reps` : `${suggestion.added ? '+' : ''}${formatWeight(suggestion.weight)} × ${suggestion.reps}`}. ${suggestion.rationale}`;
 
@@ -1999,7 +2000,7 @@ function liftsHTML(session) {
   const next = (x) => {
     const e = session.exercises.find((y) => y.exId === x.id); if (session.past || light || e?.prescribed || x.how === 'cardio' || state.settings?.progression === 'none') return '';
     const s = opensAt({ id: x.id, sets: e.targetSets, reps: e.targetReps }, ctx); if (!s || (!s.w && !s.reps)) return '';
-    return `<span class="ex-row-n sum-next">Next time<br><b class="ex-load">${s.help ? `${helpSay(s.w)} × ${s.reps}` : s.w ? `${s.up ? '<i class="ex-up" aria-hidden="true">↑</i>' : ''}${s.added ? '+' : ''}${formatWeight(s.w)}${s.reps ? ` × ${s.reps}` : ''}` : `try ${s.reps}`}</b></span>`; };
+    return `<span class="ex-row-n sum-next">Next time<br><b class="ex-load">${s.help ? `${helpSay(s.w)} × ${s.reps}` : s.w ? `${s.up ? '<i class="ex-up" aria-hidden="true">↑</i>' : ''}${s.added ? '+' : ''}${formatWeight(s.w)}${s.reps ? ` × ${s.reps}${s.hold ? 's' : ''}` : ''}` : `try ${s.reps}`}</b></span>`; };
   const row = (x) => { const name = EXERCISES[x.id].name; return `<div class="sum-lift"><div class="ex-row-main"><span class="ex-row-name">${name}${rec.has(x.id) ? `<button class="tag tag-rec" onclick="shareOpen('lift','${x.id}')" aria-label="Record in ${name}: share it">Record <span aria-hidden="true">↗</span></button>` : ''}</span><span class="ex-row-sub${x.how === 'more' ? ' is-up' : ''}">${x.how === 'more' ? '<i class="ex-up" aria-hidden="true">↑</i><span class="sr-only">Better: </span>' : ''}${setsShort(x.id, x.sets)}</span><span class="ex-row-sub">${x.was ? `Last time ${setsShort(x.id, x.was)}` : x.how === 'cardio' ? 'Cardio' : 'First time'}</span></div>${next(x)}</div>`; };
   const few = l.length > 4 ? 3 : 4, say = light ? '' : betterText(l);
   return `<section class="sum-lifts"><h3>${say || 'Your lifts'}</h3>${l.slice(0, few).map(row).join('')}${l.length > few ? `<button class="today-more" aria-expanded="false" onclick="todayMore(this)">${l.length - few} more</button><div hidden>${l.slice(few).map(row).join('')}</div>` : ''}</section>`;
