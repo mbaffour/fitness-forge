@@ -98,6 +98,7 @@ function isUnloaded(exId, ex) {
   if (BW_EXERCISES.has(exId) || cardioOf(exId) || helpedMove(exId)) return true;
   const e = ex || EXERCISES[exId];
   if (!e) return false;
+  if (isStretch({ id: exId, ...e })) return true;   // a ball to lie on is no load
   if (!Array.isArray(e.requires)) return false;
   if (e.requires.length === 0) return !/\bplate\b|weighted|medicine ball|sandbag/i.test(e.name || '');
   // A bench, pull-up bar, ab wheel or set of rings is a tool, not a load —
@@ -692,6 +693,23 @@ export function suggestHelp(exId, targetRepsStr, sessions, scheme = 'double') {
   if (least >= max) return { ...base, weight: 0, reps: max, better: true, rationale: 'All of it without help.' };
   if (h > 0 && Math.max(...at) < min) return { ...base, weight: h + step, reps: min, rationale: 'Short of the reps, so a little more help.' };
   return { ...base, weight: h, reps: Math.min(least + 1, max), rationale: h ? 'The same help, one more rep.' : 'One more rep.' };
+}
+// A hold or a carry with a weight in the hands (a farmer carry): held for the
+// whole time in every set it gets heavier, else five seconds longer.
+export const loadedHold = (id) => isTimedMove(id) && !cardioOf(id) && !isUnloaded(id);
+export function suggestCarry(exId, targetRepsStr, sessions, profile, scheme = 'double', easy = false) {
+  const mins = /min/i.test(String(targetRepsStr)) ? 60 : 1, r = parseRepRange(targetRepsStr), min = r.min * mins, max = r.max * mins, base = { hold: true, isBodyweight: false }, impl = implementOf(exId, EXERCISES[exId]);
+  const last = (sessions || []).filter((s) => !s.game).map((s) => (s.exercises || []).filter((e) => e.exId === exId).flatMap((e) => (e.sets || []).filter((x) => x?.completed && !x.warmup && !x.drop && x.timed && x.weight > 0 && x.seconds > 0))).find((l) => l.length);
+  if (!last) { const s = suggestNextSet(exId, '12', [], profile, scheme); return { ...base, weight: s.weight, reps: min, rationale: s.rationale, isColdStart: true }; }
+  const w = Math.max(...last.map((x) => x.weight)), at = last.filter((x) => x.weight >= w - 0.01).map((x) => x.seconds), least = Math.min(...at), same = { ...base, weight: w };
+  if (scheme === 'none') return { ...same, reps: least, rationale: '', quiet: true };
+  if (easy) return { ...same, reps: min, rationale: 'An easier week: the same weight, and stop before your grip goes.' };
+  if (least >= max) {
+    const to = stored(nextOnRack(shown(w), impl, 1)); if (to > w + 0.01) return { ...same, weight: to, reps: min, rationale: 'Held to the end every time, so a little heavier.' };
+    return { ...same, reps: least + 5, rationale: 'The heaviest there is, so longer instead.' };
+  }
+  if (Math.max(...at) < min * 0.6) { const to = stored(nextOnRack(shown(w), impl, -1)); if (to > 0 && to < w) return { ...same, weight: to, reps: min, rationale: 'Well short of the time, so a little lighter.' }; }
+  return { ...same, reps: Math.max(1, Math.min(least + 5, max)), rationale: 'The same weight, a little longer.' };
 }
 // The first time a lift is done its weight is a guess, so the first sets correct
 // it: a step up with four left, two with five or more, a step down when the

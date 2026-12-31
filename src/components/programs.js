@@ -72,7 +72,7 @@ const dayWords = (gp, prog) => { const l = daysOf(gp, prog); return state.when?.
 const dateOf = (t) => new Date(t).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 // Each lift's best in the latest sessions of this run beside its first ones.
 function soFarHTML(gp, title) {
-  const say = (t) => { const s = t.diff > 0 ? '+' : t.diff < 0 ? '−' : '', v = Math.abs(t.diff); return !t.diff || (t.by === 'load' && !t.pct) ? 'Same' : t.by === 'load' ? `${s}${Math.abs(t.pct)}%` : t.by === 'added' ? `${s}${formatWeight(v)}` : `${s}${Math.round(v)} ${t.by === 'sec' ? 's' : v === 1 ? 'rep' : 'reps'}`; };
+  const say = (t) => { const s = t.diff > 0 ? '+' : t.diff < 0 ? '−' : '', v = Math.abs(t.diff); return !t.diff || (t.by === 'load' && !t.pct) ? 'Same' : t.by === 'load' ? `${s}${Math.abs(t.pct)}%` : t.by === 'added' || t.by === 'carry' ? `${s}${formatWeight(v)}` : `${s}${Math.round(v)} ${t.by === 'sec' ? 's' : v === 1 ? 'rep' : 'reps'}`; };
   const l = liftTrends(runSessions(gp)).sort((a, b) => b.pct - a.pct).slice(0, 6); if (!l.length) return '';
   return `<h3 class="brief-h">${title}</h3><div class="pg-sofar">${l.map((t) => `<button class="log-row" onclick="openExDetail('${t.id}', null, 'yours')"><span class="ex-row-main"><span class="ex-row-name">${EXERCISES[t.id].name}</span><span class="ex-row-sub">Done ${t.times} times</span></span><span class="pg-up${t.diff > 0 && say(t) !== 'Same' ? ' is-up' : ''}">${say(t)}</span></button>`).join('')}</div><p class="dim fs13">Your latest sessions beside your first. A percentage is strength, worked out from weight and reps.</p>`;
 }

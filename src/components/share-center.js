@@ -12,7 +12,7 @@ import { ICONS } from '../data/icons.js';
 import { medalSrc } from '../data/medals.js';
 import { coachGoal } from '../data/coach-goals.js';
 import { summary, trainingWeek, weekOf, enabled, TIERS, _internals } from '../engine/gamify.js';
-import { estimateOneRepMax, carriesOwnWeight } from '../engine/overload.js';
+import { estimateOneRepMax, carriesOwnWeight, loadedHold } from '../engine/overload.js';
 import { strength, bandOf } from '../engine/muscle-progress.js';
 import { markers } from '../engine/coach.js';
 import { paintFigure, shapeOf, shapeMode, filmWeeks, weekName, whenData, pushPullData } from './analytics.js';
@@ -99,16 +99,16 @@ function historyOf(id) {
   for (const s of everySession()) for (const e of s?.exercises || []) {
     if (e?.exId !== id) continue;
     const l = (e.sets || []).filter((x) => x?.completed && !x.warmup && !x.drop), best = bestSet(l); if (!best) continue;
-    const own = carriesOwnWeight(id), one = Math.max(0, ...l.filter((x) => x.weight > 0 && x.reps > 0 && x.reps <= 15).map((x) => (own ? x.weight : estimateOneRepMax(x.weight, x.reps) || 0)));
+    const own = carriesOwnWeight(id), hold = loadedHold(id), one = hold ? Math.max(0, ...l.map((x) => (x.weight > 0 ? x.weight : 0))) : Math.max(0, ...l.filter((x) => x.weight > 0 && x.reps > 0 && x.reps <= 15).map((x) => (own ? x.weight : estimateOneRepMax(x.weight, x.reps) || 0)));
     out.push({ t: new Date(s.date).getTime(), best, one, n: Math.max(0, ...l.map((x) => (timed ? (cardioOf(id) ? Math.round((x.seconds || 0) / 6) / 10 : x.seconds || 0) : x.reps || 0))) });
   }
   return out.filter((x) => Number.isFinite(x.t)).sort((a, b) => a.t - b.t);
 }
 export function liftSpec(id) {
   const ex = EXERCISES[id], h = ex ? historyOf(id) : []; if (!ex || (!h.length && !state.prs?.[id]) || (carriesOwnWeight(id) && !h.length)) return null;
-  const own = carriesOwnWeight(id), pr = own ? null : state.prs?.[id], loaded = h.some((x) => x.one > 0) || pr?.weight > 0, key = loaded ? 'one' : 'n', unit = cardioOf(id) ? 'min' : isTimedMove(id) ? 'sec' : 'reps', pts = h.filter((x) => x[key] > 0).map((x) => ({ t: x.t, v: x[key] }));
-  const top = h.filter((x) => x[key] > 0).sort((a, b) => b[key] - a[key] || a.t - b.t)[0], best = loaded ? { w: top && (!pr || top.one >= (pr.e1rm || 0) - 0.5) ? top.best.weight : pr.weight, r: top && (!pr || top.one >= (pr.e1rm || 0) - 0.5) ? top.best.reps : pr.reps, one: Math.max(top?.one || 0, pr?.e1rm || 0), at: top && (!pr || top.one >= (pr.e1rm || 0) - 0.5) ? top.t : new Date(pr.date).getTime() } : { n: top.n, at: top.t };
-  const first = pts[0]?.v, up = pts.length > 1 && first > 0 ? Math.round(((loaded ? best.one : best.n) / first - 1) * 100) : 0, plus = own && loaded ? '+' : '', say = (v) => (loaded ? plus + formatWeight(v) : `${Math.round(v)} ${unit}`), many = pts.length > 2;
+  const hold = loadedHold(id), own = carriesOwnWeight(id) || hold, pr = own ? null : state.prs?.[id], loaded = h.some((x) => x.one > 0) || pr?.weight > 0, key = loaded ? 'one' : 'n', unit = cardioOf(id) ? 'min' : isTimedMove(id) ? 'sec' : 'reps', pts = h.filter((x) => x[key] > 0).map((x) => ({ t: x.t, v: x[key] }));
+  const top = h.filter((x) => x[key] > 0).sort((a, b) => b[key] - a[key] || a.t - b.t)[0], best = loaded ? { w: top && (!pr || top.one >= (pr.e1rm || 0) - 0.5) ? top.best.weight : pr.weight, r: top && (!pr || top.one >= (pr.e1rm || 0) - 0.5) ? (hold ? `${top.best.seconds || 0} s` : top.best.reps) : pr.reps, one: Math.max(top?.one || 0, pr?.e1rm || 0), at: top && (!pr || top.one >= (pr.e1rm || 0) - 0.5) ? top.t : new Date(pr.date).getTime() } : { n: top.n, at: top.t };
+  const first = pts[0]?.v, up = pts.length > 1 && first > 0 ? Math.round(((loaded ? best.one : best.n) / first - 1) * 100) : 0, plus = own && !hold && loaded ? '+' : '', say = (v) => (loaded ? plus + formatWeight(v) : `${Math.round(v)} ${unit}`), many = pts.length > 2;
   const styles = [['record', 'The record'], ...(many ? [['line', 'Over time']] : []), ['muscles', 'Muscles']];
   const words = loaded ? `${plus}${formatWeight(best.w)} × ${best.r}` : `${best.n} ${unit}`;
   return { name: 'record', title: `Share ${ex.name}`, opts: { style: 'record', gain: true }, groups: () => [{ label: 'Show', k: 'style', items: styles }], checks: () => (up > 0 ? [['gain', 'Show how far it has come']] : []), sticker: (o) => (o.style === 'record' ? 590 : 1080), text: () => `${ex.name}: ${words}, ${short(best.at)}.${up > 0 ? ` Up ${up}% since ${short(pts[0].t)}.` : ''}`,

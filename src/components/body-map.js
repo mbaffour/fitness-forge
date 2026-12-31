@@ -90,8 +90,9 @@ function setPlan(ex) {
 
 // "135 lb × 8" / "BW × 12" — the headline load for an exercise.
 function loadText(plan) {
-  if (plan.isBodyweight || plan.weight == null) return `BW × ${plan.perSet[0]?.r ?? plan.reps}`;
-  return `${formatWeight(plan.weight)}${plan.perHand ? '/hand' : ''} × ${plan.perSet[0].r}`;
+  const u = /\ds$/.test(plan.reps) ? 's' : '';
+  if (plan.isBodyweight || plan.weight == null) return `BW × ${plan.perSet[0]?.r ?? plan.reps}${u}`;
+  return `${formatWeight(plan.weight)}${plan.perHand ? '/hand' : ''} × ${plan.perSet[0].r}${u}`;
 }
 
 // How recovered a muscle is, for its heading: "82% recovered · trained 2 days ago".

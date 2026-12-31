@@ -1,5 +1,5 @@
 // node tools/test-lifts.mjs
-import { suggestHelp } from '../src/engine/overload.js';
+import { suggestHelp, suggestCarry, loadedHold } from '../src/engine/overload.js';
 import { liftLog, liftTrends, measureOf, stuckFor, recordFrom, recordsIn, findWorkouts, STUCK, sumOf, prCounts, splitOff, beside } from '../src/engine/lifts.js';
 let n = 0, bad = 0; const ok = (c, m) => { n++; if (!c) { bad++; console.log('FAIL', m); } }, eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m}: ${JSON.stringify(a)} not ${JSON.stringify(b)}`);
 const D = 864e5, NOW = Date.parse('2026-12-24T15:00:00Z'), day = (k) => new Date(NOW - k * D).toISOString();
@@ -38,5 +38,12 @@ const set = (w, r, o = {}) => ({ completed: true, weight: w, reps: r, ...o }), S
   eq(say([]), [null, 8], 'nothing made up'); eq(say([h(1, 60, 12, 12)]), [50, 8], 'less after a good day'); eq(say([h(1, 60, 10, 9)]), [60, 10], 'the same, one more'); eq(say([h(1, 60, 6, 5)]), [70, 8], 'more when it was too hard'); eq(say([h(1, 5, 12)]), [0, 8], 'never under none'); eq(say([h(1, 60, 12)], 'none'), [60, 12], 'no opinion when asked for none');
   const l = [h(1, 40, 8), h(8, 60, 8), h(15, 70, 9)], [t] = liftTrends(l, { now: NOW }); ok(t.by === 'help' && t.diff > 0 && t.now === -40, `going up: ${JSON.stringify(t)}`); eq([beside(l[0], l)[0].how, beside(h(0, 50, 12), l)[0].how, beside(h(0, 40, 9), l)[0].how], ['more', 'less', 'more'], 'beside last time');
   const long = Array.from({ length: 9 }, (_, i) => h(i * 7 + 1, 40, 8)); ok(liftTrends(long, { now: NOW })[0].stuck >= 5, 'one that has stopped'); eq(recordFrom(l, H), null, 'no record'); eq(sumOf(l[0]).v, 0, 'no weight moved');
+}
+{ // a carry with a weight in the hands
+  const F = 'farmer', c = (k, w, ...r) => S(k, { [F]: r.map((x) => ({ completed: true, timed: true, weight: w, seconds: x })) }), P = { weight: 180, level: 'intermediate' }, say = (l, how, easy, reps = '30–45s') => { const x = suggestCarry(F, reps, l, P, how, easy); return [x.weight, x.reps]; };
+  ok(loadedHold(F) && !loadedHold('plank') && !loadedHold('bench_bb') && !loadedHold('fx_Hug_A_Ball'), 'which ones'); const cold = suggestCarry(F, '30–45s', [], P); ok(cold.isColdStart && cold.weight > 0 && cold.reps === 30, `a first guess: ${JSON.stringify(cold)}`);
+  eq(say([c(1, 50, 45, 45, 45)]), [55, 30], 'heavier once it was held'); eq(say([c(1, 50, 45, 40, 32)]), [50, 37], 'else longer'); eq(say([c(1, 50, 15, 12)]), [45, 30], 'lighter when far too short'); eq(say([c(1, 50, 45)], 'double', true), [50, 30], 'an easier week stays'); eq(say([c(1, 50, 45)], 'none'), [50, 45], 'no opinion'); eq(say([c(1, 50, 60)], 'double', false, '1 min'), [55, 60], 'a minute is sixty seconds'); eq(say([c(1, 50, 40)], 'double', false, '40s'), [55, 40], 'one number');
+  const l = [c(1, 70, 30), c(8, 60, 40), c(15, 50, 45)], [t] = liftTrends(l, { now: NOW }); ok(t.by === 'carry' && t.diff === 20, `going up: ${JSON.stringify(t)}`); eq([beside(l[0], l)[0].how, beside(c(0, 70, 25), l)[0].how, beside(c(0, 60, 60), l)[0].how, beside(c(0, 70, 30), l)[0].how], ['more', 'less', 'less', 'same'], 'heavier is more');
+  eq(liftTrends([c(1, 50, 45), c(8, 50, 30)], { now: NOW })[0].by, 'sec', 'by how long at the same weight');
 }
 console.log(`lifts: ${n - bad}/${n}`); process.exit(bad ? 1 : 0);

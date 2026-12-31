@@ -2,7 +2,7 @@
 import { ok, open, wait, S, txt, go, clean, end, st, W, NOW } from './lib.mjs';
 const D = 864e5, num = (t) => (/try|^$/.test(t) ? null : parseFloat(t.replace(/^[^\d]*/, '').replace(/,/g, '')) || null);
 const said = (p, box) => p.evaluate((b) => [...document.querySelectorAll(`${b} .ex-list > .ex-row, ${b} .ex-list .ex-pair .ex-row, ${b} .today-list .ex-row`)].map((x) => [/openExDetail\('([^']+)'/.exec(x.getAttribute('onclick'))[1], x.querySelector('.ex-load')?.textContent || '']), box);
-const logger = (p) => p.evaluate(() => [...document.querySelectorAll('.session-ex-block')].map((x, i) => [x._ex.exId, x._ex.timed ? '' : document.getElementById(`wi-${i}`)?.value || '']));
+const logger = (p) => p.evaluate(() => [...document.querySelectorAll('.session-ex-block')].map((x, i) => [x._ex.exId, document.getElementById(`wi-${i}`)?.value || '']));
 const same = async (p, box, start, w) => {
   const a = await said(p, box); ok(a.length > 2, `${w}: a list (${a.length})`); await p.evaluate(start); await wait(p, 600); const b = await logger(p);
   ok(a.length === b.length, `${w}: as many (${a.length}, ${b.length})`);
