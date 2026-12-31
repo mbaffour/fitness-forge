@@ -5,7 +5,7 @@
 //   changed or deleted, and finding one again. Pure: tools/test-lifts.mjs.
 // ═══════════════════════════════════════════
 
-import { EXERCISES, isStretch, targetsOf } from '../data/exercises.js';
+import { EXERCISES, isStretch, targetsOf, cardioOf } from '../data/exercises.js';
 import { estimateOneRepMax, carriesOwnWeight } from './overload.js';
 
 const WK = 6048e5, at = (s) => Date.parse(s?.date);
@@ -66,7 +66,7 @@ const top = (l) => Math.max(...l.map((p) => p.v));
 export function liftTrends(sessions, { now = Date.now(), from = 0 } = {}) {
   const out = [];
   for (const [id, log] of liftLog(sessions)) {
-    const ex = EXERCISES[id]; if (!ex || isStretch({ id, ...ex })) continue;
+    const ex = EXERCISES[id]; if (!ex || isStretch({ id, ...ex }) || cardioOf(id)) continue;
     const by = measureOf(id, log), every = log.filter((x) => x[by] > 0 && x.t <= now).map((x) => ({ t: x.t, v: x[by], ...(by === 'load' ? { set: x.set } : {}) })), points = every.filter((p) => p.t >= from);
     if (points.length < 2) continue;
     const k = Math.min(3, Math.floor(points.length / 2)), is = top(points.slice(0, k)), was = top(points.slice(-k));
@@ -100,7 +100,8 @@ export function beside(session, sessions) {
   const t = at(session), mine = liftLog([{ ...session, game: null }]), before = liftLog((sessions || []).filter((s) => s && s !== session && s.id !== session.id && at(s) < t));
   const work = (sets) => sets.filter((x) => !x.drop), near = (a, b) => (Math.abs(a - b) <= 0.004 * Math.max(a, b) ? 0 : Math.sign(a - b));
   return [...mine].map(([id, [{ sets: all }]]) => {
-    const sets = work(all), prev = work(before.get(id)?.find((x) => work(x.sets).length)?.sets || []); if (!sets.length) return null; if (!prev.length) return { id, sets, was: null, how: 'first' };
+    const sets = work(all), prev = work(before.get(id)?.find((x) => work(x.sets).length)?.sets || []); if (!sets.length) return null; if (!prev.length) return cardioOf(id) ? { id, sets, was: null, how: 'cardio' } : { id, sets, was: null, how: 'first' };
+    if (cardioOf(id)) return { id, sets, was: prev, how: 'cardio' };   // longer is not better, only longer
     const a = markOf(sets), b = markOf(prev), sum = (l, k) => l.reduce((n, x) => n + (Number(x[k]) || 0), 0), top = (l, m) => sum(l.filter((x) => (x.weight > 0 ? x.weight : 0) >= m.added - 0.01), 'reps');
     const d = a.sec && b.sec ? near(a.sec, b.sec) || near(sum(sets, 'seconds'), sum(prev, 'seconds'))
       : carriesOwnWeight(id) ? near(a.added, b.added) || near(a.reps, b.reps) || near(top(sets, a), top(prev, b)) : near(a.load, b.load) || near(a.reps, b.reps) * !(a.load && b.load) || (near(a.added, b.added) ? 0 : near(top(sets, a), top(prev, b)));

@@ -9,11 +9,11 @@
 //                    sore: [muscle ids still sore when it started] }
 // ═══════════════════════════════════════════
 
-import { EXERCISES } from '../data/exercises.js';
+import { EXERCISES, cardioOf } from '../data/exercises.js';
 import { estimateOneRepMax } from './overload.js';
 
 const DAY = 864e5;
-const mainOf = (id) => EXERCISES[id]?.groups?.[0] || null;
+const mainOf = (id) => (cardioOf(id) ? null : EXERCISES[id]?.groups?.[0] || null);
 const hard = (e) => (e?.sets || []).filter((x) => x?.completed && !x.warmup && !x.drop);
 const timeOf = (s) => new Date(s?.date).getTime();
 export const isEasy = (s) => !!(s?.easy || s?.programDeload);

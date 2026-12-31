@@ -8,7 +8,7 @@
 // ═══════════════════════════════════════════
 
 import { standIns, repsFor } from './hurts.js';
-import { EXERCISES, EQUIP_ITEMS, getExercisesForItems, rankedForGroup, exerciseAvailable, subOf, prefOf, hurtOf, isStretch, isStrengthExercise, isTimedMove } from '../data/exercises.js';
+import { EXERCISES, CARDIO_MOVES, EQUIP_ITEMS, getExercisesForItems, rankedForGroup, exerciseAvailable, subOf, prefOf, hurtOf, isStretch, isStrengthExercise, isTimedMove, cardioOf, secsOf } from '../data/exercises.js';
 import { movementPattern } from './overload.js';
 import { applySets, easySets } from './checkin.js';
 
@@ -25,12 +25,16 @@ const exOf = (id) => (EXERCISES[id] ? { id, ...EXERCISES[id] } : null);
 
 // Minutes for a list: work, the prescribed rest and five minutes to set up, to
 // the nearest five. A pair shares its rests, which is what makes it quicker.
+// A plan from before cardio was in minutes, or a swap from a lift, has reps on it.
+export const asCardio = (e) => (!e || !cardioOf(e.id) || /min/i.test(String(e.reps)) ? e : { ...e, sets: '1', reps: '10 min' });
+export const cardioReps = (id, reps) => (/min/i.test(String(reps)) ? reps : '10 min');
 const seconds = (list) => {
   // Stretches need no setting up and hardly any rest, but most are done twice, once a side.
   if (list.length && list.every((e) => isStretch(exOf(e.id)))) return list.reduce((a, e) => a + setsOf(e) * 80, 0);
   let s = SETUP;
   for (let i = 0; i < list.length; i++) {
-    const a = list[i], b = list[i + 1];
+    const a = asCardio(list[i]), b = list[i + 1];
+    if (cardioOf(a.id)) { s += setsOf(a) * (secsOf(a.reps) + 60); continue; }   // the minutes themselves, and getting on and off
     if (a.pair && b?.pair === a.pair) { s += Math.max(setsOf(a), setsOf(b)) * (WORK * 2 + Math.max(restOf(a), restOf(b)) * 0.8); i++; }
     else s += setsOf(a) * (WORK + restOf(a));
   }
@@ -59,6 +63,8 @@ export const altFor = (id, opts) => _ranked(id, opts)[0] || null;
 function _ranked(id, { owned = ALL_KIT, level = 'intermediate', used = new Set() } = {}) {
   const ex = exOf(id), g = ex?.groups?.[0];
   if (!g) return [];
+  // No treadmill here: other cardio, and never a lift.
+  if (cardioOf(id)) { const kit = new Set(owned), as = cardioOf(id).as, near = (x) => (cardioOf(x.id).as === as ? 0 : 1); return Object.keys(CARDIO_MOVES).map(exOf).filter((x) => x && x.id !== id && !used.has(x.id) && prefOf(x.id) !== 'never' && !hurtOf(x.id) && exerciseAvailable(x, kit, x.id)).sort((a, b) => near(a) - near(b)); }
   const region = subOf(ex), pattern = movementPattern(id, ex), still = STILL.test(ex.name), kit = new Set(owned), words = wordsOf(ex.name);
   const fits = (x) => x && x.id !== id && !used.has(x.id) && prefOf(x.id) !== 'never' && !x.timed && STILL.test(x.name) === still;
   // Something hurts: only what was chosen for that, never the nearest by name.
@@ -109,7 +115,8 @@ export function altsFor(id, opts = {}, n = 6) {
   const { owned = ALL_KIT, used = new Set() } = opts, kit = new Set(owned), region = subOf(ex);
   let list = _ranked(id, opts);
   const cond = (x) => !isStretch(x) && (/conditioning/i.test(x.muscle || '') || (!isStrengthExercise(x) && x.groups?.[0] !== 'core'));
-  if (cond(ex)) list = Object.keys(EXERCISES).map(exOf).filter((x) => x.id !== id && !used.has(x.id) && cond(x) && !/smr|roll/i.test(x.name) && prefOf(x.id) !== 'never' && !hurtOf(x.id) && exerciseAvailable(x, kit, x.id));
+  if (cardioOf(id)) { /* the other cardio */ }
+  else if (cond(ex)) list = Object.keys(EXERCISES).map(exOf).filter((x) => x.id !== id && !used.has(x.id) && cond(x) && !/smr|roll/i.test(x.name) && prefOf(x.id) !== 'never' && !hurtOf(x.id) && exerciseAvailable(x, kit, x.id));
   else if (isStretch(ex)) list = Object.keys(EXERCISES).map(exOf).filter((x) => x.id !== id && !used.has(x.id) && isStretch(x) && !/smr|foam|roll/i.test(x.name) && subOf(x) === region && prefOf(x.id) !== 'never' && !hurtOf(x.id) && exerciseAvailable(x, kit, x.id));
   else if (!hurtOf(id) && list.length) { const bare = (BARE[ex.groups[0]] || []).map(exOf).find((x) => x && x.id !== id && !used.has(x.id) && subOf(x) === region && !hurtOf(x.id) && prefOf(x.id) !== 'never' && !STILL.test(ex.name)); if (bare) { list = list.filter((x) => x.id !== bare.id); list.splice(Math.min(n - 1, list.length), 0, bare); } }
   const by = {}, key = (x) => (x.requires || []).filter((r) => r !== 'bench').sort().join() || 'none', out = [], rest = [];
@@ -125,7 +132,7 @@ export function altsFor(id, opts = {}, n = 6) {
 // for. They go last: twenty minutes of upper body is a press and a pull, not two
 // presses.
 function mains(list) {
-  const c = list.filter((e) => EXERCISES[e.id]?.type === 'compound'), g = (e) => EXERCISES[e.id]?.groups?.[0];
+  const c = list.filter((e) => EXERCISES[e.id]?.type === 'compound' && !cardioOf(e.id)), g = (e) => EXERCISES[e.id]?.groups?.[0];
   if (!c.length) return new Set(list.slice(0, 1));
   const two = c.find((e) => g(e) !== g(c[0]) && !(EXERCISES[c[0].id].groups || []).includes(g(e))) || c.find((e) => g(e) !== g(c[0])) || c[1];
   return new Set([c[0], two].filter(Boolean));
@@ -140,7 +147,7 @@ export function fitToTime(input, minutes, { supersets = true, more = null } = {}
   if (over() && supersets) {
     // Pair small exercises that do not share a muscle, so one rests while the
     // other works. The main lifts keep their full rests.
-    const keep = mains(list), small = list.filter((e) => !keep.has(e) && !e.pair);
+    const keep = mains(list), small = list.filter((e) => !keep.has(e) && !e.pair && !cardioOf(e.id));
     let n = 0;
     while (small.length > 1 && over()) {
       const a = small.shift(), j = small.findIndex((b) => !clash(a, b));
@@ -153,6 +160,8 @@ export function fitToTime(input, minutes, { supersets = true, more = null } = {}
   }
   const keep = mains(list), rev = () => list.slice().reverse();
   const less = (e, floor) => { if (setsOf(e) <= floor) return false; e.sets = String(setsOf(e) - 1); return true; };
+  // Short of time, the cardio gets shorter first, to five minutes.
+  for (const e of rev()) while (cardioOf(e.id) && over() && secsOf(e.reps) > 300) e.reps = `${Math.max(5, Math.round(secsOf(e.reps) / 60) - 5)} min`;
   let guard = 200;
   while (over() && guard--) {
     if (rev().some((e) => !keep.has(e) && setsOf(e) > 2 && less(e, 2))) continue;
@@ -173,7 +182,7 @@ export function fitToTime(input, minutes, { supersets = true, more = null } = {}
     if (!e) break;
     list.push(e); added.push(e.id);
   }
-  if (more) for (const e of list) if (seconds(list) < target - 300 && setsOf(e) === 3) e.sets = '4';
+  if (more) for (const e of list) if (seconds(list) < target - 300 && setsOf(e) === 3 && !cardioOf(e.id)) e.sets = '4';
   return { list, cut, added };
 }
 
@@ -184,13 +193,20 @@ export function fitToTime(input, minutes, { supersets = true, more = null } = {}
 //   swap    — { from: to } chosen for today, instead of what the plan has
 //   easy    — an easier week: the same lifts, fewer sets
 // → { list, swapped: [{ from, to, why: 'own' | 'never' | 'hurt' | 'kit', area? }], dropped, cut, added, sets: [{ id, by }], easy }
+// The sets and reps when one exercise takes the place of another.
+export const swapReps = (e, to) => {
+  const a = !!cardioOf(e.id), b = !!cardioOf(to);
+  if (b) return a ? { reps: cardioReps(to, e.reps) } : { sets: '1', reps: '10 min' };
+  if (a) return { sets: '3', reps: isTimedMove(to) ? '30–45s' : '8–12' };
+  return { reps: isTimedMove(to) === isTimedMove(e.id) ? e.reps : isTimedMove(to) ? '30–45s' : '8–12' };
+};
 export function fitSession(list, { owned = null, have = ALL_KIT, minutes = null, supersets = true, level = 'intermediate', changes = null, room = null, easy = false, swap = null } = {}) {
   const swapped = [], dropped = [], out = [];
   const used = new Set((list || []).map((e) => e.id)), kit = owned ? new Set(owned) : null;
-  for (const e of list || []) {
+  for (const e of (list || []).map(asCardio)) {
     const to0 = swap && Object.hasOwn(swap, e.id) ? exOf(swap[e.id]) : null;
     // One they chose for today, unless the session has it already.
-    if (to0 && !used.has(to0.id)) { used.add(to0.id); swapped.push({ from: e.id, to: to0.id, why: 'own' }); out.push({ ...e, id: to0.id, name: to0.name, muscle: to0.muscle, note: '', reps: isTimedMove(to0.id) === isTimedMove(e.id) ? e.reps : isTimedMove(to0.id) ? '30–45s' : '8–12' }); continue; }
+    if (to0 && !used.has(to0.id)) { used.add(to0.id); swapped.push({ from: e.id, to: to0.id, why: 'own' }); out.push({ ...e, id: to0.id, name: to0.name, muscle: to0.muscle, note: '', ...swapReps(e, to0.id) }); continue; }
     const ex = EXERCISES[e.id];
     const area = ex ? hurtOf(e.id) : null, why = !ex ? null : area ? 'hurt' : prefOf(e.id) === 'never' ? 'never' : kit && !exerciseAvailable(ex, kit, e.id) ? 'kit' : null;
     if (!why) { out.push({ ...e }); continue; }
@@ -201,7 +217,7 @@ export function fitSession(list, { owned = null, have = ALL_KIT, minutes = null,
     out.push({ ...e, id: to.id, name: to.name, muscle: to.muscle, note: '', ...(area ? { reps: repsFor(to.id, e.id, e.reps) } : {}) });
   }
   // More of what the session already trains, main muscles first.
-  const groups = [...new Set(out.map((e) => EXERCISES[e.id]?.groups?.[0]).filter(Boolean))];
+  const groups = [...new Set(out.filter((e) => !cardioOf(e.id)).map((e) => EXERCISES[e.id]?.groups?.[0]).filter(Boolean))];
   let turn = 0;
   const more = () => {
     for (let k = 0; k < groups.length; k++) {

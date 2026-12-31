@@ -8,12 +8,12 @@
 import { SET_HOW, howsFor, howOf } from '../engine/overload.js';
 import { state, save, savePlan, deletePlan, clearMoves, addCustomExercise, cleanCustomExercise, cleanText, saveWorkoutAs, getOwnedItems, addLifts, everySession } from '../store.js';
 import { saySets } from './mate.js';
-import { EXERCISES, isTimedMove, isStretch, MUSCLE_GROUPS, PHASE_NAMES, goalsOf } from '../data/exercises.js';
+import { EXERCISES, isTimedMove, cardioOf, secsOf, isStretch, MUSCLE_GROUPS, PHASE_NAMES, goalsOf } from '../data/exercises.js';
 import { getProgram } from '../data/programs.js';
-import { estMinutes } from '../engine/session-fit.js';
+import { estMinutes, swapReps, asCardio } from '../engine/session-fit.js';
 import { setTargets, TRACKED, weekSets } from '../engine/muscle-progress.js';
 import { encodeShare, decodeShare, codeIn } from '../engine/share-link.js';
-import { exFacts, exRowsHTML, fitToday, forLogger, sessionFactsHTML, saveSession } from './session-view.js';
+import { exFacts, askText, exRowsHTML, fitToday, forLogger, sessionFactsHTML, saveSession } from './session-view.js';
 import { readWorkout, SURE } from '../engine/read-workout.js';
 import { exThumbHTML } from './modal.js';
 import { openPicker, closePicker } from './picker.js';
@@ -50,7 +50,7 @@ function putMain(next) {
     for (let n = phase() + 1; n <= 4; n++) {
       const l = phaseDays(n)[d.key]?.exercises; if (!Array.isArray(l)) continue;
       const swap = gone.length === 1 && come.length === 1;
-      if (swap) { const at = l.findIndex((e) => e.id === gone[0]); if (at >= 0 && !l.some((e) => e.id === come[0])) { const e = d.exercises.find((x) => x.id === come[0]), timed = isTimedMove(e.id, EXERCISES[e.id]); l[at] = { id: e.id, name: EXERCISES[e.id].name, muscle: EXERCISES[e.id].muscle, sets: l[at].sets, reps: timed === /s$/.test(l[at].reps) ? l[at].reps : e.reps, ...(l[at].rest ? { rest: l[at].rest } : {}), ...(l[at].pair ? { pair: l[at].pair } : {}) }; } continue; }
+      if (swap) { const at = l.findIndex((e) => e.id === gone[0]); if (at >= 0 && !l.some((e) => e.id === come[0])) { const e = d.exercises.find((x) => x.id === come[0]), timed = isTimedMove(e.id, EXERCISES[e.id]); l[at] = { id: e.id, name: EXERCISES[e.id].name, muscle: EXERCISES[e.id].muscle, sets: cardioOf(e.id) || cardioOf(gone[0]) ? e.sets : l[at].sets, reps: cardioOf(e.id) || cardioOf(gone[0]) ? e.reps : timed === /s$/.test(l[at].reps) ? l[at].reps : e.reps, ...(l[at].rest ? { rest: l[at].rest } : {}), ...(l[at].pair ? { pair: l[at].pair } : {}) }; } continue; }
       for (const id of gone) { const at = l.findIndex((e) => e.id === id); if (at >= 0 && l.length > 1) l.splice(at, 1); }
       for (const id of come) if (l.length < 20 && !l.some((e) => e.id === id)) l.push(full(d.exercises.find((e) => e.id === id), []));
     }
@@ -219,7 +219,7 @@ function setsHTML(p) {
   <p class="dim fs13" style="margin-top:10px">A muscle that helps counts half. The mark is where most of the benefit starts for your level and goal. Tap a muscle that is short of it to add something.</p></details>`;
 }
 
-const RANGES = ['5', '3–5', '5–8', '6–10', '8–12', '10–15', '15–20'], HOLDS = ['20s', '30s', '45s', '60s'];
+const RANGES = ['5', '3–5', '5–8', '6–10', '8–12', '10–15', '15–20'], HOLDS = ['20s', '30s', '45s', '60s'], MINS = ['5 min', '10 min', '15 min', '20 min', '30 min'];
 const same = (a, b) => String(a).replace(/-/g, '–') === String(b).replace(/-/g, '–');
 const timedRow = (e) => isTimedMove(e.id, EXERCISES[e.id]) || /s$/.test(e.reps);
 // What someone typed as reps or seconds: one number or a range, or null.
@@ -237,7 +237,7 @@ function dayHTML(p, d, i, wd) {
   return `<div class="pl-day is-open" id="pl-day-${i}">${head}
     ${d.key ? '' : `<div class="pl-day-head"><input class="input" value="${attr(d.label)}" maxlength="40" aria-label="Name of ${WEEKDAYS[wd]}" oninput="planDay('name', ${i}, this.value)"><button class="sx-more" aria-label="More for ${attr(d.label)}" aria-expanded="${_more}" onclick="planMore()">${icon('ellipsis')}</button></div>
     ${_more ? `<div class="sx-menu">${i ? `<button onclick="planDay('up', ${i})">Do it earlier in the week</button>` : ''}${i < p.days.length - 1 ? `<button onclick="planDay('down', ${i})">Do it later in the week</button>` : ''}${p.days.length < 7 ? `<button onclick="planDay('copy', ${i})">Copy this day</button>` : ''}${p.days.length > 1 ? `<button class="is-danger" onclick="planDay('drop', ${i})">${icon('trash-2')} Remove this day</button>` : ''}</div>` : ''}`}
-    <div class="pl-exs">${l.map((e, k) => { const pn = pairNote(l, k); return `${pn === 'first' ? '<p class="pl-pair-say">Superset: one set of each, then rest</p>' : ''}<div class="pl-ex${pn ? ` is-pair is-${pn}` : ''}" data-k="${k}"><button class="pl-ex-open" onclick="planExOpen(${i},${k})" aria-haspopup="dialog">${exThumbHTML({ ...(EXERCISES[e.id] || {}), id: e.id })}<span class="ex-row-main"><span class="ex-row-name">${exName(e)}</span><span class="ex-row-sub">${exFacts(e.id)}</span>${howOf(e.id, e.how) ? `<span class="ex-row-sub pl-how">${SET_HOW[e.how]}</span>` : ''}</span><span class="ex-row-n">${e.sets} × ${attr(e.reps)}</span></button>${n > 1 ? `<span class="pl-grab" data-day="${i}" aria-hidden="true"><i></i></span>` : ''}</div>`; }).join('')}</div>
+    <div class="pl-exs">${l.map((e, k) => { const pn = pairNote(l, k); return `${pn === 'first' ? '<p class="pl-pair-say">Superset: one set of each, then rest</p>' : ''}<div class="pl-ex${pn ? ` is-pair is-${pn}` : ''}" data-k="${k}"><button class="pl-ex-open" onclick="planExOpen(${i},${k})" aria-haspopup="dialog">${exThumbHTML({ ...(EXERCISES[e.id] || {}), id: e.id })}<span class="ex-row-main"><span class="ex-row-name">${exName(e)}</span><span class="ex-row-sub">${exFacts(e.id)}</span>${howOf(e.id, e.how) ? `<span class="ex-row-sub pl-how">${SET_HOW[e.how]}</span>` : ''}</span><span class="ex-row-n">${attr(askText(e))}</span></button>${n > 1 ? `<span class="pl-grab" data-day="${i}" aria-hidden="true"><i></i></span>` : ''}</div>`; }).join('')}</div>
     <div class="pl-acts"><button class="btn btn-secondary pl-add" onclick="planPick(${i})">${icon('plus')} Add exercises</button><button class="btn btn-secondary" onclick="planFill(${i})">Copy in</button></div></div>`;
 }
 window.planOpen = (i) => { _open = _open === i ? null : i; _more = false; const el = () => document.querySelector(`#pl-day-${i} .pl-day-open`), y = el().getBoundingClientRect().top; rerender(); window.scrollBy(0, el().getBoundingClientRect().top - y); el().focus({ preventScroll: true }); };
@@ -246,11 +246,11 @@ window.planMore = () => { _more = !_more; const y = window.scrollY; rerender(); 
 // ── ONE EXERCISE OF A DAY ───────────────────────────────────────────────────
 let _ex = null;   // [day, place]
 function exBody() {
-  const p = planOf(_edit), [i, k] = _ex, l = p.days[i].exercises, e = l[k], timed = timedRow(e), opts = timed ? HOLDS : RANGES, own = !opts.some((r) => same(r, e.reps)), next = l[k + 1], on = p.id === 'main' ? null : onOf(p);
+  const p = planOf(_edit), [i, k] = _ex, l = p.days[i].exercises, e = asCardio(l[k]), cardio = !!cardioOf(e.id), timed = timedRow(e), opts = cardio ? MINS : timed ? HOLDS : RANGES, own = !opts.some((r) => same(r, e.reps)), next = l[k + 1], on = p.id === 'main' ? null : onOf(p);
   const b = (label, call, ic = '', cls = '') => `<button class="${cls}" onclick="${call}">${ic ? `${icon(ic)} ` : ''}${label}</button>`;
-  return `<div class="pl-row"><span>Sets</span>${stepper(e.sets, 1, 10, `planEx(${i},${k},'sets',V)`, `sets of ${exName(e)}`)}</div>
-  <h3 class="brief-h">${timed ? 'Hold for' : 'Reps'}</h3><div class="snd-chips" role="group" aria-label="${timed ? 'Seconds' : 'Reps'}">${opts.map((r) => `<button class="seg-btn${same(r, e.reps) ? ' active' : ''}" aria-pressed="${same(r, e.reps)}" onclick="planEx(${i},${k},'reps','${r}')">${timed ? `${parseInt(r)} sec` : r}</button>`).join('')}</div>
-  <label class="pl-own"><span>${timed ? 'Other, in seconds' : 'Other, like 4 or 12–20'}</span><input class="input" maxlength="9" value="${own ? attr(e.reps.replace(/s$/, '')) : ''}" aria-label="${timed ? 'Seconds of your own' : 'Reps of your own'}" onchange="planOwn(this)"></label>
+  return `<div class="pl-row"><span>${cardio ? 'Times' : 'Sets'}</span>${stepper(e.sets, 1, 10, `planEx(${i},${k},'sets',V)`, `sets of ${exName(e)}`)}</div>
+  <h3 class="brief-h">${cardio ? 'For' : timed ? 'Hold for' : 'Reps'}</h3><div class="snd-chips" role="group" aria-label="${cardio ? 'Minutes' : timed ? 'Seconds' : 'Reps'}">${opts.map((r) => `<button class="seg-btn${same(r, e.reps) ? ' active' : ''}" aria-pressed="${same(r, e.reps)}" onclick="planEx(${i},${k},'reps','${r}')">${timed && !cardio ? `${parseInt(r)} sec` : r}</button>`).join('')}</div>
+  <label class="pl-own"><span>${cardio ? 'Other, in minutes' : timed ? 'Other, in seconds' : 'Other, like 4 or 12–20'}</span><input class="input" maxlength="9" value="${own ? attr(e.reps.replace(/s$| min$/, '')) : ''}" aria-label="${cardio ? 'Minutes of your own' : timed ? 'Seconds of your own' : 'Reps of your own'}" onchange="planOwn(this)"></label>
   ${howHTML(e, i, k)}
   <div class="sx-menu pl-ex-acts">${b('How to do it', `openExDetail('${e.id}')`, 'circle-play')}${b('Swap it', `planPick(${i},${k})`, 'repeat-2')}
   ${e.pair ? b('Undo the superset', `planPair(${i},${k})`, 'link-2') : next && !next.pair ? b(`Superset with ${exName(next)}`, `planPair(${i},${k})`, 'link-2') : ''}
@@ -275,6 +275,7 @@ function exDraw() {
 }
 window.planOwn = (el) => {
   const e = _ex && planOf(_edit)?.days[_ex[0]]?.exercises[_ex[1]]; if (!e || !el.value.trim()) return;
+  if (cardioOf(e.id)) { const n = Math.round(parseFloat(String(el.value).replace(',', '.'))); if (!(n >= 1 && n <= 240)) { el.value = ''; return toast('A number of minutes, up to 240', { type: 'danger' }); } return window.planEx(..._ex, 'reps', `${n} min`); }
   const v = readReps(el.value, timedRow(e)); if (!v) { el.value = ''; return toast(timedRow(e) ? 'A number of seconds, up to 600' : 'A number or a range, like 5 or 8–12', { type: 'danger' }); }
   window.planEx(_ex[0], _ex[1], 'reps', v);
 };
@@ -326,12 +327,12 @@ window.planPick = (i, k = null, kind = 'all') => {
   const p = planOf(_edit), old = k == null ? null : p?.days[i]?.exercises[k]; if (!p?.days[i]) return;
   window.closeSheet('plan-ex');
   const day = () => planOf(_edit)?.days[i]?.exercises || [], g = old && EXERCISES[old.id]?.groups?.[0], used = new Set(day().map((e) => e.id));
-  openPicker({ title: old ? `Instead of ${EXERCISES[old.id]?.name || 'this'}` : `Add to ${p.days[i].key || p.days[i].label}`, one: !!old, owned: getOwnedItems(), kind: old ? (isStretch({ id: old.id, ...EXERCISES[old.id] }) ? 'stretch' : g || 'all') : kind, skip: old ? used : null,
+  openPicker({ title: old ? `Instead of ${EXERCISES[old.id]?.name || 'this'}` : `Add to ${p.days[i].key || p.days[i].label}`, one: !!old, owned: getOwnedItems(), kind: old ? (isStretch({ id: old.id, ...EXERCISES[old.id] }) ? 'stretch' : cardioOf(old.id) ? 'cardio' : g || 'all') : kind, skip: old ? used : null,
     on: () => new Set(day().map((e) => e.id)), done: () => (day().length ? `Done, ${plural(day().length, 'exercise')}` : 'Done'),
     pick: (id) => {
       const next = tagged(planOf(_edit)), l = next.days[i].exercises, at = l.findIndex((e) => e.id === id), ex = EXERCISES[id], timed = isTimedMove(id, ex);
-      if (old) { l[k] = { ...l[k], id, reps: timed ? '30s' : /s$/.test(l[k].reps) ? '8–12' : l[k].reps }; put(next); cue('select'); return closePicker(); }
-      if (at >= 0) { l.splice(at, 1); settle(l); } else if (l.length >= 20) return toast('Twenty exercises is as many as a day can hold.'); else l.push({ id, sets: 3, reps: timed ? '30s' : ex.type === 'isolation' ? '10–15' : '8–12' });
+      if (old) { const to = cardioOf(id) || cardioOf(old.id) ? swapReps(l[k], id) : { reps: timed ? '30s' : /s$/.test(l[k].reps) ? '8–12' : l[k].reps }; l[k] = { ...l[k], id, ...to, sets: parseInt(to.sets) || l[k].sets }; put(next); cue('select'); return closePicker(); }
+      if (at >= 0) { l.splice(at, 1); settle(l); } else if (l.length >= 20) return toast('Twenty exercises is as many as a day can hold.'); else l.push(cardioOf(id) ? { id, sets: 1, reps: '10 min' } : { id, sets: 3, reps: timed ? '30s' : ex.type === 'isolation' ? '10–15' : '8–12' });
       if (next.id !== 'main') next.on = onOf(planOf(_edit)); put(next);
     },
     onClose: () => { const y = window.scrollY; rerender(); window.scrollTo(0, y); } });
@@ -438,7 +439,7 @@ let _text = null;
 const LEAVE = 'leave';
 window.textShow = () => {
   const x = _text; if (!x?.days.length) return;
-  for (const d of x.days) for (const it of d.items) { it.id = it.found[0]?.score >= SURE ? it.found[0].id : null; if (/^\d+$/.test(it.reps) && it.id && isTimedMove(it.id)) it.reps += 's'; }
+  for (const d of x.days) for (const it of d.items) { it.id = it.found[0]?.score >= SURE ? it.found[0].id : null; if (it.id && cardioOf(it.id)) { if (it.sets === 3 || !it.sets) it.sets = 1; it.reps = /s$/.test(it.reps) && secsOf(it.reps) >= 60 ? `${Math.round(secsOf(it.reps) / 60)} min` : '10 min'; } else if (/^\d+$/.test(it.reps) && it.id && isTimedMove(it.id)) it.reps += 's'; }
   const many = x.days.length > 1; window.closeSheet('link-paste');
   sheet({ id: 'text-read', title: 'Is this right?', width: 560, body: `<div id="text-body"></div>`,
     foot: many ? '<button class="btn btn-fire btn-lg w100" id="text-keep" onclick="textKeep()">Make it a plan</button>' : '<div class="ph-foot"><button class="btn btn-secondary btn-lg" id="text-go" onclick="textKeep(true)">Start now</button><button class="btn btn-fire btn-lg" id="text-keep" onclick="textKeep()">Save workout</button></div>' });

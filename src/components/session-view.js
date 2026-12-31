@@ -7,11 +7,11 @@
 // ═══════════════════════════════════════════
 
 import { coachGoal } from '../data/coach-goals.js';
-import { state, everySession, save, todayMods, setTodayMods, easyNow, setEasyWeek, setWeek, getOwnedItems, localDateStr, setExPref, setExNote, saveWorkoutAs, formatWeight, weightUnitLabel, toDisplayWeight } from '../store.js';
+import { state, everySession, save, todayMods, setTodayMods, easyNow, setEasyWeek, setWeek, getOwnedItems, localDateStr, setExPref, setExNote, saveWorkoutAs, formatWeight, weightUnitLabel, toDisplayWeight, toDisplayDist, distUnitLabel } from '../store.js';
 import { hurtLabel } from '../engine/hurts.js';
-import { EXERCISES, EQUIP_ITEMS, LOCATION_PRESETS, ownPrefOf, equipTags, needsGym, regionOf, subOf, targetsOf } from '../data/exercises.js';
+import { EXERCISES, EQUIP_ITEMS, LOCATION_PRESETS, ownPrefOf, equipTags, needsGym, regionOf, subOf, targetsOf, cardioOf, minSay } from '../data/exercises.js';
 import { recovery, readyText, lastText } from '../engine/recovery.js';
-import { fitSession, estMinutes, setsOf } from '../engine/session-fit.js';
+import { fitSession, estMinutes, setsOf, asCardio } from '../engine/session-fit.js';
 import { isResting } from '../engine/week-plan.js';
 import { weekProgress } from '../engine/muscle-progress.js';
 import { setChanges, wantsEasyWeek, breakNow, sayGap } from '../engine/checkin.js';
@@ -65,8 +65,9 @@ const NONE = { label: 'No equipment', icon: 'person-standing' };
 
 // What one exercise needs, as [{ label, icon }]. Never empty.
 export function equipOf(id) {
-  const ex = EXERCISES[id];
+  const ex = EXERCISES[id], c = cardioOf(id);
   if (!ex) return [];
+  if (c) return [c.kit === 'No equipment' ? NONE : { label: c.kit, icon: c.as === 'bike' && c.kit !== 'Elliptical' ? 'bike' : 'timer' }];
   const req = new Set(ex.requires || []), tags = equipTags(id), out = [];
   for (const t of tags) {
     const s = SPECIFIC[t];
@@ -165,7 +166,9 @@ export function sessionFactsHTML(list) {
 
 // One exercise in a session: photo, name, muscles and equipment, and what to do.
 //   right — sets × reps by default; extra — anything the page adds to line two.
-export function exRowHTML(ex, { extra = '', right = `${setsOf(ex)} × ${ex.reps}`, below = '', load: kg = '', up = false } = {}) {
+// '3 × 8–12', or for cardio '10 min'.
+export const askText = (e) => { const x = asCardio(e), n = setsOf(x); return cardioOf(x.id) && n < 2 ? x.reps : `${n} × ${x.reps}`; };
+export function exRowHTML(ex, { extra = '', right = askText(ex), below = '', load: kg = '', up = false } = {}) {
   const facts = exFacts(ex.id) || attr(ex.muscle);
   return `
   <button class="ex-row" onclick="openExDetail('${ex.id}')">
@@ -366,7 +369,9 @@ window.exPref = (id, v) => {
 window.exNote = (id, el) => { setExNote(id, el.value); };
 
 // "135 × 10, 135 × 9", or "60s, 45s": the sets that were done, warm-ups left out.
-const oneSet = (id) => (x) => (x.drop ? '↓ ' : '') + (x.timed ? `${x.seconds || 0}s` : x.weight > 0 ? `${carriesOwnWeight(id) ? '+' : ''}${formatWeight(x.weight, false)} × ${x.reps}` : `${x.reps}`);
+// Cardio in minutes, with how far when it was written down.
+export const cardioSay = (x, far = true) => `${minSay(x.seconds || 0)}${far && x.dist > 0 ? `, ${toDisplayDist(x.dist)} ${distUnitLabel()}` : ''}`;
+const oneSet = (id) => (x) => (x.drop ? '↓ ' : '') + (x.timed && cardioOf(id) ? cardioSay(x) : x.timed ? `${x.seconds || 0}s` : x.weight > 0 ? `${carriesOwnWeight(id) ? '+' : ''}${formatWeight(x.weight, false)} × ${x.reps}` : `${x.reps}`);
 export const setsText = (id, sets, max = 6) => {
   const l = (sets || []).filter((x) => x?.completed && !x.warmup), t = l.slice(0, max).map(oneSet(id)).join(', '), more = l.length > max ? `, +${l.length - max}` : '';
   return !l.length ? 'Warm-up only' : l.some((x) => x.weight > 0 || x.timed) ? t + more : `${t}${more} reps`;
@@ -381,6 +386,7 @@ export function lastOf(id) {
 // The same in as few words as it can be: "3 × 9 at 205", "205 × 9, 9, 8".
 export function setsShort(id, sets) {
   const l = (sets || []).filter((x) => x?.completed && !x.warmup && !x.drop), a = l[0]; if (!a) return setsText(id, sets, 2);
+  if (cardioOf(id) && a.timed) return setsText(id, sets, 3);
   const w = (x) => (x.weight > 0 ? x.weight : 0); if (l.some((x) => !!x.timed !== !!a.timed || w(x) !== w(a))) return setsText(id, sets, 2);
   const n = l.map((x) => (a.timed ? x.seconds || 0 : x.reps)), one = n.every((v) => v === n[0]), u = a.timed ? 's' : '';
   if (one && l.length > 1) return `${l.length} × ${n[0]}${u}${w(a) ? ` at ${carriesOwnWeight(id) ? '+' : ''}${formatWeight(a.weight)}` : a.timed ? '' : ' reps'}`;
@@ -402,14 +408,14 @@ function historyHTML(id) {
   const loaded = hist.some((h) => h.sets.some((x) => x.weight > 0)), timed = !loaded && hist.some((h) => h.sets.some((x) => x.timed));
   const said = (h) => h.sets.filter((x) => x.note).map((x) => `<small>${attr(x.note)}</small>`).join('');
   const one = oneSet(id), all = _histAll === id; _histAll = null;
-  const val = (v) => (loaded ? toDisplayWeight(v) : v);
+  const mins = timed && !!cardioOf(id), val = (v) => (loaded ? toDisplayWeight(v) : mins ? v / 60 : v);
   const pts = hist.slice(0, 12).reverse().map((h) => val(h.top) || 0), best = Math.max(...hist.map((h) => val(h.top) || 0));
   const lo = Math.min(...pts), hi = Math.max(...pts), y = (v) => (hi === lo ? 20 : 36 - ((v - lo) / (hi - lo)) * 32);
   const line = pts.length > 1 ? `<svg class="ex-spark" viewBox="0 0 200 40" preserveAspectRatio="none" role="img" aria-label="Last ${pts.length} sessions, from ${Math.round(pts[0])} to ${Math.round(pts.at(-1))}"><polyline points="${pts.map((v, i) => `${(i / (pts.length - 1)) * 196 + 2},${y(v).toFixed(1)}`).join(' ')}" fill="none" stroke="var(--fire)" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linejoin="round"/></svg>` : '';
-  const unit = loaded ? weightUnitLabel() : timed ? 'sec' : 'reps';
+  const unit = loaded ? weightUnitLabel() : mins ? 'min' : timed ? 'sec' : 'reps';
   const now = new Date().getFullYear(), older = hist.some((h) => h.d.getFullYear() < now), yr = hist.filter((h) => h.d.getFullYear() === now).map((h) => val(h.top) || 0);
   return `<h3 class="brief-h brief-act">Your history<button class="sec-link" onclick="shareOpen('lift','${id}')">Share</button></h3>
-  <div class="ex-mine"><div><div class="big-n">${Math.round(best)}<small>${unit}</small></div><div class="big-sub">${loaded ? `${carriesOwnWeight(id) ? 'most added' : 'best estimated max'}${perHand(ex) ? ', each hand' : ''}` : timed ? 'longest hold' : 'most in one set'}${older && yr.length ? `. ${Math.round(Math.max(...yr))} this year` : ''}</div></div>${line}</div>
+  <div class="ex-mine"><div><div class="big-n">${Math.round(best)}<small>${unit}</small></div><div class="big-sub">${loaded ? `${carriesOwnWeight(id) ? 'most added' : 'best estimated max'}${perHand(ex) ? ', each hand' : ''}` : mins ? 'longest' : timed ? 'longest hold' : 'most in one set'}${older && yr.length ? `. ${Math.round(Math.max(...yr))} this year` : ''}</div></div>${line}</div>
   <div class="ex-hist">${(all ? hist : hist.slice(0, 4)).map((h) => `<button onclick="workoutOpen(${h.t})" aria-label="Open the workout of ${h.d.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}"><span>${h.d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', ...(h.d.getFullYear() === now ? {} : { year: '2-digit' }) })}</span><b>${h.sets.slice(0, 6).map(one).join(', ')}${said(h)}</b></button>`).join('')}</div>
   ${!all && hist.length > 4 ? `<button class="sec-link" id="ex-hist-more" onclick="exHistAll('${id}')">All ${hist.length} times</button>` : ''}`;
 }

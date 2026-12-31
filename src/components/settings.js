@@ -6,7 +6,7 @@
 // ═══════════════════════════════════════════
 
 import { gymName } from './equipment.js';
-import { state, everySession, save, updateProfile, formatWeight, toDisplayWeight, toStoredWeight, weightUnitLabel, displayName, localDateStr, setGoals, setExPref, cleanText, ownRest } from '../store.js';
+import { state, everySession, save, updateProfile, formatWeight, toDisplayWeight, toStoredWeight, weightUnitLabel, displayName, localDateStr, setGoals, setExPref, cleanText, ownRest, toDisplayDist, distUnitLabel } from '../store.js';
 import { deliver, saveCSV } from './photo-share.js';
 import { weeklyGoal } from '../engine/gamify.js';
 import { buildPhaseWorkouts, buildTargets, goalNotes, fewReps } from '../engine/generator.js';
@@ -326,7 +326,7 @@ window.exportCSV = (type) => {
     workouts: () => {
       const rows = [['Date','Workout','Exercise','Set','Kind','Weight(lbs)','Reps','Seconds','RepsLeft','Note']];
       [...everySession()].reverse().forEach((x) => (x.exercises || []).forEach((e) => (e.sets || []).filter((q) => q?.completed).forEach((q, i) => {
-        rows.push([localDay(x.date), x.workoutLabel || '', EXERCISES[e.exId]?.name || e.exName || e.exId, i + 1, q.warmup ? 'warm-up' : q.drop ? 'drop' : 'work', q.weight || '', q.timed ? '' : q.reps ?? '', q.timed ? q.seconds ?? '' : '', q.rir ?? '', q.note || '']);
+        rows.push([localDay(x.date), x.workoutLabel || '', EXERCISES[e.exId]?.name || e.exName || e.exId, i + 1, q.warmup ? 'warm-up' : q.drop ? 'drop' : 'work', q.weight || '', q.timed ? '' : q.reps ?? '', q.timed ? q.seconds ?? '' : '', q.rir ?? '', [q.dist > 0 ? `${toDisplayDist(q.dist)} ${distUnitLabel()}` : '', q.note || ''].filter(Boolean).join(', ')]);
       })));
       return rows;
     },
