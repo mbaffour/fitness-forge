@@ -177,7 +177,7 @@ let _lastSaveOk = true;
 function _p500() {
   const p = state.p500; if (!p || !['active', 'paused'].includes(p.status)) return;
   p.away = (state.when?.off || []).filter((o) => !o.items).map((o) => ({ from: o.from, to: o.to }));
-  syncLog(p, pastList(state).slice(0, 80).map((x) => ({ log: x.log, id: x.id, kind: x.kind, key: x.key, sec: x.sec, distM: x.distM, hard: x.entry.intensity, day: localDateStr(new Date(x.t)) })), localDateStr());
+  syncLog(p, everyMove().slice(0, 80).map((x) => ({ log: x.log, id: x.id, kind: x.kind, key: x.key, sec: x.sec, distM: x.distM, hard: x.entry.intensity, day: localDateStr(new Date(x.t)) })), localDateStr());
 }
 // The weekly goal as it was: raising it must not judge the weeks behind it.
 // Kept as [{ from: a Monday, g }], the first one for everything before.
@@ -769,8 +769,9 @@ const _km = () => state.settings?.distanceUnit === 'km';
 export function distUnitLabel() { return _km() ? 'km' : 'mi'; }
 // Runs, rides and sports, the ones in the middle of a workout too: for what
 // asks how far, how fast or how often. For minutes the workout itself counts.
-export const everyCardio = () => [...(state.cardioLog || []), ...inWorkouts(state.sessions)].sort((a, b) => (Date.parse(b?.date) || 0) - (Date.parse(a?.date) || 0));
-export const everyMove = () => pastList({ ...state, gym: inWorkouts(state.sessions) });
+// Functions, not consts: saving may ask for them while the app is still starting.
+export function everyCardio() { return [...(state.cardioLog || []), ...inWorkouts(state.sessions)].sort((a, b) => (Date.parse(b?.date) || 0) - (Date.parse(a?.date) || 0)); }
+export function everyMove() { return pastList({ ...state, gym: inWorkouts(state.sessions) }); }
 export function toDisplayDist(mi) {
   const n = Number(mi);
   if (!Number.isFinite(n) || n <= 0) return null;
@@ -1189,9 +1190,9 @@ export function addLifts({ sessions, own = {}, runs = [] }) {
   const taken = new Set([...all, ...before.workoutLog].map((x) => x?.id)), gone = new Set(old), dates = new Set(old.map((x) => x.date)), drop = (x) => gone.has(x) || (dates.has(x?.date) && old.some((o) => o.date === x.date && o.workoutLabel === x.label));
   const list = fresh.map((s) => {
     let id = s.start; while (taken.has(id)) id++; taken.add(id);
-    const by = new Map();
-    for (const e of s.exercises) { const ex = e.exId || (own[e.own] ? idOf(e.own) : null); if (!isValidId(ex)) continue; if (!by.has(ex)) by.set(ex, []); by.get(ex).push(...e.sets); }
-    const exercises = _cleanLogged([...by].map(([exId, sets]) => ({ exId, exName: EXERCISES[exId]?.name || exId, sets: sets.map((x, i) => ({ setNum: i + 1, ...x })) })));
+    const by = new Map(), turn = {};
+    for (const e of s.exercises) { const ex = e.exId || (own[e.own] ? idOf(e.own) : null); if (!isValidId(ex)) continue; if (!by.has(ex)) { by.set(ex, []); if (e.turn) turn[ex] = `turn_${cleanText(e.turn, 12)}`; } by.get(ex).push(...e.sets); }
+    const exercises = _cleanLogged([...by].map(([exId, sets]) => ({ exId, exName: EXERCISES[exId]?.name || exId, ...(turn[exId] ? { groupId: turn[exId] } : {}), sets: sets.map((x, i) => ({ setNum: i + 1, ...x })) })));
     return { id, date: new Date(id).toISOString(), workoutLabel: cleanText(s.label, 120) || 'Workout', workoutType: 'strength', exercises, totalVolume: Math.round(exercises.reduce((a, e) => a + e.sets.reduce((b, x) => b + (x.warmup ? 0 : x.weight * x.reps), 0), 0)), durationMinutes: s.min || 0, notes: cleanText(s.notes, 2000) || '', imported: true, from: cleanText(s.from, 20), ...(s.with ? { with: cleanText(s.with, 24) } : {}) };
   }).filter((s) => s.exercises.length);
   const every = [...list, ...all.filter((x) => !drop(x))].sort(_late);

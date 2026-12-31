@@ -16,7 +16,7 @@
 
 import { state, save, formatWeight, toStoredWeight, toDisplayWeight, weightUnitLabel, weightInputStep,
          addBodyCheckIn, addMetricDef, addMetricEntry, localDateStr,
-         distUnitLabel, toDisplayDist } from '../store.js';
+         distUnitLabel, toDisplayDist, everyCardio, everyMove } from '../store.js';
 import * as E from '../engine/project500.js';
 import { deliver } from './photo-share.js';
 import { P500, DAY_TEMPLATES, CFT, RUN_LEVELS } from '../data/project500.js';
@@ -25,7 +25,6 @@ import { EXERCISES } from '../data/exercises.js';
 import { suggestNextSet } from '../engine/overload.js';
 import { programProfile } from './program-coach.js';
 import { pageHeader, toast, sure, sheet, icon } from './ui.js';
-import { pastList } from '../engine/past.js';
 import { estMinutes, setsOf } from '../engine/session-fit.js';
 import { presetIntervals } from './run-tracker.js';
 import { exThumbHTML } from './modal.js';
@@ -201,10 +200,10 @@ const PART = { run: 'Run', lift: 'Strength', activity: 'Easy movement', mobility
 function doneRow(p, d, id, pl) {
   const block = id === 'mobility' ? 'any' : id, l = p.log.map((e, i) => ({ e, i })).filter(({ e }) => e.date === d);
   const hit = l.find(({ e }) => e.block === block) || (id === 'activity' ? l[0] : null), e = hit?.e, a = e?.actual || {};
-  const s = e && !e.src && e.ref != null ? (state.sessions || []).find((x) => x.id === e.ref) : null, act = e?.src ? pastList(state).find((x) => x.log === e.src && x.id === e.ref) : null;
+  const s = e && !e.src && e.ref != null ? (state.sessions || []).find((x) => x.id === e.ref) : null, act = e?.src ? everyMove().find((x) => x.log === e.src && x.id === e.ref) : null;
   const test = id === 'test' ? p.tests.filter((t) => t.date === d).at(-1) : null;
   const say = test ? Object.entries(test.events).map(([k, v]) => `${eventDef(k).short} ${fmtEvent(k, v.raw)}`).join(', ') : [a.sets ? `${a.sets} sets` : '', a.volume ? formatWeight(a.volume) : '', a.miles ? `${toDisplayDist(a.miles)} ${distUnitLabel()}` : '', a.min ? `${Math.round(a.min)} min` : ''].filter(Boolean).join(', ');
-  const call = test ? `p5Test(${test.id})` : s ? `workoutOpen(${Date.parse(s.date)})` : act ? `pastOpen('${act.log}', ${act.id})` : '';
+  const call = test ? `p5Test(${test.id})` : s ? `workoutOpen(${Date.parse(s.date)})` : act ? (act.log === 'w' ? `workoutOpen(${act.within.t})` : `pastOpen('${act.log}', ${act.id})`) : '';
   const main = `<span class="pg-tick" aria-hidden="true">✓</span><span class="ex-row-main"><span class="ex-row-name">${act ? esc(act.name) : id === 'lift' && pl ? 'Strength' : PART[id]} done</span>${say ? `<span class="ex-row-sub">${esc(say)}</span>` : ''}</span>`;
   return `<div class="p5-done">${call ? `<button class="ex-row" onclick="${call}">${main}${icon('chevron-right')}</button>` : `<div class="ex-row">${main}</div>`}${hit ? `<button class="sec-link" aria-label="Do not count this ${PART[id].toLowerCase()}" onclick="p5Unlog(${hit.i})">Not this</button>` : ''}</div>`;
 }
@@ -391,7 +390,7 @@ function moreHTML(p, wi) {
 }
 const reviewWeek = (p, wi) => { if (wi.done) return 52; if (!wi.week) return null; return weekdayOf(today()) < 3 && wi.week > 1 ? wi.week - 1 : wi.week; };
 const weekdayOf = (d) => (E.parseYMD(d).getDay() + 6) % 7;
-const ctx = () => ({ sessions: state.sessions, cardio: state.cardioLog, activity: state.activityLog, sleep: state.sleepLog, prs: state.prs });
+const ctx = () => ({ sessions: state.sessions, cardio: everyCardio(), activity: state.activityLog, sleep: state.sleepLog, prs: state.prs });
 
 window.p5Calendar = () => {
   const p = P(), t = today(), now = E.weekInfo(p, t) || {}, rows = []; if (!p) return;

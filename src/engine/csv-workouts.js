@@ -6,6 +6,7 @@
 //   someone keeps coming back to. Pure; tools/test-csv-workouts.mjs.
 // ═══════════════════════════════════════════
 
+import { settlePairs } from './session-fit.js';
 import { closest } from './read-workout.js';
 
 export function parseCSV(text) {
@@ -82,7 +83,7 @@ export function readWorkouts(text, { us = false } = {}) {
   const format = at('exercise_title') >= 0 ? 'Hevy' : at('set_order', 'workout_name') >= 0 && at('exercise_name') >= 0 ? 'Strong' : at('iswarmup', 'multiplier') >= 0 && at('exercise') >= 0 ? 'Fitbod' : at('exercise', 'exercise_name') >= 0 && at('reps') >= 0 ? 'FitNotes' : null;
   if (!format) return none;
   const C = { date: at('start_time', 'date', 'workout_date'), end: at('end_time'), n: at('workout_#'), label: at('title', 'workout_name'), ex: at('exercise_title', 'exercise_name', 'exercise'), set: at('set_type', 'set_order'), warm: at('iswarmup'), reps: at('reps'), rpe: at('rpe'),
-    sec: at('duration_seconds', 'seconds', 'duration_s', 'time'), long: at('workout_duration', 'duration', 'duration_sec'), note: at('exercise_notes', 'notes', 'note', 'comment', 'comments'), about: at('description', 'workout_notes'), w: at('weight'), wkg: at('weight_kg'), wlb: at('weight_lbs', 'weight_lb'), wu: at('weight_unit'), du: at('distance_unit') };
+    sec: at('duration_seconds', 'seconds', 'duration_s', 'time'), long: at('workout_duration', 'duration', 'duration_sec'), note: at('exercise_notes', 'notes', 'note', 'comment', 'comments'), about: at('description', 'workout_notes'), w: at('weight'), wkg: at('weight_kg'), wlb: at('weight_lbs', 'weight_lb'), wu: at('weight_unit'), turn: at('superset_id'), du: at('distance_unit') };
   if (format === 'Fitbod') C.long = -1; if (format === 'FitNotes' && C.sec === C.long) C.long = -1;
   const dist = head.findIndex((h) => /^distance(?!_unit)/.test(h)), distU = /km/.test(head[dist]) ? 1000 : /mi/.test(head[dist]) ? 1609.344 : /_m$|meter/.test(head[dist] || '') ? 1 : 0;
   const DU = { m: 1, km: 1000, cm: 0.01, in: 0.0254, ft: 0.3048, yd: 0.9144, mi: 1609.344, miles: 1609.344 };
@@ -103,7 +104,7 @@ export function readWorkouts(text, { us = false } = {}) {
     const label = cell(r, C.label), k = `${C.n >= 0 ? cell(r, C.n) : ''}|${timeIn(cell(r, C.date)) && format !== 'Fitbod' ? start : new Date(start).toDateString()}|${label}`;
     let s = by.get(k); if (!s) { const end = readDate(cell(r, C.end), mf), long = (end - start) / 6e4; s = { start, label, min: long > 0 && long <= 360 ? Math.max(1, Math.round(long)) : readMinutes(C.long >= 0 && head[C.long] === 'duration_sec' ? num(cell(r, C.long)) : cell(r, C.long)), notes: cell(r, C.about), rows: [] }; by.set(k, s); }
     const warm = /^w/.test(kind) || /^(true|1|yes)$/i.test(cell(r, C.warm)), drop = /^d/.test(kind), fail = /^f/.test(kind), note = cell(r, C.note), prev = s.rows.findLast?.((x) => x.name === name);
-    s.rows.push({ name, w, u, reps: reps > 0 ? reps : 0, sec, warm, drop, rir: fail ? 0 : rpe >= 5 && rpe <= 10 ? Math.min(4, Math.round(10 - rpe)) : null, note: note && note !== prev?.about ? note : '', about: note });
+    s.rows.push({ name, w, u, reps: reps > 0 ? reps : 0, sec, warm, drop, rir: fail ? 0 : rpe >= 5 && rpe <= 10 ? Math.min(4, Math.round(10 - rpe)) : null, note: note && note !== prev?.about ? note : '', about: note, ...(cell(r, C.turn) ? { turn: cell(r, C.turn).slice(0, 12) } : {}) });
     const n = names.get(name) || { name, sets: 0, times: 0, last: 0, held: 0, loaded: false }; n.sets++; if (w > 0) n.loaded = true; if (n.last !== start) n.times++; n.last = start; if (!(reps > 0)) n.held++; names.set(name, n);
   }
   if (!unit && units.size === 1) unit = [...units][0];
@@ -176,6 +177,8 @@ export function ownFrom({ name, sets = 0, held = 0, loaded = false }, about = nu
 // Workouts done three times or more under one name, still in use at the end of
 // the file: a day each, as last done, in the order they are done in.
 // ids: name → exercise id. → [{ label, exercises: [{ id, sets, reps }] }]
+// What the file says was done in turn, with a number for each group.
+function inTurns(l) { const ks = [...new Set(l.map((e) => e.turn).filter(Boolean))]; for (const e of l) if (e.turn) e.pair = ks.indexOf(e.turn) + 1; return settlePairs(l); }
 export function routinesFrom(sessions, ids, { now = Date.now() } = {}) {
   const end = sessions[0]?.start; if (!end || now - end > 120 * 864e5) return [];
   const by = new Map(); for (const s of sessions) { const k = plain(s.label).trim(); if (k && k.length > 1) (by.get(k) || by.set(k, []).get(k)).push(s); }
@@ -184,8 +187,8 @@ export function routinesFrom(sessions, ids, { now = Date.now() } = {}) {
     const out = []; for (const r of l[0].rows) {
       const id = ids[r.name]; if (!id || r.warm || r.drop) continue; const e = out.find((x) => x.id === id); if (e) { e.n++; continue; }
       const same = l.slice(0, 4).flatMap((s) => s.rows.filter((x) => ids[x.name] === id && !x.warm && !x.drop)), held = !(r.reps > 0), v = same.map((x) => (held ? x.sec : x.reps)).filter((x) => x > 0).sort((a, b) => a - b), lo = v[Math.floor(v.length * 0.15)], hi = Math.max(lo, v[Math.floor((v.length - 1) * 0.85)]);
-      out.push({ id, n: 1, reps: held ? `${Math.min(600, Math.round(hi / 5) * 5 || 5)}s` : hi - lo < 1 ? `${lo}` : `${lo}–${hi}` });
+      out.push({ id, n: 1, turn: r.turn, reps: held ? `${Math.min(600, Math.round(hi / 5) * 5 || 5)}s` : hi - lo < 1 ? `${lo}` : `${lo}–${hi}` });
     }
-    return { label: l[0].label.slice(0, 40), exercises: out.slice(0, 20).map(({ id, n, reps }) => ({ id, sets: Math.min(10, n), reps })) };
+    return { label: l[0].label.slice(0, 40), exercises: inTurns(out.slice(0, 20)).map(({ id, n, reps, pair }) => ({ id, sets: Math.min(10, n), reps, ...(pair ? { pair } : {}) })) };
   }).filter((d) => d.exercises.length);
 }

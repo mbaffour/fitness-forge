@@ -85,6 +85,10 @@ for (let k = 0; k < 8; k++) list.push(day(k * 7, 'Push', [['b', 10, { warm: true
 list.push(day(1, 'Once', [['r', 8]])); list.sort((a, b) => b.start - a.start);
 eq(routinesFrom(list, { b: 'bench_bb', r: 'row_bb', p: 'plank' }, { now: T + 60 * 864e5 }), [{ label: 'Push', exercises: [{ id: 'bench_bb', sets: 2, reps: '6–7' }, { id: 'plank', sets: 1, reps: '60s' }] }, { label: 'Pull', exercises: [{ id: 'row_bb', sets: 2, reps: '8' }] }], 'a plan out of a habit');
 eq(routinesFrom(list, { b: 'bench_bb' }, { now: T + 400 * 864e5 }), [], 'not one from long ago'); eq(routinesFrom([], {}), [], 'nothing');
+{ // done in turn, as Hevy writes it
+  const row = (d, ex, ss) => `Pull,"${d} Aug 2025, 17:34","${d} Aug 2025, 18:10",,${ex},${ss},,0,normal,20,8,,,`, h = 'title,start_time,end_time,description,exercise_title,superset_id,exercise_notes,set_index,set_type,weight_kg,reps,distance_km,duration_seconds,rpe\n' + [4, 11, 18].flatMap((d) => [row(d, 'A', 0), row(d, 'B', 0), row(d, 'C', ''), row(d, 'D', 1)]).join('\n'), x = readWorkouts(h);
+  eq(x.sessions[0].rows.map((y) => y.turn || ''), ['0', '0', '', '1'], 'which go together'); eq(routinesFrom(x.sessions, { A: 'curl_db', B: 'row_db', C: 'bench_bb', D: 'plank' }, { now: x.sessions[0].start + 864e5 })[0]?.exercises.map((e) => e.pair || 0), [1, 1, 0, 0], 'in the plan too, one alone is in none');
+}
 // ── ten years of it, quickly
 const big = H + Array.from({ length: 60000 }, (_, i) => `${new Date(T - Math.floor(i / 24) * 864e5).toISOString().slice(0, 10)} 18:00:00,Day ${i % 3},1h,Exercise ${i % 60},1,50,8,0,0,,,`).join('\n'), t0 = Date.now(); r = readWorkouts(big); ok(r.sessions.length >= 2500 && Date.now() - t0 < 4000, `60,000 sets in ${Date.now() - t0} ms`);
 console.log(`${n - bad}/${n} checks passed`); process.exit(bad ? 1 : 0);
