@@ -16,7 +16,7 @@ import { cue } from './feedback.js';
 import { exHurtHTML } from './hurts.js';
 import { state, save, savePlan, saveWorkoutAs, deleteSavedWorkout, ownedToday, formatWeight } from '../store.js';
 import { EXERCISES, isStretch, isStrengthExercise, isTimedMove, cuesMissing } from '../data/exercises.js';
-import { suggestNextSet, suggestAdded, carriesOwnWeight } from '../engine/overload.js';
+import { opensAt } from './active-workout.js';
 import { placeOf, repsAt, harder, easier } from '../engine/ladders.js';
 import { altsFor } from '../engine/session-fit.js';
 import { movementDiagram } from './movement-patterns.js';
@@ -322,8 +322,8 @@ function numsHTML(id) {
   const lift = isStrengthExercise(ex), scheme = state.settings?.progression || 'double';
   if (lift && isTimedMove(id)) { if (!last) out.push(cell('To start', '3 × 30–45 seconds')); }
   else if (lift && !(last && scheme === 'none')) {
-    const r = _repsFor(id, ex), added = last && carriesOwnWeight(id) ? suggestAdded(id, r, state.sessions, scheme) : null;
-    const q = added || suggestNextSet(id, r, state.sessions || [], state.profile || {}, scheme), w = q.weight > 0 ? `${added ? '+' : ''}${formatWeight(q.weight)}` : '';
+    // One of today's is asked for as today asks for it, so the page and the list agree.
+    const t = _liveOn() ? null : window.todayEx?.(id), r = String(t?.e.reps || _repsFor(id, ex)), q = opensAt(t?.e || { id, reps: r }, t?.ctx) || {}, w = q.w > 0 ? `${q.added ? '+' : ''}${formatWeight(q.w)}` : '';
     out.push(cell(last ? 'Next time' : 'To start', w ? `${w}${last ? ` × ${q.reps}` : ''}` : `${last ? q.reps : r} reps`, [w && perHand(ex) ? 'each hand' : '', !last && w ? `${r} reps` : ''].filter(Boolean).join(', ')));
   }
   return out.length ? `<div class="ex-nums">${out.join('')}</div>` : '';

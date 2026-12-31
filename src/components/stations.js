@@ -20,13 +20,13 @@
 
 import { state, formatWeight, ownedToday } from '../store.js';
 import { EXERCISES, MUSCLE_GROUPS, isStrengthExercise, stapleRank, rankedForGroup, exerciseAvailable, subOf, equipTags, prefOf, isTimedMove } from '../data/exercises.js';
-import { suggestNextSet } from '../engine/overload.js';
+import { opensAt } from './active-workout.js';
 import { hereFor, hereAgain } from '../engine/session-fit.js';
 import { placeOf, repsAt } from '../engine/ladders.js';
 import { cue } from './feedback.js';
 import { pageHeader, sectionHead, emptyState, photoLayer, icon } from './ui.js';
 import { exThumbHTML, exPhotoURL } from './modal.js';
-import { attr, exFacts, equipText, perHand, fitToday, forLogger, exRowHTML, exListHTML, sessionStatsHTML, sessionFactsHTML, fitNoteHTML, lastOf, setsShort } from './session-view.js';
+import { attr, exFacts, equipText, perHand, fitToday, forLogger, exRowHTML, exListHTML, load as loadOpt, sessionStatsHTML, sessionFactsHTML, fitNoteHTML, lastOf, setsShort } from './session-view.js';
 import { muscleFigure } from './analytics.js';
 
 // A bench is a surface, not a second piece of kit — every press and row done
@@ -145,11 +145,10 @@ const mostTrained = (movs) => { const n = {}; for (const m of movs) { const g = 
 // What to load, from the same engine every other surface uses — so a movement
 // shows the weight your history says you should be on, not a generic number.
 function loadFor(ex) {
-  const sug = suggestNextSet(ex.id, '8–10', state.sessions || [], state.profile || {},
-                             state.settings?.progression || 'double');
-  if (sug.isBodyweight) return 'BW';
-  if (sug.weight == null) return '';
-  return `${formatWeight(sug.weight)}${perHand(ex) ? '/hand' : ''}`;
+  const s = opensAt({ id: ex.id, reps: '8–10' }); if (!s) return '';
+  if (s.body) return 'BW';
+  if (!s.w) return '';
+  return `${s.added ? '+' : ''}${formatWeight(s.w)}${perHand(ex) ? '/hand' : ''}`;
 }
 
 // ── WHAT IT IS USED FOR ─────────────────────────────────────────────────────
@@ -245,7 +244,7 @@ ${cover ? `<div class="st-hero">${photoLayer(cover, '')}<div class="st-hero-text
 ${hereHTML(station)}
 ${list.length > 1 ? `<section class="card st-sess"><h2 class="card-h">A workout with only this</h2>${sessionStatsHTML(list, { adjust: false })}${sessionFactsHTML(list)}${fitNoteHTML(fit)}
   <button class="btn ${_left().length ? 'btn-secondary' : 'btn-fire'} btn-lg w100" onclick="stationStart('${station.id}')">Start workout</button>
-  <details class="today-more"><summary>See the exercises</summary>${exListHTML(list)}</details></section>` : ''}
+  <details class="today-more"><summary>See the exercises</summary>${exListHTML(list, loadOpt())}</details></section>` : ''}
 ${groups.length > 1 ? `<div class="st-chips" role="group" aria-label="Muscle">${chip('all', `All ${movs.length}`)}${groups.map((g) => chip(g.id, `${g.label} ${movs.filter((m) => m.groups?.[0] === g.id).length}`)).join('')}</div>` : ''}
 ${movs.length ? sections : emptyState('🔧', 'You have said you never want any of these.')}`;
 }

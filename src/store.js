@@ -263,6 +263,13 @@ export function cleanSessions(list) {
     // innerHTML somewhere. All of them executed. Nothing the app writes itself
     // contains `<`, `>` or `"`, so this is a no-op for honest data.
     _deepClean(state, 0);
+    // An entry that is not one would stop everything below, and leave the rest
+    // of the save uncleaned.
+    for (const k of ['sessions', 'workoutLog', 'cardioLog', 'bodyLog', 'sleepLog', 'activityLog', 'nutritionLog']) {
+      state[k] = (Array.isArray(state[k]) ? state[k] : []).filter((e) => e && typeof e === 'object' && !Array.isArray(e));
+      for (const e of state[k]) if (k === 'sessions' ? !Array.isArray(e.exercises) : e.exercises != null && !Array.isArray(e.exercises)) e.exercises = [];
+    }
+    for (const k of ['profile', 'program']) if (!state[k] || typeof state[k] !== 'object' || Array.isArray(state[k])) state[k] = null;
     // Numbers that are rendered raw must be numbers.
     const int = (v, lo, hi, d) => { const n = Math.round(Number(v)); return Number.isFinite(n) ? Math.min(Math.max(n, lo), hi) : d; };
     if (state.program) {

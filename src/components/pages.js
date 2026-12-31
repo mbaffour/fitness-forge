@@ -6,7 +6,7 @@ import { generateProgram, buildPhaseWorkouts, fewReps } from '../engine/generato
 import { PHASE_NAMES, PHASE_DESCS, EXERCISES, goalsOf, toItemSet } from '../data/exercises.js';
 import { logRowHTML } from './history.js';
 import { exPhotoURL, exThumbHTML } from './modal.js';
-import { exRowsHTML, exListHTML, sessionBriefHTML, sessionFactsHTML, sessionStatsHTML, fitNoteHTML, fitToday, forLogger, saveSession, easyOfferHTML, backHTML, backNow, muscleTileHTML, recoveryNow, weekNow } from './session-view.js';
+import { load, exHeadHTML, exRowsHTML, exListHTML, sessionBriefHTML, sessionFactsHTML, sessionStatsHTML, fitNoteHTML, fitToday, forLogger, saveSession, easyOfferHTML, backHTML, backNow, muscleTileHTML, recoveryNow, weekNow } from './session-view.js';
 import { estMinutes, setsOf } from '../engine/session-fit.js';
 import { WEEK, dayIndex, todayPlan, phaseOfWeek, keyOf, offOn, weekSlots } from '../engine/week-plan.js';
 import { breakNow } from '../engine/checkin.js';
@@ -16,7 +16,7 @@ import { backupNudgeHTML } from './vault.js';
 import { pastList } from '../engine/past.js';
 import { activityRowHTML } from './past.js';
 import { prescribedSession } from './program-tools.js';
-import { nextSession, runDoneHTML, runWeeks } from './programs.js';
+import { runCtx, nextSession, runDoneHTML, runWeeks } from './programs.js';
 import { hurtTodayHTML, hurtWords } from './hurts.js';
 import { coachTodayHTML } from './coach.js';
 import { gamesRowHTML } from './games.js';
@@ -186,6 +186,8 @@ function _upNow({ next, t, rest }) {
 }
 // What is still to do today, for the page of an exercise in it.
 window.todayIds = () => { if (!state.program) return []; const d = _day(); if (d.p5) return d.p5.list.map((e) => e.id); return d.open ? (_upNow(d).w?.exercises || []).map((e) => e.id) : []; };
+// One of them as it is to be done today, and what the logger will be told of it.
+window.todayEx = (id) => { if (!state.program) return null; const d = _day(); if (d.p5 || !d.open) return null; const e = (_upNow(d).w?.exercises || []).find((x) => x.id === id); return e ? { e, ctx: d.next ? runCtx(d.next) : null } : null; };
 // The exercises of the week ahead, what is up next first: [ids, how many are the next session's].
 export function weekIds() {
   if (!state.program) return [[], 0];
@@ -217,7 +219,8 @@ function _todayCardHTML(day) {
   } else if (hiit) {
     stats = stat(Math.round(Number(hiit.mins) || 0), 'min'); cta = '<button class="btn btn-secondary btn-lg w100" onclick="navigate(\'hiit\')">View HIIT</button>';
   } else if (has) {
-    list = `${sessionBriefHTML(w.exercises)}<h2 class="brief-h">Exercises</h2><div class="today-list">${exRowsHTML(w.exercises.slice(0, 3))}${w.exercises.length > 3 ? `<button class="today-more" aria-expanded="false" onclick="todayMore(this)">${w.exercises.length - 3} more</button><div hidden>${exRowsHTML(w.exercises.slice(3))}</div>` : ''}</div>`;
+    const kg = load(next ? runCtx(next) : null);
+    list = `${sessionBriefHTML(w.exercises)}${exHeadHTML(w.exercises, kg)}<div class="today-list">${exRowsHTML(w.exercises.slice(0, 3), kg)}${w.exercises.length > 3 ? `<button class="today-more" aria-expanded="false" onclick="todayMore(this)">${w.exercises.length - 3} more</button><div hidden>${exRowsHTML(w.exercises.slice(3), kg)}</div>` : ''}</div>`;
     cta = `${fitNoteHTML(fit)}<button class="btn ${backNow() ? 'btn-secondary' : 'btn-fire'} btn-lg w100" data-start onclick='${start}'>Start workout</button>${next ? (next.due && !next.loose && next.on.includes(dayIndex(now)) ? _moveLink(`moveRun('${localDateStr()}')`) : '') : t.loose || t.picked ? '' : _moveLink(`moveOpen('${t.day}')`)}`;
   } else if (gone) {
     cta = '<div class="today-two"><button class="btn btn-secondary btn-lg" onclick="offBack()">I am back</button><button class="btn btn-secondary btn-lg" onclick="offOpen()">Change</button></div>';
@@ -382,14 +385,14 @@ ${done ? '' : otherSessionHTML(t)}
 
 function renderExerciseCard(plan, sched, currentPhase, dayName) {
   if (!plan?.exercises?.length) return '<div class="card tc" style="padding:40px"><div class="dim">No exercises defined for this session.</div></div>';
-  const fit = fitToday(plan.exercises, { grow: true }), workout = { ...plan, exercises: fit.list };
+  const fit = fitToday(plan.exercises, { grow: true }), workout = { ...plan, exercises: fit.list }, kg = load();
   return `
 <section class="card wo-card">
   ${sessionStatsHTML(workout.exercises)}
   ${fitNoteHTML(fit)}
   <button class="btn btn-fire btn-lg w100" onclick='${startCall(workout, dayName, currentPhase)}'>Start workout</button>
   ${sessionBriefHTML(workout.exercises)}
-  ${exListHTML(workout.exercises, (ex) => ({ below: ex.rest ? `rest ${ex.rest}` : '', extra: ex.note || '' }))}
+  ${exListHTML(workout.exercises, (ex) => ({ ...kg(ex), extra: [ex.rest ? `Rest ${ex.rest}` : '', ex.note || ''].filter(Boolean).join(' · ') }))}
   <button class="btn btn-secondary w100 wo-edit" onclick="planEdit('main','${dayName}')">Edit this workout</button>
 </section>
 `;
@@ -554,7 +557,7 @@ window.scheduleOpen = (day, week = 0) => {
   }
   if (!d.fit) return;
   const on = document.body.classList.contains('session-on'), btn = (c, l, fn) => `<button class="btn btn-${c} btn-lg w100" onclick="closeSheet('sched');${fn}">${l}</button>`;
-  sheet({ id: 'sched', title: d.slot.label, width: 560, body: `<p class="wk-when">${d.loose ? 'Any day' : when}<span>${d.done && d.done !== d.key ? `Done on ${new Date(`${d.done}T12:00:00`).toLocaleDateString('en-US', { weekday: 'long' })}` : d.done ? 'Done' : d.late ? 'Still to do' : ''}</span></p>${sessionStatsHTML(d.fit.list, { adjust: false })}${fitNoteHTML(d.fit)}${sessionBriefHTML(d.fit.list)}${exListHTML(d.fit.list)}`,
+  sheet({ id: 'sched', title: d.slot.label, width: 560, body: `<p class="wk-when">${d.loose ? 'Any day' : when}<span>${d.done && d.done !== d.key ? `Done on ${new Date(`${d.done}T12:00:00`).toLocaleDateString('en-US', { weekday: 'long' })}` : d.done ? 'Done' : d.late ? 'Still to do' : ''}</span></p>${sessionStatsHTML(d.fit.list, { adjust: false })}${fitNoteHTML(d.fit)}${sessionBriefHTML(d.fit.list)}${exListHTML(d.fit.list, d.done ? undefined : load())}`,
     foot: d.done ? btn('secondary', 'See what you did', `histDay('${d.done}')`) : d.slot.skipped ? btn('secondary', 'Put it back', `moveBack('${d.id}', ${d.next ? 1 : 0})`) : d.next ? '' : on ? btn('fire', 'Back to your workout', 'openWorkout()') : d.now || d.picked ? btn('fire', 'Start workout', `scheduleStart('${day}')`) : btn('fire', 'Do it today', `scheduleToday('${d.id}')`) });
 };
 window.scheduleStart = (day) => { const d = WEEK.includes(day) && _dayInfo(day, 0); if (d?.fit) window.startActiveWorkout(`${d.id}-phase${d.phase}`, d.w.label || d.slot.label, forLogger(d.fit.list), 'strength'); };
