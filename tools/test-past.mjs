@@ -1,5 +1,5 @@
 // node tools/test-past.mjs
-import { pastList, mostDone, byWeek, bestsOf, byMonth, cleanRoute, areasOf, routeAt } from '../src/engine/past.js';
+import { inWorkouts, pastList, mostDone, byWeek, bestsOf, byMonth, cleanRoute, areasOf, routeAt } from '../src/engine/past.js';
 import { fitView, fitRoutes, toBox } from '../src/engine/run-tracker.js';
 import { newWorkouts } from '../src/engine/health-import.js';
 let n = 0, bad = 0; const ok = (c, m) => { n++; if (!c) { bad++; console.log('FAIL', m); } };
@@ -24,4 +24,6 @@ const many = Array.from({ length: 1200 }, (_, i) => R(40 + i / 9000, -75, 300));
 const W = { log: 'cardio', type: 'run', activity: 'run', start: Date.parse('2026-12-20T18:00:00Z'), sec: 1500, distM: 5000 }, E = { id: 77, date: '2026-12-20T18:00:10Z', type: 'run', source: 'gps', timeSec: 1490, distM: 5010 };
 const hit = (e) => { const w = { ...W }, r = newWorkouts([w], { cardioLog: [e] }); return [r.fresh.length, r.dupes.length, w.hit]; };
 ok(hit(E).join() === '0,1,77', 'one here without its map is named'); ok(hit({ ...E, route: R(1, 1) }).join() === '0,1,' && hit({ ...E, routeKept: true }).join() === '0,1,', 'one with its map is not');
+const G = inWorkouts([{ date: '2026-12-20T18:00:00Z', workoutLabel: 'Gym', exercises: [{ exId: 'fx_Running_Treadmill', sets: [{ completed: true, timed: true, seconds: 600, dist: 1 }, { completed: true, timed: true, seconds: 300 }, { timed: true, seconds: 900 }] }, { exId: 'fx_Rowing_Stationary', sets: [{ completed: true, reps: 10 }] }, { exId: 'bench_bb', sets: [{ completed: true, timed: true, seconds: 60 }] }, { exId: 'fx_Stairmaster', sets: [{ completed: true, timed: true, seconds: 'x' }, { completed: true, timed: true, seconds: 300 }] }, null] }, { date: 'x', exercises: [] }, null, { date: '2026-12-20T18:00:00Z', exercises: 'x' }]);
+ok(G.length === 2 && G[0].activity === 'run' && G[0].durationSeconds === 900 && G[0].distanceMiles === 1 && G[1].title === 'Stair machine' && G[0].id !== G[1].id, 'cardio out of a workout, only what was done: ' + JSON.stringify(G)); const M = pastList({ gym: G }); ok(M.length === 2 && M.every((x) => x.log === 'w' && x.within.label === 'Gym') && M.some((x) => x.kind === 'run' && Math.round(x.distM) === 1609), 'and in the list');
 console.log(`${n - bad}/${n} passed`); process.exit(bad ? 1 : 0);

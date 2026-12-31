@@ -4,7 +4,7 @@
 //   engine/review.js.
 // ═══════════════════════════════════════════
 
-import { state, everySession, formatWeight, weightUnitLabel, toDisplayDist, distUnitLabel, localDateStr, easyNow } from '../store.js';
+import { state, everyMove, everySession, formatWeight, weightUnitLabel, toDisplayDist, distUnitLabel, localDateStr, easyNow } from '../store.js';
 import { review, periodOf, periodsWith, STORY_DAYS } from '../engine/review.js';
 import { exRowHTML } from './session-view.js';
 import { muscleFigure } from './analytics.js';
@@ -12,7 +12,6 @@ import { openPicture, drawFacts, factsHeight, setText } from './photo-share.js';
 import { icon, pageHeader } from './ui.js';
 import { EXERCISES } from '../data/exercises.js';
 import { cue } from './feedback.js';
-import { pastList } from '../engine/past.js';
 import { activityRowHTML } from './past.js';
 import { weightSummary, seriesFor } from './body-stats.js';
 import { spanWord } from './ui.js';
@@ -20,7 +19,7 @@ import './story.js';
 
 const data = () => ({ sessions: everySession(), workoutLog: state.workoutLog, cardioLog: state.cardioLog, activityLog: state.activityLog, hiit: state.hiitState?.logs });
 // One period, with the runs, walks and rides in it, for the story of it.
-export const reviewOf = (id) => { const r = review(data(), id); if (r) { const at = (k) => Date.parse(`${k}T00:00`); r.moves = pastList(state).filter((x) => x.kind !== 'other' && x.t >= at(r.period.from) && x.t < at(r.end)).map(({ kind, distM, sec, t }) => ({ kind, distM, sec, day: localDateStr(new Date(t)) })); } return r; };
+export const reviewOf = (id) => { const r = review(data(), id); if (r) { const at = (k) => Date.parse(`${k}T00:00`); r.moves = everyMove().filter((x) => x.kind !== 'other' && x.t >= at(r.period.from) && x.t < at(r.end)).map(({ kind, distM, sec, t }) => ({ kind, distM, sec, day: localDateStr(new Date(t)) })); } return r; };
 let _id = null;
 const day = (k) => new Date(`${k}T12:00:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 const hours = (m) => (m >= 120 ? [(m / 60).toFixed(m < 600 ? 1 : 0).replace(/\.0$/, ''), 'hours'] : [String(m), 'min']);
@@ -41,7 +40,7 @@ function alsoHTML(r) {
 }
 // The longest and the fastest of what was done most: runs, rides or walks.
 function movesHTML(r) {
-  const at = (k) => Date.parse(`${k}T00:00`), l = pastList(state).filter((x) => x.t >= at(r.period.from) && x.t < at(r.end) && x.kind !== 'other' && x.distM > 0 && x.sec > 0), by = {}; for (const x of l) (by[x.kind] ||= []).push(x);
+  const at = (k) => Date.parse(`${k}T00:00`), l = everyMove().filter((x) => x.t >= at(r.period.from) && x.t < at(r.end) && x.kind !== 'other' && x.distM > 0 && x.sec > 0), by = {}; for (const x of l) (by[x.kind] ||= []).push(x);
   const g = Object.values(by).sort((a, b) => b.length - a.length)[0]; if (!g || g.length < 2) return '';
   const long = g.reduce((a, x) => (x.distM > a.distM ? x : a)), fast = g.filter((x) => x.distM >= 1500).reduce((a, x) => (!a || x.sec / x.distM < a.sec / a.distM ? x : a), null), one = !fast || fast === long, name = { run: 'run', ride: 'ride', walk: 'walk', hike: 'hike' }[g[0].kind];
   return `<section class="card list-card" id="rv-moves"><div class="card-head rv-h"><h2>${one && fast ? `Longest and fastest ${name}` : `Longest ${name}`}</h2><span>${g.length} ${name}s</span></div>${activityRowHTML(long)}${one ? '' : `</section><section class="card list-card"><div class="card-head rv-h"><h2>Fastest ${name}</h2></div>${activityRowHTML(fast)}`}</section>`;
@@ -61,7 +60,7 @@ export function renderReview() {
   const [h, hu] = hours(now.minutes);
   const top = r.muscles.slice(0, 3), shown = new Set(r.records.slice(0, 8).map((l) => l.id)), rest = r.lifts.filter((l) => !shown.has(l.id));   // a record is not listed twice
   const cal = year ? '' : (() => {
-    const [y, m] = _id.split('-').map(Number), n = new Date(y, m, 0).getDate(), lead = (new Date(y, m - 1, 1).getDay() + 6) % 7, on = new Set(r.trainedOn), t = localDateStr(), wk = new Set((state.workoutLog || []).map((l) => localDateStr(new Date(l.date)))), did = new Map(pastList(state).map((x) => [localDateStr(new Date(x.t)), x]));
+    const [y, m] = _id.split('-').map(Number), n = new Date(y, m, 0).getDate(), lead = (new Date(y, m - 1, 1).getDay() + 6) % 7, on = new Set(r.trainedOn), t = localDateStr(), wk = new Set((state.workoutLog || []).map((l) => localDateStr(new Date(l.date)))), did = new Map(everyMove().map((x) => [localDateStr(new Date(x.t)), x]));
     return `<div class="rv-cal" role="group" aria-label="${now.days} active days">${['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((x) => `<span class="rv-dow">${x}</span>`).join('')}${'<i></i>'.repeat(lead)}${Array.from({ length: n }, (_, i) => { const k = `${_id}-${String(i + 1).padStart(2, '0')}`; return wk.has(k) ? `<button class="on" onclick="histDay('${k}')" aria-label="${day(k)}: open the workout">${i + 1}</button>` : on.has(k) && did.has(k) ? `<button class="on" onclick="pastOpen('${did.get(k).log}', ${did.get(k).id})" aria-label="${day(k)}: open the activity">${i + 1}</button>` : `<b class="${on.has(k) ? 'on' : k > t ? 'later' : ''}">${i + 1}</b>`; }).join('')}</div>`;
   })();
   const peak = r.bars ? Math.max(1, ...r.bars.map((b) => b.n)) : 1;

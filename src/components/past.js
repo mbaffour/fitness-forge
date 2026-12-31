@@ -5,7 +5,7 @@
 //   map, splits and export. The tracker itself, the map and the numbers are
 //   run-tracker.js; routes past the newest twenty come from vault.js.
 // ═══════════════════════════════════════════
-import { state, save, distUnitLabel, cleanText, localDateStr, _calcActivityCalories } from '../store.js';
+import { state, everyMove, save, distUnitLabel, cleanText, localDateStr, _calcActivityCalories } from '../store.js';
 import { pastList, byMonth, byWeek, mostDone, bestsOf, areasOf, KINDS, HARD, hardWord, cleanGear, gearDist, scaleRoute } from '../engine/past.js';
 import { splitsOf } from '../engine/health-import.js';
 import { simplify, fitRoutes, bests, ALL_DISTANCES, activityOf, M_PER_MI } from '../engine/run-tracker.js';
@@ -36,14 +36,16 @@ function thumb(x) {
   return `<span class="pa-pic" aria-hidden="true">${P ? `<svg viewBox="0 0 52 52"><path d="${P.map(([a, b], i) => `${i ? 'L' : 'M'}${a.toFixed(1)} ${b.toFixed(1)}`).join(' ')}"/></svg>` : iconOf(x)}</span>`;
 }
 export const activityRowHTML = (x) => rowHTML(x);
-const rowHTML = (x) => `<button class="ex-row" onclick="pastOpen('${x.log}', ${x.id})">${thumb(x)}<span class="ex-row-main"><span class="ex-row-name">${esc(x.name)}</span><span class="ex-row-sub">${dayWord(x.t)}${x.log === 'a' && hardWord(x.entry.intensity) ? ` · ${hardWord(x.entry.intensity)}` : ''}</span></span>
+// One done in a workout opens that workout, which is where it is changed.
+const openOf = (x) => (x.log === 'w' ? `workoutOpen(${x.within.t})` : `pastOpen('${x.log}', ${x.id})`);
+const rowHTML = (x) => `<button class="ex-row" onclick="${openOf(x)}">${thumb(x)}<span class="ex-row-main"><span class="ex-row-name">${esc(x.name)}</span><span class="ex-row-sub">${dayWord(x.t)}${x.log === 'a' && hardWord(x.entry.intensity) ? ` · ${hardWord(x.entry.intensity)}` : ''}${x.log === 'w' ? ' · in a workout' : ''}</span></span>
   <span class="ex-row-n">${x.distM ? `<b>${dist(x.distM)}</b><br>` : ''}${x.sec ? (x.exact ? fmtTime(x.sec) : spanWord(x.sec / 60)) : ''}${x.distM && x.sec && x.kind !== 'other' ? ` · ${rateText(x.kind, x.sec / x.distM)}` : ''}</span></button>`;
 
 export function renderPast() {
   // Opening the page from elsewhere starts at the list, unless one was asked for.
   if (_next) { _open = _next; _next = null; } else if (!on()) _open = null;
   if (!routesReady()) loadRoutes().then(() => { if (on()) redraw(); });
-  const all = pastList(state), one = _open && all.find((x) => x.log === _open.log && x.id === _open.id);
+  const all = everyMove(), one = _open && all.find((x) => x.log === _open.log && x.id === _open.id);
   showEntry(one?.log === 'c' ? one.entry : null);
   if (one) return `<div id="past-root">${detailHTML(one)}</div>`;
   _open = null;
@@ -84,7 +86,7 @@ function bestHTML(list) {
   const fast = Object.entries(bests(list.filter((x) => x.log === 'c').map((x) => x.entry))).map(([k, b]) => { const [id, src, act] = k.split(':'), x = list.find((o) => o.log === 'c' && o.id === Number(b.id)); return x && { x, l: `Fastest ${ALL_DISTANCES.find((d) => d.id === id)?.label || id}${act ? `, ${activityOf(act).label.toLowerCase()}` : ''}`, by: { track: 'On a track', treadmill: 'On a treadmill' }[src] || 'By GPS', v: fmtTime(b.sec) }; }).filter(Boolean);
   const top = bestsOf(list).slice(0, 8).flatMap((g) => [g.far && { x: g.far, l: `${g.what}, farthest`, v: dist(g.far.distM) }, g.long && { x: g.long, l: `${g.what}, longest`, v: g.long.exact ? fmtTime(g.long.sec) : spanWord(g.long.sec / 60) }]).filter(Boolean);
   const rows = [...fast, ...top]; if (!rows.length) return '';
-  return `<details class="card list-card hist-m pa-best" ${_best ? 'open' : ''} ontoggle="pastBests(this.open)"><summary><h2>Your bests</h2></summary><div>${rows.map((r) => `<button class="ex-row" onclick="pastOpen('${r.x.log}', ${r.x.id})"><span class="ex-row-main"><span class="ex-row-name">${esc(r.l)}</span><span class="ex-row-sub">${dayWord(r.x.t)}${r.by ? ` · ${r.by}` : ''}</span></span><span class="ex-row-n"><b>${r.v}</b></span></button>`).join('')}</div></details>`;
+  return `<details class="card list-card hist-m pa-best" ${_best ? 'open' : ''} ontoggle="pastBests(this.open)"><summary><h2>Your bests</h2></summary><div>${rows.map((r) => `<button class="ex-row" onclick="${openOf(r.x)}"><span class="ex-row-main"><span class="ex-row-name">${esc(r.l)}</span><span class="ex-row-sub">${dayWord(r.x.t)}${r.by ? ` · ${r.by}` : ''}</span></span><span class="ex-row-n"><b>${r.v}</b></span></button>`).join('')}</div></details>`;
 }
 window.pastBests = (on) => { _best = on; };
 function mapHTML(list) {

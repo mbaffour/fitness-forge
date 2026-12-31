@@ -5,11 +5,10 @@
 //   over the time you choose, the lifts that have stopped, and the days trained.
 // ═══════════════════════════════════════════
 
-import { state, everySession, easeLift, formatWeight, toDisplayWeight, weightUnitLabel, distUnitLabel, localDateStr } from '../store.js';
+import { state, everyMove, everySession, easeLift, formatWeight, toDisplayWeight, weightUnitLabel, distUnitLabel, localDateStr } from '../store.js';
 import { EXERCISES, goalsOf } from '../data/exercises.js';
 import { liftTrends, liftLog } from '../engine/lifts.js';
 import { liftSignal, weightSignal, runSignal, daysSignal, answers, inTheWay } from '../engine/working.js';
-import { pastList } from '../engine/past.js';
 import { M_PER_MI } from '../engine/run-tracker.js';
 import { whyNoDeficit } from '../engine/bmr.js';
 import { programProfile } from './program-coach.js';
@@ -63,7 +62,7 @@ const paceBy = (kind, was, now) => { const s = Math.round((was - now) * unitM())
 const KIND = { run: ['runs', 'Your running'], ride: ['rides', 'Your riding'], walk: ['walks', 'Your walking'], hike: ['hikes', 'Your hiking'] };
 
 function look(from, trends, age) {
-  const now = Date.now(), prof = programProfile(state.profile || {}, state.bodyLog || []), W = weightSummary(), waist = (seriesFor('m:waist')?.points || []).filter((p) => p.x >= from), acts = pastList(state), br = breakNow(state.sessions);
+  const now = Date.now(), prof = programProfile(state.profile || {}, state.bodyLog || []), W = weightSummary(), waist = (seriesFor('m:waist')?.points || []).filter((p) => p.x >= from), acts = everyMove(), br = breakNow(state.sessions);
   const moves = Object.keys(KIND).map((kind) => ({ kind, s: runSignal(acts.filter((x) => x.kind === kind), { from, now }) })).filter((x) => x.s).sort((a, b) => b.s.n - a.s.n);
   const since = Math.max(from, br?.since || 0), n = Math.min(53, Math.ceil(Math.min(age, (now - since) / D) / 7)), inches = weightUnitLabel() === 'kg' ? 2.54 : 1;
   const nights = seriesFor('sleep').points.filter((p) => p.x > now - 28 * D), sets = weekSets(state.sessions, now - 4 * WK), range = setTargets(prof, weeklyGoal());

@@ -4,7 +4,7 @@
 //   long walk along a real trail. The rules are engine/games.js; what is played
 //   is kept as an ordinary workout, so muscles, streaks and XP follow.
 // ═══════════════════════════════════════════
-import { state, save, saveOk, logSession, updateStreak, localDateStr, distUnitLabel, ownedToday } from '../store.js';
+import { state, everyCardio, save, saveOk, logSession, updateStreak, localDateStr, distUnitLabel, ownedToday } from '../store.js';
 import { EXERCISES, parentOf, targetsOf, isStretch, isTimedMove, isStrengthExercise, getExercisesForItems, rankedForGroup, prefOf } from '../data/exercises.js';
 import { EXERCISE_LOOPS, LOOP_BASE } from '../data/exercise-media.js';
 import { TRAILS, trailOf } from '../data/trails.js';
@@ -248,7 +248,7 @@ function facts(week) {
     maxSets = Math.max(maxSets, n);
   }
   for (const d of D) { run = d && isActive(d) ? run + 1 : 0; most = Math.max(most, run); }
-  const mins = (state.workoutLog || []).filter((w) => inWeek(w) && w.type !== 'mobility').map((w) => Number(w.duration) || 0), trips = (state.cardioLog || []).filter(inWeek).map((e) => ({ k: kindOf(e), m: metres(e) }));
+  const mins = (state.workoutLog || []).filter((w) => inWeek(w) && w.type !== 'mobility').map((w) => Number(w.duration) || 0), trips = everyCardio().filter(inWeek).map((e) => ({ k: kindOf(e), m: metres(e) }));
   return { early: some((d) => d.early), late: some((d) => d.late), stretch: some((d) => d.mobility), fresh, records: some((d) => d.prs), walkM: Math.max(0, ...trips.filter((t) => t.k === 'walk' || t.k === 'hike').map((t) => t.m)), farM: Math.max(0, ...trips.map((t) => t.m)),
     days: count((d) => d.strength + d.cardio + d.hiit + d.assess + d.aft > 0), run: most, maxSets, short: mins.some((m) => m >= 5 && m <= 25), long: mins.some((m) => m >= 60), muscles, weekend: [D[5], D[6]].some((d) => d && isActive(d)), nights: count((d) => d.sleep), foodDays: count((d) => d.foodDay), measured: some((d) => d.checkin || d.metrics > 0), hold,
     sport: (state.activityLog || []).some(inWeek), game: mine.some((s) => s.game || /^sealed-/.test(s.workoutId || '')) };
@@ -273,7 +273,7 @@ window.playSquare = (i) => {
 window.playSwap = (i) => { const p = play(), week = weekOf(localDateStr()); if (p.swap?.week === week || i === 4) return; p.swap = { week, i }; save(); cue('deal'); window.closeSheet('play-sq'); redraw(); };
 
 // ── THE LONG WALK ───────────────────────────────────────────────────────────
-const tripsSince = (from) => (state.cardioLog || []).filter((e) => ['run', 'walk', 'hike'].includes(kindOf(e))).map((e) => ({ t: new Date(/^\d{4}-\d\d-\d\d$/.test(e.date) ? `${e.date}T12:00` : e.date).getTime(), m: metres(e) })).filter((x) => localDateStr(new Date(x.t)) >= from);
+const tripsSince = (from) => everyCardio().filter((e) => ['run', 'walk', 'hike'].includes(kindOf(e))).map((e) => ({ t: new Date(/^\d{4}-\d\d-\d\d$/.test(e.date) ? `${e.date}T12:00` : e.date).getTime(), m: metres(e) })).filter((x) => localDateStr(new Date(x.t)) >= from);
 export function walkNow() {
   const j = play().journey, trail = j && trailOf(j.id); if (!trail) return null;
   return { trail, from: j.from, ...G.journeyAt(trail, tripsSince(j.from)) };
