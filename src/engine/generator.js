@@ -55,14 +55,29 @@ const NO_KIT_DAYS = {
   pull:  [['row', 'towel', 'y', 'snow', 'man'], ['towel', 'row', 't', 'man', 'snow']],
   lower: [['squat', 'hips', 'leg', 'calf', 'hold'], ['leg', 'ham', 'squat', 'calf', 'side']],
 };
-function buildNoKit(kind, n, level, goal, phase) {
-  const lv = Math.max(0, ['beginner', 'intermediate', 'advanced'].indexOf(level)), days = NO_KIT_DAYS[kind], out = [], legs = kind === 'lower' || kind === 'full';
-  const idOf = (k) => { const l = LADDERS[k], id = l ? l[START[k][lv]][0] : [].concat(REST[k]).at(Array.isArray(REST[k]) ? lv : 0); return prefOf(id) !== 'never' ? id : harder(id) || easier(id) || id; };
+// Bands and nothing else with weight on it: most of the day is bands, which get
+// stronger, and what a band does badly stays with the ladders. First choice, then
+// what takes its place for someone who never wants it.
+const BAND = { bsquat: ['band_squat', 'fx_Squats___With_Bands'], hinge: ['ff_band_good_morning', 'fx_Band_Good_Morning'], press: ['band_press'], over: ['fx_Shoulder_Press___With_Bands'], brow: ['band_row', 'wg_banded_row'], down: ['wg_banded_lat_pulldown'], face: ['wg_banded_face_pull'], raise: ['band_lat_raise', 'fx_Lateral_Raise___With_Bands'], apart: ['band_pull_apart', 'fx_Back_Flyes___With_Bands'], curl: ['band_curl'], tri: ['band_tri'], bridge: ['wg_banded_glute_bridge', 'wg_banded_hip_thrust'], bcalf: ['fx_Calf_Raises___With_Bands', 'calfr_bw'], turn: ['wg_banded_pallof_press'] };
+const BAND_DAYS = {
+  full:  [['bsquat', 'press', 'brow', 'hinge', 'raise', 'hold'], ['leg', 'push', 'down', 'bridge', 'curl', 'turn'], ['bsquat', 'over', 'brow', 'hinge', 'tri', 'core']],
+  upper: [['press', 'brow', 'over', 'down', 'curl', 'tri'], ['push', 'down', 'raise', 'brow', 'face', 'curl']],
+  push:  [['press', 'over', 'push', 'raise', 'tri'], ['push', 'over', 'press', 'tri', 'raise']],
+  pull:  [['brow', 'down', 'face', 'curl', 'man'], ['down', 'brow', 'apart', 'curl', 'snow']],
+  lower: [['bsquat', 'hinge', 'leg', 'bcalf', 'turn'], ['leg', 'hinge', 'bsquat', 'bridge', 'hold']],
+};
+const HEAVY = ['barbell', 'dumbbells', 'kettlebell', 'machine', 'cable'];
+/** What this kit makes of a plan: 'none', 'bands', or null when there is weight to add. */
+export const lightKit = (equip) => { const s = toItemSet(equip); return !s.size ? 'none' : s.has('resistance_bands') && !HEAVY.some((x) => s.has(x)) ? 'bands' : null; };
+function buildNoKit(kind, n, level, goal, phase, equip = null) {
+  const bands = lightKit(equip) === 'bands', bar = bands && toItemSet(equip).has('pull_up_bar');
+  const lv = Math.max(0, ['beginner', 'intermediate', 'advanced'].indexOf(level)), days = (bands ? BAND_DAYS : NO_KIT_DAYS)[kind], out = [], legs = kind === 'lower' || kind === 'full';
+  const idOf = (k) => { if (bands && BAND[k]) { const l = k === 'down' && bar ? [lv ? 'pullup' : 'fx_Band_Assisted_Pull_Up', ...BAND[k]] : BAND[k]; return l.find((x) => prefOf(x) !== 'never') || null; } const l = LADDERS[k], id = l ? l[START[k][lv]][0] : [].concat(REST[k]).at(Array.isArray(REST[k]) ? lv : 0); return prefOf(id) !== 'never' ? id : harder(id) || easier(id) || id; };
   if (has(goal, 'athletic') && legs && phase >= 3 && lv) out.push(exRow('jump_sq', '3', '5', '90s', 'As high as you can, and rest fully in between'));
   const keys = [...days[n % days.length], ...(has(goal, 'lose_fat') && kind === 'lower' ? ['kick'] : [])]; let main = 0;
   for (const k of keys) {
-    const id = idOf(k); if (out.some((e) => e.id === id)) continue; const first = main++ < 2;
-    out.push(exRow(id, first ? ['3', '4', '4', '5'][phase - 1] : has(goal, 'build_muscle') && phase > 1 ? '4' : '3', repsAt(id), first ? '90s' : '60s', ''));
+    const id = idOf(k); if (!id || out.some((e) => e.id === id)) continue; const first = main++ < 2;
+    out.push(exRow(id, first ? ['3', '4', '4', '5'][phase - 1] : has(goal, 'build_muscle') && phase > 1 ? '4' : '3', EXERCISES[id].requires?.length ? (first && (phase > 2 || has(goal, 'get_stronger')) ? '8–12' : first ? '10–15' : '12–15') : repsAt(id), first ? '90s' : '60s', ''));
   }
   return finish(out, goal);
 }
@@ -303,7 +318,7 @@ function pickForGroup(group, equip, level, used, turn = 0, seed = Math.random())
 // Guaranteed full-coverage full-body session for the given A/B/C variant.
 // Compounds use the phase rep scheme; isolations use a hypertrophy scheme.
 export function buildFullBodyOverload(equip, level, goal, phase, variant, seed = Math.random()) {
-  if (!toItemSet(equip).size) return buildNoKit('full', ((variant % 3) + 3) % 3, level, goal, phase);
+  if (lightKit(equip)) return buildNoKit('full', ((variant % 3) + 3) % 3, level, goal, phase, equip);
   const schemes = [
     { sets: '3', reps: '10–12', rest: '90s' },
     { sets: '4', reps: '8–10',  rest: '90s' },
@@ -417,7 +432,7 @@ function build6DaySplit() {
 // ── PHASE WORKOUT TABLES ──
 
 export function buildPhaseWorkouts(equip, level, goal, splitDays) {
-  const phases = {}, seed = Math.random(), bare = !toItemSet(equip).size;
+  const phases = {}, seed = Math.random(), bare = !!lightKit(equip);
   for (let p = 1; p <= 4; p++) {
     const sessions = {};
 
@@ -430,7 +445,7 @@ export function buildPhaseWorkouts(equip, level, goal, splitDays) {
       let exercises;
       if (bare) {
         const kind = /push/.test(label) ? 'push' : /pull/.test(label) ? 'pull' : /lower|leg/.test(label) ? 'lower' : /upper/.test(label) ? 'upper' : 'full';
-        exercises = buildNoKit(kind, nth[kind] = (nth[kind] ?? -1) + 1, level, goal, p);
+        exercises = buildNoKit(kind, nth[kind] = (nth[kind] ?? -1) + 1, level, goal, p, equip);
       } else if (label.includes('full body')) {
         // Guaranteed full-muscle coverage across the three weekly sessions.
         exercises = buildFullBodyOverload(equip, level, goal, p, i, seed);
@@ -537,7 +552,7 @@ function buildCardioPrescriptions(level, cardioLevel) {
 }
 
 function buildBenchmarks(equipment) {
-  if (equipment === 'bodyweight') {
+  if (equipment === 'bodyweight' || equipment === 'bands') {
     return [
       { lift: 'Push-Ups',      w1: '3×10', w4: '4×15', w8: '4×20', w12: '3×30', goal: 'Max reps clean form' },
       { lift: 'Pull-Ups',      w1: '3×3',  w4: '3×6',  w8: '3×10', w12: '3×15', goal: 'Unassisted × 15' },
