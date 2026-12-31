@@ -7,7 +7,7 @@
 // ═══════════════════════════════════════════
 
 import { coachGoal } from '../data/coach-goals.js';
-import { state, save, todayMods, setTodayMods, easyNow, setEasyWeek, setWeek, getOwnedItems, localDateStr, setExPref, setExNote, saveWorkoutAs, formatWeight, weightUnitLabel, toDisplayWeight } from '../store.js';
+import { state, everySession, save, todayMods, setTodayMods, easyNow, setEasyWeek, setWeek, getOwnedItems, localDateStr, setExPref, setExNote, saveWorkoutAs, formatWeight, weightUnitLabel, toDisplayWeight } from '../store.js';
 import { hurtLabel } from '../engine/hurts.js';
 import { EXERCISES, EQUIP_ITEMS, LOCATION_PRESETS, ownPrefOf, equipTags, needsGym, regionOf, subOf, targetsOf } from '../data/exercises.js';
 import { recovery, readyText, lastText } from '../engine/recovery.js';
@@ -360,7 +360,7 @@ export const setsText = (id, sets, max = 6) => {
 
 // The last time it was done: { date, sets }, or null.
 export function lastOf(id) {
-  for (const s of state.sessions || []) { if (s.game) continue; const sets = (s.exercises || []).filter((e) => e.exId === id).flatMap((e) => (e.sets || []).filter((x) => x?.completed && !x.warmup)); if (sets.length) return { date: s.date, sets }; }
+  for (const s of everySession()) { if (s.game) continue; const sets = (s.exercises || []).filter((e) => e.exId === id).flatMap((e) => (e.sets || []).filter((x) => x?.completed && !x.warmup)); if (sets.length) return { date: s.date, sets }; }
   return null;
 }
 
@@ -379,7 +379,7 @@ let _histAll = null;
 window.exHistAll = (id) => { _histAll = id; const el = document.querySelector('.ex-yours .ex-hist'); if (!el) return; const t = document.createElement('template'); t.innerHTML = historyHTML(id); el.replaceWith(t.content.querySelector('.ex-hist')); document.getElementById('ex-hist-more')?.remove(); };
 function historyHTML(id) {
   const ex = EXERCISES[id], hist = [];
-  for (const s of state.sessions || []) {
+  for (const s of everySession()) {
     const sets = (s.exercises || []).filter((e) => e.exId === id).flatMap((e) => (e.sets || []).filter((x) => x.completed && !x.warmup));
     if (sets.length && Number.isFinite(new Date(s.date).getTime())) hist.push({ d: new Date(s.date), t: new Date(s.date).getTime(), sets, top: Math.max(0, ...sets.map((x) => (x.weight > 0 && !x.timed ? (carriesOwnWeight(id) ? x.weight : estimateOneRepMax(x.weight, x.reps)) : x.timed ? x.seconds || 0 : x.reps || 0))) });
   }

@@ -28,8 +28,7 @@
 
 import { state, localDateStr } from '../store.js';
 import { isResting, restDays } from './week-plan.js';
-import { EXERCISES, targetsOf, isStretch } from '../data/exercises.js';
-import { estimateOneRepMax } from './overload.js';
+import { sumOf, prCounts } from './lifts.js';
 import { CHALLENGES } from '../data/programs.js';
 import { objectivesMet, objectiveDates, missionWeeks } from './project500.js';
 
@@ -265,39 +264,10 @@ function collectDays() {
   // so a PR is judged against the best that existed AT THE TIME. Sessions
   // logged since v3.37 carry the logger's own verdict (prExIds); older ones
   // are replayed by the same rule the logger uses.
-  const best = {};
-  const sessions = [...(state.sessions || [])].filter((s) => dayOf(s?.date))
-    .sort((a, b) => Date.parse(a.date) - Date.parse(b.date));
-  for (const s of sessions) {
-    const k = dayOf(s.date); const d = at(k);
-    const mobility = s.workoutType === 'mobility';
-    let prs = 0;
-    const replay = !Array.isArray(s.prExIds);
-    for (const ex of s.exercises || []) {
-      const def = EXERCISES[ex?.exId];
-      let worked = false;
-      for (const st of ex?.sets || []) {
-        if (!st?.completed || st.warmup) continue;
-        worked = true;
-        if (mobility) continue;
-        d.sets++;
-        const w = num(st.weight), r = num(st.reps);
-        if (w > 0 && r > 0 && !st.timed) {
-          d.volume += w * r;
-          const e = estimateOneRepMax(w, r);
-          if (e && r <= 30) {
-            if (replay && (best[ex.exId] == null || e > best[ex.exId])) prs++;
-            if (best[ex.exId] == null || e > best[ex.exId]) best[ex.exId] = e;
-          }
-        }
-      }
-      if (worked && !mobility && def && !isStretch(ex.exId)) for (const r of targetsOf(def)) d.regions.add(r);
-    }
-    // One PR per lift per session, as the logger counts them.
-    if (!replay) prs = new Set(s.prExIds).size;
-    else prs = Math.min(prs, (s.exercises || []).length);
-    d.prs += prs;
-  }
+  // Those past the newest left what they came to on their log entry.
+  const prs = prCounts(state.sessions), put = (k, x) => { const d = at(k); d.sets += x.n; d.volume += x.v; d.prs += x.pr; for (const r of x.r) d.regions.add(r); }, here = new Set();
+  for (const s of state.sessions || []) { const k = dayOf(s?.date); if (!k) continue; here.add(s.date); put(k, { ...sumOf(s), pr: prs.get(s) || 0 }); }
+  for (const l of state.workoutLog || []) { const k = l?.sum && !here.has(l.date) && dayOf(l.date); if (k) put(k, l.sum); }
 
   for (const c of state.cardioLog || []) {
     const k = dayOf(c?.date); if (!k) continue;
@@ -324,7 +294,7 @@ function collectDays() {
   for (const s of state.sleepLog || []) { const k = dayOf(s?.date); if (k && num(s.durationHours) > 0) at(k).sleep = true; }
   for (const n of state.nutritionLog || []) {
     const k = dayOf(n?.date); if (!k) continue;
-    const entries = Array.isArray(n.entries) ? n.entries.length : 0;
+    const entries = num(n.had) || (Array.isArray(n.entries) ? n.entries.length : 0);
     const d = at(k);
     d.food += entries;
     if (entries > 0 || num(n.calories) > 0) d.foodDay = true;

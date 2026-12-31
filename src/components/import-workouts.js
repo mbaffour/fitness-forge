@@ -326,10 +326,10 @@ window.importIs = (i, id) => {
 };
 window.importFind = (i) => openPicker({ title: 'Which exercise is it?', one: true, on: () => new Set(), pick: (id) => { window.closeSheet('exercise-picker'); window.importIs(i, id); } });
 
-window.importSets = () => {
+window.importSets = async () => {
   if (!_sets) return;
   const b = _build(), p = _sets, r = addLifts(b); if (!r.ok) return _pickView('There is not enough storage left on this device for all of that. Nothing was added.');
-  _undo = r.undo; cue('achievement');
+  _undo = r.undo; const kept = await r.kept; cue('achievement');
   // The biggest lifts, to see at a glance that it is right.
   const idOf = (n) => p.is[n]?.id || r.ids[n], ids = Object.fromEntries(p.names.map((n) => [n.name, idOf(n.name)]));
   const best = [...new Set(p.names.map((n) => ids[n.name]))].filter((id) => state.prs[id]).slice(0, 3), days = C.routinesFrom(p.sessions, ids), swap = p.use !== inApp() && p.names.some((n) => p.is[n.name].loaded);
@@ -339,7 +339,7 @@ window.importSets = () => {
   <div class="sum-ok">✓ Added</div><div class="imp-name">${n ? plural(n, 'workout') : `${b.runs.length} of cardio`}</div>
   ${best.length ? `<div class="imp-best">${best.map((id) => `<div><span>${EXERCISES[id].name}</span><b>${formatWeight(state.prs[id].weight)} × ${state.prs[id].reps}</b></div>`).join('')}</div><p class="imp-note">Your best sets. The weights you are given next carry on from your last workouts.</p>` : ''}
   ${swap ? `<div class="imp-swap"><span>That file was in ${kgs(p.use)}. This app shows ${kgs(inApp())}.</span><button class="btn btn-secondary" onclick="importShow('${p.use}')">Show ${kgs(p.use)}</button></div>` : ''}
-  ${r.brief ? `<p class="imp-note">Every set is kept for your 400 newest workouts. The ${r.brief.toLocaleString()} before that keep their date, name and total, and count for your records.</p>` : ''}
+  ${r.brief && !kept ? `<p class="imp-note">This browser has no room for every set. Your 400 newest workouts have theirs. The ${r.brief.toLocaleString()} before that keep their date, name and total, and count for your records.</p>` : ''}
   ${b.odd + p.skipped ? `<p class="imp-note">${plural(b.odd + p.skipped, 'line')} left out: no date, or no reps or time.</p>` : ''}
   ${days.length ? `<h3 class="imp-h">Carry on where you were</h3><p class="imp-note">You keep coming back to ${days.length === 1 ? 'this workout' : `these ${days.length} workouts`}. Make a plan of ${days.length === 1 ? 'it' : 'them'} and the next one is on Today, with its weights.</p><div class="imp-best">${days.map((d) => `<div><span>${attrOf(d.label)}</span><em>${plural(d.exercises.length, 'exercise')}</em></div>`).join('')}</div>` : ''}
   <div class="imp-end">${days.length ? '<button class="btn btn-fire btn-lg w100" onclick="importPlan()">Make it my plan</button>' : ''}

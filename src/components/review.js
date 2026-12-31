@@ -4,7 +4,7 @@
 //   engine/review.js.
 // ═══════════════════════════════════════════
 
-import { state, formatWeight, weightUnitLabel, toDisplayDist, distUnitLabel, localDateStr, easyNow } from '../store.js';
+import { state, everySession, formatWeight, weightUnitLabel, toDisplayDist, distUnitLabel, localDateStr, easyNow } from '../store.js';
 import { review, periodOf, periodsWith } from '../engine/review.js';
 import { exRowHTML } from './session-view.js';
 import { muscleFigure } from './analytics.js';
@@ -17,7 +17,7 @@ import { activityRowHTML } from './past.js';
 import { weightSummary, seriesFor } from './body-stats.js';
 import { spanWord } from './ui.js';
 
-const data = () => ({ sessions: state.sessions, workoutLog: state.workoutLog, cardioLog: state.cardioLog, activityLog: state.activityLog, hiit: state.hiitState?.logs });
+const data = () => ({ sessions: everySession(), workoutLog: state.workoutLog, cardioLog: state.cardioLog, activityLog: state.activityLog, hiit: state.hiitState?.logs });
 let _id = null;
 const day = (k) => new Date(`${k}T12:00:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 const hours = (m) => (m >= 120 ? [(m / 60).toFixed(m < 600 ? 1 : 0).replace(/\.0$/, ''), 'hours'] : [String(m), 'min']);
@@ -73,7 +73,7 @@ export function renderReview() {
     ${r.muscles.length > 3 ? `<p class="dim fs14">Least: ${r.muscles.slice(-2).map((m) => `${m.label.toLowerCase()} (${m.sets})`).join(', ')}</p>` : ''}</section>` : ''}
   ${movesHTML(r)}${alsoHTML(r)}
   ${rest.length ? `<section class="card list-card"><div class="card-head rv-h"><h2>${r.records.length ? 'Other lifts' : `Best of ${year ? _id : r.period.name.split(' ')[0]}`}</h2></div>${rest.slice(0, year ? 10 : 6).map((l) => exRowHTML(l, { extra: `${l.times} time${l.times === 1 ? '' : 's'}`, right: setOf(l), below: day(l.date) })).join('')}</section>` : ''}
-  ${r.partial ? '<p class="dim fs13 rv-than">Sets, muscles and lifts come from your newest 400 workouts, so this one is missing some.</p>' : ''}
+  ${r.partial ? '<p class="dim fs13 rv-than">Some of these workouts have only their totals, so sets, muscles and lifts are missing a few.</p>' : ''}
   <button class="btn btn-fire btn-lg w100" onclick="reviewPicture()">Share a picture</button>`;
 }
 window.reviewShow = (id) => { if (!periodOf(id)) return; _id = id; cue('select'); const el = document.getElementById('page-review'), y = window.scrollY; if (el) el.innerHTML = renderReview(); window.scrollTo(0, y); };

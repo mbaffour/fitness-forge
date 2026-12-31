@@ -136,6 +136,7 @@ window.waterBy = (n) => {
 export function foodsFrom(log, meal, now = Date.now()) {
   const by = new Map();
   for (const d of log) for (const e of d.entries || []) {
+    if (e.sum) continue;   // a whole day, from long ago
     const key = plain(e.name); if (!key || key === 'food item') continue;
     if (!by.has(key)) by.set(key, { key, name: e.name, ...Object.fromEntries(KEYS.map((k) => [k, Number(e[k]) || 0])), usual: 0, last: d.date, amt: e.amt || null });
     if (e.meal === meal) by.get(key).usual += 0.96 ** Math.max(0, (now - Date.parse(d.date)) / 864e5 || 0);

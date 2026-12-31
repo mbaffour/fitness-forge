@@ -6,7 +6,7 @@
 // ═══════════════════════════════════════════
 
 import { gymName } from './equipment.js';
-import { state, save, updateProfile, formatWeight, toDisplayWeight, toStoredWeight, weightUnitLabel, displayName, localDateStr, setGoals, setExPref, cleanText } from '../store.js';
+import { state, everySession, save, updateProfile, formatWeight, toDisplayWeight, toStoredWeight, weightUnitLabel, displayName, localDateStr, setGoals, setExPref, cleanText } from '../store.js';
 import { deliver, saveCSV } from './photo-share.js';
 import { weeklyGoal } from '../engine/gamify.js';
 import { buildPhaseWorkouts, buildTargets, goalNotes, fewReps } from '../engine/generator.js';
@@ -324,7 +324,7 @@ window.exportCSV = (type) => {
     // Every set of every workout still kept in detail, oldest first.
     workouts: () => {
       const rows = [['Date','Workout','Exercise','Set','Kind','Weight(lbs)','Reps','Seconds','RepsLeft','Note']];
-      [...state.sessions].reverse().forEach((x) => (x.exercises || []).forEach((e) => (e.sets || []).filter((q) => q?.completed).forEach((q, i) => {
+      [...everySession()].reverse().forEach((x) => (x.exercises || []).forEach((e) => (e.sets || []).filter((q) => q?.completed).forEach((q, i) => {
         rows.push([localDay(x.date), x.workoutLabel || '', EXERCISES[e.exId]?.name || e.exName || e.exId, i + 1, q.warmup ? 'warm-up' : q.drop ? 'drop' : 'work', q.weight || '', q.timed ? '' : q.reps ?? '', q.timed ? q.seconds ?? '' : '', q.rir ?? '', q.note || '']);
       })));
       return rows;

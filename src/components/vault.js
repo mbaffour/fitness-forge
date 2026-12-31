@@ -7,9 +7,10 @@
 //   newest activities. Nothing here talks to a server.
 // ═══════════════════════════════════════════
 
-import { state, save, ROUTES_HERE, pruneIdMap, cleanCustomExercise, cleanMetricDefs, cleanMetricLog, cleanText } from '../store.js';
+import { state, save, savedChars, foldFood, moveOlder, everySession, setOlder, setShelf, cleanSessions, SESSIONS_HERE, ROUTES_HERE, pruneIdMap, cleanCustomExercise, cleanMetricDefs, cleanMetricLog, cleanText } from '../store.js';
 import { readBackup, counts, inWords, total, onlyIn, together } from '../engine/backup.js';
 import { cleanRoute } from '../engine/past.js';
+import { splitOff } from '../engine/lifts.js';
 import { sheet, toast, icon, sure } from './ui.js';
 import { deliver } from './photo-share.js';
 
@@ -20,8 +21,8 @@ let _db = null;
 function open() {
   if (_db) return _db;
   _db = new Promise((ok, no) => {
-    const r = indexedDB.open('forge_vault', 2);
-    r.onupgradeneeded = () => { for (const n of ['copies', 'photos', 'routes']) if (!r.result.objectStoreNames.contains(n)) r.result.createObjectStore(n, { keyPath: 'id' }); };
+    const r = indexedDB.open('forge_vault', 3);
+    r.onupgradeneeded = () => { for (const n of ['copies', 'photos', 'routes', 'sets']) if (!r.result.objectStoreNames.contains(n)) r.result.createObjectStore(n, { keyPath: 'id' }); };
     r.onsuccess = () => { r.result.onversionchange = () => { r.result.close(); _db = null; }; ok(r.result); };
     r.onerror = () => no(r.error); r.onblocked = () => no(new Error('blocked'));
   });
@@ -37,7 +38,7 @@ export async function vault(name, mode, fn) {
   });
 }
 export const vaultAll = (name) => vault(name, 'readonly', (s) => s.getAll());
-export async function emptyVault() { _routes = null; for (const n of ['copies', 'photos', 'routes']) await vault(n, 'readwrite', (s) => s.clear()).catch(() => {}); window.dispatchEvent(new CustomEvent('forge:photos-gone')); }
+export async function emptyVault() { _routes = null; for (const n of ['copies', 'photos', 'routes', 'sets']) await vault(n, 'readwrite', (s) => s.clear()).catch(() => {}); window.dispatchEvent(new CustomEvent('forge:photos-gone')); }
 
 // ── ROUTES ──────────────────────────────────────────────────────────────────
 // The main store is a few megabytes and is written whole on every save, so it
@@ -74,6 +75,26 @@ export async function shelveRoutes() {
   else return;
   save();
 }
+
+// ── WORKOUTS FROM YEARS AGO ─────────────────────────────────────────────────
+// The same for sets: the newest workouts are in the main store, and what the
+// others came to is in the log there. By their date, which is what a workout is
+// known by. Read once, at start.
+const putSets = async (list) => { try { await vault('sets', 'readwrite', (s) => { for (const x of list) s.put({ id: x.date, s: x }); }); return true; } catch { return false; } };
+setShelf({ put: putSets, drop: (dates) => { if (dates.length) vault('sets', 'readwrite', (s) => { for (const d of dates) s.delete(d); }).catch(() => {}); }, clear: () => { vault('sets', 'readwrite', (s) => s.clear()).catch(() => {}); } });
+export async function loadOlder() {
+  if (!state.workoutLog.some((l) => l?.sum)) return;
+  try { setOlder(cleanSessions(((await vaultAll('sets')) || []).map((x) => x?.s))); } catch { return; }
+  if (['page-history', 'page-progress', 'page-review'].includes(document.querySelector('.page.active')?.id) && !document.querySelector('.modal-overlay')) window.refreshCurrentPage?.();
+}
+// Safari stops at about 2.6 million characters: well before that, less is kept near.
+const TIGHT = 2.1e6;
+let _moving = false;
+async function tidy(slack = 20) {
+  const tight = savedChars > TIGHT, max = tight ? SESSIONS_HERE / 2 : SESSIONS_HERE; if (_moving || state.sessions.length <= max + slack) return;
+  _moving = true; try { if (tight) foldFood(150); await moveOlder(max); } finally { _moving = false; }
+}
+window.addEventListener('forge:saved', () => { if (!_moving && state.sessions.length > SESSIONS_HERE / 2) setTimeout(tidy, 1500); });
 
 // ── A COPY OF EACH DAY ──────────────────────────────────────────────────────
 const today = () => { const d = new Date(), p = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`; };
@@ -116,7 +137,8 @@ const base64 = (blob) => new Promise((ok, no) => { const r = new FileReader(); r
 async function fileOf(withPhotos) {
   const far = (state.cardioLog || []).filter((e) => e?.routeKept);
   if (far.length) await loadRoutes();
-  const routes = far.map((e) => ({ id: e.id, date: e.date, route: routeOf(e) })).filter((x) => x.route), parts = [JSON.stringify({ ...state, madeAt: Date.now(), ...(routes.length ? { routes } : {}) }).slice(0, -1)];
+  const near = new Set(state.sessions), older = everySession().filter((s) => !near.has(s));
+  const routes = far.map((e) => ({ id: e.id, date: e.date, route: routeOf(e) })).filter((x) => x.route), parts = [JSON.stringify({ ...state, madeAt: Date.now(), ...(routes.length ? { routes } : {}), ...(older.length ? { older } : {}) }).slice(0, -1)];
   if (withPhotos) {
     parts.push(',"photos":[');
     for (const [i, p] of ((await vaultAll('photos')) || []).filter((x) => x?.blob instanceof Blob).entries()) { const { id, date, view, w, h, blob } = p; parts.push(`${i ? ',' : ''}${JSON.stringify({ id, date, view, w, h, data: await base64(blob) })}`); }
@@ -294,7 +316,11 @@ window.restoreText = async (text, { join = false } = {}) => {
   // A backup is an UNTRUSTED file: it is a thing a user can be sent. Reducing
   // it here means a hostile one is defused before it is stored; the boot scrub
   // in store.js then catches anything an older build left in storage.
-  const theirs = sanitizeBackup(f.state), next = !join ? theirs : mostly(theirs) ? together(theirs, sanitizeBackup(state)) : together(sanitizeBackup(state), theirs);
+  // Workouts from years ago go along with the others, and are parted again below.
+  const theirs = sanitizeBackup(f.state), mine = join ? { ...sanitizeBackup(state), sessions: everySession() } : null;
+  if (Array.isArray(f.state.older)) { const has = new Set((Array.isArray(theirs.sessions) ? theirs.sessions : []).map((s) => s?.date)); theirs.sessions = [...(Array.isArray(theirs.sessions) ? theirs.sessions : []), ...cleanSessions(f.state.older).filter((s) => !has.has(s.date))]; }
+  const next = !join ? theirs : mostly(theirs) ? together(theirs, mine) : together(mine, theirs), cut = Array.isArray(next.sessions) && next.sessions.length > SESSIONS_HERE ? splitOff(next.sessions.filter((s) => s && typeof s === 'object'), Array.isArray(next.workoutLog) ? next.workoutLog : [], SESSIONS_HERE) : null;
+  if (cut) { next.sessions = cut.here; next.workoutLog = cut.log; }
   // Notifications are allowed for each phone, so the switch cannot come along.
   if (next.settings && typeof next.settings === 'object') next.settings = { ...next.settings, restNotify: !!next.settings.restNotify && globalThis.Notification?.permission === 'granted' };
   if (state.onboarded && !await keepCopy('restore') && total(counts(state)) && !await sure('This browser cannot keep a copy of what is here now, so this cannot be undone. Restore anyway?', 'Restore')) return false;
@@ -302,12 +328,12 @@ window.restoreText = async (text, { join = false } = {}) => {
   const routes = (Array.isArray(f.state.routes) ? f.state.routes : []).slice(0, 3000).map((x) => ({ id: Number(x?.id), date: String(x?.date || '').slice(0, 40), route: cleanRoute(x?.route) })).filter((x) => Number.isFinite(x.id) && x.route && known.get(x.id) === x.date);
   try { localStorage.setItem(KEY, JSON.stringify(next)); } catch { toast('There is not enough room to restore that.', { type: 'danger' }); return false; }
   await putRoutes(routes);
-  let lost = 0;
+  let lost = 0; const sets = cut && !await putSets(cut.over) ? cut.over.length : 0;
   if (f.photos) {
     let have = new Set(); try { have = new Set(await vault('photos', 'readonly', (s) => s.getAllKeys())); } catch { /* counted below */ }
     for (const x of f.state.photos.slice(0, 1000)) { if (have.has(x?.id)) continue; const p = photoOf(x); try { if (!p) throw 0; await vault('photos', 'readwrite', (s) => s.put(p)); } catch { lost++; } }
   }
-  try { sessionStorage.setItem('forge_back', JSON.stringify({ lost })); if (f.at && !join) localStorage.setItem('forge_last_export', Math.min(f.at, Date.now())); } catch { /* only said */ }
+  try { sessionStorage.setItem('forge_back', JSON.stringify({ lost, sets })); if (f.at && !join) localStorage.setItem('forge_last_export', Math.min(f.at, Date.now())); } catch { /* only said */ }
   window.location.reload();
   return true;
 };
@@ -316,6 +342,7 @@ function sayBack() {
   let b = null; try { b = JSON.parse(sessionStorage.getItem('forge_back')); sessionStorage.removeItem('forge_back'); } catch { return; }
   if (!b) return;
   const n = Number(b.lost) || 0; toast(`${inWords(counts(state), 2) || 'Your plan'} ${total(counts(state)) === 1 ? 'is' : 'are'} here${n ? `. ${n} photo${n === 1 ? '' : 's'} could not be kept` : ''}`.replace(/^Your plan are/, 'Your plan is'), { type: n ? 'danger' : 'green', ms: 6000 });
+  if (Number(b.sets) > 0) toast(`The sets of ${Number(b.sets)} older workouts could not be kept in this browser. Their totals are here.`, { type: 'danger', ms: 8000 });
 }
 
 // ── AT START ────────────────────────────────────────────────────────────────
@@ -323,7 +350,7 @@ function sayBack() {
 // still here means the main store was lost, not that someone is new.
 export async function guard() {
   if (state.onboarded) sayBack();
-  if (state.onboarded) { shelveRoutes(); askToKeep().then((k) => { _kept = k; }); await keepCopy(); await keepCopy('latest'); return; }
+  if (state.onboarded) { shelveRoutes(); loadOlder().then(() => tidy(0)); askToKeep().then((k) => { _kept = k; }); await keepCopy(); await keepCopy('latest'); return; }
   const c = (await copies())[0];
   if (!c || localStorage.getItem(KEY)) return;
   sheet({ id: 'rescue-sheet', title: 'Your training is still here', body: `<p>This browser lost the app’s main data, but a copy from ${ago(c.at)} with ${Number(c.workouts) || 0} workouts was kept.</p>`, foot: `<button class="btn btn-fire btn-lg w100" onclick="restoreCopy('${/^[\w-]+$/.test(c.id) ? c.id : ''}')">Bring it back</button>` });
