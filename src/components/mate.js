@@ -4,38 +4,38 @@
 //   yours, in the workout under way. They never count as yours. Afterwards
 //   they can be sent as a link, and go into that person's own log.
 //
-//   session.mate  { name, sets: { exId: [{ w, r } | { s }] }, now: { exId: { w, r } } }
+//   session.mate  { name, sets: { exId: [{ w, r } | { h, r } | { b, r } | { s, w? }] }, now: { exId: { w, r } } }
 //                 session.left: the same, for whoever went before the end
-//                 w in lbs; `now` is what is typed for their next set
+//                 w in lbs, h the help of a machine, b a band; `now` is what is typed for their next set
 //   state.mates   [{ name, at, last: { exId: { w, r } | { s } } }], 5 at most
 // ═══════════════════════════════════════════
 
 import { state, cleanText, toDisplayWeight, formatWeight, weightUnitLabel, displayName, cleanMateSet } from '../store.js';
-import { EXERCISES } from '../data/exercises.js';
+import { EXERCISES, BANDS, bandSay } from '../data/exercises.js';
 import { sheet, toast, announce } from './ui.js';
 import { cue } from './feedback.js';
-import { attr } from './session-view.js';
+import { attr, helpSay } from './session-view.js';
 
 let H = null;   // { session(), draw(i), draft(), read(el), count(el, timed), flag(el, why), step(ex, v, dir), side(ex, v), done(ex), after(i) }
 export const setMateHooks = (h) => { H = h; };
 const mate = () => H?.session()?.mate || null, setsOf = (m, id) => m?.sets[id] || [];
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 const known = (name) => (state.mates || []).find((x) => x.name.toLowerCase() === name.toLowerCase());
-const one = (x, unit = true) => (x.s ? `${x.s}s` : x.w > 0 ? `${formatWeight(x.w, unit)} × ${x.r}` : `${x.r}`);
-export const saySets = (l) => { const same = l.length > 1 && !l[0].s && l.every((x) => !x.s && x.w === l[0].w); return same ? `${l[0].w > 0 ? `${formatWeight(l[0].w)} × ` : ''}${l.map((x) => x.r).join(', ')}${l[0].w > 0 ? '' : ' reps'}` : l.map((x) => one(x)).join(', ') + (l.length && l.every((x) => !x.s && !(x.w > 0)) ? ' reps' : ''); };
+const one = (x, unit = true) => (x.s ? `${x.w > 0 ? `${formatWeight(x.w, unit)} × ` : ''}${x.s}s` : x.b ? `${bandSay(x.b)} × ${x.r}` : x.h != null ? `${helpSay(x.h)} × ${x.r}` : x.w > 0 ? `${formatWeight(x.w, unit)} × ${x.r}` : `${x.r}`);
+export const saySets = (l) => { const same = l.length > 1 && !l[0].s && l.every((x) => !x.s && x.w === l[0].w && x.b === l[0].b && x.h === l[0].h), plain = (x) => !x.s && !(x.w > 0) && !x.b && x.h == null; if (same && !plain(l[0]) && !(l[0].w > 0)) return `${one(l[0])}${l.slice(1).map((x) => `, ${x.r}`).join('')}`; return same ? `${l[0].w > 0 ? `${formatWeight(l[0].w)} × ` : ''}${l.map((x) => x.r).join(', ')}${l[0].w > 0 ? '' : ' reps'}` : l.map((x) => one(x)).join(', ') + (l.length && l.every(plain) ? ' reps' : ''); };
 
-/** They have begun this exercise, and are a set behind. */
-export const mateOwes = (ex) => { const n = setsOf(mate(), ex?.exId).length; return n > 0 && n < H.done(ex); };
+/** They have begun this exercise, or their numbers for it are typed in, and are a set behind. */
+export const mateOwes = (ex) => { const m = mate(), n = setsOf(m, ex?.exId).length; return (n > 0 || !!m?.now[ex?.exId]) && n < H.done(ex); };
 
 // ── THEIR ROW ───────────────────────────────────────────────────────────────
 export function mateHTML(ex, i, bare) {
   const m = mate(); if (!m) return '';
-  const did = setsOf(m, ex.exId), last = did.at(-1) || known(m.name)?.last[ex.exId], typed = m.now[ex.exId] || {}, name = attr(m.name), n = did.length + 1;
-  const w = typed.w ?? (last?.w > 0 ? toDisplayWeight(last.w) : ''), r = typed.r ?? (ex.timed ? last?.s || 30 : last?.r || parseInt(ex.targetReps) || 8);
+  const did = setsOf(m, ex.exId), last = did.at(-1) || known(m.name)?.last[ex.exId], kind = H.kind(ex), typed = m.now[ex.exId] || {}, name = attr(m.name), n = did.length + 1;
+  const w = typed.w ?? (kind === 'b' ? last?.b || '' : kind === 'h' ? toDisplayWeight(last?.h) || '' : last?.w > 0 ? toDisplayWeight(last.w) : ''), r = typed.r ?? (ex.timed ? last?.s || 30 : last?.r || parseInt(ex.targetReps) || 8);
   const f = (k, val, word, less, more) => `<div class="set-step pal-n" role="group"><button type="button" data-pal="-1" data-f="${k}" aria-label="${less}, ${name}">−</button><input type="text" autocomplete="off" inputmode="${k === 'w' ? 'decimal' : 'numeric'}" data-pal-in="${k}" value="${attr(val)}" placeholder="${word}" aria-label="${word}, ${name}, ${attr(ex.exName)}"><button type="button" data-pal="1" data-f="${k}" aria-label="${more}, ${name}">+</button></div>`;
-  return `<div class="pal${did.length && did.length < H.done(ex) ? ' is-owed' : ''}" id="pal-${i}">
+  return `<div class="pal${mateOwes(ex) ? ' is-owed' : ''}" id="pal-${i}">
     <div class="pal-h"><b>${name}</b><span>${did.length ? saySets(did) : last ? `Last time ${one(last)}` : `Set 1`}</span>${did.length ? `<button class="set-link" onclick="mateBack(${i})" aria-label="Take back ${name}’s last set">Take back</button>` : ''}</div>
-    <div class="pal-row">${bare ? '' : f('w', w, weightUnitLabel(), 'Less weight', 'More weight')}${f('r', r, ex.timed ? 'seconds' : 'reps', ex.timed ? '5 seconds less' : 'One rep fewer', ex.timed ? '5 seconds more' : 'One rep more')}<button class="btn-log-set pal-ok" onclick="mateLog(${i})" aria-label="Log set ${n} for ${name}, ${attr(ex.exName)}">✓</button></div>${bare || H.side(ex, w) == null ? '' : `<p class="set-side" data-pal-side>${H.side(ex, w)}</p>`}
+    <div class="pal-row">${kind === 'b' ? `<div class="set-step pal-n" role="group"><button type="button" data-pal="-1" data-f="w" aria-label="Lighter band, ${name}">−</button><select class="pal-band" data-pal-in="w" aria-label="Band, ${name}, ${attr(ex.exName)}"><option value="">band</option>${BANDS.slice(1).map((b, k) => `<option value="${k + 1}"${k + 1 === Number(w) ? ' selected' : ''}>${b}</option>`).join('')}</select><button type="button" data-pal="1" data-f="w" aria-label="Stronger band, ${name}">+</button></div>` : bare ? '' : f('w', w, kind === 'h' ? 'help' : weightUnitLabel(), kind === 'h' ? 'Less help' : 'Less weight', kind === 'h' ? 'More help' : 'More weight')}${f('r', r, ex.timed ? 'seconds' : 'reps', ex.timed ? '5 seconds less' : 'One rep fewer', ex.timed ? '5 seconds more' : 'One rep more')}<button class="btn-log-set pal-ok" onclick="mateLog(${i})" aria-label="Log set ${n} for ${name}, ${attr(ex.exName)}">✓</button></div>${bare || kind || H.side(ex, w) == null ? '' : `<p class="set-side" data-pal-side>${H.side(ex, w)}</p>`}
   </div>`;
 }
 const at = (i) => { const ex = H.session()?.exercises[i], box = document.getElementById(`pal-${i}`); return ex && box ? { ex, box, w: box.querySelector('[data-pal-in="w"]'), r: box.querySelector('[data-pal-in="r"]') } : null; };
@@ -44,7 +44,7 @@ const boxOf = (el) => at(Number(el.closest('.pal')?.id.slice(4)));
 document.addEventListener('input', (e) => { if (e.target.matches?.('[data-pal-in]')) { const x = boxOf(e.target); if (x) keep(x); } });
 function step(b) {
   const x = boxOf(b); if (!x) return; const dir = Number(b.dataset.pal), el = x[b.dataset.f], v = parseFloat(String(el.value).replace(',', '.')) || 0;
-  el.value = b.dataset.f === 'w' ? H.step(x.ex, v, dir) || '' : x.ex.timed ? Math.min(3600, Math.max(5, (dir > 0 ? Math.floor(v / 5) + 1 : Math.ceil(v / 5) - 1) * 5)) : Math.min(100, Math.max(1, v + dir));
+  el.value = b.dataset.f === 'w' ? (el.tagName === 'SELECT' ? (v ? Math.min(5, Math.max(1, v + dir)) : 3) : H.step(x.ex, v, dir) || '') : x.ex.timed ? Math.min(3600, Math.max(5, (dir > 0 ? Math.floor(v / 5) + 1 : Math.ceil(v / 5) - 1) * 5)) : Math.min(100, Math.max(1, v + dir));
   keep(x); cue('tick');
 }
 let _h = null, _ran = false;
@@ -60,7 +60,7 @@ window.mateLog = (i) => {
   const x = at(i), m = mate(); if (!x || !m) return;
   const w = x.w ? H.read(x.w) : 0; if (w === null) return H.flag(x.w, 'That weight does not look right.');
   const n = H.count(x.r, x.ex.timed); if (!n) return H.flag(x.r, x.ex.timed ? 'Enter how many seconds.' : 'Enter how many reps.');
-  const set = x.ex.timed ? { s: n } : { w, r: n }, l = m.sets[x.ex.exId] ||= []; if (l.length >= 20) return;
+  const kind = H.kind(x.ex), set = x.ex.timed ? { s: n, ...(w ? { w } : {}) } : kind === 'h' ? { h: w, r: n } : kind === 'b' && w ? { b: w, r: n } : { w: kind ? 0 : w, r: n }, l = m.sets[x.ex.exId] ||= []; if (l.length >= 20) return;
   l.push(set); delete m.now[x.ex.exId]; cue('setDone');
   const had = x.box.contains(document.activeElement); H.draw(i); H.draft();
   if (had) (document.querySelector(`#next-set-${i} .btn-log-set`) || document.querySelector(`#pal-${i} .pal-ok`))?.focus({ preventScroll: true });
@@ -109,8 +109,9 @@ export function mateEnd(session) {
   if (!all.length) return;
   session.with = all.map((m) => m.name).join(', '); _sent = { all, session }; all.forEach(remember);
 }
+const much = (x) => x.b || (x.h != null ? -x.h : x.w || 0);
 function remember(m) {
-  const last = { ...(known(m.name)?.last || {}) }; for (const [id, l] of Object.entries(m.sets)) if (l.length) last[id] = [...l].sort((a, b) => (b.w || b.s || 0) - (a.w || a.s || 0) || (b.r || 0) - (a.r || 0))[0];
+  const last = { ...(known(m.name)?.last || {}) }; for (const [id, l] of Object.entries(m.sets)) if (l.length) last[id] = [...l].sort((a, b) => much(b) - much(a) || (b.s || b.r || 0) - (a.s || a.r || 0))[0];
   state.mates = [{ name: m.name, at: Date.now(), last: Object.fromEntries(Object.entries(last).slice(-150)) }, ...(state.mates || []).filter((x) => x.name.toLowerCase() !== m.name.toLowerCase())].slice(0, 5);
 }
 /** On the summary: what they did, and the link. */

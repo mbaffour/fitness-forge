@@ -15,6 +15,9 @@ const T = Date.now() - 6e6, did = { kind: 'done', name: 'Push', by: 'Ana', at: T
 eq('sets someone did', { ...(await decodeShare(await encodeShare(did))), custom: undefined }, { ...did, custom: undefined });
 const hd = await decodeShare(plain({ k: 'd', n: '<b>', b: 'a"><img src=x onerror=1>', t: T, m: 1e9, e: [['bench_bb', [[1e308, 5], [-5, 5], ['x', 5], [50, 1e9], null, [], [0], [50, 5]]], ['bench_bb', [[1, 1]]], ["x')", [[1, 1]]], ['row_db', 'no']] }));
 eq('hostile sets', [hd.exercises, /[<>"]/.test(hd.by + hd.name), hd.min <= 600], [[{ id: 'bench_bb', sets: [{ w: 0, r: 5 }, { w: 0, r: 5 }, { w: 0, r: 5 }, { w: 50, r: 5 }] }], false, true]);
+const odd = { ...did, exercises: [{ id: 'farmer', sets: [{ s: 40, w: 50 }] }, { id: 'band_row', sets: [{ b: 3, r: 12 }] }, { id: 'wg_assisted_dip', sets: [{ h: 60, r: 8 }, { h: 0, r: 5 }] }] };
+eq('a carry, a band and help', (await decodeShare(await encodeShare(odd))).exercises, odd.exercises);
+eq('and hostile ones', (await decodeShare(plain({ k: 'd', t: T, e: [['a', [[40, 'x', 's'], [9, 5, 'b'], [-3, 5, 'h'], [1e9, 1, 's'], [3, 0, 'b'], [50, 5, '<b>']]]] }))).exercises, [{ id: 'a', sets: [{ s: 40 }, { w: 0, r: 5 }, { h: 0, r: 5 }, { w: 50, r: 5 }] }]);
 for (const t of [0, 'x', null, Date.now() + 9e9]) eq(`day ${t}`, await decodeShare(plain({ k: 'd', t, e: [['bench_bb', [[50, 5]]]] })), null);
 eq('lone pair dropped', (await decodeShare(plain({ k: 'w', n: 'x', e: [['a', 3, '8', 2], ['b', 3, '8']] }))).exercises, [{ id: 'a', sets: 3, reps: '8' }, { id: 'b', sets: 3, reps: '8' }]);
 const big = { ...plan, days: Array.from({ length: 7 }, (_, d) => ({ label: `Day ${d}`, exercises: Array.from({ length: 10 }, (_, i) => ({ id: `fx_Some_Quite_Long_Exercise_Name_${(d * 10 + i) % 23}`, sets: 3, reps: '8–12' })) })) }, L = await encodeShare(big); eq('a big plan stays short', L.length < 1500, true);

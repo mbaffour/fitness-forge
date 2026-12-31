@@ -518,7 +518,7 @@ function doneShow(x, lost) {
   return true;
 }
 window.doneKeep = async () => {
-  const x = _got; if (!x) return; const r = addLifts({ sessions: [{ start: x.at, label: x.name, min: x.min, from: 'Link', with: x.by, notes: '', exercises: adopt(x)(x.exercises).map((e) => ({ exId: e.id, sets: e.sets.map((s) => (s.s ? { weight: 0, reps: null, seconds: s.s, timed: true, completed: true } : { weight: s.w, reps: s.r, completed: true })) })) }] });
+  const x = _got; if (!x) return; const r = addLifts({ sessions: [{ start: x.at, label: x.name, min: x.min, from: 'Link', with: x.by, notes: '', exercises: adopt(x)(x.exercises).map((e) => ({ exId: e.id, sets: e.sets.map((s) => (s.s ? { weight: s.w || 0, reps: null, seconds: s.s, timed: true, completed: true } : { weight: s.w || 0, reps: s.r, ...(s.b ? { band: s.b } : s.h != null ? { help: s.h } : {}), completed: true })) })) }] });
   if (!r.ok) return toast('Not saved: storage is full', { type: 'danger' });
   window.closeSheet('shared'); cue('setDone'); window.navigate('history'); window.refreshCurrentPage?.();
   toast(r.added ? 'In your workouts now' : 'That one was here already', r.added ? { action: { label: 'Undo', fn: () => { r.undo(); window.refreshCurrentPage?.(); } } } : {});
