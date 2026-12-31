@@ -3512,3 +3512,6 @@ body:has(#arc-on) .rest-timer-bar { visibility: hidden; }     /* the game has it
 .wk-up { margin: 0 0 6px; font-size: .9375rem; }
 /* Done is always in view, however much there is to say */
 .sum-done { position: sticky; bottom: 0; margin: 0 -20px; padding: 12px 20px calc(16px + env(safe-area-inset-bottom, 0px)); background: var(--bg-2); }
+
+/* How the sets go (v3.109) */
+.how-tick { width: 1em; text-align: center; }

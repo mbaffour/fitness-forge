@@ -5,6 +5,7 @@
 //   A saved workout or a plan can be sent as a link: engine/share-link.js.
 // ═══════════════════════════════════════════
 
+import { SET_HOW, howsFor, howOf } from '../engine/overload.js';
 import { state, save, savePlan, deletePlan, clearMoves, addCustomExercise, cleanCustomExercise, cleanText, saveWorkoutAs, getOwnedItems, addLifts, everySession } from '../store.js';
 import { saySets } from './mate.js';
 import { EXERCISES, isTimedMove, isStretch, MUSCLE_GROUPS, PHASE_NAMES, goalsOf } from '../data/exercises.js';
@@ -40,7 +41,7 @@ function mainPlan() {
   return days.length ? { id: 'main', name: 'Your workouts', weeks: state.program.totalWeeks || 16, easyEvery: 0, progress: 'double', rest: 90, days } : null;
 }
 function putMain(next) {
-  const now = phaseDays(phase()), full = (e, was) => { const x = EXERCISES[e.id], o = was.find((y) => y.id === e.id); const f = { ...(o || { id: e.id, name: x.name, muscle: x.muscle }), sets: e.sets, reps: e.reps }; if (e.pair) f.pair = e.pair; else delete f.pair; return f; };
+  const now = phaseDays(phase()), full = (e, was) => { const x = EXERCISES[e.id], o = was.find((y) => y.id === e.id); const f = { ...(o || { id: e.id, name: x.name, muscle: x.muscle }), sets: e.sets, reps: e.reps }; if (e.pair) f.pair = e.pair; else delete f.pair; if (e.how) f.how = e.how; else delete f.how; return f; };
   for (const d of next.days) {
     const day = now[d.key]; if (!day) continue;
     const was = day.exercises, had = was.map((e) => e.id), has_ = d.exercises.map((e) => e.id), gone = had.filter((id) => !has_.includes(id)), come = has_.filter((id) => !had.includes(id));
@@ -138,7 +139,7 @@ window.planNewDay = (name) => { const d = WEEKDAYS.indexOf(name); if (!_new || d
 window.planNewShape = (i) => { if (_new && shapesOf(_new.on.length)[i]) { _new.shape = i; newDraw('.snd-chips .active'); } };
 window.planNewFill = () => { if (_new) { _new.fill = !_new.fill; newDraw('.switch'); } };
 const filled = (labels) => buildDays(labels, getOwnedItems(), state.profile?.level || 'beginner', goalsOf(state.profile || {})).map(strip);
-const strip = (list) => list.filter((e) => has(e.id)).map((e) => ({ id: e.id, sets: parseInt(e.sets) || 3, reps: cleanText(e.reps, 20), ...(e.pair ? { pair: e.pair } : {}) }));
+const strip = (list) => list.filter((e) => has(e.id)).map((e) => ({ id: e.id, sets: parseInt(e.sets) || 3, reps: cleanText(e.reps, 20), ...(e.pair ? { pair: e.pair } : {}), ...(howOf(e.id, e.how) ? { how: e.how } : {}) }));
 window.planFrom = (what) => {
   let p = { name: 'My plan', weeks: 8, easyEvery: 0, progress: 'double', rest: 90, days: ['Day 1', 'Day 2', 'Day 3'].map((label) => ({ label, exercises: [] })) };
   if (what === 'new') {
@@ -236,7 +237,7 @@ function dayHTML(p, d, i, wd) {
   return `<div class="pl-day is-open" id="pl-day-${i}">${head}
     ${d.key ? '' : `<div class="pl-day-head"><input class="input" value="${attr(d.label)}" maxlength="40" aria-label="Name of ${WEEKDAYS[wd]}" oninput="planDay('name', ${i}, this.value)"><button class="sx-more" aria-label="More for ${attr(d.label)}" aria-expanded="${_more}" onclick="planMore()">${icon('ellipsis')}</button></div>
     ${_more ? `<div class="sx-menu">${i ? `<button onclick="planDay('up', ${i})">Do it earlier in the week</button>` : ''}${i < p.days.length - 1 ? `<button onclick="planDay('down', ${i})">Do it later in the week</button>` : ''}${p.days.length < 7 ? `<button onclick="planDay('copy', ${i})">Copy this day</button>` : ''}${p.days.length > 1 ? `<button class="is-danger" onclick="planDay('drop', ${i})">${icon('trash-2')} Remove this day</button>` : ''}</div>` : ''}`}
-    <div class="pl-exs">${l.map((e, k) => { const pn = pairNote(l, k); return `${pn === 'first' ? '<p class="pl-pair-say">Superset: one set of each, then rest</p>' : ''}<div class="pl-ex${pn ? ` is-pair is-${pn}` : ''}" data-k="${k}"><button class="pl-ex-open" onclick="planExOpen(${i},${k})" aria-haspopup="dialog">${exThumbHTML({ ...(EXERCISES[e.id] || {}), id: e.id })}<span class="ex-row-main"><span class="ex-row-name">${exName(e)}</span><span class="ex-row-sub">${exFacts(e.id)}</span></span><span class="ex-row-n">${e.sets} × ${attr(e.reps)}</span></button>${n > 1 ? `<span class="pl-grab" data-day="${i}" aria-hidden="true"><i></i></span>` : ''}</div>`; }).join('')}</div>
+    <div class="pl-exs">${l.map((e, k) => { const pn = pairNote(l, k); return `${pn === 'first' ? '<p class="pl-pair-say">Superset: one set of each, then rest</p>' : ''}<div class="pl-ex${pn ? ` is-pair is-${pn}` : ''}" data-k="${k}"><button class="pl-ex-open" onclick="planExOpen(${i},${k})" aria-haspopup="dialog">${exThumbHTML({ ...(EXERCISES[e.id] || {}), id: e.id })}<span class="ex-row-main"><span class="ex-row-name">${exName(e)}</span><span class="ex-row-sub">${exFacts(e.id)}</span>${howOf(e.id, e.how) ? `<span class="ex-row-sub pl-how">${SET_HOW[e.how]}</span>` : ''}</span><span class="ex-row-n">${e.sets} × ${attr(e.reps)}</span></button>${n > 1 ? `<span class="pl-grab" data-day="${i}" aria-hidden="true"><i></i></span>` : ''}</div>`; }).join('')}</div>
     <div class="pl-acts"><button class="btn btn-secondary pl-add" onclick="planPick(${i})">${icon('plus')} Add exercises</button><button class="btn btn-secondary" onclick="planFill(${i})">Copy in</button></div></div>`;
 }
 window.planOpen = (i) => { _open = _open === i ? null : i; _more = false; const el = () => document.querySelector(`#pl-day-${i} .pl-day-open`), y = el().getBoundingClientRect().top; rerender(); window.scrollBy(0, el().getBoundingClientRect().top - y); el().focus({ preventScroll: true }); };
@@ -250,11 +251,17 @@ function exBody() {
   return `<div class="pl-row"><span>Sets</span>${stepper(e.sets, 1, 10, `planEx(${i},${k},'sets',V)`, `sets of ${exName(e)}`)}</div>
   <h3 class="brief-h">${timed ? 'Hold for' : 'Reps'}</h3><div class="snd-chips" role="group" aria-label="${timed ? 'Seconds' : 'Reps'}">${opts.map((r) => `<button class="seg-btn${same(r, e.reps) ? ' active' : ''}" aria-pressed="${same(r, e.reps)}" onclick="planEx(${i},${k},'reps','${r}')">${timed ? `${parseInt(r)} sec` : r}</button>`).join('')}</div>
   <label class="pl-own"><span>${timed ? 'Other, in seconds' : 'Other, like 4 or 12–20'}</span><input class="input" maxlength="9" value="${own ? attr(e.reps.replace(/s$/, '')) : ''}" aria-label="${timed ? 'Seconds of your own' : 'Reps of your own'}" onchange="planOwn(this)"></label>
+  ${howHTML(e, i, k)}
   <div class="sx-menu pl-ex-acts">${b('How to do it', `openExDetail('${e.id}')`, 'circle-play')}${b('Swap it', `planPick(${i},${k})`, 'repeat-2')}
   ${e.pair ? b('Undo the superset', `planPair(${i},${k})`, 'link-2') : next && !next.pair ? b(`Superset with ${exName(next)}`, `planPair(${i},${k})`, 'link-2') : ''}
   ${k ? b('Move up', `planMove(${i},${k},-1)`) : ''}${next ? b('Move down', `planMove(${i},${k},1)`) : ''}</div>
   ${p.days.length > 1 ? `<h3 class="brief-h">Move to another day</h3><div class="snd-chips">${p.days.map((d, j) => (j === i ? '' : `<button class="seg-btn" ${d.exercises.some((x) => x.id === e.id) || d.exercises.length >= 20 ? 'disabled' : ''} onclick="planTo(${j})">${(d.key || WEEKDAYS[on[j]]).slice(0, 3)}, ${attr(d.label)}</button>`)).join('')}</div>` : ''}
   <button class="btn btn-danger btn-lg w100 pl-drop" onclick="planDrop(${i},${k})">Remove</button>`;
+}
+const HOW_SAY = { '': '', up: 'Each set a tenth heavier than the one before, up to the weight for your reps on the last.', top: 'One heavy set while you are fresh, then the rest a tenth lighter.', max: 'The last set has no number: do as many as you can do well. What you load next time comes from the sets before it.' };
+function howHTML(e, i, k) {
+  const l = howsFor(e.id), now = howOf(e.id, e.how); if (!l.length || e.sets < 2) return '';
+  return `<h3 class="brief-h">How the sets go</h3><div class="snd-chips" role="group" aria-label="How the sets go">${['', ...l].map((v) => `<button class="seg-btn${v === now ? ' active' : ''}" aria-pressed="${v === now}" onclick="planEx(${i},${k},'how','${v}')">${SET_HOW[v] || 'All the same'}</button>`).join('')}</div>${now ? `<p class="dim fs13" style="margin-top:8px">${HOW_SAY[now]}</p>` : ''}`;
 }
 window.planExOpen = (i, k) => {
   const e = planOf(_edit)?.days[i]?.exercises[k]; if (!e) return; _ex = [i, k];
@@ -356,7 +363,7 @@ window.planFill = (i) => {
   const seen = new Set(), past = [];
   for (const s of state.sessions || []) {
     const l = (s?.exercises || []).filter((e) => has(e?.exId) && e.sets?.some((x) => x.completed && !x.warmup)), key = l.map((e) => e.exId).sort().join(); if (!l.length || s.game || seen.has(key)) continue; seen.add(key);
-    past.push({ name: s.workoutLabel || 'Workout', sub: new Date(s.date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }), list: l.map((e) => ({ id: e.exId, sets: Math.min(10, e.sets.filter((x) => x.completed && !x.warmup && !x.drop).length) || 3, reps: cleanText(e.targetReps, 20) || (isTimedMove(e.exId) ? '30s' : '8–12') })) }); if (past.length === 6) break;
+    past.push({ name: s.workoutLabel || 'Workout', sub: new Date(s.date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }), list: l.map((e) => ({ id: e.exId, sets: Math.min(10, e.sets.filter((x) => x.completed && !x.warmup && !x.drop).length) || 3, reps: cleanText(e.targetReps, 20) || (isTimedMove(e.exId) ? '30s' : '8–12'), ...(howOf(e.exId, e.how) ? { how: e.how } : {}) })) }); if (past.length === 6) break;
   }
   const other = p.days.filter((x, j) => j !== i && x.exercises.length).map((x) => ({ name: attr(x.label), sub: 'In this plan', list: x.exercises })), saved = (state.savedWorkouts || []).slice(0, 10).map((w) => ({ name: attr(w.name), sub: 'Saved', list: w.exercises }));
   _from = [...other, ...saved, ...past];

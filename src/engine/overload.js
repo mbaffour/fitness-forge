@@ -3,7 +3,7 @@
 //   Pure functions — no side effects
 // ═══════════════════════════════════════════
 
-import { EXERCISES, forceOf, isStretch } from '../data/exercises.js';
+import { EXERCISES, isTimedMove, forceOf, isStretch } from '../data/exercises.js';
 import { harder } from './ladders.js';
 
 // ── WEIGHTS THAT EXIST ──────────────────────────────────────────────────────
@@ -46,6 +46,38 @@ export function nextOnRack(v, impl, dir) {
   const list = rack(impl, v > 0 ? stored(v) : 0), x = Number(v) || 0;
   return (dir > 0 ? list.find((w) => w > x + 1e-9) : list.findLast((w) => w < x - 1e-9)) ?? (dir > 0 ? x : 0);
 }
+// ── SETS THAT ARE NOT ALL THE SAME ──────────────────────────────────────────
+// `how` on an exercise of a plan. The weight worked out for a lift is always its
+// heaviest set; the others are a tenth lighter a step. The tenth, and that it
+// stops at four steps, are judgements.
+export const SET_HOW = { up: 'Heavier each set', top: 'Heaviest set first', max: 'Last set, as many as you can' };
+// What an exercise can have: a hold none of it, a bodyweight move only the last.
+export const howsFor = (id) => (!EXERCISES[id] || isTimedMove(id, EXERCISES[id]) ? [] : isUnloaded(id) ? ['max'] : Object.keys(SET_HOW));
+export const howOf = (id, how) => (howsFor(id).includes(how) ? how : '');
+const part = (how, i, n) => (how === 'up' ? 1 - 0.1 * Math.min(4, Math.max(0, n - 1 - i)) : how === 'top' && i > 0 ? 0.9 : 1);
+const nearest = (lbs, impl, like) => { const v = shown(lbs), l = rack(impl, like); return l.length ? stored(l.reduce((a, b) => (Math.abs(b - v) < Math.abs(a - v) ? b : a))) : lbs; };
+// The weight of set i (from 0) of n. `heavy` is the one worked out for the lift,
+// `last` the set just done: another weight than was asked moves what follows.
+export function setLoad(how, { heavy, i, n, impl, last = null }) {
+  const bar = impl === 'barbell' ? stored(_kg ? 20 : 45) : 0;
+  const at = (top, k) => { const f = part(how, k, n); return f === 1 ? top : Math.min(top, Math.max(stepDown(top, impl, top * f), bar)); };
+  if (!(last > 0) || !i) return heavy > 0 ? at(heavy, i) : null;
+  if (how === 'top') return i === 1 ? at(last, 1) : last;
+  if (how !== 'up') return last;
+  if (heavy > 0 && Math.abs(at(heavy, i - 1) - last) < 0.02) return at(heavy, i);
+  const f = part(how, i - 1, n);
+  return f === 1 ? last : Math.max(last, nearest(last / f * part(how, i, n), impl, last));
+}
+// The sets that say how a lift is going: the heaviest where the others are
+// lighter on purpose, all but the last where that one had no number to reach.
+export function toJudge(e, sets) {
+  if (e?.how === 'max') return sets.length > 1 && sets.length >= (e.targetSets || 0) ? sets.slice(0, -1) : sets;
+  if (e?.how !== 'up' && e?.how !== 'top') return sets;
+  const top = Math.max(0, ...sets.map((x) => x.weight || 0)); return sets.filter((x) => (x.weight || 0) >= top - 0.01);
+}
+// Working up and stopped before the heaviest: that day says nothing about it.
+export const cutShort = (e, sets) => e?.how === 'up' && sets.length < (e.targetSets || 0);
+
 const more = (from, to) => `add ${Math.round((shown(to) - shown(from)) * 100) / 100} ${unitName()}`;
 
 // Bodyweight exercises — tracked by reps only
@@ -485,7 +517,7 @@ function _next(exId, targetRepsStr, sessions, profile, scheme, now) {
   const relevant = sessions
     .filter(s => !s.game && s.exercises?.some(e => e.exId === exId))   // reps out of a deck of cards are no guide to a set
     .map(s => ({ ...s, exercises: s.exercises.filter(e => e.exId === exId).map(e => ({ ...e, sets: (e.sets || []).filter(x => x && !x.warmup && !x.drop && !x.timed) })) }))
-    .filter(s => s.exercises.some(e => e.sets.some(x => x.completed)))
+    .filter(s => s.exercises.some(e => e.sets.some(x => x.completed) && !cutShort(e, e.sets.filter(x => x.completed))))
     .slice(0, 5);
 
   if (!relevant.length) {
@@ -507,7 +539,7 @@ function _next(exId, targetRepsStr, sessions, profile, scheme, now) {
     return { weight, reps: targetMin, rationale: coldStartRationale(profile, weight, isBodyweight), isBodyweight, isColdStart: true };
   }
 
-  const completedSets = lastExData.sets.filter(s => s.completed);
+  const completedSets = toJudge(lastExData, lastExData.sets.filter(s => s.completed));
   if (!completedSets.length) {
     const weight = isBodyweight ? null : coldStartWeight(exId, profile, targetMin);
     return { weight, reps: targetMin, rationale: coldStartRationale(profile, weight, isBodyweight), isBodyweight, isColdStart: true };
@@ -530,7 +562,7 @@ function _next(exId, targetRepsStr, sessions, profile, scheme, now) {
   if (prevSession) {
     const prevExData = prevSession.exercises.find(e => e.exId === exId);
     if (prevExData?.sets?.length) {
-      const prevCompleted = prevExData.sets.filter(s => s.completed);
+      const prevCompleted = toJudge(prevExData, prevExData.sets.filter(s => s.completed));
       const prevMax = Math.max(...prevCompleted.map(s => s.weight || 0));
       const prevWorking = isBodyweight ? prevCompleted : prevCompleted.filter(s => (s.weight || 0) >= prevMax * 0.6);
       const prevAvgReps = prevWorking.reduce((sum, s) => sum + (s.reps || 0), 0) / (prevWorking.length || 1);

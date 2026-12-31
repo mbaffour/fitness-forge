@@ -1,6 +1,6 @@
 import { EXERCISES } from '../data/exercises.js';
 // Bodyweight informs the first estimate; recorded working sets drive progression.
-import { suggestNextSet } from '../engine/overload.js';
+import { suggestNextSet, toJudge, cutShort } from '../engine/overload.js';
 export function programProfile(profile = {}, bodyLog = []) {
   const latest = (bodyLog || []).filter(e => e && Number.isFinite(Number(e.weight)) && Number(e.weight) > 0 && Number.isFinite(Date.parse(e.date)))
     .sort((a, b) => Date.parse(b.date) - Date.parse(a.date))[0];
@@ -17,7 +17,7 @@ export function programSuggestion(exId, reps, sessions, profile, context = null,
     ...s, exercises: (s.exercises || []).map(e => ({
       ...e, sets: (e.sets || []).filter(set => set.completed && !set.warmup && !set.drop),
     })),
-  })).filter(s => s.exercises.some(e => e.exId === exId && e.sets.length));
+  })).filter(s => s.exercises.some(e => e.exId === exId && e.sets.length && !cutShort(e, e.sets)));
   const suggestion = suggestNextSet(exId, reps, history, profile, context.programProgression || fallbackMode);
   const last = history[0]?.exercises.find(e => e.exId === exId);
   const lastLoad = last?.sets.length ? Math.max(...last.sets.map(s => s.weight || 0)) : null;
@@ -34,7 +34,7 @@ export function programSuggestion(exId, reps, sessions, profile, context = null,
   const range = String(reps).match(/\d+/g) || ['8','12'];
   const threshold = Number(context.programProgression === 'linear' ? range[0] : range[1] || range[0]);
   const enoughSets = !context.targetSets || (last?.sets.length || 0) >= context.targetSets;
-  const allReached = last?.sets.every(s => s.reps >= threshold && (s.rir == null || s.rir >= 1));
+  const allReached = last && toJudge(last, last.sets).every(s => s.reps >= threshold && (s.rir == null || s.rir >= 1));
   if (lastLoad != null && suggestion.weight > lastLoad && (!enoughSets || !allReached)) return {
     ...suggestion, weight: lastLoad,
     rationale: 'Keep this load until all prescribed working sets reach the target with controlled form and at least one rep in reserve.',

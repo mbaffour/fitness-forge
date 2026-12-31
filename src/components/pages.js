@@ -447,7 +447,7 @@ window.savedStart = (id) => {
 // weights worked out from it.
 const _again = (id) => {
   const s = everySession().find((x) => x.id === id);
-  const list = (s?.exercises || []).filter((e) => EXERCISES[e.exId]).map((e) => ({ id: e.exId, sets: Math.max(1, (e.sets || []).filter((x) => x.completed && !x.warmup && !x.drop).length || e.targetSets || 3), reps: e.targetReps || '8–12' }));
+  const list = (s?.exercises || []).filter((e) => EXERCISES[e.exId]).map((e) => ({ id: e.exId, sets: Math.max(1, (e.sets || []).filter((x) => x.completed && !x.warmup && !x.drop).length || e.targetSets || 3), reps: e.targetReps || '8–12', ...(e.how ? { how: e.how } : {}) }));
   return list.length ? { s, list } : null;
 };
 window.sessionAgain = (id) => { const x = _again(id); if (x?.s.workoutType === 'mobility') { window.stretchRun(/^p500-/.test(x.s.workoutId) ? 'stretch' : x.s.workoutId, x.s.workoutLabel || 'Stretch', x.s.exercises.map((e) => ({ id: e.exId, sets: 1, reps: `${e.sets?.find((z) => z?.seconds > 0)?.seconds || 30}s` }))); return; } if (x) window.startActiveWorkout(`again-${Date.now()}`, x.s.workoutLabel || 'Workout', forLogger(fitToday(x.list).list), x.s.workoutType || 'strength'); };
