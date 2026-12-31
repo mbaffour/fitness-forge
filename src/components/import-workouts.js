@@ -283,7 +283,7 @@ function _build() {
       const it = p.is[r.name], k = it.id || `${OWN}:${r.name}`, help = C.assisted(r.name) && r.w > 0, w = help ? 0 : Math.round(lbsOf(r.w, r.u || p.use) * 1000) / 1000;
       if (!(w <= 2000)) { odd++; continue; }
       if (!it.id) own[r.name] ||= C.ownFrom({ ...it, name: cleanText(r.name, 80), loaded: it.loaded && !C.assisted(r.name) }, EXERCISES[it.about]);
-      if (!by.has(k)) by.set(k, { ...(it.id ? { exId: it.id } : { own: r.name }), sets: [] });
+      if (!by.has(k)) by.set(k, { ...(it.id ? { exId: it.id } : { own: r.name }), ...(r.turn ? { turn: r.turn } : {}), sets: [] });
       const note = [help ? `${r.w} ${r.u || p.use} of help` : '', cleanText(r.note, 100)].filter(Boolean).join(' · ');
       by.get(k).sets.push({ weight: w, reps: r.reps, ...(r.reps ? {} : { seconds: r.sec, timed: true }), warmup: r.warm, ...(r.drop ? { drop: true } : {}), rir: r.rir, completed: true, ...(note ? { note } : {}) }); sets++;
     }

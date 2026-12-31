@@ -110,7 +110,7 @@ export function sanitizeP500(raw) {
   p.status = ['setup', 'active', 'paused', 'complete'].includes(raw.status) ? raw.status : 'setup';
   if (typeof raw.main === 'boolean') p.main = raw.main;
   p.away = cleanAway(raw.away);
-  p.skip = (Array.isArray(raw.skip) ? raw.skip : []).filter((k) => /^[ca]\d{1,16}$/.test(k)).slice(-100);
+  p.skip = (Array.isArray(raw.skip) ? raw.skip : []).filter((k) => /^[caw]\d{1,16}$/.test(k)).slice(-100);
   p.pauses = (Array.isArray(raw.pauses) ? raw.pauses : []).filter((x) => x && isYMD(x.from) && (x.to == null || (isYMD(x.to) && x.to >= x.from)))
     .map((x) => ({ from: x.from, to: x.to ?? null })).slice(0, 100);
   for (const [d, o] of Object.entries(raw.overrides && typeof raw.overrides === 'object' ? raw.overrides : {})) {
@@ -153,7 +153,7 @@ export function sanitizeP500(raw) {
   const BLOCKS = ['lift', 'run', 'activity', 'test', 'any'];
   p.log = (Array.isArray(raw.log) ? raw.log : []).filter((e) => e && isYMD(e.date) && BLOCKS.includes(e.block))
     .map((e) => ({ date: e.date, block: e.block, tpl: DAY_TEMPLATES[e.tpl] ? e.tpl : null, week: NUM(e.week, 1, 52), at: TEXT(e.at, 40),
-                   ref: e.ref != null && Number.isFinite(Number(e.ref)) ? Number(e.ref) : null, ...(['c', 'a'].includes(e.src) ? { src: e.src } : {}), prescribed: Array.isArray(e.prescribed) ? e.prescribed.slice(0, 20).map((x) => ({
+                   ref: e.ref != null && Number.isFinite(Number(e.ref)) ? Number(e.ref) : null, ...(['c', 'a', 'w'].includes(e.src) ? { src: e.src } : {}), prescribed: Array.isArray(e.prescribed) ? e.prescribed.slice(0, 20).map((x) => ({
                      exId: /^[A-Za-z0-9_]{1,80}$/.test(x?.exId) ? x.exId : null, sets: NUM(x?.sets, 0, 20), reps: TEXT(String(x?.reps ?? ''), 30), weight: NUM(x?.weight, 0, 1500), sub: !!x?.sub })).filter((x) => x.exId) : null,
                    actual: e.actual && typeof e.actual === 'object' ? { sets: NUM(e.actual.sets, 0, 500), volume: NUM(e.actual.volume, 0, 1e7), min: NUM(e.actual.min, 0, 1440), miles: NUM(e.actual.miles, 0, 200), note: TEXT(e.actual.note, 200) } : null }))
     .slice(-2000);
@@ -647,15 +647,17 @@ export const easeSets = (items) => items.map((x) => ({ ...x, sets: Math.max(1, (
 // Runs, rides, swims and matches count for the day they were done on, whichever
 // way they were logged. `acts` is pastList(): { log, id, kind, key, sec, distM, day }.
 // Looks back two weeks, forgets what was deleted, and leaves out what someone
-// took off (`skip`). True when something changed.
+// took off (`skip`). A run inside a workout (`w`) counts from fifteen minutes on:
+// less is a warm-up. True when something changed.
 export function syncLog(p, acts, today) {
   if (!p || !['active', 'paused'].includes(p.status)) return false;
   const was = JSON.stringify(p.log), from = addDays(today, -14), keys = new Set(acts.map((a) => a.log + a.id)), skip = new Set(p.skip || []);
   p.log = (p.log || []).filter((e) => !e.src || e.date < from || keys.has(e.src + e.ref));
   for (const a of [...acts].reverse()) {
-    if (!(a.day >= from && a.day <= today) || a.sec < 600 || skip.has(a.log + a.id) || p.log.some((e) => e.src === a.log && e.ref === a.id && e.date === a.day)) continue;
+    if (!(a.day >= from && a.day <= today) || a.sec < (a.log === 'w' ? 900 : 600) || skip.has(a.log + a.id) || p.log.some((e) => e.src === a.log && e.ref === a.id && e.date === a.day)) continue;
     p.log = p.log.filter((e) => !(e.src === a.log && e.ref === a.id));     // it was moved to another day
     const plan = dayPlan(p, a.day), block = plan?.kind === 'plan' && blockFor(plan.tpl, a);
+    if (a.log === 'w' && block !== 'run') continue;
     if (!block || p.log.some((e) => e.date === a.day && e.block === block)) continue;
     p.log.push({ date: a.day, block, tpl: plan.tpl, week: plan.week, at: '', ref: a.id, src: a.log, prescribed: null, actual: { min: Math.round(a.sec / 60), miles: a.distM ? Math.round(a.distM / 16.09344) / 100 : null } });
   }
@@ -711,7 +713,7 @@ export function weekReview(p, week, today, ctx = {}) {
   const runSec = runs.filter((r) => r.distanceMiles > 0).reduce((a, r) => a + (Number(r.durationMinutes) || 0) * 60, 0);
   const pacedMiles = runs.filter((r) => r.distanceMiles > 0 && r.durationMinutes > 0).reduce((a, r) => a + Number(r.distanceMiles), 0);
   const minutes = sessions.reduce((a, s) => a + (Number(s.durationMinutes) || 0), 0)
-    + cardio.reduce((a, c) => a + (Number(c.durationMinutes) || 0), 0) + activity.reduce((a, x) => a + (Number(x.durationMin) || 0), 0);
+    + cardio.filter((c) => !c.within).reduce((a, c) => a + (Number(c.durationMinutes) || 0), 0) + activity.reduce((a, x) => a + (Number(x.durationMin) || 0), 0);
   const volume = sessions.reduce((a, s) => a + (Number(s.totalVolume) || 0), 0);
   const swimMin = cardio.filter((c) => c.type === 'swim').reduce((a, c) => a + (Number(c.durationMinutes) || 0), 0)
     + activity.filter((x) => x.type === 'Swimming').reduce((a, x) => a + (Number(x.durationMin) || 0), 0);

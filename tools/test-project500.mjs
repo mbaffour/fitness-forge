@@ -254,6 +254,8 @@ truthy('review: a missed session is offered where it still fits', rv.recs.some((
   E.syncLog(q, [], '2026-12-04'); eq('sync: forgets what was deleted', q.log.length, 0);
   q.skip = ['c7']; E.syncLog(q, [act()], T); eq('sync: leaves out what was taken off', q.log.length, 0); q.skip = [];
   E.syncLog(q, [act({ sec: 300 })], T); eq('sync: five minutes is not a run', q.log.length, 0);
+  E.syncLog(q, [act({ log: 'w', sec: 720 })], T); eq('sync: twelve minutes in a workout is a warm-up', q.log.length, 0);
+  E.syncLog(q, [act({ log: 'w', id: 178000000000000 })], T); eq('sync: a run in a workout is the run, and stays over a load', [q.log.map((e) => [e.block, e.src]), E.sanitizeP500(q).log.map((e) => e.src)], [[['run', 'w']], ['w']]); E.syncLog(q, [], T);
   E.syncLog(q, [act({ kind: 'ride', key: 'bike' })], T); eq('sync: a ride is not the run', q.log.length, 0);
   E.syncLog(q, [act({ day: '2026-12-02', key: 'Soccer', kind: 'sport', hard: 'High' })], T); eq('sync: a hard match is not recovery', q.log.length, 0);
   q.log = [{ date: '2026-12-01', block: 'run', src: 'c', ref: 7, tpl: 'speed', week: 1 }]; E.syncLog(q, [], '2027-01-20'); eq('sync: old links stay', q.log.length, 1); q.log = [];
