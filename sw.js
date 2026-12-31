@@ -1,7 +1,7 @@
 // FITNESS FORGE — Service Worker
 // Cache-first strategy for full offline support
 
-const CACHE = 'forge-v123';
+const CACHE = 'forge-v124';
 
 // Demo loops and clips, kept as they are opened so a gym with no signal still
 // shows the lifts you use. Not in the precache (about 40 MB in all) and not
@@ -197,6 +197,12 @@ const PHOTOS = 'photos-v1', PHOTOS_MAX = 500;
 async function photoResponse(req) {
   const cache = await caches.open(PHOTOS), had = await cache.match(req.url);
   if (had) return had;
+  // Ten seconds, then the page draws something of its own. The photo still
+  // comes in behind it and is there the next time.
+  const got = _photo(req, cache);
+  return Promise.race([got, new Promise((done) => setTimeout(() => done(Response.error()), 10000))]);
+}
+async function _photo(req, cache) {
   let res = null; try { res = await fetch(req.url, { mode: 'cors', credentials: 'omit' }); } catch { return fetch(req); }
   if (res.status !== 200) return res;
   const copy = res.clone();
@@ -206,19 +212,16 @@ async function photoResponse(req) {
 
 // A <video> asks for byte ranges and Safari will not play a file served without
 // them, so the whole file is stored once and each range is cut from it here.
+// Asked for twice at once (a player does), it is fetched once.
+const _coming = new Map();
 async function mediaResponse(req) {
   const cache = await caches.open(MEDIA);
   const url = req.url.split('#')[0];
   let full = await cache.match(url);
   if (!full) {
-    const res = await fetch(url);
-    if (res.status !== 200) return res;
-    try {
-      await cache.put(url, res.clone());
-      const keys = await cache.keys();
-      await Promise.all(keys.slice(0, Math.max(0, keys.length - MEDIA_MAX)).map(k => cache.delete(k)));
-    } catch { /* storage full: play it anyway */ }
-    full = res;
+    if (!_coming.has(url)) _coming.set(url, _media(url, cache).finally(() => _coming.delete(url)));
+    full = (await _coming.get(url)).clone();
+    if (full.status !== 200) return full;
   }
   const range = /^bytes=(\d+)-(\d*)$/.exec(req.headers.get('range') || '');
   if (!range) return full;
@@ -229,6 +232,18 @@ async function mediaResponse(req) {
     'Content-Type': 'video/mp4', 'Accept-Ranges': 'bytes',
     'Content-Range': `bytes ${start}-${end}/${buf.byteLength}`, 'Content-Length': String(end - start + 1),
   } });
+}
+
+async function _media(url, cache) {
+  const res = await fetch(url);
+  if (res.status !== 200) return res;
+  const buf = await res.arrayBuffer(), full = () => new Response(buf, { headers: { 'Content-Type': 'video/mp4', 'Content-Length': String(buf.byteLength) } });
+  try {
+    await cache.put(url, full());
+    const keys = await cache.keys();
+    await Promise.all(keys.slice(0, Math.max(0, keys.length - MEDIA_MAX)).map(k => cache.delete(k)));
+  } catch { /* storage full: play it anyway */ }
+  return full();
 }
 
 self.addEventListener('fetch', evt => {

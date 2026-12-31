@@ -2635,12 +2635,12 @@ html[data-theme="day"] .card, html[data-theme="vivid"] .card, html[data-theme="i
 .ex-clip video { opacity: 0; transition: opacity .2s; display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; cursor: pointer; }
 /* Fades in once there is a picture, over a still panel rather than a black box. */
 .ex-clip video.is-ready { opacity: 1; }
-.ex-clip.is-loop { background: #fdfdfc; } .ex-clip.is-loop video { aspect-ratio: 4 / 3; object-fit: contain; max-height: 340px; }
+.ex-clip.is-loop.is-in { background: #fdfdfc; } .ex-clip.is-in > :is(.ex-clip-mus, .ex-clip-still) { display: none; } .ex-clip-mus { position: absolute; inset: 0; display: grid; place-items: center; } .ex-clip-mus .mus-fig { height: 70%; width: auto; } .ex-clip.is-loop video { aspect-ratio: 4 / 3; object-fit: contain; max-height: 340px; }
 .ex-clip-bar { position: absolute; right: 8px; bottom: 8px; display: flex; gap: 6px; }
 .ex-clip-btn { display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 50%; background: rgba(18, 18, 21, .66); color: #fff; font: 650 .875rem var(--ff-body); cursor: pointer; }
 .ex-clip-btn[aria-pressed="true"] { background: #fff; color: #121215; }
-.ex-clip-msg { margin: 0; } .ex-clip.is-failed { background: var(--bg-3); } .ex-clip.is-failed video { visibility: hidden; }
-.ex-clip.is-failed .ex-clip-msg:not([hidden]) { position: absolute; inset: 0 24px 52px; display: grid; place-items: center; text-align: center; font-size: .875rem; color: var(--text-2); }
+.ex-clip-still { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; } .ex-clip video { position: relative; } .ex-clip.is-loop video.is-ready { background: #fdfdfc; }
+.ex-clip-msg { position: absolute; left: 8px; bottom: 8px; margin: 0; max-width: calc(100% - 112px); padding: 8px 12px; border-radius: 10px; background: rgba(18, 18, 21, .82); color: #fff; font-size: .8125rem; line-height: 1.35; } .ex-media-note { margin: 0 0 10px; font-size: .875rem; color: var(--text-2); }
 .ex-clip.is-failed .ex-clip-slow { display: none; }
 .ex-gif-source { text-align: left; font-size: .75rem; }
 .mus-list { display: grid; gap: 10px; } .mus-list > div { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 12px; } .mus-list dt { font-size: .875rem; } .mus-list dd { font-size: .875rem; line-height: 1.5; }

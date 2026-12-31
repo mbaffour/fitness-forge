@@ -88,6 +88,7 @@ export function mountExerciseVideo(container, ex) {
     stop();
     activeId = id;
     retry.hidden = true;
+    if (navigator.onLine === false) { stage.innerHTML = ''; fail('This video needs a connection.'); return; }
     status.textContent = 'Loading the video…';
     stage.innerHTML = '<div class="video-embed"><div id="exercise-youtube-player"></div></div>';
     try {
@@ -103,7 +104,7 @@ export function mountExerciseVideo(container, ex) {
           onError: event => { if (disposed || turn !== generation) return; clearTimeout(readyTimer); fail(playbackError(event.data)); },
         },
       });
-    } catch (error) { if (!disposed && turn === generation) fail(error.message); }
+    } catch (error) { if (!disposed && turn === generation) { stage.innerHTML = ''; fail(error.message); } }
   }
   retry.addEventListener('click', () => { if (activeId) play(activeId); });
   section.querySelector('form').addEventListener('submit', event => {
@@ -113,6 +114,8 @@ export function mountExerciseVideo(container, ex) {
     feedback.textContent = 'Tutorial selected. Press Play in the player.';
     play(id);
   });
+  const back = () => { if (activeId && !retry.hidden) play(activeId); };
+  addEventListener('online', back);
   if (activeId) play(activeId);
-  return () => { disposed = true; generation++; stop(); };
+  return () => { disposed = true; removeEventListener('online', back); generation++; stop(); };
 }

@@ -101,6 +101,7 @@ ${group('App', [
     row('words', 'What the words mean', '', 'wordOpen()'),
     row('week', 'Weekly goal', `${weeklyGoal()} day${weeklyGoal() === 1 ? '' : 's'}`),
     flip('Rank and awards', 'Levels, daily goals, medals and streak cards', S.gamify !== false, `setGamify(${S.gamify === false})`),
+    flip('Save demos ahead', 'The animations for your week, so they play with no signal. A few MB the first time', S.demos !== false, `setDemos(${S.demos === false})`),
     installable() ? row('install', 'Put it on your home screen') : '',
   ].join(''))}
 <section class="set-group"><h2>Your data</h2>${keepCardHTML([
@@ -133,6 +134,7 @@ const SHEETS = {
     <h3 class="set-h">As a spreadsheet (CSV)</h3>${[['workouts', 'Workouts, every set'], ['runs', 'Runs and rides'], ['activity', 'Sports and other activity'], ['body', 'Weight and measurements'], ['food', 'Food'], ['sleep', 'Sleep'], ['metrics', 'Your own metrics']].map(([k, l]) => `<button class="set-go" onclick="exportCSV('${k}')"><span>${l}</span>${icon('chevron-right')}</button>`).join('')}` }),
 };
 window.setOpen = (id) => { if (Object.prototype.hasOwnProperty.call(SHEETS, id)) SHEETS[id](); };
+window.setDemos = (on) => { state.settings.demos = on; save(); cue('select'); again(); if (on) window.keepAhead?.(); };
 window.setWeekGoal = (v) => { window.setWeeklyGoal(v); cue('select'); window.closeSheet('set-week'); };
 const themesHTML = () => THEMES.map(([kind, list, scene]) => `<h3 class="theme-kind">${kind}</h3><div class="theme-picker">${list.map((t) => themeTile(t, scene)).join('')}</div>`).join('');
 window.themesDrawn = () => { const el = document.querySelector('#set-theme .modal-body'); if (el) { el.innerHTML = themesHTML(); el.querySelector('.theme-swatch.active')?.focus({ preventScroll: true }); } else again(); };
