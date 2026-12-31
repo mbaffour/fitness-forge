@@ -21,6 +21,7 @@ import { EXERCISES, isTimedMove, isStretch, subOf, regionOf, hurtOf } from '../d
 import { cue, ring, hush, queueCues, clearQueue, speak, setting, acquireWakeLock, releaseWakeLock, notify, countUp, reducedMotion } from './feedback.js';
 import { toast, hideToast, icon, leave, sheet, sure, announce } from './ui.js';
 import { wordHTML } from './words.js';
+import { mateHTML, mateOwes, mateLink, mateEnd, mateSumHTML, cleanMates, setMateHooks } from './mate.js';
 
 let sessionState = null;  // current in-progress session
 let timerInterval = null;
@@ -421,6 +422,7 @@ export function resumeActiveWorkout() {
     past: null, edit: state.sessions.some((x) => x.date === s.edit) ? s.edit : undefined,
     notes: typeof s.notes === 'string' ? s.notes : '' };
   sessionState.past = _cleanPast(s.past);
+  cleanMates(sessionState);
   startTime = d.startTime; _restHeld = d.restHeld === true;
   _pausedAt = Number.isFinite(d.pausedAt) && d.pausedAt >= startTime && d.pausedAt <= Date.now() ? d.pausedAt : null;
   _lastMs = Number.isFinite(d.lastMs) && d.lastMs >= 0 ? d.lastMs : null;
@@ -546,6 +548,7 @@ ${!(state.sessions || []).length && !state.settings?.firstTip && s.workoutType !
 </div>
 
 <button class="btn btn-ghost w100" style="margin-top:8px" onclick="addExerciseToSession()">+ Add Exercise</button>
+${s.edit || s.workoutType === 'mobility' ? '' : `<p class="pal-ask" id="pal-ask">${mateLink()}</p>`}
 
 <div class="session-notes-wrap">
   <label class="label">Session notes (optional)</label>
@@ -733,6 +736,7 @@ function renderExerciseBlock(ex, exIdx) {
   const inSuperset = !!(groupedAbove || groupedBelow);
 
   const unit = weightUnitLabel(), impl = implementOf(ex.exId, exData);
+  const pal = sessionState.edit || sessionState.workoutType === 'mobility' ? '' : mateHTML(ex, exIdx, isBodyweight);   // whoever trains along
   const pill = (f, word, less, more) => `<div class="set-step" role="group"><button type="button" data-step="-1" data-f="${f}" aria-label="${less}">−</button><span aria-hidden="true">${word}</span><button type="button" data-step="1" data-f="${f}" aria-label="${more}">+</button></div>`;
   return `
 <section class="session-ex-block${_curEx() === ex ? ' is-on' : ''}${inSuperset ? ' in-superset' : ''}${isBodyweight ? ' is-bw' : ''}" id="ex-block-${exIdx}" data-group="${ex.groupId || ''}" aria-label="${ex.exName}">
@@ -779,7 +783,8 @@ function renderExerciseBlock(ex, exIdx) {
       ${impl === 'barbell' && !isBodyweight ? `<p class="set-side" id="sd-${exIdx}">${_sideSay(nextW)}</p>` : ''}
     </div>
   </div>
-  ${upcoming && doneSets < ex.targetSets ? `<span class="sr-only">Then ${upcoming} more set${upcoming === 1 ? '' : 's'}</span>` : ''}${Array.from({ length: doneSets < ex.targetSets ? upcoming + (dropping ? 1 : 0) : 0 }, (_, k) => `<div class="set-grid set-next" aria-hidden="true"><span>${doneSets + (dropping ? 1 : 2) + k}</span><span class="set-prevcell">${prevCell(doneSets + (dropping ? 0 : 1) + k)}</span>${isBodyweight ? '' : `<span>${(dropping ? toDisplayWeight(lastSet.weight) : nextW) || '–'}</span>`}<span>${nextR || ex.targetReps}${ex.timed ? 's' : ''}</span><i></i></div>`).join('')}` : ''}
+  ${pal}
+  ${upcoming && doneSets < ex.targetSets ? `<span class="sr-only">Then ${upcoming} more set${upcoming === 1 ? '' : 's'}</span>` : ''}${Array.from({ length: doneSets < ex.targetSets ? upcoming + (dropping ? 1 : 0) : 0 }, (_, k) => `<div class="set-grid set-next" aria-hidden="true"><span>${doneSets + (dropping ? 1 : 2) + k}</span><span class="set-prevcell">${prevCell(doneSets + (dropping ? 0 : 1) + k)}</span>${isBodyweight ? '' : `<span>${(dropping ? toDisplayWeight(lastSet.weight) : nextW) || '–'}</span>`}<span>${nextR || ex.targetReps}${ex.timed ? 's' : ''}</span><i></i></div>`).join('')}` : pal}
   ${!_rest && !_askMore && _asking()?.ex === ex ? _askHTML() : ''}
   <div class="sx-adds"><button class="sx-add" onclick="removeSet(${exIdx})" aria-label="Remove set, ${ex.exName}"><span aria-hidden="true">−</span> Remove set</button><button class="sx-add" onclick="addSetRow(${exIdx})" aria-label="Add set, ${ex.exName}">${icon('plus')} Add set</button>${lastSet && !dropping && !isBodyweight && !ex.timed ? `<button class="sx-add" onclick="dropSet(${exIdx})">Drop set</button>` : ''}</div>
 </section>
@@ -897,6 +902,7 @@ window.toggleExMenu = (exIdx) => {
     ${{ dumbbell: 1, kettlebell: 1 }[implementOf(ex.exId, EXERCISES[ex.exId])] ? `<button onclick="closeSheet('ex-menu');weightsOpen('${implementOf(ex.exId, EXERCISES[ex.exId])}s')">${icon('dumbbell')} The ${implementOf(ex.exId, EXERCISES[ex.exId])}s you have</button>` : ''}
     <button onclick="restPick(${exIdx})">${icon('timer')} Rest: ${_restSay(_restFor(ex))}${state.exRest?.[ex.exId] ? '' : ' (usual)'}</button>
     <button onclick="noteEdit(${exIdx})">${icon('scroll-text')} ${state.exNotes?.[ex.exId] ? 'Edit your note' : 'Add a note'}</button>
+    ${sessionState.edit || sessionState.workoutType === 'mobility' ? '' : `<button onclick="mateOpen()">${icon('handshake')} ${sessionState.mate ? 'Who is training with you' : 'Training with someone'}</button>`}
     <button onclick="thisHurts(${exIdx})">${icon('bandage')} This hurts</button>
     <button onclick="neverAgain(${exIdx})">${icon('repeat-2')} Swap and never suggest it</button>
     <button class="is-danger" onclick="removeExerciseFromSession(${exIdx})">${icon('trash-2')} Remove exercise</button>
@@ -995,7 +1001,7 @@ function _setCur(ex, keep = null) {
 function _showNext(moved) {
   const ov = document.getElementById('active-session-overlay'); if (!ov || _aside || !sessionState) return;
   const i = sessionState.exercises.indexOf(_curEx()), block = document.getElementById(`ex-block-${i}`), done = !sessionState.exercises.some(_owes);
-  const row = done ? ov.querySelector('.session-end') : document.getElementById(`next-set-${i}`); if (!row) return;
+  const pal = block?.querySelector('.pal'), wait = mateOwes(_curEx()), row = wait && !_owes(_curEx()) ? pal : done ? ov.querySelector('.session-end') : document.getElementById(`next-set-${i}`); if (!row) return;
   const top = ov.querySelector('.session-bar').getBoundingClientRect().bottom + 12, floor = innerHeight - Math.max(16, document.getElementById('rest-timer-bar')?.offsetHeight || 0) - 12;
   const first = done ? row : moved ? block : block.querySelector('.set-warms') || row, a = first.getBoundingClientRect().top, z = row.getBoundingClientRect().bottom;
   if (a >= top - 12 && z <= floor + 12) return;
@@ -1013,17 +1019,21 @@ function _sideSay(v) {
   return side.length ? `Each side: ${_sideWords(side)}` : 'Just the bar';
 }
 function _paintSide(i) { const el = document.getElementById(`sd-${i}`); if (el) el.textContent = _sideSay(document.getElementById(`wi-${i}`)?.value); }
+function _nextWeight(ex, v, dir) {
+  const impl = implementOf(ex.exId, EXERCISES[ex.exId]), bar = BARS[_unit()][0]; let to = nextOnRack(v, impl, dir);
+  if (impl === 'barbell' && !v) to = dir > 0 ? bar : 0;
+  else if (impl === 'barbell' && _own() && v >= bar) { to = v; for (let t = v + dir * 0.5; t >= bar && t <= v + 120; t += dir * 0.5) { const x = _load(t, bar).total; if (dir > 0 ? x > v : x < v) { to = x; break; } } }
+  return Math.max(0, to);
+}
+setMateHooks({ session: () => sessionState, draft: () => _saveDraft(), read: (el) => _readWeight(el), count: (el, timed) => _readCount(el, timed), flag: (el, why) => _flagInput(el, why), step: _nextWeight, side: (ex, v) => (implementOf(ex.exId, EXERCISES[ex.exId]) === 'barbell' ? _sideSay(v) : null), done: (ex) => _doneSets(ex),
+  draw: (i) => { if (i != null) return refreshExerciseBlock(i); _rebuild(); const p = document.getElementById('pal-ask'); if (p) p.innerHTML = mateLink(); if (sessionState.mate) _showNext(true); },
+  after: (i) => { const ex = sessionState?.exercises[i]; if (ex && !_owes(ex) && !mateOwes(ex) && _curEx() === ex) _goOn(i); } });
 function _step(btn) {
   const block = btn.closest('.session-ex-block'), ex = block?._ex; if (!ex) return;
   const i = sessionState.exercises.indexOf(ex), dir = Number(btn.dataset.step), el = document.getElementById(`${btn.dataset.f}i-${i}`); if (!el) return;
   const v = parseFloat(el.value.replace(',', '.')) || 0;
   if (btn.dataset.f === 'r') { const by = ex.timed ? 5 : 1; if (_setTimer?.ex === ex) window.toggleSetTimer(i); el.value = Math.min(ex.timed ? 3600 : MAX_REPS, Math.max(by, ex.timed ? (dir > 0 ? Math.floor(v / 5) + 1 : Math.ceil(v / 5) - 1) * 5 : v + dir)); }
-  else {
-    const impl = implementOf(ex.exId, EXERCISES[ex.exId]), bar = BARS[_unit()][0]; let to = nextOnRack(v, impl, dir);
-    if (impl === 'barbell' && !v) to = dir > 0 ? bar : 0;
-    else if (impl === 'barbell' && _own() && v >= bar) { to = v; for (let t = v + dir * 0.5; t >= bar && t <= v + 120; t += dir * 0.5) { const x = _load(t, bar).total; if (dir > 0 ? x > v : x < v) { to = x; break; } } }
-    el.value = to > 0 ? to : ''; _paintSide(i);
-  }
+  else { el.value = _nextWeight(ex, v, dir) || ''; _paintSide(i); }
   cue('tick'); _paintNextUp();
 }
 // Held down it keeps going; the lift at the end is then not one more.
@@ -1218,6 +1228,8 @@ window.logSet = (exIdx) => {
   announce(`${warmup ? 'Warm-up' : drop ? 'Drop set' : `Set ${num}`} done: ${isBodyweight ? '' : `${formatWeight(weight)}, `}${count} ${ex.timed ? 'seconds' : count === 1 ? 'rep' : 'reps'}.${wasPR ? ' A new record.' : ''}${_rest ? ` Rest ${_restSay(Math.round(_restMs() / 1000))}.` : ''}${!left ? ' That was the last set.' : left !== ex ? ` Next: ${left.exName}.` : ''}${_asking()?.set === setData && _rest ? ' How many more you could have done is asked at the end of the screen.' : ''}`);
 };
 function _goOn(exIdx, ss = null) {
+  // Whoever is training along has this set to do too, before the next exercise.
+  if (mateOwes(sessionState.exercises[exIdx]) && !_owes(sessionState.exercises[exIdx])) return _showNext(false);
   const was = _curEx(), to = ss != null ? sessionState.exercises[ss] : _owed(exIdx);
   if (to) _setCur(to);
   _showNext(was !== _curEx());
@@ -1490,6 +1502,7 @@ window.finishActiveWorkout = (opts) => {
   sessionState.notes = document.getElementById('session-notes')?.value || '';
   sessionState.totalVolume = computeSessionVolume(sessionState);
   sessionState.durationMinutes = durationMinutes;
+  mateEnd(sessionState);
 
   const past = _cleanPast(sessionState.past);
   sessionState.past = past;
@@ -1912,7 +1925,7 @@ ${persisted && xpBefore != null ? (() => {
     <div class="muted fs12">${G.weekly.thisWeek >= G.weekly.goal ? 'Your week is done' : `${G.weekly.thisWeek} of ${G.weekly.goal} days this week`}${G.weekly.current > 1 ? `, ${G.weekly.current} weeks in a row` : ''}</div>
   </div>`;
 })() : ''}
-${persisted ? keepChangeHTML(session) + stepUpHTML(session) : ''}
+${persisted ? mateSumHTML(session) + keepChangeHTML(session) + stepUpHTML(session) : ''}
 ${persisted && sets && state.settings?.autoSets !== false && session.workoutType !== 'mobility' && !/^p500-/.test(session.workoutId || '') && !session.programDeload && !session.easy && trainedIn(session).length ? `<div class="feel" id="feel">${_feelHTML(session.id)}</div>` : ''}
 <div class="sum-acts">
   <button class="btn btn-fire btn-lg w100" onclick="this.closest('.session-summary-toast').remove();refreshCurrentPage()">Done</button>

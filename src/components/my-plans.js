@@ -5,7 +5,8 @@
 //   A saved workout or a plan can be sent as a link: engine/share-link.js.
 // ═══════════════════════════════════════════
 
-import { state, save, savePlan, deletePlan, clearMoves, addCustomExercise, cleanCustomExercise, cleanText, saveWorkoutAs, getOwnedItems } from '../store.js';
+import { state, save, savePlan, deletePlan, clearMoves, addCustomExercise, cleanCustomExercise, cleanText, saveWorkoutAs, getOwnedItems, addLifts, everySession } from '../store.js';
+import { saySets } from './mate.js';
 import { EXERCISES, isTimedMove, isStretch, MUSCLE_GROUPS, PHASE_NAMES, goalsOf } from '../data/exercises.js';
 import { getProgram } from '../data/programs.js';
 import { estMinutes } from '../engine/session-fit.js';
@@ -407,6 +408,7 @@ async function send(x) {
   catch { sheet({ id: 'link-copy', title: 'Copy this link', body: `<textarea class="input" rows="5" readonly aria-label="Link" onfocus="this.select()">${attr(url)}</textarea>` }); }
 }
 window.planSend = (id) => { const p = planOf(id); if (p) send({ kind: 'plan', ...copy(p), days: p.days.filter((d) => d.exercises.length) }); };
+window.doneSend = (x) => send(x);
 window.savedSend = (id) => { const w = (state.savedWorkouts || []).find((x) => x.id === id); if (w) send({ kind: 'workout', name: w.name, exercises: w.exercises }); };
 
 // ── RECEIVING ───────────────────────────────────────────────────────────────
@@ -469,6 +471,7 @@ export async function openShared(code) {
   for (const d of lists) d.exercises = d.exercises.filter((e) => { const c = !has(e.id) && x.custom[e.id] && cleanCustomExercise(x.custom[e.id]); if (has(e.id) || (c && c.groups.every((g) => MUSCLE_GROUPS.some((m) => m.id === g)))) return true; lost.add(e.id); return false; });
   if (x.kind === 'plan') x.days = x.days.filter((d) => d.exercises.length);
   if (!lists.some((d) => d.exercises.length)) return false;
+  if (x.kind === 'done') return doneShow(x, lost.size);
   _got = x;
   const nameOf = (e) => (has(e.id) ? null : cleanText(x.custom[e.id].name, 80));
   const show = (l) => { const known = l.filter((e) => has(e.id)), own = l.filter((e) => !has(e.id)); return exRowsHTML(known.map((e) => ({ ...e, name: EXERCISES[e.id].name }))) + own.map((e) => `<div class="ex-row"><span class="ex-row-main"><span class="ex-row-name">${nameOf(e)}</span><span class="ex-row-sub">Made by the sender</span></span><span class="ex-row-n">${e.sets} × ${attr(e.reps)}</span></div>`).join(''); };
@@ -482,6 +485,22 @@ export async function openShared(code) {
     foot: x.kind === 'plan' ? '<button class="btn btn-fire btn-lg w100" onclick="sharedKeep()">Add to my plans</button>' : '<div class="ph-foot"><button class="btn btn-secondary btn-lg" onclick="sharedStart()">Start now</button><button class="btn btn-fire btn-lg" onclick="sharedKeep()">Save workout</button></div>' });
   return true;
 }
+// Sets someone wrote down for you while you trained together.
+function doneShow(x, lost) {
+  const here = everySession().some((s) => Math.abs(Date.parse(s.date) - x.at) < 6e4), d = new Date(x.at).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' }), n = x.exercises.reduce((a, e) => a + e.sets.length, 0);
+  _got = x; window.closeSheet('link-paste');
+  sheet({ id: 'shared', title: x.name, width: 560, onClose: () => { _got = null; }, body: `<p class="dim">${here ? 'This one is already in your log.' : `Your sets from ${d}${x.by ? `, written down by ${attr(x.by)}` : ''}: ${plural(n, 'set')}.`}</p>
+    <div class="ex-list">${x.exercises.map((e) => { const ex = EXERCISES[e.id]; return `<div class="ex-row">${ex ? exThumbHTML({ ...ex, id: e.id }) : ''}<span class="ex-row-main"><span class="ex-row-name">${ex ? ex.name : cleanText(x.custom[e.id].name, 80)}</span><span class="ex-row-sub">${saySets(e.sets)}</span></span></div>`; }).join('')}</div>
+    ${lost ? `<p class="dim fs13">${plural(lost, 'exercise')} left out: this version of the app does not have ${lost === 1 ? 'it' : 'them'}.</p>` : ''}`,
+    foot: here ? '<button class="btn btn-secondary btn-lg w100" onclick="closeSheet(\'shared\')">Close</button>' : '<button class="btn btn-fire btn-lg w100" onclick="doneKeep()">Add to my workouts</button>' });
+  return true;
+}
+window.doneKeep = async () => {
+  const x = _got; if (!x) return; const r = addLifts({ sessions: [{ start: x.at, label: x.name, min: x.min, from: 'Link', with: x.by, notes: '', exercises: adopt(x)(x.exercises).map((e) => ({ exId: e.id, sets: e.sets.map((s) => (s.s ? { weight: 0, reps: null, seconds: s.s, timed: true, completed: true } : { weight: s.w, reps: s.r, completed: true })) })) }] });
+  if (!r.ok) return toast('Not saved: storage is full', { type: 'danger' });
+  window.closeSheet('shared'); cue('setDone'); window.navigate('history'); window.refreshCurrentPage?.();
+  toast(r.added ? 'In your workouts now' : 'That one was here already', r.added ? { action: { label: 'Undo', fn: () => { r.undo(); window.refreshCurrentPage?.(); } } } : {});
+};
 // Exercises the sender made come along under an id of this app's own making.
 function adopt(x) {
   const ids = {};
