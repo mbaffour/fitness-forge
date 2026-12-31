@@ -3437,3 +3437,4 @@ html.hi, html.hi[data-theme] { --text-2: color-mix(in srgb, var(--text) 90%, var
 .pl-own { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; font-size: .9375rem; color: var(--text-2); } .pl-own .input { width: 108px; min-height: 44px; text-align: center; } .pl-ex-acts { margin-top: 16px; } .pl-drop { margin-top: 20px; } button.sets-row { width: 100%; min-height: 44px; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .big-text .pl-days .ex-row-n { white-space: normal; text-align: right; } .big-text .pl-end.is-two, .big-text .pl-acts { grid-template-columns: 1fr; }
 @media (prefers-reduced-motion: reduce) { .pl-day-open .ico, .pl-exs.is-moving .pl-ex { transition: none; } }
+.big-text .pl-days .pl-ex .ex-row-sub { display: none; }
