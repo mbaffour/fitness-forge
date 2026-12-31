@@ -535,7 +535,7 @@ window.addEventListener('forge:saved', () => {
 function buildShell() {
   const { profile, program, currentPhase, currentWeek } = state;
   const displayName = profile?.name || 'Athlete';
-  const phaseName   = ['Foundation','Hypertrophy','Strength','Peak & Power'][currentPhase - 1] || '';
+  const phaseName   = ['Foundation','Muscle','Strength','Peak & Power'][currentPhase - 1] || '';
 
   document.getElementById('root').innerHTML = `
 <!-- mobile topbar -->
@@ -747,7 +747,7 @@ window.changePhase = (n) => {
   if (el) el.innerHTML = PAGES[currentPage]?.render() || '';
   const chip = document.querySelector('.user-chip .meta');
   if (chip) {
-    const phaseName = ['Foundation','Hypertrophy','Strength','Peak & Power'][n-1] || '';
+    const phaseName = ['Foundation','Muscle','Strength','Peak & Power'][n-1] || '';
     chip.textContent = `Phase ${n} · Week ${state.currentWeek} · ${phaseName}`;
   }
 };
@@ -759,7 +759,7 @@ window.changeWeek = (n) => {
   revealSelectedWeek();
   const chip = document.querySelector('.user-chip .meta');
   if (chip) {
-    const phaseName = ['Foundation','Hypertrophy','Strength','Peak & Power'][state.currentPhase-1] || '';
+    const phaseName = ['Foundation','Muscle','Strength','Peak & Power'][state.currentPhase-1] || '';
     chip.textContent = `Phase ${state.currentPhase} · Week ${n} · ${phaseName}`;
   }
 };
