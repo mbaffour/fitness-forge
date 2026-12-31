@@ -362,7 +362,7 @@ function closeTop() {
   else if (el.id === 'sidebar') closeSidebar();
   else if (el.id === 'active-session-overlay') window.leaveWorkout();      // it keeps running, a bar brings it back
   else if (el.id === 'rt-lock') return false;                 // in a pocket: only the hold opens it
-  else if (el.matches('.session-summary-toast')) el.querySelector('.sum-acts .btn-fire')?.click();
+  else if (el.matches('.session-summary-toast')) el.querySelector('.sum-done .btn')?.click();
   else (el.contains(document.activeElement) ? document.activeElement : el).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
   return !layers().includes(el);
 }

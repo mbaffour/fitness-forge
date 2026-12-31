@@ -91,6 +91,23 @@ export function recordsIn(session, sessions) {
   return [...new Set((session.exercises || []).map((e) => e.exId))].filter((id) => { const was = recordFrom(before, id), is = recordFrom([session], id); return was && is && is.e1rm > was.e1rm; });
 }
 
+/**
+ * Every lift of a session beside the time before it: [{ id, sets, was: sets|null,
+ * how: 'first'|'more'|'same'|'less' }]. Its best set is looked at first; when
+ * that is the same, everything done at it.
+ */
+export function beside(session, sessions) {
+  const t = at(session), mine = liftLog([{ ...session, game: null }]), before = liftLog((sessions || []).filter((s) => s && s !== session && s.id !== session.id && at(s) < t));
+  const work = (sets) => sets.filter((x) => !x.drop), near = (a, b) => (Math.abs(a - b) <= 0.004 * Math.max(a, b) ? 0 : Math.sign(a - b));
+  return [...mine].map(([id, [{ sets: all }]]) => {
+    const sets = work(all), prev = work(before.get(id)?.find((x) => work(x.sets).length)?.sets || []); if (!sets.length) return null; if (!prev.length) return { id, sets, was: null, how: 'first' };
+    const a = markOf(sets), b = markOf(prev), sum = (l, k) => l.reduce((n, x) => n + (Number(x[k]) || 0), 0), top = (l, m) => sum(l.filter((x) => (x.weight > 0 ? x.weight : 0) >= m.added - 0.01), 'reps');
+    const d = a.sec && b.sec ? near(a.sec, b.sec) || near(sum(sets, 'seconds'), sum(prev, 'seconds'))
+      : carriesOwnWeight(id) ? near(a.added, b.added) || near(a.reps, b.reps) || near(top(sets, a), top(prev, b)) : near(a.load, b.load) || near(a.reps, b.reps) * !(a.load && b.load) || (near(a.added, b.added) ? 0 : near(top(sets, a), top(prev, b)));
+    return { id, sets, was: prev, how: d > 0 ? 'more' : d < 0 ? 'less' : 'same' };
+  }).filter(Boolean);
+}
+
 // ── FINDING A WORKOUT ───────────────────────────────────────────────────────
 const plain = (t) => String(t || '').toLowerCase().replace(/[’']/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 /**
