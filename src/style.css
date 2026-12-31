@@ -2964,6 +2964,7 @@ body:has(#rt-lock) .forge-toast { z-index: 10060; }
 .gc-more { padding-block: 4px; } .gc-more details + details { border-top: 1px solid var(--border); } .gc-more details > :last-child { margin-bottom: 14px; } .gc-more details p { margin: 0 0 10px; font-size: .9375rem; line-height: 1.5; color: var(--text-2); }
 .gc-why { color: var(--text-2); } .gc-safe { padding: 0 2px; }
 .gc-bars { margin-bottom: 10px; } .gc-bars .sets-row { grid-template-columns: 92px 1fr 104px; }
+.gc-last { margin-bottom: 12px; font-size: .9375rem; line-height: 1.5; color: var(--text-2); } .gc-last b { color: var(--text); font-weight: 600; } .gc-past .sec-head { margin-top: 8px; }
 .gc-do { display: flex; align-items: center; gap: 12px; min-height: 64px; border-top: 1px solid var(--border); } .gc-do.is-done .ex-row-name { color: var(--text-2); } .gc-days + p { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border); }
 .gc-step { display: flex; flex-direction: column; gap: 4px; margin-bottom: 14px; } .gc-step b { font-size: 1.1rem; font-weight: 650; } .gc-step .dim { font-size: .875rem; }
 .gc-mark { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 56px; } .gc-mark + .gc-mark { border-top: 1px solid var(--border); } .gc-mark b { font-weight: 650; text-align: right; font-variant-numeric: tabular-nums; } .gc-mark small { font-size: .875rem; font-weight: 400; color: var(--text-2); } .gc-marks + p { margin-top: 12px; }

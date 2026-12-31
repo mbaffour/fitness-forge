@@ -109,7 +109,32 @@ const R = (min, kind = 'open') => ({ timeSec: min * 60, goal: { kind } }), tick 
 ok(tick() === '' && tick(R(36)) === 'long' && tick(R(22)) === 'easy' && tick(R(26, 'intervals')) === 'fast' && tick(R(22), R(25)) === 'easy,fast' && tick(R(22), R(25), R(20)) === 'easy,fast' && tick(R(40), R(25), R(20)) === 'easy,fast,long' && tick(R(36), R(26, 'intervals')) === 'fast,long', 'which runs are done');
 ok(C.farthest([]) === null && C.metresOf(C.farthest([{ distM: 3000 }, { distanceMiles: 3 }, {}])) > 4800, 'the farthest'); ok(C.secsOf({ durationMinutes: 30 }) === 1800 && C.secsOf({}) === 0, 'time of a run typed in');
 
+// ── which weeks, eight weeks in ──
+{ const N = new Date(2026, 11, 24, 10).getTime(), mon = new Date(2026, 10, 2, 9).getTime(), on = (w, d) => ({ date: new Date(2026, 10, 2 + w * 7 + d, 18).toISOString(), exercises: [] }), base = { startedAt: mon, log: [] };
+  const due = (c, l, o = {}) => C.weeksDue({ ...base, ...c }, l, { now: N, planned: 3, ...o }), brief = (l) => l.map((w) => `${w.monday.slice(5)}:${w.done.length}${w.over ? '' : '*'}${w.soft ? 's' : ''}`).join(' ');
+  ok(brief(due({ judged: '2026-12-07' }, [on(6, 0), on(6, 2)])) === '12-14:2', 'a week over is looked at, the running one is not');
+  ok(brief(due({ judged: '2026-12-14' }, [on(7, 0), on(7, 1), on(7, 2)])) === '12-21:3*', 'all done: at once'); ok(!due({ judged: '2026-12-21' }, [on(7, 0), on(7, 1), on(7, 2)]).length, 'only once');
+  ok(due({}, []).length === 4, 'four weeks back at the most'); ok(brief(due({ startedAt: new Date(2026, 11, 17, 9).getTime() }, [on(6, 3)])) === '12-14:1s', 'a week begun on a Thursday is not short');
+  ok(due({ judged: '2026-12-07' }, [on(6, 0)], { when: { off: [{ from: '2026-12-16', to: '2026-12-18', items: null }] } })[0].soft, 'days away'); ok(due({ judged: '2026-12-07', log: [{ text: 'Changed to 2 days of about 45 minutes.', at: new Date(2026, 11, 16).getTime() }] }, [on(6, 0)])[0].soft, 'a change halfway');
+  ok(due({ log: [{ week: 3, by: 0, text: 'x', at: new Date(2026, 11, 11).getTime() }] }, [])[0].monday === '2026-12-14', 'a save from before'); }
+const wk = (by, more = {}) => ({ by, text: 'x', of: '2026-12-07', ...more }), all = [S(1), S(2), S(3)];
+ok(rev(all, { log: [wk(0, { missed: true })] }).by === 0, 'one whole week after a short one is not two in a row'); ok(rev(all, { log: [wk(0), { by: 0, text: 'Back after 12 days.' }] }).by === 2 && rev(all, { log: [{ by: 0, text: 'Changed to 3 days of about 45 minutes.' }] }).by === 0, 'a note is not a week');
+ok(rev([S(1, dn)], { log: [wk(0)] }).by === -2, 'too much is heard after a short week too'); ok(!rev([S(1, up)], { log: [wk(0, { missed: true, kept: true })] }).fewer && rev([S(1, up), S(2, up), S(3, up)], { log: [wk(0, { kept: true })] }).by === 0, 'no means no for a while'); ok(!rev([], { log: [wk(0, { missed: true })] }).fewer && rev([]).missed, 'nothing done: the plan waits');
+ok(C.weekReview(glutes, p.days, { monday: '2026-12-21', planned: 3, done: all }, { want: p.want, log: [wk(0)] }).by === 0 && C.weekReview(glutes, p.days, { monday: '2026-12-14', planned: 3, done: all }, { want: p.want, log: [wk(0)] }).by === 2, 'only weeks beside each other are in a row');
+
+// ── one that has stopped ──
+const flat = (id, n, w = 100, step = 0) => Array.from({ length: n }, (_, i) => S(i * 5 + 1, null, [[id, 3, w + (n - i) * step, 8]]));
+ok(C.stalled(glutes, p.days, flat('hipthrust_bb', 9), { now: NOW })?.id === 'hipthrust_bb' && !C.stalled(glutes, p.days, flat('hipthrust_bb', 9, 100, 5), { now: NOW }), 'stopped, or still going up'); ok(!C.stalled(glutes, p.days, flat('bench_bb', 9), { now: NOW }) && !C.stalled(glutes, p.days, flat('hipthrust_bb', 9), { now: NOW, skip: () => true }) && !C.stalled(coachGoal('run5k'), p.days, flat('hipthrust_bb', 9), { now: NOW }), 'only what matters here');
+for (const g of COACH_GOALS.filter((x) => !x.stretch)) for (const kit of [gym, new Set(['dumbbells', 'bench'])]) { const q = C.buildPlan(g, { days: 3, minutes: 60, owned: kit, test: g.test ? 8 : null }).days, ids = new Set(q.flatMap((d) => d.exercises.map((e) => e.id))); for (const id of ids) { const to = C.swapFor(g, id, q, kit, g.test ? 8 : null); ok(!to || (to !== id && !ids.has(to) && EXERCISES[to] && id !== g.ex), `${g.id}: ${id} → ${to}`); } }
+
+// ── after weeks without running ──
+const run = (d) => ({ date: new Date(NOW - d * DAY).toISOString() });
+ok(C.runsInARow([run(1), run(4), run(20), run(22)]).length === 2 && C.runsInARow([run(1), run(8), run(15)]).length === 3 && !C.runsInARow([]).length, 'runs before a break do not count');
+ok(C.stepBack('run5k', 6, 14) === 5 && C.stepBack('run5k', 6, 22) === 4 && C.stepBack('run5k', 6, 200) === 3 && C.stepBack('run5k', 0, 200) === 0 && C.stepBack('run10k', 8, 15, 30) === 1 && C.stepBack('run10k', 8, 15, 60) === 7, 'where to start again');
+
 // ── storage ──
+{ const pl = (x) => (x?.days ? { days: x.days, weeks: 8 } : null), one = { coach: { goal: 'glutes', planId: 'my_1', startedAt: NOW - 9, done: ['w1d0', 'x'] }, plan: { days: [] }, endedAt: NOW }, l = C.cleanPast([null, 3, one, { ...one, plan: 0 }, { ...one, endedAt: 'x' }, { ...one, coach: { goal: '__proto__' } }], pl); ok(l.length === 1 && l[0].plan.id === 'my_1' && l[0].done.join() === 'w1d0' && !C.cleanPast('x', pl).length && C.cleanPast(Array(40).fill(one), pl).length === 12, 'goals put aside');
+  const h = C.cleanCoach({ goal: 'glutes', planId: 'my_1', startedAt: NOW, judged: '"><b>', stuck: { '"><img>': 1, hipthrust_bb: NOW, plank: 'x' }, log: [{ week: 1, of: '<b>', kept: 1 }] }); ok(!h.judged && Object.keys(h.stuck).join() === 'hipthrust_bb' && !h.log[0].of && h.log[0].kept === true, 'hostile weeks'); }
 const good = { goal: 'glutes', planId: 'my_123', startedAt: NOW, days: 3, minutes: 45, kit: 'full_gym', test: null, tests: [{ v: 3, at: NOW }], log: [{ week: 1, by: 2, text: 'ok', at: NOW }], want: { glutes: { lo: 12, hi: 16 } }, step: 3 };
 const c = C.cleanCoach(good); ok(c.goal === 'glutes' && c.log.length === 1 && c.step === 3 && c.want.glutes.hi === 16, 'kept');
 ok(JSON.stringify(C.cleanCoach(c)) === JSON.stringify(c), 'cleaning twice is the same');

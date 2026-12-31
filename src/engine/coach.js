@@ -7,7 +7,11 @@
 //
 //   state.coach = { goal, planId, startedAt, weeks, days, minutes, kit, test,
 //                   tests: [{ v, at }], log: [{ week, by, text, at }],
-//                   step, stepAt (5K runs), paused: ms of the last "welcome back" }
+//                   step, stepAt (5K runs), back: ms of the last "welcome back",
+//                   judged: the Monday of the last week looked at,
+//                   stuck: { exId: ms it was last asked about } }
+//   In the log, a week looked at has `of`, its Monday; anything else is a note.
+//   state.coachPast = [{ coach, plan, done, endedAt }], goals put aside, newest first.
 // ═══════════════════════════════════════════
 
 import { EXERCISES, exerciseAvailable, prefOf, calmly, isTimedMove } from '../data/exercises.js';
@@ -16,6 +20,8 @@ import { estMinutes } from './session-fit.js';
 import { estimateOneRepMax } from './overload.js';
 import { weekSets, TRACKED } from './muscle-progress.js';
 import { isEasy, cleanFeel } from './checkin.js';
+import { mondayOf, keyOf, dayIndex, restDays } from './week-plan.js';
+import { liftTrends } from './lifts.js';
 
 const DAY = 864e5;
 const mainOf = (id) => EXERCISES[id]?.groups?.[0] || null;
@@ -240,29 +246,51 @@ export function loggedTest(goal, sessions, since = 0) {
   return n || null;
 }
 
+// ── WHICH WEEKS TO LOOK AT ──────────────────────────────────────────────────
+// A week is Monday to Sunday, as everywhere else, and is looked at once it is
+// over, or as soon as all of it is done. A week that began, changed or stood
+// still halfway is `soft`: whatever was done in it is fine.
+const NOTE = /^(Changed to|Back after|Picked up|New stage|Runs:|You did not|The strength part|An easier week, then|.{1,80} (starts lighter|instead of))/;
+export const isReview = (x) => !!x && (!!x.of || !NOTE.test(x.text || ''));
+const shift = (key, n) => { const [y, m, d] = key.split('-').map(Number); return keyOf(new Date(y, m - 1, d + n, 12)); };
+export function weeksDue(c, sessions, { now = Date.now(), planned = 3, when = null } = {}) {
+  const this_ = mondayOf(now), last = (c.log || []).at(-1);
+  let m = c.judged ? shift(c.judged, 7) : last ? shift(mondayOf(last.at), 7) : mondayOf(c.startedAt);
+  if (m < shift(this_, -28)) m = shift(this_, -28);
+  const out = [];
+  for (; m <= this_; m = shift(m, 7)) {
+    const end = shift(m, 7), inIt = (t) => { const k = keyOf(t); return k >= m && k < end; }, done = (sessions || []).filter((s) => inIt(s.date));
+    if (m === this_ && done.length < planned) break;
+    const soft = (inIt(c.startedAt) && dayIndex(c.startedAt) > 0) || (Number.isFinite(c.back) && inIt(c.back)) || (c.log || []).some((x) => !isReview(x) && /^(Changed|Back|Picked)/.test(x.text) && inIt(x.at)) || restDays(when, m, 7) > 0;
+    out.push({ monday: m, done, over: m < this_, soft: soft && done.length < planned });
+  }
+  return out;
+}
+
 // ── AFTER A WEEK ────────────────────────────────────────────────────────────
 // One decision with its reason: two sets more for the focus, two fewer, or
 // leave it. Early on it listens to the person; it never adds after a week that
 // was not finished.
-//   week: { n, planned, done: [sessions], from, to }, before: the log so far
+//   week: { monday, planned, done: [sessions] }, log: what came before
 export function weekReview(goal, days, week, { want = {}, log = [] } = {}) {
   const ss = week.done, n = ss.length, feel = ss.map((s) => cleanFeel(s.feel)).filter(Boolean), focus = goal.focus;
   const too = feel.filter((f) => f.load === -1 || f.sore.some((g) => focus.includes(g))).length, more = feel.filter((f) => f.load === 1).length;
   const now = planSets(days), top = focus.length > 0 && focus.every((g) => (now[g] || 0) >= (want[g]?.hi ?? 16)), low = focus.length > 0 && focus.every((g) => (now[g] || 0) <= Math.max(4, (want[g]?.lo ?? 8) - 3));
+  // Only weeks looked at count as weeks, and a "no" is heard for three of them.
+  const looked = log.filter(isReview), last = looked.at(-1), before = last?.of && week.monday && shift(last.of, 7) !== week.monday ? null : last, refused = looked.slice(-3).some((x) => x.kept);
   const what = focus.length ? 'for what you picked' : 'a week', r = (by, text, more = {}) => ({ by, text, ...more });
   if (goal.stretch) return r(0, n >= 3 ? 'Enough to keep loosening. Carry on.' : 'A few minutes on more days beats one long session.');
   if (ss.some(isEasy)) return r(0, 'That was an easier week, so nothing changes. Next week picks up where you were.');
-  if (n < week.planned) {
-    const missedBefore = log.at(-1)?.missed;
-    return r(0, `${n} of ${week.planned} sessions. The plan stays as it is until a whole week fits.`, { missed: true, ...(missedBefore && week.planned > 2 ? { fewer: Math.max(2, Math.min(week.planned - 1, n || 2)) } : {}) });
-  }
+  if (!n) return r(0, 'No sessions that week. The plan waited where you left it.', { missed: true });
+  // Too much is heard first: it is a likely reason for a day that was missed.
   if (too && too * 2 >= feel.length) return low ? r(0, 'It was a lot, but this is already a small amount. Sleep and food are the things to look at.') : r(-2, `You said it was too much, or you were still sore. Two sets fewer ${what}.`);
+  if (n < week.planned) return r(0, `${n} of ${week.planned} sessions. The plan stays as it is until a whole week fits.`, { missed: true, ...(before?.missed && !refused && week.planned > 2 ? { fewer: Math.max(2, Math.min(week.planned - 1, n)) } : {}) });
   if (goal.gentle) return days.some((d) => d.exercises.some((e) => e.sets < 3)) ? r('all', 'That went fine, so the main exercises go up to three sets.') : r(0, 'Three sets of each is where this stays. The weights go up from here.');
   if (goal.kind === 'ability') return r(0, 'All sessions done. The weights and reps move on their own; the plan stays.');
   if (top) return r(0, 'You are at the most sets that are likely to help. From here it is about the weights.');
+  if (refused) return r(0, 'Every session done. The plan stays as you wanted it.');
   if (more && more * 2 >= feel.length) return r(2, `You could have done more, so two sets are added ${what}.`);
-  const quiet = log.slice(-1).every((x) => !x.by);
-  if (week.n >= 2 && quiet && !too) return r(2, `Two whole weeks in a row. Two more sets ${what}.`);
+  if (before && !before.by && !before.missed && !too) return r(2, `Two whole weeks in a row. Two more sets ${what}.`);
   return r(0, 'Every session done and it felt about right. Nothing to change yet.');
 }
 export function applyReview(goal, days, by, minutes = 60) {
@@ -283,11 +311,42 @@ export function applyReview(goal, days, by, minutes = 60) {
   return { days: out, did };
 }
 
+// ── WHEN ONE STOPS ──────────────────────────────────────────────────────────
+// The first exercise that matters here with no better result for five weeks and
+// six times (engine/lifts.js). `skip(id)` for one already dealt with.
+export function stalled(goal, days, sessions, { now = Date.now(), skip = () => false } = {}) {
+  if (goal.stretch || goal.run) return null;
+  const mine = new Set(days.flatMap((d) => d.exercises.map((e) => e.id)).filter((id) => id === goal.ex || !goal.focus.length || goal.focus.includes(mainOf(id))));
+  const all = liftTrends(sessions, { now }).filter((t) => t.stuck && mine.has(t.id) && !skip(t.id));
+  const main = (t) => (t.id === goal.ex ? 0 : EXERCISES[t.id].type === 'compound' ? 1 : 2);
+  return all.sort((a, b) => main(a) - main(b) || b.times - a.times)[0] || null;
+}
+// Another exercise for the same job: next in its row, counted the same way.
+export function swapFor(goal, id, days, owned, test = null) {
+  if (id === goal.ex) return null;
+  const key = whyOf(goal, id, test)?.slot, has = new Set(days.flatMap((d) => d.exercises.map((e) => e.id))), own = owned instanceof Set ? owned : new Set(owned), bare = (x) => !(EXERCISES[x].requires || []).length;
+  return (SLOTS[key]?.ids || []).find((x) => EXERCISES[x] && !has.has(x) && prefOf(x) !== 'never' && exerciseAvailable(EXERCISES[x], own, x) && isTimedMove(x) === isTimedMove(id) && bare(x) === bare(id)) || null;
+}
+
 // ── 5K ──────────────────────────────────────────────────────────────────────
 export function runStart(min) { const n = Number(min) || 0; let i = 0; RUN_STEPS.forEach(([r], k) => { if (r <= Math.max(1, n * 0.6)) i = k; }); return i; }
 export const runText = ([run, walk, n]) => (n === 1 ? `Jog ${run} min` : `${n} × ${run} min jog, ${walk} min walk`);
 export const runGoal = ([run, walk, n]) => ({ kind: 'intervals', warm: 300, cool: 300, reps: n, work: { sec: run * 60 }, rest: { sec: Math.max(30, walk * 60) } });
 export const runsSince = (cardio, t) => (cardio || []).filter((e) => (e?.activity === 'run' || (!e?.activity && e?.type === 'run')) && new Date(e.date).getTime() >= t);
+
+// Runs since a break of two weeks or more; what was before it is not counted
+// towards the next step.
+export const RUN_BREAK = 14;
+export function runsInARow(runs) {
+  const l = (runs || []).slice().sort((a, b) => new Date(b.date) - new Date(a.date)), i = l.findIndex((e, k) => k && new Date(l[k - 1].date) - new Date(e.date) >= RUN_BREAK * DAY);
+  return i < 0 ? l : l.slice(0, i);
+}
+// Where to start again after `gap` days: a step back for each week past the
+// first, three at most. For 10K the long run must also fit what was run lately.
+export function stepBack(id, step, gap, longest = 0) {
+  const by = clamp(Math.floor(gap / 7) - 1, 1, 3), to = Math.max(0, (step || 0) - by);
+  return id === 'run10k' ? Math.min(to, weekStart(longest)) : to;
+}
 
 // ── 10K ─────────────────────────────────────────────────────────────────────
 export const stepsOf = (id) => (id === 'run10k' ? RUN_WEEKS : RUN_STEPS);
@@ -308,13 +367,19 @@ export function weekTicks(week, runs) {
   return out;
 }
 
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
 // ── WHAT IS STORED ──────────────────────────────────────────────────────────
 export function cleanCoach(c) {
   if (!c || typeof c !== 'object' || !coachGoal(c.goal) || !/^my_\d{1,20}$/.test(c.planId) || !Number.isFinite(c.startedAt)) return null;
   const num = (v, lo, hi, d) => (Number.isFinite(v) ? clamp(v, lo, hi) : d), text = (v) => String(v ?? '').replace(/[<>"`]/g, '').slice(0, 200);
   return { goal: c.goal, planId: c.planId, startedAt: c.startedAt, days: num(c.days, 2, 6, 3), minutes: num(c.minutes, 15, 120, 45), kit: text(c.kit).slice(0, 40), test: num(c.test, 0, 1000, null),
     tests: (Array.isArray(c.tests) ? c.tests : []).filter((x) => Number.isFinite(x?.v) && Number.isFinite(x?.at)).slice(-60).map((x) => ({ v: clamp(x.v, 0, 1000), at: x.at })),
-    log: (Array.isArray(c.log) ? c.log : []).filter((x) => x && Number.isFinite(x.week)).slice(-60).map((x) => ({ week: num(x.week, 1, 60, 1), by: x.by === 'all' ? 'all' : num(x.by, -4, 4, 0), text: text(x.text), at: num(x.at, 0, 1e14, 0), ...(x.missed ? { missed: true } : {}) })),
+    log: (Array.isArray(c.log) ? c.log : []).filter((x) => x && Number.isFinite(x.week)).slice(-60).map((x) => ({ week: num(x.week, 1, 60, 1), by: x.by === 'all' ? 'all' : num(x.by, -4, 4, 0), text: text(x.text), at: num(x.at, 0, 1e14, 0), ...(x.missed ? { missed: true } : {}), ...(x.kept ? { kept: true } : {}), ...(DATE.test(x.of) ? { of: x.of } : {}) })),
     want: Object.fromEntries(Object.entries(c.want && typeof c.want === 'object' ? c.want : {}).filter(([g, w]) => /^[a-z_]{1,24}$/.test(g) && Number.isFinite(w?.lo) && Number.isFinite(w?.hi)).slice(0, 12).map(([g, w]) => [g, { lo: clamp(w.lo, 0, 40), hi: clamp(w.hi, 0, 40) }])),
-    ...(Number.isFinite(c.step) ? { step: clamp(Math.round(c.step), 0, stepsOf(c.goal).length - 1), stepAt: num(c.stepAt, 0, 1e14, c.startedAt) } : {}), done: (Array.isArray(c.done) ? c.done : []).filter((x) => /^w\d{1,2}d\d$/.test(x)).slice(0, 400), ...(Number.isFinite(c.back) ? { back: c.back } : {}) };
+    ...(Number.isFinite(c.step) ? { step: clamp(Math.round(c.step), 0, stepsOf(c.goal).length - 1), stepAt: num(c.stepAt, 0, 1e14, c.startedAt) } : {}), done: (Array.isArray(c.done) ? c.done : []).filter((x) => /^w\d{1,2}d\d$/.test(x)).slice(0, 400), ...(Number.isFinite(c.back) ? { back: c.back } : {}), ...(DATE.test(c.judged) ? { judged: c.judged } : {}), ...(Number.isInteger(c.at) ? { at: clamp(c.at, 1, 52) } : {}),
+    ...(c.stuck && typeof c.stuck === 'object' ? { stuck: Object.fromEntries(Object.entries(c.stuck).filter(([id, t]) => Object.hasOwn(EXERCISES, id) && Number.isFinite(t)).slice(-40)) } : {}) };
+}
+// Goals put aside. `plan` is cleaned by the store, which knows what a plan is.
+export function cleanPast(list, plan) {
+  return (Array.isArray(list) ? list : []).map((x) => { const c = cleanCoach(x?.coach), p = c && plan(x.plan); return p && Number.isFinite(x.endedAt) ? { coach: c, plan: { ...p, id: c.planId }, done: c.done, at: Number.isInteger(x.at) ? clamp(x.at, 1, 52) : null, endedAt: x.endedAt } : null; }).filter(Boolean).sort((a, b) => b.endedAt - a.endedAt).slice(0, 12);
 }

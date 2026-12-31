@@ -20,7 +20,7 @@ const SAME = {
   bodyLog: (x) => day(x.date), sleepLog: (x) => `${day(x.date)}|${x.nap ? `nap ${str(x.bedtime)}` : ''}`,
   fastingLog: (x) => str(x.startTime || x.date), metricLog: (x) => `${str(x.metric)}|${str(x.date)}|${str(x.value)}`,
   savedWorkouts: (x) => str(x.name).toLowerCase(), meals: (x) => str(x.name).toLowerCase(), myPlans: (x) => str(x.id),
-  gymProfiles: (x) => str(x.name).toLowerCase(), gear: (x) => str(x.name).toLowerCase(), achievements: (x) => str(x.id), challengesPast: (x) => `${str(x.id)}|${str(x.at)}`,
+  gymProfiles: (x) => str(x.name).toLowerCase(), gear: (x) => str(x.name).toLowerCase(), achievements: (x) => str(x.id), challengesPast: (x) => `${str(x.id)}|${str(x.at)}`, coachPast: (x) => `${str(x.coach?.goal)}|${str(x.coach?.startedAt)}`,
 };
 // What someone would miss, in their words, and in the order it is told.
 const TOLD = [['workoutLog', 'workout'], ['cardioLog', 'run or ride', 'runs and rides'], ['activityLog', 'other activity', 'other activities'], ['nutritionLog', 'day of food', 'days of food'], ['sleepLog', 'night of sleep', 'nights of sleep'], ['bodyLog', 'check-in'], ['fastingLog', 'fast'], ['metricLog', 'measurement']];
