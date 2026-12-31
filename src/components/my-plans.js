@@ -10,7 +10,7 @@ import { state, save, savePlan, deletePlan, clearMoves, addCustomExercise, clean
 import { saySets } from './mate.js';
 import { EXERCISES, isTimedMove, cardioOf, secsOf, isStretch, MUSCLE_GROUPS, PHASE_NAMES, goalsOf } from '../data/exercises.js';
 import { getProgram } from '../data/programs.js';
-import { estMinutes, swapReps, asCardio } from '../engine/session-fit.js';
+import { estMinutes, swapReps, asCardio, settlePairs, pairsIn, blocksOf, turnWord } from '../engine/session-fit.js';
 import { setTargets, TRACKED, weekSets } from '../engine/muscle-progress.js';
 import { encodeShare, decodeShare, codeIn } from '../engine/share-link.js';
 import { exFacts, askText, exRowsHTML, fitToday, forLogger, sessionFactsHTML, saveSession } from './session-view.js';
@@ -229,7 +229,8 @@ function readReps(v, timed) {
   return [...new Set(l)].join('–') + (timed ? 's' : '');
 }
 const exName = (e) => EXERCISES[e.id]?.name || 'An exercise';
-const pairNote = (l, k) => { const e = l[k]; return !e.pair ? '' : l[k + 1]?.pair === e.pair ? 'first' : l[k - 1]?.pair === e.pair ? 'second' : ''; };
+const inTurn = (l, k) => blocksOf(l).find((g) => g.includes(l[k]));
+const pairNote = (l, k) => { const g = inTurn(l, k); return g.length < 2 ? '' : g[0] === l[k] ? 'first' : 'second'; };
 function dayHTML(p, d, i, wd) {
   const open = _open === i, n = d.exercises.length, when = d.key ? d.key.slice(0, 3) : WEEKDAYS[wd].slice(0, 3), l = d.exercises;
   const head = `<button class="log-row pl-day-open" aria-expanded="${open}" onclick="planOpen(${i})"><span class="pl-wd">${when}</span><span class="ex-row-main"><span class="ex-row-name">${attr(d.label)}</span><span class="ex-row-sub">${n ? `${plural(n, 'exercise')}, ${l.reduce((a, e) => a + e.sets, 0)} sets, about ${estMinutes(l)} min` : 'Nothing yet'}</span></span>${icon('chevron-right')}</button>`;
@@ -237,7 +238,7 @@ function dayHTML(p, d, i, wd) {
   return `<div class="pl-day is-open" id="pl-day-${i}">${head}
     ${d.key ? '' : `<div class="pl-day-head"><input class="input" value="${attr(d.label)}" maxlength="40" aria-label="Name of ${WEEKDAYS[wd]}" oninput="planDay('name', ${i}, this.value)"><button class="sx-more" aria-label="More for ${attr(d.label)}" aria-expanded="${_more}" onclick="planMore()">${icon('ellipsis')}</button></div>
     ${_more ? `<div class="sx-menu">${i ? `<button onclick="planDay('up', ${i})">Do it earlier in the week</button>` : ''}${i < p.days.length - 1 ? `<button onclick="planDay('down', ${i})">Do it later in the week</button>` : ''}${p.days.length < 7 ? `<button onclick="planDay('copy', ${i})">Copy this day</button>` : ''}${p.days.length > 1 ? `<button class="is-danger" onclick="planDay('drop', ${i})">${icon('trash-2')} Remove this day</button>` : ''}</div>` : ''}`}
-    <div class="pl-exs">${l.map((e, k) => { const pn = pairNote(l, k); return `${pn === 'first' ? '<p class="pl-pair-say">Superset: one set of each, then rest</p>' : ''}<div class="pl-ex${pn ? ` is-pair is-${pn}` : ''}" data-k="${k}"><button class="pl-ex-open" onclick="planExOpen(${i},${k})" aria-haspopup="dialog">${exThumbHTML({ ...(EXERCISES[e.id] || {}), id: e.id })}<span class="ex-row-main"><span class="ex-row-name">${exName(e)}</span><span class="ex-row-sub">${exFacts(e.id)}</span>${howOf(e.id, e.how) ? `<span class="ex-row-sub pl-how">${SET_HOW[e.how]}</span>` : ''}</span><span class="ex-row-n">${attr(askText(e))}</span></button>${n > 1 ? `<span class="pl-grab" data-day="${i}" aria-hidden="true"><i></i></span>` : ''}</div>`; }).join('')}</div>
+    <div class="pl-exs">${l.map((e, k) => { const pn = pairNote(l, k); return `${pn === 'first' ? `<p class="pl-pair-say">${turnWord(inTurn(l, k).length)}: one set of each, then rest</p>` : ''}<div class="pl-ex${pn ? ` is-pair is-${pn}` : ''}" data-k="${k}"><button class="pl-ex-open" onclick="planExOpen(${i},${k})" aria-haspopup="dialog">${exThumbHTML({ ...(EXERCISES[e.id] || {}), id: e.id })}<span class="ex-row-main"><span class="ex-row-name">${exName(e)}</span><span class="ex-row-sub">${exFacts(e.id)}</span>${howOf(e.id, e.how) ? `<span class="ex-row-sub pl-how">${SET_HOW[e.how]}</span>` : ''}</span><span class="ex-row-n">${attr(askText(e))}</span></button>${n > 1 ? `<span class="pl-grab" data-day="${i}" aria-hidden="true"><i></i></span>` : ''}</div>`; }).join('')}</div>
     <div class="pl-acts"><button class="btn btn-secondary pl-add" onclick="planPick(${i})">${icon('plus')} Add exercises</button><button class="btn btn-secondary" onclick="planFill(${i})">Copy in</button></div></div>`;
 }
 window.planOpen = (i) => { _open = _open === i ? null : i; _more = false; const el = () => document.querySelector(`#pl-day-${i} .pl-day-open`), y = el().getBoundingClientRect().top; rerender(); window.scrollBy(0, el().getBoundingClientRect().top - y); el().focus({ preventScroll: true }); };
@@ -253,7 +254,7 @@ function exBody() {
   <label class="pl-own"><span>${cardio ? 'Other, in minutes' : timed ? 'Other, in seconds' : 'Other, like 4 or 12–20'}</span><input class="input" maxlength="9" value="${own ? attr(e.reps.replace(/s$| min$/, '')) : ''}" aria-label="${cardio ? 'Minutes of your own' : timed ? 'Seconds of your own' : 'Reps of your own'}" onchange="planOwn(this)"></label>
   ${howHTML(e, i, k)}
   <div class="sx-menu pl-ex-acts">${b('How to do it', `openExDetail('${e.id}')`, 'circle-play')}${b('Swap it', `planPick(${i},${k})`, 'repeat-2')}
-  ${e.pair ? b('Undo the superset', `planPair(${i},${k})`, 'link-2') : next && !next.pair ? b(`Superset with ${exName(next)}`, `planPair(${i},${k})`, 'link-2') : ''}
+  ${turnBtns(l, i, k, b)}
   ${k ? b('Move up', `planMove(${i},${k},-1)`) : ''}${next ? b('Move down', `planMove(${i},${k},1)`) : ''}</div>
   ${p.days.length > 1 ? `<h3 class="brief-h">Move to another day</h3><div class="snd-chips">${p.days.map((d, j) => (j === i ? '' : `<button class="seg-btn" ${d.exercises.some((x) => x.id === e.id) || d.exercises.length >= 20 ? 'disabled' : ''} onclick="planTo(${j})">${(d.key || WEEKDAYS[on[j]]).slice(0, 3)}, ${attr(d.label)}</button>`)).join('')}</div>` : ''}
   <button class="btn btn-danger btn-lg w100 pl-drop" onclick="planDrop(${i},${k})">Remove</button>`;
@@ -318,9 +319,22 @@ window.planDay = (what, i, v) => {
 window.planEx = (i, k, what, v) => change((p) => { const e = p.days[i]?.exercises[k]; if (!e) return false; e[what] = v; });
 window.planDrop = (i, k) => change((p) => { if (!p.days[i]?.exercises[k]) return false; window.closeSheet('plan-ex'); p.days[i].exercises.splice(k, 1); settle(p.days[i].exercises); }, { undo: 'Exercise removed' });
 // Pairs only make sense side by side; one moved apart is a pair no more.
-const settle = (l) => { l.forEach((e, k) => { if (e.pair && l[k - 1]?.pair !== e.pair && l[k + 1]?.pair !== e.pair) delete e.pair; }); };
+const settle = settlePairs;
 window.planMove = (i, k, by) => change((p) => { const l = p.days[i]?.exercises; if (!l?.[k] || !l[k + by]) return false; [l[k], l[k + by]] = [l[k + by], l[k]]; settle(l); if (_ex) _ex = [i, k + by]; });
-window.planPair = (i, k) => change((p) => { const l = p.days[i]?.exercises, e = l?.[k]; if (!e) return false; if (e.pair) { const n = e.pair; l.forEach((x) => { if (x.pair === n) delete x.pair; }); } else if (l[k + 1] && !l[k + 1].pair) e.pair = l[k + 1].pair = Math.max(0, ...l.map((x) => x.pair || 0)) + 1; else return false; });
+// 'add': the one after its group joins it, with whatever that is in turn with;
+// 'out': this one stands on its own, after the others; 'end': all of them do.
+window.planPair = (i, k, how = 'add') => change((p) => {
+  const l = p.days[i]?.exercises, g = l?.[k] && inTurn(l, k); if (!g) return false;
+  if (how === 'end') g.forEach((e) => delete e.pair);
+  else if (how === 'out') { const [e] = l.splice(k, 1); delete e.pair; const at = l.indexOf(g.at(-1) === e ? g.at(-2) : g.at(-1)) + 1; l.splice(at, 0, e); if (_ex) _ex = [i, at]; }
+  else { const at = l.indexOf(g.at(-1)) + 1; if (!l[at]) return false; const n = Math.max(0, ...l.map((x) => x.pair || 0)) + 1; for (const e of [...g, ...inTurn(l, at)]) e.pair = n; }
+  settle(l);
+});
+function turnBtns(l, i, k, b) {
+  const g = inTurn(l, k), next = l[l.indexOf(g.at(-1)) + 1], more = next && !cardioOf(next.id) && !cardioOf(l[k].id), what = turnWord(g.length).toLowerCase();
+  if (g.length < 2) return more ? b(`Superset with ${exName(next)}`, `planPair(${i},${k})`, 'link-2') : '';
+  return `${more ? b(`Add ${exName(next)} to the ${what}`, `planPair(${i},${k})`, 'link-2') : ''}${g.length > 2 ? b('Take this one out of the circuit', `planPair(${i},${k},'out')`) : ''}${b(`Undo the ${what}`, `planPair(${i},${k},'end')`)}`;
+}
 
 // ── PICKING EXERCISES ───────────────────────────────────────────────────────
 window.planPick = (i, k = null, kind = 'all') => {
@@ -364,7 +378,7 @@ window.planFill = (i) => {
   const seen = new Set(), past = [];
   for (const s of state.sessions || []) {
     const l = (s?.exercises || []).filter((e) => has(e?.exId) && e.sets?.some((x) => x.completed && !x.warmup)), key = l.map((e) => e.exId).sort().join(); if (!l.length || s.game || seen.has(key)) continue; seen.add(key);
-    past.push({ name: s.workoutLabel || 'Workout', sub: new Date(s.date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }), list: l.map((e) => ({ id: e.exId, sets: Math.min(10, e.sets.filter((x) => x.completed && !x.warmup && !x.drop).length) || 3, reps: cleanText(e.targetReps, 20) || (isTimedMove(e.exId) ? '30s' : '8–12'), ...(howOf(e.exId, e.how) ? { how: e.how } : {}) })) }); if (past.length === 6) break;
+    past.push({ name: s.workoutLabel || 'Workout', sub: new Date(s.date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }), list: l.map((e, j) => ({ id: e.exId, ...pairsIn(l)[j], sets: Math.min(10, e.sets.filter((x) => x.completed && !x.warmup && !x.drop).length) || 3, reps: cleanText(e.targetReps, 20) || (isTimedMove(e.exId) ? '30s' : '8–12'), ...(howOf(e.exId, e.how) ? { how: e.how } : {}) })) }); if (past.length === 6) break;
   }
   const other = p.days.filter((x, j) => j !== i && x.exercises.length).map((x) => ({ name: attr(x.label), sub: 'In this plan', list: x.exercises })), saved = (state.savedWorkouts || []).slice(0, 10).map((w) => ({ name: attr(w.name), sub: 'Saved', list: w.exercises }));
   _from = [...other, ...saved, ...past];

@@ -28,5 +28,5 @@ const prog = (l, m) => programSuggestion('bench_bb', '5', l, P, { programProgres
 is(prog([near(3, 'up', [[160, 3], [180, 5], [200, 5]])], 'linear'), 205); is(prog([near(3, 'top', [[200, 5], [180, 4], [180, 4]])], 'linear'), 205); is(prog([near(1, 'up', [[160, 5]], 3), near(4, 'up', [[160, 5], [180, 5], [200, 5]])], 'linear'), 205);
 // Sent as a link: with it, without it, and something that is not one.
 const back = async (exercises) => (await decodeShare(await encodeShare({ kind: 'workout', name: 'x', exercises }))).exercises, e = (o) => ({ id: 'bench_bb', sets: 3, reps: '5', ...o });
-is(await back([e({ how: 'up' }), e({ id: 'row_bb' })]), [e({ how: 'up' }), e({ id: 'row_bb' })]); is(await back([e({ how: 'top', pair: 2 }), e({ id: 'row_bb', pair: 2 })]), [e({ how: 'top', pair: 2 }), e({ id: 'row_bb', pair: 2 })]); is(await back([e({ how: '<b>' })]), [e({})]);
+is(await back([e({ how: 'up' }), e({ id: 'row_bb' })]), [e({ how: 'up' }), e({ id: 'row_bb' })]); is(await back([e({ how: 'top', pair: 2 }), e({ id: 'row_bb', pair: 2 })]), [e({ how: 'top', pair: 1 }), e({ id: 'row_bb', pair: 1 })]); is(await back([e({ how: '<b>' })]), [e({})]);
 console.log(`${n} checks passed`);

@@ -9,6 +9,7 @@ export const WORDS = {
   warmup: ['Warm-up set', 'A light set first, to get used to the movement. It is not counted in your totals or records.'],
   left: ['Reps left', 'How many more reps you could have done when you stopped. Two left means it was hard, with a little to spare. A guess is fine: it helps choose your next weight.'],
   failure: ['Failure', 'When you cannot do another rep with good form. You do not need to get there: stopping one to three reps before it works too.'],
+  circuit: ['Circuit', 'Three or more exercises in turn: a set of each, then the rest, and round again.'],
   superset: ['Superset', 'Two exercises back to back: a set of one, a set of the other, then the rest. It saves time.'],
   drop: ['Drop set', 'Straight after a set, with no rest: take some weight off and do as many as you can.'],
   pyramid: ['Pyramid and top set', 'Sets that differ. In a pyramid each set is heavier than the one before. A top set is the heaviest one, done first, and the lighter ones after it are called back-off sets. Choose it for an exercise in your plan, or in ⋯ during a workout.'],

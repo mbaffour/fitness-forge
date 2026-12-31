@@ -5,6 +5,7 @@
 //   and reps, and the closest exercises in the library, best first, for the
 //   person to check. Pure; tools/test-read-workout.mjs.
 // ═══════════════════════════════════════════
+import { settlePairs } from './session-fit.js';
 
 const DAY = 'monday|tuesday|wednesday|thursday|friday|saturday|sunday';
 const DAY_RE = new RegExp(`^(?:(?:week\\s*\\d+\\s*[,:-]?\\s*)?(?:day|workout|session)\\s*(?:\\d+|[a-e])\\b|(?:${DAY})\\b|(?:upper|lower|push|pull|legs?|full[ -]?body|chest|back|arms?|shoulders?)(?:\\s*(?:&|and|/|,|\\+)\\s*\\w+)*\\s*(?:day|body|workout|session)?(?:\\s*[a-e1-4])?\\s*:?$)`, 'i');
@@ -120,8 +121,8 @@ export function readWorkout(text, lib) {
   }
   for (const d of days) {
     d.items = d.items.slice(0, 20); let k = 0;
-    d.items.forEach((x, i) => { delete x._n; x.sets = x.sets || 3; x.reps = x.reps || (/plank|hold|hang\b|wall sit/i.test(x.name) ? '30s' : '8–12'); const y = d.items[i + 1]; if (x.tag && y?.tag === x.tag && !x.pair && d.items[i + 2]?.tag !== x.tag) x.pair = y.pair = ++k; });
-    d.items.forEach((x) => delete x.tag);
+    d.items.forEach((x, i) => { delete x._n; x.sets = x.sets || 3; x.reps = x.reps || (/plank|hold|hang\b|wall sit/i.test(x.name) ? '30s' : '8–12'); if (x.tag) x.pair = d.items[i - 1]?.tag === x.tag ? k : ++k; });   // A1, A2, A3
+    settlePairs(d.items); d.items.forEach((x) => delete x.tag);
   }
   return { days: days.filter((d) => d.items.length).slice(0, 7).map((d, i) => ({ ...d, label: d.label || (days.length > 1 ? `Day ${i + 1}` : 'Workout') })), left: left.slice(0, 40) };
 }

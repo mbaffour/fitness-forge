@@ -11,7 +11,7 @@ import { state, everySession, save, todayMods, setTodayMods, easyNow, setEasyWee
 import { hurtLabel } from '../engine/hurts.js';
 import { EXERCISES, EQUIP_ITEMS, LOCATION_PRESETS, ownPrefOf, equipTags, needsGym, regionOf, subOf, targetsOf, cardioOf, minSay } from '../data/exercises.js';
 import { recovery, readyText, lastText } from '../engine/recovery.js';
-import { fitSession, estMinutes, setsOf, asCardio } from '../engine/session-fit.js';
+import { fitSession, estMinutes, setsOf, asCardio, blocksOf, turnWord } from '../engine/session-fit.js';
 import { isResting } from '../engine/week-plan.js';
 import { weekProgress } from '../engine/muscle-progress.js';
 import { setChanges, wantsEasyWeek, breakNow, sayGap } from '../engine/checkin.js';
@@ -177,15 +177,9 @@ export function exRowHTML(ex, { extra = '', right = askText(ex), below = '', loa
     <span class="ex-row-n">${right}${kg ? `<br><b class="ex-load">${up ? '<i class="ex-up" aria-hidden="true">↑</i><span class="sr-only">up to </span>' : ''}${kg}</b>` : ''}${below ? `<br><span class="muted">${below}</span>` : ''}</span>
   </button>`;
 }
-// Two that share a pair are done back to back, so they are drawn as one block.
+// Those that share a pair are done back to back, so they are drawn as one block.
 export function exRowsHTML(list, opt = () => ({})) {
-  let html = '';
-  for (let i = 0; i < list.length; i++) {
-    const a = list[i], b = list[i + 1];
-    if (a.pair && b?.pair === a.pair) { html += `<div class="ex-pair"><span class="ex-pair-tag">Superset: one set of each, then rest</span>${exRowHTML(a, opt(a))}${exRowHTML(b, opt(b))}</div>`; i++; }
-    else html += exRowHTML(a, opt(a));
-  }
-  return html;
+  return blocksOf(list).map((g) => { const rows = g.map((e) => exRowHTML(e, opt(e))).join(''); return g.length > 1 ? `<div class="ex-pair"><span class="ex-pair-tag">${turnWord(g.length)}: one set of each, then rest</span>${rows}</div>` : rows; }).join('');
 }
 // What to put on the bar, beside the sets: `load(ctx)` is an option for a list
 // that has not been done yet. An arrow means more than last time.

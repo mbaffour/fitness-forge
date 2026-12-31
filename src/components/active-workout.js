@@ -17,7 +17,7 @@ import { state, everySession, ownRest, savePlan, replaceWorkout, logSession, sav
 import { detectPR, implementOf, computeSessionVolume, estimateOneRepMax, suggestAdded, carriesOwnWeight, correctStart, nextOnRack, setLoad, howOf, howsFor, SET_HOW } from '../engine/overload.js';
 import { openPicker, closePicker } from './picker.js';
 import { placeOf, repsAt, moveFor, firstSetSays } from '../engine/ladders.js';
-import { plannedRest, setRestRule, warmupSets, estMinutes, altFor, altsFor, setsOf, asCardio, swapReps } from '../engine/session-fit.js';
+import { plannedRest, setRestRule, warmupSets, estMinutes, altFor, altsFor, setsOf, asCardio, swapReps, blocksOf, turnWord } from '../engine/session-fit.js';
 import { EXERCISES, isTimedMove, isStretch, subOf, regionOf, hurtOf, cardioOf, secsOf, minSay } from '../data/exercises.js';
 import { cue, ring, hush, queueCues, clearQueue, speak, setting, acquireWakeLock, releaseWakeLock, notify, countUp, reducedMotion } from './feedback.js';
 import { toast, hideToast, icon, leave, sheet, sure, announce } from './ui.js';
@@ -772,7 +772,7 @@ function renderExerciseBlock(ex, exIdx) {
   const pill = (f, word, less, more) => `<div class="set-step" role="group"><button type="button" data-step="-1" data-f="${f}" aria-label="${less}">−</button><span aria-hidden="true">${word}</span><button type="button" data-step="1" data-f="${f}" aria-label="${more}">+</button></div>`;
   return `
 <section class="session-ex-block${_curEx() === ex ? ' is-on' : ''}${inSuperset ? ' in-superset' : ''}${cardio ? ` is-cardio${cardio.far ? '' : ' is-bw'}` : isBodyweight ? ' is-bw' : ''}" id="ex-block-${exIdx}" data-group="${ex.groupId || ''}" aria-label="${ex.exName}">
-  ${inSuperset && !groupedAbove ? `<div class="superset-label">${wordHTML('superset', 'Superset')}</div>` : ''}
+  ${inSuperset && !groupedAbove ? `<div class="superset-label">${_turn(ex) > 2 ? wordHTML('circuit', 'Circuit') : wordHTML('superset', 'Superset')}</div>` : ''}
   <header class="sx-head">
     <h2 class="sx-h"><button class="sx-open" onclick="openExDetail('${ex.exId}')" title="How to do it">
       ${exThumbHTML({ id: ex.exId, ...(EXERCISES[ex.exId] || {}) })}
@@ -946,7 +946,7 @@ window.toggleExMenu = (exIdx) => {
     <button onclick="openExDetail('${ex.exId}')">${icon('circle-play')} How to do it</button>
     ${_owes(ex) && _kitOf(ex.exId) ? `<button onclick="takenOpen(${exIdx})">${icon('lock')} It is taken</button>` : ''}
     <button onclick="swapExercise(${exIdx})">${icon('repeat-2')} Swap exercise</button>
-    ${exIdx > 0 ? `<button onclick="toggleSuperset(${exIdx})">${icon('link-2')} ${groupedAbove ? 'Remove from superset' : 'Superset with the one above'}</button>` : ''}
+    ${exIdx > 0 ? `<button onclick="toggleSuperset(${exIdx})">${icon('link-2')} ${groupedAbove ? `Remove from the ${turnWord(_turn(ex)).toLowerCase()}` : `${_turn(sessionState.exercises[exIdx - 1]) > 1 ? 'Add to the ones above' : 'Superset with the one above'}`}</button>` : ''}
     ${!ex.timed ? `<button onclick="logRemainingSets(${exIdx})">${icon('list-checks')} Log all remaining sets</button>` : ''}
     ${own ? `<button onclick="addedLoad(${exIdx}, ${isBodyweight})">${icon('dumbbell')} ${isBodyweight ? 'Add weight (belt, vest, plate)' : 'Only my bodyweight'}</button>` : ''}
     ${{ dumbbell: 1, kettlebell: 1 }[implementOf(ex.exId, EXERCISES[ex.exId])] ? `<button onclick="closeSheet('ex-menu');weightsOpen('${implementOf(ex.exId, EXERCISES[ex.exId])}s')">${icon('dumbbell')} The ${implementOf(ex.exId, EXERCISES[ex.exId])}s you have</button>` : ''}
@@ -1472,14 +1472,17 @@ function _startSwipe(overlay) {
 }
 
 // ── SUPERSETS ──
+const _turn = (ex) => blocksOf(sessionState.exercises, 'groupId').find((g) => g.includes(ex))?.length || 1;
 window.toggleSuperset = (exIdx) => {
   if (!sessionState || exIdx < 1) return;
   const ex = sessionState.exercises[exIdx];
   const prev = sessionState.exercises[exIdx - 1];
   if (ex.groupId && ex.groupId === prev.groupId) {
-    ex.groupId = null;   // unlink from the group above
+    // The ones after it stay with the ones before: it goes behind them.
+    const l = sessionState.exercises, g = l.filter((e) => e.groupId === ex.groupId); ex.groupId = null;
+    l.splice(exIdx, 1); l.splice(l.indexOf(g.at(-1) === ex ? g.at(-2) : g.at(-1)) + 1, 0, ex);
   } else {
-    ex.groupId = prev.groupId || (prev.groupId = Date.now() + '_' + exIdx);
+    const id = _turn(prev) > 1 ? prev.groupId : (prev.groupId = `${Date.now()}_${exIdx}`), mine = ex.groupId; for (const e of sessionState.exercises) if (e === ex || (mine && e.groupId === mine)) e.groupId = id;
   }
   _rebuild();
 };
