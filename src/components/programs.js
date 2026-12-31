@@ -78,7 +78,7 @@ function soFarHTML(gp, title) {
 }
 // The run that was stopped or replaced before its end.
 const held = () => { const h = state.heldProgram, prog = h && getProgram(h.id); if (!prog || h.id === active()?.id) return null; const p = progress(h, prog); return p.done && p.done < p.total ? { h, prog, p } : null; };
-const keepHeld = (gp) => { const prog = gp && getProgram(gp.id), p = prog && progress(gp, prog); if (p?.done && p.done < p.total && state.coach?.planId !== gp.id) state.heldProgram = gp; };
+export const keepHeld = (gp) => { const prog = gp && getProgram(gp.id), p = prog && progress(gp, prog); if (p?.done && p.done < p.total && state.coach?.planId !== gp.id) state.heldProgram = gp; };
 function heldHTML() {
   const x = held(); if (!x) return '';
   return `<section class="card list-card pg-held"><button class="log-row" onclick="programOpen('${x.prog.id}')">${thumb(coverOf(x.prog))}<span class="ex-row-main"><span class="ex-row-name">${x.prog.name}</span><span class="ex-row-sub">Stopped in week ${x.p.week} of ${x.prog.weeks}. Carry on when you like.</span></span>${icon('chevron-right')}</button></section>`;

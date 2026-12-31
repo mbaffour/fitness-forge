@@ -15,7 +15,7 @@ import { setLoadUnit, setEased, estimateOneRepMax } from './engine/overload.js';
 import { recordFrom, recordsIn, liftLog } from './engine/lifts.js';
 import { newLifts } from './engine/csv-workouts.js';
 import { cleanGear, gearFor, kindOf, pastList } from './engine/past.js';
-import { cleanCoach } from './engine/coach.js';
+import { cleanCoach, cleanPast } from './engine/coach.js';
 import { cleanPlay, cleanPlayed } from './engine/games.js';
 import { TRAILS } from './data/trails.js';
 import { cleanFeel } from './engine/checkin.js';
@@ -98,6 +98,7 @@ const defaultState = {
   when:        null,  // { weeks, off, loose }: weeks that differ, time away, no fixed days; put right by cleanWhen() in engine/week-plan.js, written with setWhen()
   // ── v3.59 additions ──
   coach:       null,  // what the person is working towards: see engine/coach.js
+  coachPast:   [],    // goals put aside or finished, 12 at most
   gear:        [],    // shoes and bikes: see cleanGear() in engine/past.js
   myPlans:     [],    // [{ id:'my_…', name, weeks, easyEvery, progress, rest, days:[{ label, exercises:[{ id, sets, reps, pair? }] }] }]
   play:        null,  // games, bingo and the long walk: cleanPlay() in engine/games.js
@@ -125,7 +126,7 @@ export const state = (() => {
       const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
       for (const k of ['workoutLog', 'sessions', 'cardioLog', 'nutritionLog', 'bodyLog',
                        'achievements', 'fastingLog', 'sleepLog', 'activityLog',
-                       'gymProfiles', 'bodyMapTray', 'bodyMapSel', 'metricLog', 'savedWorkouts', 'myPlans', 'gear', 'meals', 'challengesPast']) {
+                       'gymProfiles', 'bodyMapTray', 'bodyMapSel', 'metricLog', 'savedWorkouts', 'myPlans', 'gear', 'meals', 'challengesPast', 'coachPast']) {
         parsed[k] = arr(parsed[k]);
       }
       for (const k of ['prs', 'customExercises', 'metricDefs', 'gamify', 'exPrefs', 'exNotes', 'exRest', 'recoveryAdj', 'eased', 'hurts']) parsed[k] = obj(parsed[k]);
@@ -372,6 +373,7 @@ function _deepClean(v, depth) {
     state.meals = state.meals.map(_cleanMeal).filter(Boolean).slice(0, 60);
     state.burn = cleanBurn(state.burn);
     state.coach = cleanCoach(state.coach);
+    state.coachPast = cleanPast(state.coachPast, _cleanPlan);
     state.play = cleanPlay(state.play, TRAILS, state.profile?.level);
     for (const s of state.sessions) if (s?.game) { const g = cleanPlayed(s.game); if (g) s.game = g; else delete s.game; }
     const ew = state.easyWeek;
