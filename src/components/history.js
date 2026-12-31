@@ -6,11 +6,11 @@
 
 import { state, everySession, bringBack, deleteWorkout, renameWorkout, formatWeight, localDateStr } from '../store.js';
 import { EXERCISES } from '../data/exercises.js';
-import { findWorkouts } from '../engine/lifts.js';
+import { findWorkouts, beside } from '../engine/lifts.js';
 import { findExercises } from '../engine/find.js';
 import { setsText } from './session-view.js';
 import { exThumbHTML, closeExModal } from './modal.js';
-import { editWorkout } from './active-workout.js';
+import { editWorkout, betterText } from './active-workout.js';
 import { pageHeader, sheet, toast } from './ui.js';
 import { cue } from './feedback.js';
 
@@ -75,12 +75,13 @@ window.histDay = (k) => { const l = (state.workoutLog || []).filter((x) => local
 let W = null;   // { date, naming }
 const here = () => { const l = (state.workoutLog || []).find((x) => x.date === W?.date), s = everySession().find((x) => x.date === W?.date) || null; return l || s ? { l: l || { date: s.date, label: s.workoutLabel, duration: s.durationMinutes, totalVolume: s.totalVolume, notes: s.notes }, s } : null; };
 function bodyHTML({ l, s }) {
-  const d = new Date(l.date), did = (s?.exercises || []).filter((e) => (e.sets || []).some((x) => x?.completed)), best = new Set(s?.prExIds || []), left = (s?.exercises || []).length - did.length;
+  const d = new Date(l.date), did = (s?.exercises || []).filter((e) => (e.sets || []).some((x) => x?.completed)), best = new Set(s?.prExIds || []), by = s && !s.game && s.workoutType !== 'mobility' ? beside(s, everySession()) : [], up = new Set(by.filter((x) => x.how === 'more').map((x) => x.id)), say = s?.easy || s?.programDeload ? '' : betterText(by).replace('last time', 'the time before'), left = (s?.exercises || []).length - did.length;
   return `${W.naming ? `<form class="wk-name" onsubmit="event.preventDefault();workoutName(this.elements.n.value)"><input class="input" name="n" value="${attr(l.label)}" maxlength="60" aria-label="Name" enterkeyhint="done"><button class="btn btn-secondary">Save</button></form>` : ''}
   <p class="wk-when">${isNaN(d) ? 'No date' : d.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}<span>${factsOf(l, s)}${s?.with ? `${factsOf(l, s) ? ' · ' : ''}with ${attr(s.with)}` : ''}</span></p>
   ${l.notes ? `<p class="wk-note">${l.notes}</p>` : ''}
+  ${say ? `<p class="wk-up"><i class="ex-up" aria-hidden="true">↑</i>${say}</p>` : ''}
   ${did.length ? `<div class="wk-list">${did.map((e) => { const ex = EXERCISES[e.exId], name = ex?.name || attr(e.exName) || 'An exercise', said = e.sets.filter((x) => x?.completed && x.note);
-    return `<div class="wk-ex">${ex ? `<button class="pl-ex-open" onclick="openExDetail('${e.exId}')" aria-label="${attr(name)}: how to do it, and your history">` : '<span class="pl-ex-open">'}${exThumbHTML({ ...(ex || {}), id: e.exId })}<span class="ex-row-main"><span class="ex-row-name">${name}${best.has(e.exId) ? '<span class="tag tag-rec">Record</span>' : ''}</span>
+    return `<div class="wk-ex">${ex ? `<button class="pl-ex-open" onclick="openExDetail('${e.exId}')" aria-label="${attr(name)}: how to do it, and your history">` : '<span class="pl-ex-open">'}${exThumbHTML({ ...(ex || {}), id: e.exId })}<span class="ex-row-main"><span class="ex-row-name">${up.has(e.exId) ? '<i class="ex-up" aria-hidden="true">↑</i>' : ''}${name}${best.has(e.exId) ? '<span class="tag tag-rec">Record</span>' : ''}</span>
       <span class="wk-sets">${setsText(e.exId, e.sets, 30)}</span>${said.map((x) => `<span class="ex-row-sub">${x.note}</span>`).join('')}</span>${ex ? '</button>' : '</span>'}</div>`; }).join('')}</div>${left > 0 ? `<p class="dim fs13">${plural(left, 'exercise')} not done.</p>` : ''}` : `<p class="dim fs14 wk-none">${s ? 'No sets were done.' : l.sum ? 'Its sets are not kept in this browser, only what it came to.' : 'This one was marked complete, so there are no sets to show.'}</p>`}
   <div class="wk-acts">${!W.naming ? `<button class="sec-link" onclick="workoutName()">Rename</button>` : ''}${did.length && Number.isFinite(s.id) && !s.game ? `<button class="sec-link" onclick="closeSheet('workout');sessionSave(${s.id})">Save for later</button>` : ''}${did.length && Number.isFinite(s.id) ? `<button class="sec-link" onclick="sessionPicture(${s.id})">Share</button>` : ''}<button class="sec-link is-danger" onclick="workoutDelete()">Delete</button></div>`;
 }

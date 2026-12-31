@@ -2703,13 +2703,13 @@ body.session-active .mobile-topbar, body.session-active .stats-strip { display: 
 .ex-demo-btn { border: 0; } .lib-card .tag { text-transform: capitalize; }
 
 /* Workout summary: a sheet with the result, then one way out */
-.session-summary-toast { position: fixed; z-index: 9999; right: 24px; bottom: -480px; width: 380px; max-width: calc(100vw - 24px); padding: 22px 20px 20px; background: var(--bg-2); border-radius: var(--r-xl); box-shadow: 0 0 0 1px var(--border-hi); transition: bottom .35s cubic-bezier(.2,.8,.2,1); }
+.session-summary-toast { position: fixed; z-index: 9999; right: 24px; bottom: -480px; width: 380px; max-width: calc(100vw - 24px); padding: 22px 20px 0; background: var(--bg-2); border-radius: var(--r-xl); box-shadow: 0 0 0 1px var(--border-hi); transition: bottom .35s cubic-bezier(.2,.8,.2,1); }
 .session-summary-toast.show { bottom: 24px; }
 .sum-ok { font-size: .875rem; font-weight: 600; color: var(--green); } .sum-bad { font-size: .875rem; font-weight: 600; color: var(--danger); } .sum-title { font-size: 1.6rem; font-weight: 700; font-stretch: 110%; letter-spacing: -.015em; line-height: 1.2; }
-.sum-stats { display: flex; gap: 26px; margin: 12px 0 14px; } .sum-stats > div { display: flex; align-items: baseline; gap: 5px; } .sum-stats b { font-size: 1.6rem; font-weight: 650; font-stretch: 110%; font-variant-numeric: tabular-nums; letter-spacing: -.02em; } .sum-stats span { font-size: .875rem; color: var(--text-2); }
-.sum-prs { margin-bottom: 14px; border-top: 1px solid var(--border); } .sum-prs > div { display: flex; align-items: center; gap: 10px; padding: 9px 0; border-bottom: 1px solid var(--border); font-size: .875rem; } .sum-prs span { flex: 1; min-width: 0; } .sum-prs b { font-weight: 600; } .sum-prs em { font-style: normal; font-weight: 600; color: var(--green); }
-.gm-sum { padding: 0; margin: 0 0 16px; background: none; border: 0; } .gm-sum-xp { font-size: .9375rem; font-weight: 650; } .sum-acts { display: grid; gap: 8px; }
-@media (max-width: 768px), (max-height: 500px) and (max-width: 960px) { .session-summary-toast { left: 0; right: 0; width: auto; max-width: none; border-radius: var(--r-xl) var(--r-xl) 0 0; padding-bottom: calc(20px + env(safe-area-inset-bottom, 0px)); } .session-summary-toast.show { bottom: 0; } }
+.sum-stats { display: flex; flex-wrap: wrap; gap: 4px 26px; margin: 12px 0 14px; } .sum-stats > div { display: flex; align-items: baseline; gap: 5px; } .sum-stats b { font-size: 1.6rem; font-weight: 650; font-stretch: 110%; font-variant-numeric: tabular-nums; letter-spacing: -.02em; } .sum-stats span { font-size: .875rem; color: var(--text-2); }
+.sum-lifts { margin-bottom: 16px; } .sum-lifts h3 { font-size: 1.0625rem; font-weight: 650; margin: 0 0 4px; } .sum-lift { position: relative; display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--border); } .sum-lift .ex-row-name .tag { margin-left: 8px; } .sum-lift .is-up { color: var(--text); } button.tag-rec { position: relative; border: 0; font-family: inherit; cursor: pointer; } button.tag-rec::after { content: ''; position: absolute; inset: -11px -8px; } .big-text .sum-lift { flex-wrap: wrap; } .big-text .sum-lift .ex-row-main { flex: 1 1 100%; } .big-text .sum-next { text-align: left; } .big-text .sum-next br { display: none; }
+.gm-sum { padding: 0; margin: 0 0 16px; background: none; border: 0; } .gm-sum-xp { font-size: .9375rem; font-weight: 650; } .sum-acts { display: flex; flex-wrap: wrap; gap: 8px; } .sum-acts > .btn { flex: 1 1 40%; } .sum-acts > .w100 { flex-basis: 100%; }
+@media (max-width: 768px), (max-height: 500px) and (max-width: 960px) { .session-summary-toast { left: 0; right: 0; width: auto; max-width: none; border-radius: var(--r-xl) var(--r-xl) 0 0; } .session-summary-toast.show { bottom: 0; } }
 @media (prefers-reduced-motion: reduce) { .session-summary-toast { transition: none; } }
 
 /* ── v3.51 ──────────────────────────────────────────────────────────────── */
@@ -2877,7 +2877,7 @@ button.mt { cursor: pointer; } @media (hover: hover) { button.mt:hover { backgro
 .pic-checks { display: flex; flex-wrap: wrap; gap: 4px 20px; margin: 14px 0; } .pic-checks label { display: flex; align-items: center; gap: 8px; min-height: 36px; font-size: .875rem; cursor: pointer; } .pic-checks:empty { margin: 8px 0; }
 .pic-foot { flex: none; padding: 12px 20px calc(14px + env(safe-area-inset-bottom, 0px)); border-top: 1px solid var(--border); }
 .today-two { display: flex; gap: 8px; } .today-two .btn { flex: 1; padding-inline: 10px; }
-.sum-acts { grid-template-columns: 1fr 1fr; } .sum-acts > .w100, .sum-acts > :nth-child(2):last-child, .sum-acts > :nth-child(2):has(+ .w100) { grid-column: 1 / -1; }
+
 
 /* Themes: each tile is the app in small, in that theme's own colours. */
 .theme-picker { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 12px; } .theme-kind { margin: 18px 0 10px; font-size: .875rem; font-weight: 600; color: var(--text-2); } .theme-kind:first-of-type { margin-top: 0; }
@@ -3509,3 +3509,6 @@ body:has(#arc-on) .rest-timer-bar { visibility: hidden; }     /* the game has it
 .ex-load { font-weight: 600; color: var(--text); white-space: nowrap; } .ex-up { font-style: normal; color: var(--green); margin-right: 3px; }
 .ex-h { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 12px; } .ex-key { font-size: .8125rem; font-weight: 400; color: var(--text-2); }
 .big-text .ex-row:has(.ex-load) { flex-wrap: wrap; } .big-text .ex-row:has(.ex-load) .ex-row-main { flex: 1 1 calc(100% - 64px); } .big-text .ex-row:has(.ex-load) .ex-row-n { flex: 1 0 100%; padding-left: 60px; text-align: left; } .big-text .ex-row:has(.ex-load) .ex-row-n br { display: none; } .big-text .ex-load { margin-left: 10px; }
+.wk-up { margin: 0 0 6px; font-size: .9375rem; }
+/* Done is always in view, however much there is to say */
+.sum-done { position: sticky; bottom: 0; margin: 0 -20px; padding: 12px 20px calc(16px + env(safe-area-inset-bottom, 0px)); background: var(--bg-2); }

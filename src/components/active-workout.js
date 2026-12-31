@@ -1,5 +1,6 @@
 import { exThumbHTML } from './modal.js';
-import { exFacts, feelChanges, equipOf, equipText, lastOf, setsShort, attr } from './session-view.js';
+import { beside } from '../engine/lifts.js';
+import { exFacts, feelChanges, equipOf, equipText, lastOf, setsShort, perHand, attr } from './session-view.js';
 import { plateSet, loadFor, PLATE_SIZES, BARS } from '../engine/plates.js';
 import { couldBeSore, trainedIn, breakNow, sayGap } from '../engine/checkin.js';
 import { summary as gamifySummary, enabled as gamifyEnabled, levelFor } from '../engine/gamify.js';
@@ -12,7 +13,7 @@ import { programSuggestion, programProfile } from './program-coach.js';
 //   Live set-by-set session overlay
 // ═══════════════════════════════════════════
 
-import { state, savePlan, replaceWorkout, logSession, saveOk, recordPR, clampReps, clampSeconds, MAX_WEIGHT_LB, MAX_REPS, updateStreak, checkFirstSession, formatWeight, weightUnitLabel, toStoredWeight, toDisplayWeight, weightInputStep, todayMods, ownedToday, setExPref, setExNote, setExRest, save, easyNow, setFeel, cleanText, localDateStr, weightsHere, weightsAt, elsewhere, setWeights } from '../store.js';
+import { state, everySession, savePlan, replaceWorkout, logSession, saveOk, recordPR, clampReps, clampSeconds, MAX_WEIGHT_LB, MAX_REPS, updateStreak, checkFirstSession, formatWeight, weightUnitLabel, toStoredWeight, toDisplayWeight, weightInputStep, todayMods, ownedToday, setExPref, setExNote, setExRest, save, easyNow, setFeel, cleanText, localDateStr, weightsHere, weightsAt, elsewhere, setWeights } from '../store.js';
 import { detectPR, implementOf, computeSessionVolume, estimateOneRepMax, suggestAdded, carriesOwnWeight, correctStart, nextOnRack } from '../engine/overload.js';
 import { openPicker, closePicker } from './picker.js';
 import { placeOf, repsAt, moveFor, firstSetSays } from '../engine/ladders.js';
@@ -1889,11 +1890,27 @@ window.sumTime = (date, min, back, btn) => {
   cue('select'); box.querySelector('.sum-stats b').textContent = min;
   btn.closest('.sum-time').innerHTML = `<span>Counted as ${min} min.</span><button class="set-link" onclick="sumTime('${date}', ${back}, ${min}, this)">Use ${back} min</button>`;
 };
+// ── HOW IT WENT ─────────────────────────────────────────────────────────────
+// Every lift beside the last time it was done, what was a record first, and
+// what to load next time: the number the next workout will open with.
+export const betterText = (l) => { const n = l.filter((x) => x.how === 'more').length, of = l.filter((x) => x.was).length; return n ? (n === of && n > 1 ? `All ${n} better than last time` : `${n} of ${of} better than last time`) : ''; };
+function liftsHTML(session) {
+  if (session.workoutType === 'mobility' || session.game) return '';
+  const rec = new Set(session.prExIds || []), rank = (x) => (rec.has(x.id) ? 0 : x.how === 'more' ? 1 : 2), l = beside(session, everySession()).filter((x) => EXERCISES[x.id]).sort((a, b) => rank(a) - rank(b)); if (!l.length) return '';
+  const ctx = session.programProgression ? { programProgression: session.programProgression } : null, light = session.easy || session.programDeload;
+  const next = (x) => {
+    const e = session.exercises.find((y) => y.exId === x.id); if (session.past || light || e?.prescribed || state.settings?.progression === 'none') return '';
+    const s = opensAt({ id: x.id, sets: e.targetSets, reps: e.targetReps }, ctx); if (!s || (!s.w && !s.reps)) return '';
+    return `<span class="ex-row-n sum-next">Next time<br><b class="ex-load">${s.w ? `${s.up ? '<i class="ex-up" aria-hidden="true">↑</i>' : ''}${s.added ? '+' : ''}${formatWeight(s.w)}${s.reps ? ` × ${s.reps}` : ''}` : `try ${s.reps}`}</b></span>`; };
+  const row = (x) => { const name = EXERCISES[x.id].name; return `<div class="sum-lift"><div class="ex-row-main"><span class="ex-row-name">${name}${rec.has(x.id) ? `<button class="tag tag-rec" onclick="shareOpen('lift','${x.id}')" aria-label="Record in ${name}: share it">Record <span aria-hidden="true">↗</span></button>` : ''}</span><span class="ex-row-sub${x.how === 'more' ? ' is-up' : ''}">${x.how === 'more' ? '<i class="ex-up" aria-hidden="true">↑</i><span class="sr-only">Better: </span>' : ''}${setsShort(x.id, x.sets)}</span><span class="ex-row-sub">${x.was ? `Last time ${setsShort(x.id, x.was)}` : 'First time'}</span></div>${next(x)}</div>`; };
+  const few = l.length > 4 ? 3 : 4, say = light ? '' : betterText(l);
+  return `<section class="sum-lifts"><h3>${say || 'Your lifts'}</h3>${l.slice(0, few).map(row).join('')}${l.length > few ? `<button class="today-more" aria-expanded="false" onclick="todayMore(this)">${l.length - few} more</button><div hidden>${l.slice(few).map(row).join('')}</div>` : ''}</section>`;
+}
 function showSessionSummary(session, persisted = true, xpBefore = null, lastMin = null) {
   const vol   = session.totalVolume || 0;
   const sets  = session.exercises.reduce((s, ex) => s + _doneSets(ex), 0);
   const dur   = session.durationMinutes;
-  const prs   = session.prExIds || [], b0 = breakNow(state.sessions), broke = b0 && !b0.away && Math.abs(b0.since - Date.parse(session.date)) < 1000 ? b0 : null;
+  const b0 = breakNow(state.sessions), broke = b0 && !b0.away && Math.abs(b0.since - Date.parse(session.date)) < 1000 ? b0 : null;
 
   // The muscles this session actually worked — strength sets only, primary
   // target, most-hit first — so the cool-down offer stretches what you used.
@@ -1921,7 +1938,7 @@ function showSessionSummary(session, persisted = true, xpBefore = null, lastMin 
   ${vol > 0 ? `<div><b>${formatWeight(vol, false)}</b><span>${weightUnitLabel()}</span></div>` : ''}
 </div>
 ${persisted && lastMin ? `<div class="sum-time"><span>Your last set was ${lastMin} min in.</span><button class="set-link" onclick="sumTime('${session.date}', ${lastMin}, ${dur}, this)">Count ${lastMin} min</button></div>` : ''}
-${prs.length ? `<div class="sum-prs">${prs.map((id) => { const st = (session.exercises.find((e) => e.exId === id)?.sets || []).filter((x) => x.completed && !x.warmup && x.weight > 0).sort((x, y) => (estimateOneRepMax(y.weight, y.reps) || 0) - (estimateOneRepMax(x.weight, x.reps) || 0))[0]; return `<div><span>${EXERCISES[id]?.name || id}</span><b>${st ? `${formatWeight(st.weight)} × ${st.reps}` : ''}</b><em>Record</em>${persisted ? `<button class="sec-link" onclick="shareOpen('lift','${id}')" aria-label="Share ${EXERCISES[id]?.name || 'this record'}">Share</button>` : ''}</div>`; }).join('')}</div>` : ''}
+${persisted ? liftsHTML(session) : ''}
 ${persisted && xpBefore != null ? (() => {
   const G = gamifySummary();
   const gain = Math.max(0, G.xp - xpBefore);
@@ -1938,11 +1955,11 @@ ${persisted && xpBefore != null ? (() => {
 ${persisted ? mateSumHTML(session) + keepChangeHTML(session) + stepUpHTML(session) : ''}
 ${persisted && sets && state.settings?.autoSets !== false && session.workoutType !== 'mobility' && !/^p500-/.test(session.workoutId || '') && !session.programDeload && !session.easy && trainedIn(session).length ? `<div class="feel" id="feel">${_feelHTML(session.id)}</div>` : ''}
 <div class="sum-acts">
-  <button class="btn btn-fire btn-lg w100" onclick="this.closest('.session-summary-toast').remove();refreshCurrentPage()">Done</button>
   ${persisted && Number.isFinite(session.id) && sets ? `<button class="btn btn-secondary" onclick="sessionPicture(${session.id})">Share a picture</button>` : ''}
   ${persisted && Number.isFinite(session.id) && !/^(saved|program|p500)-/.test(session.workoutId || '') && session.workoutType !== 'mobility' ? `<button class="btn btn-secondary" onclick="sessionSave(${session.id}, this)">Save this workout</button>` : ''}
   ${worked.length ? `<button class="btn btn-secondary w100" onclick="this.closest('.session-summary-toast').remove();stretchFor(${JSON.stringify(worked).replace(/"/g, "'")})" title="A short hold routine for the muscles you just trained">Stretch what you trained</button>` : ''}
 </div>
+<div class="sum-done"><button class="btn btn-fire btn-lg w100" onclick="this.closest('.session-summary-toast').remove();refreshCurrentPage()">Done</button></div>
 `;
   document.body.appendChild(toast);
   setTimeout(() => toast.classList.add('show'), 50);
