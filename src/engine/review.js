@@ -52,7 +52,7 @@ export function review(data, id, today = dayKey(new Date())) {
   const cut = running ? add(q.from, span) : q.to, b = totals(data, q.from, cut < q.to ? cut : q.to);
 
   // The best set of each lift now, and what stood before the period began.
-  const best = {}, before = {}, count = {};
+  const best = {}, before = {}, count = {}, first = {};
   for (const s of data.sessions || []) {
     const k = dayKey(s?.date); if (!k || k >= end) continue;
     for (const e of s.exercises || []) {
@@ -61,6 +61,7 @@ export function review(data, id, today = dayKey(new Date())) {
       if (k >= p.from) count[e.exId] = (count[e.exId] || 0) + 1;
       for (const x of w) {
         const v = e1(x); if (!v) continue;
+        if (k >= p.from && (!first[e.exId] || k < first[e.exId].date || (k === first[e.exId].date && v > first[e.exId].v))) first[e.exId] = { v, set: x, date: k };
         if (k < p.from) before[e.exId] = Math.max(before[e.exId] || 0, v);
         else if (v > (best[e.exId]?.v || 0)) best[e.exId] = { v, set: x, date: k };
       }
@@ -68,6 +69,10 @@ export function review(data, id, today = dayKey(new Date())) {
   }
   const lifts = Object.entries(best).map(([ex, x]) => ({ id: ex, name: EXERCISES[ex].name, times: count[ex], ...x, gain: before[ex] ? Math.round((x.v / before[ex] - 1) * 100) : null, record: !!before[ex] && x.v > before[ex] * 1.0001 }))
     .sort((x, y) => y.times - x.times || y.v - x.v);
+  // The lift that went up most inside the period: its first day there against its
+  // best one, done four times or more and three weeks apart (both a judgement).
+  const climb = lifts.filter((l) => l.times >= 4 && first[l.id] && (Date.parse(l.date) - Date.parse(first[l.id].date)) >= 21 * 864e5 && l.v >= first[l.id].v * 1.05 && first[l.id].set.weight > 0)
+    .map((l) => ({ id: l.id, name: l.name, from: first[l.id], to: { v: l.v, set: l.set, date: l.date }, pct: Math.round((l.v / first[l.id].v - 1) * 100) })).sort((x, y) => y.pct - x.pct)[0] || null;
   const sum = {};
   for (const { t, load } of loads({ sessions: a.sessions, exercises: EXERCISES, flat: true })) for (const [g, n] of Object.entries(load)) if (t) sum[g] = (sum[g] || 0) + n;
   const muscles = Object.entries(sum).sort((x, y) => y[1] - x[1]).map(([g, n]) => ({ id: g, label: regionOf(g)?.label || g, sets: Math.round(n) })).filter((m) => m.sets > 0);
@@ -80,7 +85,7 @@ export function review(data, id, today = dayKey(new Date())) {
   const detailed = (data.sessions || []).reduce((m, s) => { const k = dayKey(s?.date); return k && k < m ? k : m; }, '9999');
   const partial = a.logs.some((l) => l.totalVolume > 0 && dayKey(l.date) < detailed);
   const { sessions, logs, dayset, ...now } = a, was = b.days ? { days: b.days, workouts: b.workouts, active: b.active, minutes: b.minutes, volume: b.volume, sets: b.sets, miles: b.miles } : null;
-  return { period: p, running, end, before: { from: q.from, to: cut < q.to ? cut : q.to }, span, now, was, trainedOn: [...dayset].sort(), lifts, records: lifts.filter((l) => l.record).sort((x, y) => y.gain - x.gain), muscles, favourite: top ? { id: top[0], name: EXERCISES[top[0]].name, times: top[1] } : null, bars, biggest: biggest ? { label: biggest.label, volume: num(biggest.totalVolume), date: dayKey(biggest.date) } : null, partial };
+  return { period: p, running, end, climb, before: { from: q.from, to: cut < q.to ? cut : q.to }, span, now, was, trainedOn: [...dayset].sort(), lifts, records: lifts.filter((l) => l.record).sort((x, y) => y.gain - x.gain), muscles, favourite: top ? { id: top[0], name: EXERCISES[top[0]].name, times: top[1] } : null, bars, biggest: biggest ? { label: biggest.label, volume: num(biggest.totalVolume), date: dayKey(biggest.date) } : null, partial };
 }
 
 // Every month and year with something in it, newest first.
@@ -89,4 +94,22 @@ export function periodsWith(data) {
   for (const l of [...(data.workoutLog || []), ...(data.cardioLog || []), ...(data.activityLog || []), ...(data.hiit || [])]) { const k = dayKey(l?.date); if (k) months.add(k.slice(0, 7)); }
   const m = [...months].sort().reverse();
   return { months: m, years: [...new Set(m.map((x) => x.slice(0, 4)))] };
+}
+
+// ── AS A STORY ──────────────────────────────────────────────────────────────
+// The same period told one thing at a time: which parts there are, and what each
+// says. Only what is good news or plain fact; nothing is compared with a better
+// year, and bodyweight is not in it, since it is made to be shown to others.
+export const STORY_DAYS = 8;   // fewer than this is not a story yet (a judgement)
+export function storyOf(r, moves = []) {
+  if (!r || r.now.days < STORY_DAYS) return [];
+  const out = [{ k: 'days', n: r.now.days, on: r.trainedOn, span: r.span, from: r.period.from }], best = r.bars && r.bars.reduce((m, b, i) => (b.n > (r.bars[m]?.n || 0) ? i : m), 0);
+  out.push({ k: 'time', minutes: r.now.minutes, bars: r.bars, best, workouts: r.now.workouts, active: r.now.active });
+  if (r.now.volume >= 1000) out.push({ k: 'lifted', lbs: r.now.volume, sets: r.now.sets });
+  if (r.muscles.length > 2) out.push({ k: 'muscles', top: r.muscles.slice(0, 3) });
+  if (r.climb) out.push({ k: 'climb', ...r.climb, records: r.records.length });
+  if (r.favourite?.times >= 4) out.push({ k: 'often', ...r.favourite, others: r.lifts.filter((l) => l.id !== r.favourite.id).slice(0, 3) });
+  const far = moves.filter((m) => m.distM > 0 && m.sec > 0);
+  if (far.length > 1) out.push({ k: 'moves', n: far.length, distM: far.reduce((a, m) => a + m.distM, 0), long: far.reduce((a, m) => (m.distM > a.distM ? m : a)), kinds: [...new Set(far.map((m) => m.kind))] });
+  return [...out, { k: 'end' }];
 }

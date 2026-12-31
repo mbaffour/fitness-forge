@@ -5,7 +5,7 @@
 // ═══════════════════════════════════════════
 
 import { state, everySession, formatWeight, weightUnitLabel, toDisplayDist, distUnitLabel, localDateStr, easyNow } from '../store.js';
-import { review, periodOf, periodsWith } from '../engine/review.js';
+import { review, periodOf, periodsWith, STORY_DAYS } from '../engine/review.js';
 import { exRowHTML } from './session-view.js';
 import { muscleFigure } from './analytics.js';
 import { openPicture, drawFacts, factsHeight, setText } from './photo-share.js';
@@ -16,8 +16,11 @@ import { pastList } from '../engine/past.js';
 import { activityRowHTML } from './past.js';
 import { weightSummary, seriesFor } from './body-stats.js';
 import { spanWord } from './ui.js';
+import './story.js';
 
 const data = () => ({ sessions: everySession(), workoutLog: state.workoutLog, cardioLog: state.cardioLog, activityLog: state.activityLog, hiit: state.hiitState?.logs });
+// One period, with the runs, walks and rides in it, for the story of it.
+export const reviewOf = (id) => { const r = review(data(), id); if (r) { const at = (k) => Date.parse(`${k}T00:00`); r.moves = pastList(state).filter((x) => x.kind !== 'other' && x.t >= at(r.period.from) && x.t < at(r.end)).map(({ kind, distM, sec, t }) => ({ kind, distM, sec, day: localDateStr(new Date(t)) })); } return r; };
 let _id = null;
 const day = (k) => new Date(`${k}T12:00:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 const hours = (m) => (m >= 120 ? [(m / 60).toFixed(m < 600 ? 1 : 0).replace(/\.0$/, ''), 'hours'] : [String(m), 'min']);
@@ -62,7 +65,8 @@ export function renderReview() {
     return `<div class="rv-cal" role="group" aria-label="${now.days} active days">${['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((x) => `<span class="rv-dow">${x}</span>`).join('')}${'<i></i>'.repeat(lead)}${Array.from({ length: n }, (_, i) => { const k = `${_id}-${String(i + 1).padStart(2, '0')}`; return wk.has(k) ? `<button class="on" onclick="histDay('${k}')" aria-label="${day(k)}: open the workout">${i + 1}</button>` : on.has(k) && did.has(k) ? `<button class="on" onclick="pastOpen('${did.get(k).log}', ${did.get(k).id})" aria-label="${day(k)}: open the activity">${i + 1}</button>` : `<b class="${on.has(k) ? 'on' : k > t ? 'later' : ''}">${i + 1}</b>`; }).join('')}</div>`;
   })();
   const peak = r.bars ? Math.max(1, ...r.bars.map((b) => b.n)) : 1;
-  return `${head}${nav}
+  const tell = now.days >= STORY_DAYS ? `<button class="btn btn-secondary btn-lg w100 rv-tell" onclick="storyOpen('${_id}')">▶ ${year ? `Your ${_id}` : r.period.name.split(' ')[0]}, one thing at a time</button>` : '';
+  return `${head}${nav}${tell}
   <section class="card"><div class="card-head"><h2>${now.days} active day${now.days === 1 ? '' : 's'}</h2><span>${was ? `${was.days} ${by}` : r.running ? 'So far' : ''}</span></div>
     ${year ? `<div class="rv-bars" role="img" aria-label="Active days each month: ${r.bars.map((b, i) => `${new Date(2000, i).toLocaleDateString('en-US', { month: 'long' })} ${b.n}`).join(', ')}">${r.bars.map((b, i) => `<button onclick="reviewShow('${_id}-${String(i + 1).padStart(2, '0')}')" ${b.n ? '' : 'disabled'} aria-label="${new Date(2000, i).toLocaleDateString('en-US', { month: 'long' })}, ${b.n} days"><span>${b.n || ''}</span><i style="height:${Math.round((b.n / peak) * 100)}%"></i><em>${b.label}</em></button>`).join('')}</div>` : cal}</section>
   <section class="card rv-tiles">${now.workouts ? tile(now.workouts, '', now.workouts === 1 ? 'workout' : 'workouts', diff(now.workouts, was?.workouts)) : ''}${now.active ? tile(now.active, '', now.active === 1 ? 'activity' : 'activities', diff(now.active, was?.active)) : ''}${tile(h, hu, 'moving', diff(now.minutes, was?.minutes))}
@@ -77,7 +81,7 @@ export function renderReview() {
   <button class="btn btn-fire btn-lg w100" onclick="reviewPicture()">Share a picture</button>`;
 }
 window.reviewShow = (id) => { if (!periodOf(id)) return; _id = id; cue('select'); const el = document.getElementById('page-review'), y = window.scrollY; if (el) el.innerHTML = renderReview(); window.scrollTo(0, y); };
-window.reviewPicture = () => { const x = _id && reviewSpec(_id); if (x) openPicture(x); };
+window.reviewPicture = (id = _id, style = '') => { const x = id && reviewSpec(id); if (!x) return; if (style && x.groups()[0].items.some(([k]) => k === style)) x.opts.style = style; openPicture(x); };
 export function reviewSpec(id) {
   const r = review(data(), id); if (!r || !r.now.days) return null;
   const [h, hu] = hours(r.now.minutes), v = r.now.volume;
@@ -90,13 +94,13 @@ export function reviewSpec(id) {
 
 // On Today in the first week of a new month (or year), about the one before.
 export function reviewNudgeHTML(now = new Date()) {
-  if (now.getDate() > 7 || easyNow()) return '';
-  const id = periodOf(localDateStr(now).slice(0, 7)).prev, y = now.getMonth() === 0, show = y ? id.slice(0, 4) : id;
+  const y = now.getMonth() === 0; if (now.getDate() > (y ? 21 : 7) || easyNow()) return '';   // a year is worth asking about a little longer
+  const id = periodOf(localDateStr(now).slice(0, 7)).prev, show = y ? id.slice(0, 4) : id;
   let seen = ''; try { seen = localStorage.getItem('forge_review_seen') || ''; } catch { /* shown again */ }
   if (seen === show) return '';
-  const n = (state.workoutLog || []).filter((l) => l?.date && localDateStr(new Date(l.date)).startsWith(show)).length;
+  const n = review(data(), show)?.now.days || 0;   // someone who only runs has a year too
   if (n < 4) return '';
-  return `<section class="card nudge" id="review-nudge"><div><h2>${periodOf(show).name.split(' ')[0]} in review</h2><p>${n} workouts. See what they added up to.</p></div><div class="nudge-acts"><button class="btn btn-secondary" onclick="reviewOpen('${show}')">Take a look</button><button class="sec-link" onclick="reviewSeen('${show}')">Dismiss</button></div></section>`;
+  return `<section class="card nudge" id="review-nudge"><div><h2>${periodOf(show).name.split(' ')[0]} in review</h2><p>${n} active days. See what they added up to.</p></div><div class="nudge-acts"><button class="btn btn-secondary" onclick="reviewOpen('${show}')">Take a look</button><button class="sec-link" onclick="reviewSeen('${show}')">Dismiss</button></div></section>`;
 }
 window.reviewSeen = (id) => { try { localStorage.setItem('forge_review_seen', id); } catch { /* fine */ } document.getElementById('review-nudge')?.remove(); };
-window.reviewOpen = (id) => { window.reviewSeen(id); _id = id; window.navigate('review'); const el = document.getElementById('page-review'); if (el) el.innerHTML = renderReview(); };
+window.reviewOpen = (id) => { window.reviewSeen(id); _id = id; window.navigate('review'); const el = document.getElementById('page-review'); if (el) el.innerHTML = renderReview(); if (id.length === 4) window.storyOpen(id); };

@@ -56,6 +56,7 @@ const PLACES = [
   ['Progress', 'Is it working?', 'results gains lifts stuck plateau', () => nav('progress'), 'trending-up', 'progress'],
   ['Analytics', 'Charts of your training', 'graphs stats statistics volume radar', () => nav('analytics'), 'chart-column', 'analytics'],
   ['In review', 'A month or a year', 'recap summary wrapped', () => nav('review'), 'calendar', 'review'],
+  ['Your year', 'Told one thing at a time', 'wrapped recap story best of the year new year', () => { const d = new Date(), y = d.getFullYear() - (d.getMonth() ? 0 : 1); window.reviewOpen(String(y)); }, 'calendar'],
   ['Share', 'Pictures of what you did', 'photo instagram story post sticker', () => nav('share'), 'image', 'share'],
   ['Rank & Awards', 'Level, streaks and medals', 'badges xp achievements titles points', () => nav('achievements'), 'medal', 'achievements'],
   ['Settings', 'Everything you can change', 'options preferences profile', () => nav('settings'), 'settings', 'settings'],

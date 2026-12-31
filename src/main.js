@@ -331,7 +331,7 @@ let _at = { i: 0, page: 'dashboard' };
 const _ys = {};                      // how far down each entry was
 try { history.scrollRestoration = 'manual'; } catch { /* it stays the browser's */ }
 const _put = (how, e) => { _at = e; try { history[how](e, '', `#${e.page}`); } catch { /* a browser that has had enough of them */ } };
-const OVER = '.modal-overlay:not(.is-leaving), #hiit-on, #stretch-on, #run-on, .gm-lu:not(.is-shut), #play-on, #arc-on, .session-summary-toast, #rt-lock, .sidebar.open, body.session-active #active-session-overlay';
+const OVER = '.modal-overlay:not(.is-leaving), #hiit-on, #stretch-on, #run-on, .gm-lu:not(.is-shut), #play-on, #arc-on, #story-on, .session-summary-toast, #rt-lock, .sidebar.open, body.session-active #active-session-overlay';
 // What is open over the page, the one on top last. An activity opened from the
 // list on Activities, or a station, counts too: it is a screen of its own.
 function layers() {

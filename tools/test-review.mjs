@@ -1,4 +1,4 @@
-import { review, periodOf, periodsWith, dayKey } from '../src/engine/review.js';
+import { review, periodOf, periodsWith, dayKey, storyOf } from '../src/engine/review.js';
 let n = 0, bad = 0; const eq = (m, a, b) => { n++; if (JSON.stringify(a) !== JSON.stringify(b)) { bad++; console.log('FAIL', m, JSON.stringify(a), '≠', JSON.stringify(b)); } }, ok = (m, c) => eq(m, !!c, true);
 eq('month', periodOf('2026-01'), { id: '2026-01', kind: 'month', from: '2026-01-01', to: '2026-02-01', name: 'January 2026', prev: '2025-12', next: '2026-02' }); eq('december', periodOf('2026-12').to, '2027-01-01'); eq('year', [periodOf('2026').to, periodOf('2026').prev], ['2027-01-01', '2025']); eq('bad', [periodOf('x'), periodOf('2026-13'), periodOf('<img>'), periodOf(null)], [null, null, null, null]);
 const at = (d) => new Date(`${d}T17:00:00`).toISOString(), set = (w, r, o = {}) => ({ completed: true, weight: w, reps: r, ...o });
@@ -12,4 +12,10 @@ const y = review(data, '2026', '2026-12-23'); eq('year bars', y.bars.map((b) => 
 eq('empty', [review(data, '2025-03', '2026-12-23'), review({}, '2026-11', '2026-12-23'), review(data, '2027-01', '2026-12-23')], [null, null, null]); eq('list', periodsWith(data), { months: ['2026-12', '2026-11', '2026-10'], years: ['2026'] });
 ok('partial said', review({ ...data, sessions: data.sessions.slice(3) }, '2026-11', '2026-12-23').partial); ok('broken data', review({ sessions: [null, {}, { date: 'x' }, { date: at('2026-11-03'), exercises: [null, { exId: 'zzz', sets: null }] }], workoutLog: [null, { date: at('2026-11-03'), duration: 'NaN', totalVolume: null }], cardioLog: [{}], hiit: [null] }, '2026-11', '2026-12-23'));
 eq('a plain date stays its own day', dayKey('2026-11-01'), '2026-11-01');
+{ // as a story
+  const lift = (d, w, r = 8) => ({ date: at(d), workoutType: 'strength', exercises: [{ exId: 'bench_bb', sets: [{ weight: w, reps: r, completed: true }] }] }), days = ['2026-01-05', '2026-01-12', '2026-01-19', '2026-01-26', '2026-02-02', '2026-02-09', '2026-02-16', '2026-02-23', '2026-03-02'], ss = days.map((d, i) => lift(d, 100 + i * 5)).reverse(), wl = ss.map((x) => ({ date: x.date, duration: 40, totalVolume: 800 })), r = review({ sessions: ss, workoutLog: wl }, '2026', '2026-12-31'), s = storyOf(r);
+  eq('the climb', [r.climb.from.set.weight, r.climb.to.set.weight, r.climb.from.date], [100, 140, '2026-01-05']); eq('its parts', s.map((x) => x.k), ['days', 'time', 'lifted', 'muscles', 'climb', 'often', 'end'].filter((k) => k !== 'muscles' || r.muscles.length > 2)); eq('the busiest month', s[1].best, 0);
+  eq('down is no climb', review({ sessions: days.map((d, i) => lift(d, 200 - i * 5)).reverse(), workoutLog: wl }, '2026', '2026-12-31').climb, null); eq('too few days', storyOf(review({ sessions: ss.slice(0, 5), workoutLog: wl.slice(0, 5) }, '2026', '2026-12-31')), []); eq('nothing', storyOf(null), []);
+  const m = storyOf(r, [{ kind: 'run', distM: 5000, sec: 1500 }, { kind: 'walk', distM: 9000, sec: 6000 }, { kind: 'run', distM: 0, sec: 60 }]).find((x) => x.k === 'moves'); eq('runs and walks', [m.n, m.distM, m.long.distM, m.kinds], [2, 14000, 9000, ['run', 'walk']]);
+}
 console.log(`${n - bad}/${n} passed`); process.exit(bad ? 1 : 0);

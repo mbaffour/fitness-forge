@@ -316,7 +316,7 @@ const THINGS = {
   strength: ['Records', 'Strength score', () => strengthSpec()],
   goal: ['Over time', 'My goal', () => goalSpec()],
   month: ['Over time', 'The month', () => reviewSpec(month())],
-  year: ['Over time', 'The year', () => reviewSpec(String(new Date().getFullYear()))],
+  year: ['Over time', 'The year', () => { const d = new Date(); return (d.getMonth() ? null : reviewSpec(String(d.getFullYear() - 1))) || reviewSpec(String(d.getFullYear())); }],
   calendar: ['Over time', 'Calendar', () => calendarSpec()],
   shape: ['Graphs', 'Your shape', () => shapeSpec()],
   film: ['Graphs', 'Muscles by week', () => filmSpec()],
