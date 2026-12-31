@@ -29,7 +29,7 @@ export function pullable(el) {
   const card = el.querySelector('.sheet'), body = el.querySelector('.modal-body');
   let y0 = 0, x0 = 0, dy = 0, t0 = 0, on = null;     // null: not decided yet
   card.addEventListener('touchstart', (e) => {
-    on = e.touches.length === 1 && matchMedia('(max-width: 768px)').matches && !e.target.closest('input, textarea, select, canvas, [data-hold], .rt-map') && (!body.contains(e.target) || body.scrollTop <= 0) ? null : false;
+    on = e.touches.length === 1 && matchMedia('(max-width: 768px), (max-height: 500px) and (max-width: 960px)').matches && !e.target.closest('input, textarea, select, canvas, [data-hold], .rt-map') && (!body.contains(e.target) || body.scrollTop <= 0) ? null : false;
     y0 = e.touches[0].clientY; x0 = e.touches[0].clientX; dy = 0; t0 = e.timeStamp;
   }, { passive: true });
   card.addEventListener('touchmove', (e) => {

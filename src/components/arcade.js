@@ -14,6 +14,7 @@ import { readFoods, usualAmount, amountText, inGrams } from '../engine/foods.js'
 import { sheet, toast, icon, announce } from './ui.js';
 import { cue } from './feedback.js';
 import { loopHTML } from './games.js';
+import { exPhotoURL } from './modal.js';
 
 const KEY = 'fitness_forge_active_arcade', r = Math.random;
 const ART = { word: 'book-open', pairs: 'ff-kettlebell', echo: 'bell', hands: 'zap', double: 'ff-barbell', rope: 'activity', protein: 'drumstick', muscle: 'biceps-flexed' };
@@ -122,8 +123,9 @@ document.addEventListener('visibilitychange', () => { if (document.hidden && _st
 const THINGS = [['ff-kettlebell', 'Kettlebell'], ['ff-barbell', 'Barbell'], ['dumbbell', 'Dumbbell'], ['ff-bench', 'Bench'], ['ff-rings', 'Rings'], ['ff-med-ball', 'Medicine ball'], ['boxing-glove', 'Boxing glove'], ['stairs-arrow-up-right', 'Stairs']];
 const PADS = ['Orange', 'Green', 'Blue', 'Yellow'], ROWS = ['qwertyuiop', 'asdfghjkl', 'zxcvbnm'];
 const groups = MUSCLE_GROUPS.map((g) => g.id), label = (id) => MUSCLE_GROUPS.find((g) => g.id === id)?.label || id;
+// The drawings light up the muscles at work, so the photo asks and the drawing answers.
 let _pool = null;
-const pool = () => (_pool ||= Object.entries(EXERCISES).filter(([id, e]) => Object.hasOwn(EXERCISE_LOOPS, id) && isStrengthExercise({ ...e, id }) && e.groups?.length && !/^(fx|wg|wger)_/.test(id)).map(([id, e]) => ({ id, muscle: e.groups[0], also: e.groups.slice(1) })));
+const pool = () => (_pool ||= Object.entries(EXERCISES).filter(([id, e]) => Object.hasOwn(EXERCISE_LOOPS, id) && e.imgKey && isStrengthExercise({ ...e, id }) && e.groups?.length && !/^(fx|wg|wger)_/.test(id)).map(([id, e]) => ({ id, muscle: e.groups[0], also: e.groups.slice(1) })));
 const START = {
   word: () => { const q = Q(), day = localDateStr(); if (q.word?.day !== day) q.word = { day, tries: [] }; return { day, now: '', note: '' }; },
   pairs: () => ({ cards: A.deal(THINGS.map((_, i) => i), r), open: [], done: [], n: 0 }),
@@ -159,7 +161,7 @@ const VIEW = {
   muscle(g) {
     top(`${g.i + 1} of 10`); if (!g.q) { g.q = A.askMuscle(pool(), groups, r, g.seen); if (!g.q) return '<p class="dim">There is nothing to ask.</p>'; g.seen.push(g.q.id); }
     const q = g.q, e = EXERCISES[q.id];
-    return `<div class="gcard ar-ex"><div class="gp-pic">${loopHTML(q.id)}</div></div><h3 class="ar-line">${e.name}</h3><p class="dim">${g.pick ? `${g.pick === q.right ? 'Yes.' : `No, mostly ${label(q.right).toLowerCase()}.`}${e.groups.length > 1 ? ` It works ${e.groups.map((x) => label(x).toLowerCase()).join(', ')}.` : ''}` : 'What does it train most?'}</p>
+    return `<div class="gcard ar-ex"><div class="gp-pic">${g.pick ? loopHTML(q.id) : `<img src="${exPhotoURL(e)}" alt="" onerror="this.remove()">`}</div></div><h3 class="ar-line">${e.name}</h3><p class="dim">${g.pick ? `${g.pick === q.right ? 'Yes.' : `No, mostly ${label(q.right).toLowerCase()}.`}${e.groups.length > 1 ? ` It works ${e.groups.map((x) => label(x).toLowerCase()).join(', ')}.` : ''}` : 'What does it train most?'}</p>
     <div class="ar-opts">${q.options.map((m, i) => `<button class="btn btn-secondary btn-lg${g.pick ? (m === q.right ? ' is-right' : m === g.pick ? ' is-wrong' : '') : ''}" data-at="${i}" onclick="arcMuscle('${m}')">${label(m)}</button>`).join('')}</div>${g.pick ? `<div class="gp-foot"><button class="btn btn-fire btn-lg" id="ar-next" onclick="arcNext()">${g.i > 8 ? 'See how you did' : 'Next'}</button></div>` : ''}`;
   },
 };
