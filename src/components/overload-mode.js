@@ -5,27 +5,22 @@
 //   were two pages of this until v3.83; both addresses still open it.)
 // ═══════════════════════════════════════════
 
-import { state, save, getOverloadVariant, advanceOverloadVariant, formatWeight } from '../store.js';
+import { state, save, getOverloadVariant, advanceOverloadVariant } from '../store.js';
 import { EXERCISES, MUSCLE_GROUPS, getExercisesForItems, isStrengthExercise, goalsOf } from '../data/exercises.js';
 import { OVERLOAD_VARIANTS, buildFullBodyOverload } from '../engine/generator.js';
-import { suggestNextSet } from '../engine/overload.js';
-import { exListHTML, sessionBriefHTML, sessionStatsHTML, fitNoteHTML, fitToday, forLogger, perHand } from './session-view.js';
+import { exListHTML, sessionBriefHTML, sessionStatsHTML, fitNoteHTML, fitToday, forLogger, load } from './session-view.js';
 import { kitNow, kitBarHTML, andList } from './equipment.js';
 import { pageHeader, icon, dayWord } from './ui.js';
 import { cue } from './feedback.js';
 
 // A, B or C, as one switch.
 const abcHTML = (on, call) => `<div class="one-of" role="group" aria-label="Session">${OVERLOAD_VARIANTS.map((v, i) => `<button class="seg-btn${i === on ? ' active' : ''}" aria-pressed="${i === on}" aria-label="Session ${v.key}" onclick="${call}(${i})">${v.key}</button>`).join('')}</div>`;
-const loadText = (ex) => {
-  const s = suggestNextSet(ex.id, ex.reps, state.sessions || [], state.profile || {}), reps = s.reps ?? ex.reps;
-  return s.isBodyweight || s.weight == null ? '' : `${formatWeight(s.weight)}${perHand(EXERCISES[ex.id]) ? '/hand' : ''} × ${reps}`;
-};
 const cardHTML = (fit) => `<section class="card wo-card">
   ${sessionStatsHTML(fit.list)}
   ${fitNoteHTML(fit)}
   ${document.body.classList.contains('session-on') ? '<button class="btn btn-fire btn-lg w100" onclick="openWorkout()">Back to your workout</button>' : '<button class="btn btn-fire btn-lg w100" onclick="overloadStart()">Start workout</button>'}
   ${sessionBriefHTML(fit.list)}
-  ${exListHTML(fit.list, (ex) => ({ below: loadText(ex) }))}
+  ${exListHTML(fit.list, load())}
   <button class="btn btn-secondary w100 wo-edit" onclick="overloadShuffle()">${icon('shuffle')} Other exercises</button>
 </section>`;
 

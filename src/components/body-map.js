@@ -8,9 +8,9 @@
 import { state, logWorkout, deleteWorkout, ownedToday, formatWeight, save, setMuscleFeel } from '../store.js';
 import { EXERCISES, getExercisesForItems, isStrengthExercise, rankedForGroup, isTimedMove, regionOf, parentOf, subOf, targetsOf } from '../data/exercises.js';
 import { renderBodyFigures } from './analytics.js';
-import { exFacts, sessionBriefHTML, sessionStatsHTML, fitNoteHTML, fitToday, forLogger, saveSession, exRowsHTML, perHand, muscleTileHTML, recoveryNow, weekNow, needNow, recLegendHTML } from './session-view.js';
+import { exFacts, sessionBriefHTML, sessionStatsHTML, fitNoteHTML, fitToday, forLogger, saveSession, exRowsHTML, load, perHand, muscleTileHTML, recoveryNow, weekNow, needNow, recLegendHTML } from './session-view.js';
 import { freshSplit, byFreshness, readyText, lastText } from '../engine/recovery.js';
-import { suggestNextSet } from '../engine/overload.js';
+import { opensAt } from './active-workout.js';
 import { cue, reducedMotion } from './feedback.js';
 import { toast } from './ui.js';
 import { exThumbHTML } from './modal.js';
@@ -74,8 +74,7 @@ function pickForGroup(groupId, n = 8) {
 // falls back to a bodyweight-derived starting weight with no history).
 function setPlan(ex) {
   const { sets, reps } = prescribe(ex);
-  const scheme = state.settings?.progression || 'double';
-  const sug = suggestNextSet(ex.id, reps, state.sessions || [], state.profile || {}, scheme);
+  const at = opensAt({ id: ex.id, sets, reps }), sug = { weight: at?.w || null, reps: at?.reps, isBodyweight: !at || at.body, isColdStart: at?.cold };
   const r = sug.reps != null ? sug.reps : parseInt(reps, 10) || 10;
   return {
     sets, reps, weight: sug.weight,
@@ -194,7 +193,7 @@ function panelHTML(recs = recoveryNow()) {
     <button class="sec-link bm-did" onclick="bodyMapDid()">I have already done this</button>
     ${sessionBriefHTML(session, { rec: recs })}
     <h3 class="brief-h">Exercises</h3>
-    <div class="ex-list">${exRowsHTML(session, (e) => ({ below: loadText(setPlan({ ...EXERCISES[e.id], id: e.id })).replace(/ × .*/, '') }))}</div>` : '<p class="dim">Nothing picked yet. Add exercises below.</p>'}
+    <div class="ex-list">${exRowsHTML(session, load())}</div>` : '<p class="dim">Nothing picked yet. Add exercises below.</p>'}
   </div>
   <div class="bm-panel card">
     <h2 class="bm-title">Change the exercises</h2>

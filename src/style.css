@@ -3504,3 +3504,8 @@ body:has(#arc-on) .rest-timer-bar { visibility: hidden; }     /* the game has it
   :is(#arc-on, #play-on, #hiit-on, #stretch-on, .rest-timer-bar, .tabbar, .mobile-topbar) { padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
 }
 .gm-two > * { min-width: 0; }
+
+/* What to put on the bar, beside the sets */
+.ex-load { font-weight: 600; color: var(--text); white-space: nowrap; } .ex-up { font-style: normal; color: var(--green); margin-right: 3px; }
+.ex-h { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 12px; } .ex-key { font-size: .8125rem; font-weight: 400; color: var(--text-2); }
+.big-text .ex-row:has(.ex-load) { flex-wrap: wrap; } .big-text .ex-row:has(.ex-load) .ex-row-main { flex: 1 1 calc(100% - 64px); } .big-text .ex-row:has(.ex-load) .ex-row-n { flex: 1 0 100%; padding-left: 60px; text-align: left; } .big-text .ex-row:has(.ex-load) .ex-row-n br { display: none; } .big-text .ex-load { margin-left: 10px; }

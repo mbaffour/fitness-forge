@@ -13,9 +13,9 @@ import { cue } from './feedback.js';
 import { exThumbHTML, exPhotoURL } from './modal.js';
 import { programProgress as progress, sessionKey, requiredItems, prescribedSession } from './program-tools.js';
 import { plannedWorkload } from './program-visuals.js';
-import { exListHTML, sessionStatsHTML, fitToday, fitNoteHTML, forLogger, perHand } from './session-view.js';
+import { exListHTML, sessionStatsHTML, fitToday, fitNoteHTML, forLogger, load } from './session-view.js';
 import { estMinutes } from '../engine/session-fit.js';
-import { programSuggestion, programProfile } from './program-coach.js';
+import { programProfile } from './program-coach.js';
 import { WEEK, mondayOf, offOn, runDay, runDays } from '../engine/week-plan.js';
 import { breakNow } from '../engine/checkin.js';
 import { liftTrends } from '../engine/lifts.js';
@@ -137,19 +137,10 @@ function activeHTML() {
   </section>`;
 }
 
-// ── TARGETS ──────────────────────────────────────────────────────────────────
-// A program session used to list "4 × 8-10" and nothing else, so the one thing
-// you needed at the rack — what to put on the bar — was the one thing missing.
-function programLoad(e, prog = null) {
-  const sug = programSuggestion(e.id, e.reps, state.sessions || [], trainingProfile(),
-    prog?.overload ? { programProgression: prog.overload, targetSets: e.sets } : null,
-    state.settings?.progression || 'double');
-  if (sug.isBodyweight) return 'BW';
-  if (sug.weight == null) return '';
-  const ex = EXERCISES[e.id];
-  return `${formatWeight(sug.weight)}${perHand(ex) ? '/hand' : ''}`;
-}
-
+// What the logger is told about a session of a program, so that a page says the same weights.
+export const runCtx = ({ prog, week, session }) => (prog.overload ? {
+  programId: prog.id, programWeek: week, programDeload: session.deload, programProgression: prog.overload, programRestSeconds: prog.restSeconds,
+} : null);
 // ── FOR YOU ─────────────────────────────────────────────────────────────────
 // The programs that serve each goal, best first. What someone has no kit for is
 // passed over, and a beginner is only shown what a beginner can start.
@@ -254,7 +245,7 @@ function programBody(prog) {
     const done = gp && isDone(gp, w, i);
     return `<details class="gc-day" ${_view.at === i ? 'open' : ''} ontoggle="programAt(${i}, this.open)"><summary><span><b>${done ? '<span class="pg-tick">✓</span> ' : ''}${s.label}</b><small>${plural(fit.list.length, 'exercise')}, ${estMinutes(fit.list)} min</small></span>${icon('chevron-right')}</summary>
       ${done ? `<div class="saved-acts"><button class="sec-link" onclick="programUndoSession(${i}, ${w})">Mark as not done</button></div>` : gp && w <= p.week ? `<button class="btn btn-secondary w100" onclick="programStartSession(${i}, ${w})">Start ${s.label}</button>` : ''}
-      ${now && !done ? fitNoteHTML(fit) : ''}${exListHTML(fit.list, (e) => ({ below: programLoad(e, prog) }))}</details>`; }).join('');
+      ${now && !done ? fitNoteHTML(fit) : ''}${exListHTML(fit.list, done ? undefined : load(runCtx({ prog, week: w, session: s })))}</details>`; }).join('');
   const other = !gp && active() && getProgram(active().id), op = other && progress(active(), other);
   const miles = (prog.milestones || []).map((m, i) => {
     const [, wk, text] = /^\s*Week\s+(\d+)\s*[—–:-]\s*(.*)$/i.exec(m) || [null, Math.round(((i + 1) / prog.milestones.length) * prog.weeks), m];
@@ -354,10 +345,7 @@ window.programStartSession = (idx, week = null) => {
   window.closeSheet?.('program');
   // Progress is earned only when working sets are saved.
   const key = sessionKey(viewWeek, idx);
-  window.startActiveWorkout(`program-${prog.id}-${key}`, `${prog.name} · ${sess.label}`, exercises, 'strength', prog.overload ? {
-    programId: prog.id, programWeek: viewWeek, programDeload: sess.deload,
-    programProgression: prog.overload, programRestSeconds: prog.restSeconds,
-  } : null);
+  window.startActiveWorkout(`program-${prog.id}-${key}`, `${prog.name} · ${sess.label}`, exercises, 'strength', runCtx({ prog, week: viewWeek, session: sess }));
 };
 
 window.programUndoSession = (idx, week = null) => {

@@ -362,14 +362,24 @@ function _planWarmups() {
     if (EXERCISES[ex.exId]?.type === 'compound') groups.forEach((g) => warm.add(g));
   }
 }
-const _suggest = (ex) => {
-  const base = _suggestPlain(ex); if (ex.timed || !carriesOwnWeight(ex.exId) || ex.loaded === false) return base;
+const _suggest = (ex, ctx = sessionState) => {
+  const base = _suggestPlain(ex, ctx); if (ex.timed || !carriesOwnWeight(ex.exId) || ex.loaded === false) return base;
   return suggestAdded(ex.exId, ex.targetReps, state.sessions, state.settings?.progression) || (ex.loaded ? { ...base, weight: null, added: true, isBodyweight: false } : base);
 };
-const _suggestPlain = (ex) => programSuggestion(ex.exId, ex.targetReps, state.sessions,
+const _suggestPlain = (ex, ctx) => programSuggestion(ex.exId, ex.targetReps, state.sessions,
   programProfile(state.profile || {}, state.bodyLog || []),
-  sessionState.programProgression ? { ...sessionState, targetSets: ex.targetSets } : null,
+  ctx?.programProgression ? { ...ctx, targetSets: ex.targetSets } : null,
   state.settings?.progression || 'double');
+// The weight the first set will open with, for a list that has not been started:
+// the same sums as the logger's own, so a page never says another number.
+// ctx: a program's { programProgression, programDeload }.
+export function opensAt(e, ctx = null) {
+  const d = EXERCISES[e.id]; if (!d || isTimed(e.id, d)) return null;
+  const ex = { exId: e.id, targetReps: e.reps || '8–10', targetSets: parseInt(e.sets) || 3 };
+  const had = (state.sessions || []).map((x) => x?.exercises?.find?.((y) => y?.exId === e.id)?.sets?.filter((y) => y?.completed && !y.warmup && !y.drop) || []).find((l) => l.length) || [];
+  const last = Math.max(0, ...had.map((x) => x.weight || 0)), s = _suggest(ex, ctx), w = s.isBodyweight ? 0 : Number(_loadable(ex, s.weight, last)) || 0;
+  return { w, reps: s.reps, added: !!s.added, body: !!s.isBodyweight, cold: !!s.isColdStart, up: last > 0 && w > last + 0.01 };
+}
 
 function _cleanPrescribed(x) {
   if (!x || typeof x !== 'object') return null;

@@ -13,7 +13,7 @@ import { _internals, weekOf } from '../engine/gamify.js';
 import { freshSplit } from '../engine/recovery.js';
 import { kindOf } from '../engine/past.js';
 import { fmtTime } from '../engine/project500.js';
-import { recoveryNow, needNow, sessionStatsHTML, sessionBriefHTML, exListHTML, fitToday, fitNoteHTML, forLogger } from './session-view.js';
+import { recoveryNow, needNow, sessionStatsHTML, sessionBriefHTML, exListHTML, load, fitToday, fitNoteHTML, forLogger } from './session-view.js';
 import { exThumbHTML, exPhotoURL } from './modal.js';
 import { quickHTML } from './arcade.js';
 import { pageHeader, sectionHead, sheet, sure, toast, icon } from './ui.js';
@@ -232,7 +232,7 @@ window.playOpen = (k) => {
   if (!Object.hasOwn(SEALED, k)) return; const raw = sealed(k), fit = fitToday(raw), list = fit.list;
   if (list.length < 2) { toast(k === 'odd' ? 'You have tried everything your kit allows. Change it in Settings, under Equipment.' : 'Not enough to go on yet'); return; }
   _seal = { k, list }; cue('deal');
-  sheet({ id: 'play-seal', title: SEALED[k].name, cls: 'gm-open', body: `${sessionStatsHTML(list)}${fitNoteHTML(fit)}${sessionBriefHTML(list)}${exListHTML(list)}`, foot: '<button class="btn btn-fire btn-lg w100" onclick="playSealed()">Start</button>' });
+  sheet({ id: 'play-seal', title: SEALED[k].name, cls: 'gm-open', body: `${sessionStatsHTML(list)}${fitNoteHTML(fit)}${sessionBriefHTML(list)}${exListHTML(list, load())}`, foot: '<button class="btn btn-fire btn-lg w100" onclick="playSealed()">Start</button>' });
 };
 window.playSealed = () => { const s = _seal; if (!s) return; window.closeSheet('play-seal'); window.startActiveWorkout(`sealed-${s.k}`, SEALED[s.k].name, forLogger(s.list)); };
 

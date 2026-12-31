@@ -18,6 +18,7 @@ import { setChanges, wantsEasyWeek, breakNow, sayGap } from '../engine/checkin.j
 import { estimateOneRepMax, carriesOwnWeight } from '../engine/overload.js';
 import { weeklyGoal } from '../engine/gamify.js';
 import { muscleFigure } from './analytics.js';
+import { opensAt } from './active-workout.js';
 import { exThumbHTML } from './modal.js';
 import { icon, leave, toast, sheet } from './ui.js';
 import { cue } from './feedback.js';
@@ -160,13 +161,13 @@ export function sessionFactsHTML(list) {
 
 // One exercise in a session: photo, name, muscles and equipment, and what to do.
 //   right — sets × reps by default; extra — anything the page adds to line two.
-export function exRowHTML(ex, { extra = '', right = `${ex.sets} × ${ex.reps}`, below = '' } = {}) {
+export function exRowHTML(ex, { extra = '', right = `${ex.sets} × ${ex.reps}`, below = '', load: kg = '', up = false } = {}) {
   const facts = exFacts(ex.id) || attr(ex.muscle);
   return `
   <button class="ex-row" onclick="openExDetail('${ex.id}')">
     ${exThumbHTML({ ...(EXERCISES[ex.id] || {}), id: ex.id })}
     <span class="ex-row-main"><span class="ex-row-name">${ex.name || EXERCISES[ex.id]?.name || ''}</span><span class="ex-row-sub">${facts}</span>${extra ? `<span class="ex-row-sub">${extra}</span>` : ''}</span>
-    <span class="ex-row-n">${right}${below ? `<br><span class="muted">${below}</span>` : ''}</span>
+    <span class="ex-row-n">${right}${kg ? `<br><b class="ex-load">${up ? '<i class="ex-up" aria-hidden="true">↑</i><span class="sr-only">up to </span>' : ''}${kg}</b>` : ''}${below ? `<br><span class="muted">${below}</span>` : ''}</span>
   </button>`;
 }
 // Two that share a pair are done back to back, so they are drawn as one block.
@@ -179,7 +180,16 @@ export function exRowsHTML(list, opt = () => ({})) {
   }
   return html;
 }
-export const exListHTML = (list, opt = () => ({})) => `<h2 class="brief-h">Exercises</h3><div class="ex-list">${exRowsHTML(list, opt)}</div>`;
+// What to put on the bar, beside the sets: `load(ctx)` is an option for a list
+// that has not been done yet. An arrow means more than last time.
+export const load = (ctx = null) => (e) => {
+  const s = opensAt(e, ctx); if (!s) return {};
+  if (s.body) return s.cold || !s.reps ? {} : { load: `try ${s.reps}` };
+  if (!s.w) return {};
+  return { up: s.up, load: `${s.cold ? 'about ' : ''}${s.added ? '+' : ''}${formatWeight(s.w)}${perHand(EXERCISES[e.id]) ? ' each' : ''}` };
+};
+export const exHeadHTML = (list, opt = () => ({})) => `<h2 class="brief-h ex-h">Exercises${list.some((e) => opt(e).up) ? '<span class="ex-key"><i class="ex-up" aria-hidden="true">↑</i> more than last time</span>' : ''}</h2>`;
+export const exListHTML = (list, opt = () => ({})) => `${exHeadHTML(list, opt)}<div class="ex-list">${exRowsHTML(list, opt)}</div>`;
 
 // ── TODAY'S VERSION OF A SESSION ────────────────────────────────────────────
 // Every page that starts a workout runs its list through this, so "30 minutes
