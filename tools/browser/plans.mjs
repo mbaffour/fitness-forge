@@ -45,6 +45,13 @@ const fine = async (p, w, orange = 1) => { const r = await p.evaluate(() => { co
   await tap(p, '.pg-now .btn-secondary'); await tap(p, '#challenge .quiet-danger', 450); ok((await S(p)).challenge === null, 'stopped'); await undo(p); ok((await S(p)).challenge?.log.length === 1, 'undo'); await clean(p, 'challenges');
   const q = await open(st({ challenge: { id: 'pushup_30', startedAt: NOW, done: [0, 1, 2] } })); await go(q, 'programs'); await q.evaluate(() => programsTab('challenges')); ok(await n(q, '.pg-now .btn-fire') <= 1, 'an older save still opens'); await clean(q, 'older challenge');
 }
+// ── what was really done, on Schedule ──
+{
+  const act = [{ id: 7, type: 'Soccer', date: '2026-12-22', durationMin: 60, notes: '' }, { id: 8, type: 'Custom', date: '2026-12-21', durationMin: 20, notes: '<img src=x onerror="window.__x=1"> · y' }], G = { id: 'routine_strength_3', startedAt: Date.parse('2026-11-30T09:00:00Z'), done: ['w1d0', 'w1d1', 'w1d2', 'w2d0'], main: true }, at = (q, i) => q.locator('.sc-week').first().locator('.log-row').nth(i);
+  let q = await open(st({ goalProgram: G, activityLog: act, hiitState: { currentWeek: 1, logs: [{ date: '2026-12-23', type: 'Tabata', mins: 12, cals: 90, ts: 5 }] } })); await go(q, 'schedule'); ok(/Soccer/.test(await at(q, 1).innerText()) && /1h/.test(await at(q, 1).innerText()) && await at(q, 1).locator('.pg-tick').count() === 1, `a match on a day off: ${await at(q, 1).innerText()}`); ok(/HIIT/.test(await at(q, 2).innerText()) && /12 min/.test(await at(q, 2).innerText()), `HIIT and its minutes: ${await at(q, 2).innerText()}`); ok(/Rest day/.test(await at(q, 3).innerText()) && !/Nothing planned/.test(await txt(q, '#page-schedule')), 'a day off says only that'); ok(/of \d done/.test(await txt(q, '.sc-week .card-head')), 'done of how many');
+  await at(q, 1).click(); await wait(q, 700); ok(await q.evaluate(() => document.querySelector('.page.active').id) === 'page-past', 'opens on what was done'); ok(!await q.evaluate(() => window.__x), 'their text stays text'); await clean(q, 'done, program');
+  q = await open(st({ goalProgram: null, coach: null, activityLog: act })); await go(q, 'schedule'); const all = await txt(q, '.sc-week'); ok(/You did Soccer|Soccer/.test(all) && /Done on Monday/.test(all), `the weekly plan: ${all.slice(0, 260)}`); await q.evaluate(() => scheduleOpen('Tuesday')); await wait(q, 300); await clean(q, 'done, weekly');
+}
 // ── schedule ──
 {
   const p = await open(st({ goalProgram: null, coach: null })); await go(p, 'schedule'); await fine(p, 'schedule', 0); const rows = p.locator('.sc-week').first().locator('.log-row'); ok(await rows.count() === 7, 'seven days'); ok(await n(p, '.sc-week .tag') === 1 && /Today/.test(await rows.nth(3).innerText()), 'Today is Thursday');
