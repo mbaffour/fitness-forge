@@ -1,4 +1,5 @@
 import { GOAL_OPTIONS, LEVEL_OPTIONS, EQUIPMENT_OPTIONS, DAYS_OPTIONS, CARDIO_OPTIONS } from '../data/options.js';
+import { icon } from './icons.js';
 import { goalNotes } from '../engine/bmr.js';
 
 const STEPS = [
@@ -130,7 +131,7 @@ export function renderQuiz({ units: own, onDone, onCancel }) {
             </button>` : `
             <button class="option-btn ${answers[step.id] == opt.id ? 'selected' : ''}" aria-pressed="${answers[step.id] == opt.id}"
                     onclick="quizSelect('${step.id}', '${opt.id}', ${typeof opt.id === 'number' ? opt.id : `'${opt.id}'`})">
-              ${opt.icon ? `<span class="option-icon">${opt.icon}</span>` : ''}
+              ${opt.icon ? `<span class="option-icon">${/^[a-z]/.test(opt.icon) ? icon(opt.icon) : opt.icon}</span>` : ''}
               <div>
                 <div class="option-label">${opt.label}</div>
                 ${opt.desc ? `<div class="option-desc">${opt.desc}</div>` : ''}

@@ -27,7 +27,7 @@ function planReady(profile, onComplete) {
   // Always from the plan as made, so the first workout stays the first.
   const { splitDays, phaseWorkouts } = state.program, place = () => { Object.assign(state.program, { splitDays, phaseWorkouts }); setPlanDays(days, today); state.program.weekOf = startWeek(state.program.splitDays); };
   place();
-  const kit = { full_gym: 'at a full gym', dumbbells: 'with dumbbells', bodyweight: 'with no equipment', home_basic: 'with your home gym' }[profile.equipment] || '';
+  const kit = { full_gym: 'at a full gym', dumbbells: 'with dumbbells', bodyweight: 'with no equipment', bands: 'with your bands', home_basic: 'with your home gym' }[profile.equipment] || '';
   function draw() {
     const order = [...WEEK.slice(today), ...WEEK.slice(0, today)], first = order.find((d) => days.includes(d)), w = state.program.phaseWorkouts.phase1[first], list = fitToday(w.exercises).list, on = first === WEEK[today];
     const when = on ? 'today' : first === order[1] ? 'tomorrow' : `on ${first}`;
@@ -44,7 +44,7 @@ function planReady(profile, onComplete) {
   <div class="rdy-list">${exRowsHTML(list, load())}</div>
   <h2 class="rdy-h">How it works</h2>
   <ul class="rdy-how">
-    <li>${loaded ? (profile.weight ? 'Each lift comes with a weight to start on, worked out from yours and kept light on purpose. “About” means it is a first guess: your first sets put it right.' : 'The first time, pick a weight you could lift about three more times than asked. After that, one is suggested.') : 'Do the reps you can with good form. The number to aim for goes up as you do.'}</li>
+    <li>${profile.equipment === 'bands' ? 'The first time, pick a band that leaves you two or three reps short of your limit. After that, one is suggested.' : loaded ? (profile.weight ? 'Each lift comes with a weight to start on, worked out from yours and kept light on purpose. “About” means it is a first guess: your first sets put it right.' : 'The first time, pick a weight you could lift about three more times than asked. After that, one is suggested.') : 'Do the reps you can with good form. The number to aim for goes up as you do.'}</li>
     <li>Tap ✓ after each set. The rest timer starts by itself.</li>
     <li>Tap any exercise to see how it is done.</li>
     <li>Everything stays on this device. There is no account.</li>
@@ -136,6 +136,7 @@ export function renderBuilder(onSave, onCancel) {
             <option value="full_gym">Full Gym</option>
             <option value="dumbbells">Dumbbells Only</option>
             <option value="bodyweight">Bodyweight</option>
+            <option value="bands">Resistance Bands</option>
             <option value="home_basic">Home Gym</option>
           </select>
         </div>

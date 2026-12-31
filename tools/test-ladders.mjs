@@ -39,6 +39,17 @@ for (const level of ['beginner', 'intermediate', 'advanced']) for (const daysPer
   for (const ph of Object.values(p.phaseWorkouts)) { const ds = Object.values(ph); for (const d of ds) for (const e of d.exercises) { ok(e.id === 'jump_sq' || n(e.reps) >= 8, 'enough reps', `${at} ${e.id} ${e.reps}`); if (level === 'beginner') ok(EXERCISES[e.id].diff !== 'adv' && !['pushup', 'pike_pu'].includes(e.id), 'a beginner starts low', e.id); }
     if (daysPerWeek > 1) ok(new Set(ds.map((d) => d.exercises.map((e) => e.id).join())).size === ds.length, 'no two days alike', at); }
 }
+// Bands and nothing heavier: mostly bands, all of it possible, each day complete
+import { lightKit } from '../src/engine/generator.js'; import { bandMove } from '../src/data/exercises.js';
+ok(lightKit([]) === 'none' && lightKit('bands') === 'bands' && lightKit(['resistance_bands', 'pull_up_bar', 'bench']) === 'bands' && lightKit('home_basic') === null && lightKit(['kettlebell', 'resistance_bands']) === null, 'what there is');
+for (const equipment of ['bands', ['resistance_bands', 'pull_up_bar']]) for (const level of ['beginner', 'intermediate', 'advanced']) for (const daysPerWeek of [2, 3, 4, 5, 6]) for (const goals of [['general_fitness'], ['get_stronger'], ['build_muscle', 'lose_fat'], ['athletic']]) {
+  const p = generateProgram({ goals, level, equipment, daysPerWeek, cardioLevel: 'none' }), at = `bands ${level} ${daysPerWeek} ${goals}`, have = new Set([].concat(equipment === 'bands' ? 'resistance_bands' : equipment));
+  for (const ph of Object.values(p.phaseWorkouts)) { const ds = Object.values(ph); for (const d of ds) { const ids = d.exercises.map((e) => e.id);
+      ok(ids.length >= 5 && new Set(ids).size === ids.length, 'whole, nothing twice', `${at} ${ids}`); ok(ids.filter((x) => bandMove(x)).length >= 2, 'bands', `${at} ${ids}`);
+      for (const x of ids) { ok(exerciseAvailable(EXERCISES[x], have, x), 'can be done', `${at} ${x}`); ok(EXERCISES[x].cues?.length >= 3 || !bandMove(x) || x === 'fx_Band_Assisted_Pull_Up', 'has its steps', x); if (level === 'beginner') ok(EXERCISES[x].diff === 'beg' || !bandMove(x), 'for a beginner', x); } }
+    ok(new Set(ds.map((d) => d.exercises.map((e) => e.id).join())).size === ds.length, 'no two days alike', at); }
+  const all = Object.values(p.phaseWorkouts.phase1).flatMap((d) => d.exercises.map((e) => e.id)), g = new Set(all.flatMap((x) => EXERCISES[x].groups)); for (const m of ['chest', 'back', 'shoulders', 'biceps', 'triceps', 'quads', 'hamstrings', 'glutes', 'core']) ok(g.has(m), 'every muscle', `${at} ${m}`);
+}
 const first = (level) => generateProgram({ goals: [], level, equipment: 'bodyweight', daysPerWeek: 3 }).phaseWorkouts.phase1.Monday.exercises.map((e) => e.id);
 ok(new Set(['beginner', 'intermediate', 'advanced'].map((l) => first(l).slice(0, 2).join())).size === 3, 'each level starts somewhere else');
 for (const v of [0, 1, 2]) ok(buildFullBodyOverload('bodyweight', 'intermediate', [], 1, v).length >= 6, 'full body');

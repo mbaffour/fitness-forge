@@ -1,4 +1,5 @@
 {
+ "band_curl": {"like": "cable-curl", "note": "Shown on a cable. Stand on the band instead."},
  "hr_pushup": {
   "like": "push-up",
   "note": "Shown as a standard push-up. In this one, lift both hands off the floor at the bottom of every rep."

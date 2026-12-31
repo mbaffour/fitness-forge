@@ -2,7 +2,7 @@ import { state, everySession, save, logWorkout, updateStreak, deleteWorkout, set
 import { rankWidgetHTML } from './achievements.js';
 import { p5Today, p5DayHTML, p5FeelHTML, p5RowHTML, p5Week, leads as p5Leads } from './project500.js';
 import { trainingWeek } from '../engine/gamify.js';
-import { generateProgram, buildPhaseWorkouts, fewReps, plainNote } from '../engine/generator.js';
+import { lightKit, generateProgram, buildPhaseWorkouts, fewReps, plainNote } from '../engine/generator.js';
 import { PHASE_NAMES, PHASE_DESCS, EXERCISES, goalsOf, toItemSet } from '../data/exercises.js';
 import { logRowHTML } from './history.js';
 import { exPhotoURL, exThumbHTML } from './modal.js';
@@ -72,6 +72,7 @@ function otherSessionHTML(t, quiet = false) {
 }
 const PHASE_BARE = ['', 'One more set of the main moves.', 'The same sets, and the next move up whenever you are ready.', 'The most sets of the plan.'];
 const PHASE_SAYS = ['', 'More sets than before, to build muscle.', 'Heavier weights and fewer reps.', 'The heaviest sets of the plan, for few reps.'];
+const PHASE_BANDS = ['', 'One more set of the main moves.', 'Fewer reps of the main moves, with a stronger band where you can.', 'The most sets of the plan.'];
 const _bare = () => !toItemSet(state.profile?.equipment || 'full_gym').size;
 // A plan with no equipment made before moves had a next one up.
 function oldPlanHTML() {
@@ -87,7 +88,7 @@ window.oldPlanNew = () => {
 function planNoteHTML() {
   const p = state.program, total = p.totalWeeks || 16, w = state.currentWeek, ph = phaseOfWeek(w, total);
   if (p.ended) return `<section class="card nudge" id="plan-ended"><div><h2>That was all ${total} weeks</h2><p>Start again with new exercises, or pick something to work towards.</p></div><div class="nudge-acts"><button class="btn btn-secondary" onclick="planRenew()">Start a new ${total} weeks</button><button class="sec-link" onclick="navigate('coach')">See the goals</button></div></section>`;
-  return ph > 1 && ph === state.currentPhase && phaseOfWeek(w - 1, total) < ph ? `<p class="phase-note"><b>New phase, ${PHASE_NAMES[ph - 1].toLowerCase()}.</b> ${(_bare() ? PHASE_BARE : PHASE_SAYS)[ph - 1]}</p>` : '';
+  return ph > 1 && ph === state.currentPhase && phaseOfWeek(w - 1, total) < ph ? `<p class="phase-note"><b>New phase, ${PHASE_NAMES[ph - 1].toLowerCase()}.</b> ${({ none: PHASE_BARE, bands: PHASE_BANDS }[lightKit(state.profile?.equipment || 'full_gym')] || PHASE_SAYS)[ph - 1]}</p>` : '';
 }
 const _planCopy = () => JSON.parse(JSON.stringify({ when: state.when, program: state.program, currentPhase: state.currentPhase, currentWeek: state.currentWeek, d: state.profile.daysPerWeek }));
 const _planUndo = (b) => ({ label: 'Undo', fn: () => { const { d, ...x } = b; Object.assign(state, x); state.profile.daysPerWeek = d; save(); window.refreshCurrentPage?.(); } });

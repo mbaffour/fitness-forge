@@ -233,6 +233,8 @@ export const EXERCISES = {
   band_row:    { name:'Band Row',                 muscle:'Back / Biceps',               groups:['back','biceps'],           equip:['home_basic'],                             diff:'beg', type:'compound', imgKey:null, requires:['resistance_bands'], musclesFull:{primary:['Latissimus Dorsi','Rhomboids','Middle Trapezius'],secondary:['Biceps Brachii','Rear Deltoid'],stabilizers:['Core']}, cues:['Fix the band in front of you at chest height, or sit and loop it around your feet.','Pull your hands to your ribs and squeeze your shoulder blades together.','Let your arms go straight slowly.'], commonErrors:['Leaning back','Shoulders creeping up'], youtubeId:'Y3H17rshgZE', exrxSlug:'WeightExercises/LatissimusDorsi/BandRow' },
   band_pulldown:{ name:'Band Lat Pulldown',       muscle:'Lats',                        groups:['back','biceps'],           equip:['home_basic'],                             diff:'beg', type:'compound', imgKey:null, requires:['resistance_bands','pull_up_bar'], musclesFull:{primary:['Latissimus Dorsi'],secondary:['Biceps Brachii','Rear Deltoid'],stabilizers:['Core']}, cues:['Fix the band over your head, on a bar or over a door.','Pull it down to your upper chest, elbows going down to your sides.','Let it up slowly until your arms are straight.'], commonErrors:['Leaning back','A band that is not fixed firmly'], youtubeId:'84D8bVJWB3s', exrxSlug:'WeightExercises/LatissimusDorsi/BandPulldown' },
   band_squat:  { name:'Banded Squat',             muscle:'Quads / Glutes',              groups:['quads','glutes'],          equip:['home_basic'],                             diff:'beg', type:'compound', imgKey:null, requires:['resistance_bands'], musclesFull:{primary:['Quadriceps','Gluteus Maximus'],secondary:['Hamstrings','Core'],stabilizers:['Adductors']}, cues:['Stand on the band and hold the ends at your shoulders.','Sit down between your legs with your chest up.','Stand up against the band, knees in line with your toes.'], commonErrors:['Knees falling inward','Heels lifting'], youtubeId:'duP-UZsfOaQ', exrxSlug:'WeightExercises/Quadriceps/BandSquat' },
+  band_curl:   { name:'Band Biceps Curl',         muscle:'Biceps',                      groups:['biceps','forearms'],       equip:['home_basic'],                             diff:'beg', type:'isolation', imgKey:null, requires:['resistance_bands'], musclesFull:{primary:['Biceps Brachii'],secondary:['Brachialis','Forearms'],stabilizers:['Core']}, cues:['Stand on the middle of the band and hold an end in each hand, palms forward.','Keep your elbows at your sides and curl your hands up to your shoulders.','Go down slowly until your arms are straight.','Stand with your feet further apart to make it harder.'], commonErrors:['Elbows drifting forward','Leaning back to finish the rep','Letting the band pull your arms down fast'] },
+  band_tri:    { name:'Band Overhead Triceps Extension', muscle:'Triceps',              groups:['triceps'],                 equip:['home_basic'],                             diff:'beg', type:'isolation', imgKey:null, requires:['resistance_bands'], musclesFull:{primary:['Triceps Brachii'],secondary:[],stabilizers:['Core','Shoulders']}, cues:['Stand on one end of the band and hold the other end behind your head with both hands.','Keep your elbows pointing up and close to your ears.','Straighten your arms over your head.','Bend them slowly until your hands are behind your neck again.'], commonErrors:['Elbows spreading wide','Arching your lower back','A band that can slip out from under your foot'] },
   band_lat_raise:{ name:'Band Lateral Raise',     muscle:'Side Delts',                  groups:['shoulders'],               equip:['home_basic'],                             diff:'beg', type:'isolation', imgKey:null, requires:['resistance_bands'], musclesFull:{primary:['Deltoid (Medial)'],secondary:['Upper Trapezius'],stabilizers:[]}, cues:['Stand on the band with one end in each hand, elbows a little bent.','Raise your arms out to the sides to shoulder height.','Lower slowly.'], commonErrors:['Shoulders creeping up','Swinging'], youtubeId:'', exrxSlug:'WeightExercises/DeltoidLateral/BandLateralRaise' },
 };
 
@@ -290,6 +292,7 @@ export const LOCATION_PRESETS = [
 // Legacy preset string → owned-item set (keeps getExercisesForGroup callers working).
 const PRESET_ITEMS = {
   bodyweight: [],
+  bands:      ['resistance_bands'],
   dumbbells:  ['dumbbells','bench'],
   home_basic: ['dumbbells','resistance_bands','pull_up_bar','bench'],
   full_gym:   [...ALL_ITEMS],
@@ -360,6 +363,14 @@ for (const [id, ex] of Object.entries(COACHED_EXERCISES)) {
 //
 // `curated: true` is what promotes them; see stapleRank().
 const DB_COACHING = {
+  // ── BANDS — the steps of the ones a plan with only bands is made of. `listed: false`:
+  //    they do not come before dumbbells for someone who has both. ──
+  fx_Shoulder_Press___With_Bands: { diff: 'beg', listed: false, cues: ["Stand on the band with your feet at hip width and hold the ends at your shoulders.", "Tighten your stomach and push your hands up until your arms are straight.", "Come back down slowly to your shoulders."], commonErrors: ["Leaning back as you push", "Letting the band pull your hands down fast"] },
+  wg_banded_lat_pulldown: { diff: 'beg', listed: false, cues: ["Fix the band above you, over a closed door or a bar, and pull on it once to test that it holds.", "Kneel or sit facing it, arms straight up, a hand on each side of the band.", "Pull your elbows down to your sides until your hands reach your chest.", "Let your arms go back up slowly."], commonErrors: ["A band that is not fixed firmly", "Leaning far back", "Shoulders creeping up to your ears"] },
+  wg_banded_face_pull: { diff: 'beg', listed: false, cues: ["Fix the band in front of you at the height of your face and step back until it is tight.", "Pull it towards your forehead, elbows high and out to the sides.", "Hold for a second, then let your arms go straight slowly."], commonErrors: ["Elbows dropping", "Leaning back instead of pulling", "A band that is too strong"] },
+  wg_banded_glute_bridge: { diff: 'beg', listed: false, cues: ["Lie on your back with your knees bent and a short band just above them. With a long one, lay it over your hips and hold it down on both sides.", "Push through your heels until your body is level from shoulders to knees.", "Hold for a second and keep your knees apart.", "Lower slowly."], commonErrors: ["Knees falling inward", "Arching your lower back at the top"] },
+  fx_Calf_Raises___With_Bands: { diff: 'beg', listed: false, cues: ["Stand on the band with the front of your feet and hold the ends beside your hips.", "Rise onto your toes as high as you can.", "Hold for a second, then lower your heels slowly."], commonErrors: ["Bouncing", "Bending your knees to help"] },
+  wg_banded_pallof_press: { diff: 'beg', listed: false, cues: ["Fix the band beside you at chest height and hold it with both hands at your chest.", "Step to the side until it is tight, feet at shoulder width.", "Push your hands straight out in front of you and do not let the band turn you.", "Hold for two seconds and bring them back. Do both sides."], commonErrors: ["Turning towards the band", "Standing too close, so that it is slack"] },
   // ── GLUTES — the library had zero curated dumbbell options here ──
   wg_dumbbell_hip_thrust: {
     diff: 'beg',
@@ -622,7 +633,7 @@ for (const [id, patch] of Object.entries(DB_COACHING)) {
   if (patch.cues?.length && !ex.cues?.length) ex.cues = patch.cues;
   if (patch.commonErrors?.length && !ex.commonErrors?.length) ex.commonErrors = patch.commonErrors;
   if (patch.diff) ex.diff = patch.diff;
-  ex.curated = true;
+  if (patch.listed !== false) ex.curated = true;
 }
 
 // Animated workout-guide stretches the strength importer skipped. Added only

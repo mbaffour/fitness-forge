@@ -1004,6 +1004,7 @@ export function displayName() {
 // silently missing from "full gym" here.
 const _PRESET_ITEMS = {
   bodyweight: [],
+  bands:      ['resistance_bands'],
   dumbbells:  ['dumbbells','bench'],
   home_basic: ['dumbbells','resistance_bands','pull_up_bar','bench'],
   full_gym:   EQUIP_ITEMS.map(i => i.id),

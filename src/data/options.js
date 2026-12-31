@@ -4,6 +4,7 @@ export const EQUIPMENT_OPTIONS = [
   { id: 'full_gym',   label: 'Full gym',      desc: 'Barbells, machines, cables', icon: '🏋️' },
   { id: 'dumbbells',  label: 'Dumbbells only', desc: 'With a bench or the floor',        icon: '💪' },
   { id: 'bodyweight', label: 'Bodyweight',     desc: 'No equipment needed',        icon: '🤸' },
+  { id: 'bands',      label: 'Resistance bands', desc: 'Bands and your own weight',  icon: 'ff-band' },
   { id: 'home_basic', label: 'Home gym',       desc: 'Dumbbells, bands, pull-up bar',    icon: '🏠' },
 ];
 export const GOAL_OPTIONS = [
