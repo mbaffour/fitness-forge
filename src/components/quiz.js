@@ -159,6 +159,7 @@ export function renderQuiz({ units: own, onDone, onCancel }) {
         </div>
       ` : ''}
 
+      ${currentStep === 0 && !onCancel ? `<div class="quiz-had"><span>Used it before?</span><button class="sec-link" onclick="document.getElementById('quiz-file').click()">I have a backup</button><input type="file" id="quiz-file" accept=".json,application/json" aria-label="Backup file" hidden onchange="quizBackup(this)"></div>` : ''}
       <p class="quiz-say" id="quiz-say" role="alert"></p>
       <div class="quiz-nav">
         <button class="btn btn-ghost" onclick="quizBack()" ${currentStep === 0 ? 'style="visibility:hidden"' : ''}>
@@ -200,6 +201,17 @@ export function renderQuiz({ units: own, onDone, onCancel }) {
     document.querySelector(`.option-btn[onclick*="'${val}'"]`)?.focus({ preventScroll: true });
   };
 
+  // Someone coming back has answered all this. Their file is looked at here, and
+  // put in place by the app itself (vault.js) as soon as it has arrived.
+  window.quizBackup = async (input) => {
+    let text = '', mine = false; const file = input.files?.[0]; input.value = ''; if (!file) return;
+    try { text = await file.text(); const s = JSON.parse(text); mine = !!s && typeof s === 'object' && !!s.onboarded; } catch { /* said below */ }
+    if (!mine) { shake('That is not a Fitness Forge backup. Its name starts with fitness-forge-backup. Coming from another app? Answer the questions first, then bring your workouts in.'); return; }
+    document.getElementById('root').innerHTML = '<div class="onboard-wrap"><div class="onboard-card"><div class="onboard-body quiz-wait" role="status"><h1 class="quiz-q">Bringing everything back</h1><p class="quiz-sub">This takes a moment, longer with photos.</p></div></div></div>';
+    await window.__up;
+    if (!window.restoreText) { render(); shake('The rest of the app did not arrive. Check your connection, reload and choose the file again.'); return; }
+    if (!await window.restoreText(text)) render();
+  };
   window.quizCancel = () => { if (onCancel) onCancel(); };
 
   window.quizBack = () => {

@@ -788,6 +788,8 @@ window.clearWorkoutLog = () => {
 window.resetProgram = async () => {
   window.discardActiveWorkout();
   resetAll();
+  // A run put aside, a timer, the last backup's day: everything means these too.
+  for (const store of ['localStorage', 'sessionStorage']) try { for (const k of Object.keys(window[store])) if (/^(fitness_)?forge_/.test(k)) window[store].removeItem(k); } catch { /* blocked */ }
   await emptyVault();
   boot();
 };

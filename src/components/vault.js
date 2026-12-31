@@ -7,9 +7,10 @@
 //   newest activities. Nothing here talks to a server.
 // ═══════════════════════════════════════════
 
-import { state, save, ROUTES_HERE } from '../store.js';
+import { state, save, ROUTES_HERE, pruneIdMap, cleanCustomExercise, cleanMetricDefs, cleanMetricLog, cleanText } from '../store.js';
+import { readBackup, counts, inWords, total, onlyIn, together } from '../engine/backup.js';
 import { cleanRoute } from '../engine/past.js';
-import { sheet, toast } from './ui.js';
+import { sheet, toast, icon, sure } from './ui.js';
 import { deliver } from './photo-share.js';
 
 const KEY = 'fitness_forge_v1';
@@ -110,18 +111,59 @@ export async function askToKeep({ tapped = false } = {}) {
 
 // ── BACKING UP ──────────────────────────────────────────────────────────────
 const lastBackup = () => { try { return parseInt(localStorage.getItem('forge_last_export')) || 0; } catch { return 0; } };
-export async function backUp() {
+const base64 = (blob) => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1] || ''); r.onerror = () => no(r.error); r.readAsDataURL(blob); });
+// Everything as one file. The photos are written after the rest, one at a time.
+async function fileOf(withPhotos) {
   const far = (state.cardioLog || []).filter((e) => e?.routeKept);
   if (far.length) await loadRoutes();
-  const routes = far.map((e) => ({ id: e.id, date: e.date, route: routeOf(e) })).filter((x) => x.route);
-  const ok = await deliver(new Blob([JSON.stringify(routes.length ? { ...state, routes } : state)], { type: 'application/json' }), `fitness-forge-backup-${today()}.json`);
-  if (!ok) return false;
-  if (routes.length < far.length) toast(`Backed up without ${far.length - routes.length} older map${far.length - routes.length === 1 ? '' : 's'}, which this browser no longer has.`, { type: 'danger', ms: 6000 });
+  const routes = far.map((e) => ({ id: e.id, date: e.date, route: routeOf(e) })).filter((x) => x.route), parts = [JSON.stringify({ ...state, madeAt: Date.now(), ...(routes.length ? { routes } : {}) }).slice(0, -1)];
+  if (withPhotos) {
+    parts.push(',"photos":[');
+    for (const [i, p] of ((await vaultAll('photos')) || []).filter((x) => x?.blob instanceof Blob).entries()) { const { id, date, view, w, h, blob } = p; parts.push(`${i ? ',' : ''}${JSON.stringify({ id, date, view, w, h, data: await base64(blob) })}`); }
+    parts.push(']');
+  }
+  parts.push('}');
+  return { blob: new Blob(parts, { type: 'application/json' }), lost: far.length - routes.length };
+}
+async function hand({ blob, lost }) {
+  if (!await deliver(blob, `fitness-forge-backup-${today()}.json`)) return false;
+  if (lost) toast(`Backed up without ${lost} older map${lost === 1 ? '' : 's'}, which this browser no longer has.`, { type: 'danger', ms: 6000 });
   try { localStorage.setItem('forge_last_export', Date.now()); } catch { /* the file is what matters */ }
   window.refreshCurrentPage?.();
   return true;
 }
-window.exportData = backUp;
+const photosHere = async () => { try { return (await vault('photos', 'readonly', (s) => s.count())) || 0; } catch { return 0; } };
+// One tap, unless there are photos: whether they go along is asked each time,
+// because the file can be read by anyone who has it. It is made while the sheet
+// is open, since a phone only shares a file straight after a tap.
+let _bk = null;
+window.exportData = async (moving = false) => {
+  const n = await photosHere();
+  if (!n) return hand(await fileOf(false));
+  _bk = { n, on: moving === true, file: null, turn: 0 };
+  sheet({ id: 'bk', title: 'Back up', body: `<p class="dim fs14">One file with ${inWords(counts(state)) || 'your plan and settings'}, your plans and your settings.</p>
+    <div class="snd-row"><div><div class="snd-name">Progress photos</div><div class="snd-note">${n} photo${n === 1 ? '' : 's'}. Anyone who has the file can see them</div></div><button class="switch" role="switch" id="bk-ph" aria-checked="${_bk.on}" aria-label="Progress photos" onclick="bkPhotos()"><i></i></button></div>`,
+    foot: '<button class="btn btn-fire btn-lg w100" id="bk-go" onclick="bkGo()" disabled>Getting it ready</button>', onClose: () => { _bk = null; } });
+  bkMake();
+};
+async function bkMake() {
+  const me = _bk, turn = ++me.turn, btn = document.getElementById('bk-go'); me.file = null; btn.disabled = true; btn.textContent = 'Getting it ready';
+  try { const f = await fileOf(me.on); if (_bk !== me || me.turn !== turn) return; me.file = f; btn.disabled = false; btn.textContent = f.blob.size > 1e6 ? `Back up, ${Math.round(f.blob.size / 1e6)} MB` : 'Back up'; }
+  catch { if (_bk === me && me.turn === turn) { btn.textContent = 'Back up'; toast('The photos could not be read. Switch them off to back up the rest.', { type: 'danger' }); } }
+}
+window.bkPhotos = () => { if (!_bk) return; _bk.on = !_bk.on; document.getElementById('bk-ph').setAttribute('aria-checked', _bk.on); bkMake(); };
+window.bkGo = async () => { if (_bk?.file && await hand(_bk.file)) window.closeSheet('bk'); };
+
+// ── A NEW PHONE ─────────────────────────────────────────────────────────────
+const address = () => location.origin + location.pathname.replace(/index\.html$/, '');
+window.newPhone = () => { const ios = window.isIOS?.(), c = counts(state); sheet({ id: 'new-phone', title: 'Move to a new phone', body: `
+  <ol class="np">
+    <li><b>Here, back up</b><p>${ios ? 'Choose AirDrop to send it straight to the new phone, or Save to Files to keep it in iCloud.' : 'Send the file to yourself, or keep it in a cloud folder both phones can open.'}</p><button class="btn btn-secondary" onclick="exportData(true)">Back up</button></li>
+    <li><b>On the new phone, open the app</b><p class="np-at">${address().replace(/^https?:\/\//, '')}</p><p>On an iPhone, open it in Safari, add it to the Home Screen and go on from there. What you do in Safari stays in Safari.</p><button class="btn btn-secondary" onclick="newPhoneCopy()">Copy the address</button></li>
+    <li><b>Tap “I have a backup”</b><p>It is below the first question. Choose the file, and ${inWords(c, 2) ? `${inWords(c, 2)} should be there` : 'everything is there'}.</p></li>
+  </ol>
+  <p class="dim fs13">The two phones do not keep each other up to date, so log on one of them from then on. Nothing is deleted here.</p>` }); };
+window.newPhoneCopy = async () => { try { await navigator.clipboard.writeText(address()); toast('Address copied', { type: 'green' }); } catch { toast(address(), { ms: 8000 }); } };
 
 const ago = (t) => { const n = Math.floor((Date.now() - t) / 864e5); return n < 1 ? 'today' : n === 1 ? 'yesterday' : `${n} days ago`; };
 const inSafariTab = () => window.isIOS?.() && !window.isStandalone?.();
@@ -144,10 +186,11 @@ export function keepCardHTML(more = '') {
   <p class="dim fs13">It lives only in this browser. There is no account and no copy anywhere else unless you make one.</p>
   <div class="snd-row" id="kept-row">${keptHTML()}</div>
   <div class="snd-row"><div><div class="snd-name">Backup file</div><div class="snd-note" id="last-export-label">${last ? `Last made ${ago(last)}` : 'None made yet'}${window.isIOS?.() ? '. Choose Save to Files to keep it in iCloud' : ''}</div></div><button class="btn btn-secondary btn-sm" onclick="exportData()">Back up</button></div>
-  <div class="snd-row"><div><div class="snd-name">Go back</div><div class="snd-note">From a backup file, or to an earlier day kept on this device</div></div><button class="btn btn-secondary btn-sm" onclick="openRestore()">Restore</button></div>
+  <div class="snd-row"><div><div class="snd-name">Restore</div><div class="snd-note">From a backup file, or an earlier day kept on this device</div></div><button class="btn btn-secondary btn-sm" onclick="openRestore()">Choose</button></div>
+  <button class="set-go" data-row="move" onclick="newPhone()"><span>Move to a new phone</span><em></em>${icon('chevron-right')}</button>
   ${more}
   <input type="file" id="import-file" accept=".json,application/json" hidden onchange="importData(event)">
-  ${inSafariTab() ? '<p class="keep-note">Safari can clear a site you have not opened for a week. Adding the app to your Home Screen avoids that, but it starts empty there: back up first, then open it from the Home Screen and restore the file.</p>' : ''}
+  ${inSafariTab() ? '<p class="keep-note">Safari can clear a site you have not opened for a week. Adding the app to your Home Screen avoids that, but it starts empty there: back up first, then open it from the Home Screen and tap “I have a backup”.</p>' : ''}
 </div>`;
 }
 const keptHTML = () => `<div><div class="snd-name">Kept by the browser</div><div class="snd-note">${_kept === true ? 'Yes. It will not be cleared to make room' : _kept === false ? 'Not promised. It could be cleared if this device runs out of room' : _kept === null ? 'This browser does not say' : 'Checking'}</div></div>${_kept === false ? '<button class="btn btn-secondary btn-sm" onclick="keepAsk()">Ask</button>' : ''}`;
@@ -160,20 +203,126 @@ window.keepAsk = async () => {
 window.openRestore = async () => {
   const list = await copies();
   sheet({ id: 'restore-sheet', title: 'Restore', body: `
-  <p class="dim fs14">Restoring replaces everything in the app. What you have now is kept as a copy first, so you can come back to it here.</p>
+  <p class="dim fs14">You see what is in it before anything changes. What you have now is kept as a copy, so you can come back to it here.</p>
   <button class="btn btn-secondary btn-lg w100" style="margin:14px 0 4px" onclick="document.getElementById('import-file').click()">Choose a backup file</button>
   <h3 class="brief-h">On this device</h3>
   ${list.length ? `<div class="copy-list">${list.map((c) => `<div class="snd-row"><div><div class="snd-name">${c.id === 'latest' ? 'Latest' : c.why ? new Date(c.at).toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : `Start of ${new Date(c.at).toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' })}`}</div><div class="snd-note">${Number(c.workouts) || 0} workouts${c.id === 'latest' ? `. ${new Date(c.at).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })}` : c.why ? '. Before you restored' : ''}</div></div><button class="btn btn-secondary btn-sm" onclick="restoreCopy('${/^[\w-]+$/.test(c.id) ? c.id : ''}')">Go back</button></div>`).join('')}</div>` : '<p class="dim fs14">None yet. One is kept at the start of each day you open the app, for a week.</p>'}` });
 };
 window.restoreCopy = async (id) => {
   const c = (await copies()).find((x) => x.id === id);
-  if (c) window.restoreText?.(c.text);
+  if (!c) return;
+  if (state.onboarded) ask(c.text); else window.restoreText(c.text);
 };
+
+// Reduce a restored backup to the shape this app writes. Unknown top-level
+// keys are dropped rather than carried along: `__proto__`, `constructor` and
+// `prototype` among them, so nothing in a backup can reach Object.prototype
+// even if a future loader stops using spread.
+const BACKUP_KEYS = [
+  'onboarded', 'profile', 'program', 'currentPhase', 'currentWeek',
+  'workoutLog', 'sessions', 'cardioLog', 'nutritionLog', 'bodyLog', 'sleepLog',
+  'activityLog', 'achievements', 'prs', 'customExercises', 'streak', 'settings',
+  'gymProfiles', 'activeGymId', 'goalProgram', 'heldProgram', 'challenge', 'challengesPast', 'bodyMapTray',
+  'bodyMapSel', 'metricDefs', 'metricLog', 'gamify', 'p500',
+  // These four were missing — the list said 'fasting', a key the app never
+  // writes — so restoring a backup silently dropped the whole fasting history,
+  // any fast in progress, HIIT progress and the Overload rotation.
+  'fastingLog', 'activeFast', 'hiitState', 'overloadState',
+  'exPrefs', 'exNotes', 'exRest', 'savedWorkouts', 'recoveryAdj', 'eased', 'hurts', 'burn', 'meals', 'myPlans', 'easyWeek', 'gear', 'coach', 'play', 'when',
+];
+function sanitizeBackup(parsed) {
+  const out = {};
+  for (const k of BACKUP_KEYS) {
+    if (!Object.prototype.hasOwnProperty.call(parsed, k)) continue;
+    out[k] = parsed[k];
+  }
+  out.prs = pruneIdMap(out.prs);
+  out.customExercises = pruneIdMap(out.customExercises);
+  for (const [id, ex] of Object.entries(out.customExercises)) {
+    const clean = cleanCustomExercise(ex);
+    if (clean) out.customExercises[id] = clean; else delete out.customExercises[id];
+  }
+  out.metricDefs = cleanMetricDefs(out.metricDefs);
+  out.metricLog = cleanMetricLog(out.metricLog, out.metricDefs);
+  return out;
+}
+
+const NOT_OURS = 'That is not a Fitness Forge backup.';
+const running = () => ['fitness_forge_active_session', 'fitness_forge_active_run'].some((k) => { try { return !!localStorage.getItem(k); } catch { return false; } });
+const when = (t) => new Date(t).toLocaleDateString([], { month: 'long', day: 'numeric', year: 'numeric' });
+
+// Before anything is replaced: what is in the file, and what is only here.
+let _ask = null;
+function ask(text) {
+  const f = readBackup(text); if (!f) return toast(NOT_OURS, { type: 'danger' });
+  const here = counts(state), mine = onlyIn(state, f.state), theirs = onlyIn(f.state, state), both = total(mine) > 0 && total(theirs) > 0, date = f.at || f.last;
+  _ask = { text, join: both };
+  const lost = inWords(mine, 4), it = Object.values(mine).reduce((a, n) => a + n, 0) === 1 ? 'it' : 'them';
+  const say = !total(here) ? 'The app has nothing logged yet.' : !total(mine) ? 'Everything you have here is in it too.' : both ? '' : `It is from before ${lost}. Going back takes ${it} away.`;
+  const opt = (v, l, note) => `<button role="radio" aria-checked="${_ask.join === v}" onclick="restoreHow(${v})"><span>${l}<small>${note}</small></span>${_ask.join === v ? '<b aria-hidden="true">✓</b>' : ''}</button>`;
+  _ask.pick = () => `<div class="set-pick" role="radiogroup" aria-label="What to keep">${opt(true, 'Bring both together', `Keeps ${lost} from here as well. Plan and settings come from ${mostly(f.state) ? 'the backup' : 'here'}`)}${opt(false, 'Only what is in the backup', `${lost} from here would go`)}</div>`;
+  sheet({ id: 'restore-ask', title: 'Restore this backup?', body: `
+    <div class="rs-file">${icon('package')}<div><b>${inWords(f.counts, 4) || 'A plan and settings'}</b><span>${[cleanText(f.name, 40), date ? `${f.at ? 'Made' : 'Last workout'} ${when(date)}` : '', f.photos ? `${f.photos} photo${f.photos === 1 ? '' : 's'}` : ''].filter(Boolean).join(' · ')}</span></div></div>
+    ${say ? `<p>${say}</p>` : ''}<div id="rs-how">${both ? _ask.pick() : ''}</div>
+    ${total(here) ? '<p class="dim fs13">What you have now is kept as a copy on this device, so you can come back to it.</p>' : ''}`,
+    foot: '<button class="btn btn-fire btn-lg w100" id="rs-go" onclick="restoreGo()">Restore</button>', onClose: () => { _ask = null; } });
+}
+// The plan and settings of whoever has done more with theirs.
+const mostly = (other) => (counts(other).workoutLog || 0) >= (counts(state).workoutLog || 0);
+window.restoreHow = (v) => { if (!_ask) return; _ask.join = v; document.getElementById('rs-how').innerHTML = _ask.pick(); document.querySelector('#rs-how [aria-checked="true"]')?.focus({ preventScroll: true }); };
+window.restoreGo = async () => {
+  if (!_ask) return; const { text, join } = _ask, b = document.getElementById('rs-go'); b.disabled = true; b.textContent = 'Restoring';
+  if (!await window.restoreText(text, { join }) && b.isConnected) { b.disabled = false; b.textContent = 'Restore'; }
+};
+window.importData = async (evt) => {
+  const file = evt.target.files?.[0];
+  let text = ''; try { text = file ? await file.text() : ''; } catch { /* said below */ }
+  // Clear the picker, or choosing the same file again fires no change event.
+  evt.target.value = '';
+  if (file) ask(text);
+};
+
+const photoOf = (p) => {
+  if (!p || !/^ph_\d{1,16}_\d{1,4}$/.test(p.id) || !/^\d{4}-\d{2}-\d{2}$/.test(p.date) || !['front', 'side', 'back'].includes(p.view) || typeof p.data !== 'string' || p.data.length > 12e6) return null;
+  try { const s = atob(p.data); if (!s.startsWith('\xff\xd8\xff')) return null; return { id: p.id, date: p.date, view: p.view, w: Math.min(9999, Math.max(1, Number(p.w) || 1)), h: Math.min(9999, Math.max(1, Number(p.h) || 1)), blob: new Blob([Uint8Array.from(s, (c) => c.charCodeAt(0))], { type: 'image/jpeg' }) }; } catch { return null; }
+};
+// What is here now is copied first, so a wrong file is not the end of it. True
+// when the app is about to start again on it.
+window.restoreText = async (text, { join = false } = {}) => {
+  const f = readBackup(text); if (!f) { toast(NOT_OURS, { type: 'danger' }); return false; }
+  if (running()) { toast('Something is still running. Finish it first, then restore.', { type: 'danger', ms: 6000 }); return false; }
+  // A backup is an UNTRUSTED file: it is a thing a user can be sent. Reducing
+  // it here means a hostile one is defused before it is stored; the boot scrub
+  // in store.js then catches anything an older build left in storage.
+  const theirs = sanitizeBackup(f.state), next = !join ? theirs : mostly(theirs) ? together(theirs, sanitizeBackup(state)) : together(sanitizeBackup(state), theirs);
+  // Notifications are allowed for each phone, so the switch cannot come along.
+  if (next.settings && typeof next.settings === 'object') next.settings = { ...next.settings, restNotify: !!next.settings.restNotify && globalThis.Notification?.permission === 'granted' };
+  if (state.onboarded && !await keepCopy('restore') && total(counts(state)) && !await sure('This browser cannot keep a copy of what is here now, so this cannot be undone. Restore anyway?', 'Restore')) return false;
+  const known = new Map((Array.isArray(next.cardioLog) ? next.cardioLog : []).map((e) => [e?.id, e?.date]));
+  const routes = (Array.isArray(f.state.routes) ? f.state.routes : []).slice(0, 3000).map((x) => ({ id: Number(x?.id), date: String(x?.date || '').slice(0, 40), route: cleanRoute(x?.route) })).filter((x) => Number.isFinite(x.id) && x.route && known.get(x.id) === x.date);
+  try { localStorage.setItem(KEY, JSON.stringify(next)); } catch { toast('There is not enough room to restore that.', { type: 'danger' }); return false; }
+  await putRoutes(routes);
+  let lost = 0;
+  if (f.photos) {
+    let have = new Set(); try { have = new Set(await vault('photos', 'readonly', (s) => s.getAllKeys())); } catch { /* counted below */ }
+    for (const x of f.state.photos.slice(0, 1000)) { if (have.has(x?.id)) continue; const p = photoOf(x); try { if (!p) throw 0; await vault('photos', 'readwrite', (s) => s.put(p)); } catch { lost++; } }
+  }
+  try { sessionStorage.setItem('forge_back', JSON.stringify({ lost })); if (f.at && !join) localStorage.setItem('forge_last_export', Math.min(f.at, Date.now())); } catch { /* only said */ }
+  window.location.reload();
+  return true;
+};
+// Said once the app has started on it.
+function sayBack() {
+  let b = null; try { b = JSON.parse(sessionStorage.getItem('forge_back')); sessionStorage.removeItem('forge_back'); } catch { return; }
+  if (!b) return;
+  const n = Number(b.lost) || 0; toast(`${inWords(counts(state), 2) || 'Your plan'} ${total(counts(state)) === 1 ? 'is' : 'are'} here${n ? `. ${n} photo${n === 1 ? '' : 's'} could not be kept` : ''}`.replace(/^Your plan are/, 'Your plan is'), { type: n ? 'danger' : 'green', ms: 6000 });
+}
 
 // ── AT START ────────────────────────────────────────────────────────────────
 // Called once the app knows whether it has anyone's data. Data gone but a copy
 // still here means the main store was lost, not that someone is new.
 export async function guard() {
+  if (state.onboarded) sayBack();
   if (state.onboarded) { shelveRoutes(); askToKeep().then((k) => { _kept = k; }); await keepCopy(); await keepCopy('latest'); return; }
   const c = (await copies())[0];
   if (!c || localStorage.getItem(KEY)) return;
