@@ -24,12 +24,12 @@ export function programSuggestion(exId, reps, sessions, profile, context = null,
   if (EXERCISES[exId]?.timed && !context.programDeload) return {
     ...suggestion, weight: suggestion.isBodyweight ? null : lastLoad ?? suggestion.weight,
     reps: parseInt(reps) || suggestion.reps,
-    rationale: 'Timed hold or carry — build control at the prescribed duration before choosing a heavier load.',
+    rationale: 'Hold it well for the whole time before you go heavier.',
   };
   if (context.programDeload) return {
     ...suggestion, weight: suggestion.isBodyweight ? null : lastLoad ?? suggestion.weight,
     reps: parseInt(reps) || suggestion.reps,
-    rationale: 'Recovery week — fewer sets, last working load, leave 3–4 reps in reserve.',
+    rationale: 'An easier week: fewer sets, the same weight, and stop with 3 or 4 reps left.',
   };
   const range = String(reps).match(/\d+/g) || ['8','12'];
   const threshold = Number(context.programProgression === 'linear' ? range[0] : range[1] || range[0]);
@@ -37,7 +37,7 @@ export function programSuggestion(exId, reps, sessions, profile, context = null,
   const allReached = last && toJudge(last, last.sets).every(s => s.reps >= threshold && (s.rir == null || s.rir >= 1));
   if (lastLoad != null && suggestion.weight > lastLoad && (!enoughSets || !allReached)) return {
     ...suggestion, weight: lastLoad,
-    rationale: 'Keep this load until all prescribed working sets reach the target with controlled form and at least one rep in reserve.',
+    rationale: 'Same weight until every set reaches the reps, with one to spare.',
   };
   return suggestion;
 }

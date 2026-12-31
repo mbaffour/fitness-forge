@@ -78,7 +78,7 @@ export function toJudge(e, sets) {
 // Working up and stopped before the heaviest: that day says nothing about it.
 export const cutShort = (e, sets) => e?.how === 'up' && sets.length < (e.targetSets || 0);
 
-const more = (from, to) => `add ${Math.round((shown(to) - shown(from)) * 100) / 100} ${unitName()}`;
+const more = (from, to) => { const by = Math.round((shown(to) - shown(from)) * 100) / 100, at = Math.round(shown(to) * 100) / 100; return by < 1 ? `go to ${at} ${unitName()}` : `add ${by} ${unitName()}`; };   // a weight logged in the other unit lands on the next one there is
 
 // Bodyweight exercises — tracked by reps only
 const BW_EXERCISES = new Set([
@@ -463,15 +463,13 @@ function coldStartWeight(exId, profile, reps = 8) {
 // Say what the number is based on, so a first-session load does not read as an
 // arbitrary default. Also names the missing input when there isn't one.
 function coldStartRationale(profile, weight, isBodyweight) {
-  if (isBodyweight) return 'Bodyweight movement — chase clean reps, not load.';
+  if (isBodyweight) return 'No weight needed. Go for clean reps.';
   if (!profile?.weight) {
     return 'Add your bodyweight in Profile and starting weights get estimated for you.';
   }
-  if (weight == null) return 'No fixed load here — work to the rep target.';
-  const bits = [`${Math.round(shown(profile.weight))} ${unitName()} bodyweight`];
-  if (profile.level) bits.push(profile.level);
-  if (profile.age)   bits.push(`age ${profile.age}`);
-  return `Start estimate from ${bits.join(' · ')} — deliberately light. Adjust after set 1.`;
+  if (weight == null) return 'No weight to set here. Go by the reps.';
+  const from = [`weight (${Math.round(shown(profile.weight))} ${unitName()})`, profile.level && 'level', profile.age && 'age'].filter(Boolean);
+  return `A first guess from your ${from.join(', ').replace(/, ([^,]*)$/, ' and $1')}, light on purpose. Your first set puts it right.`;
 }
 
 /**
@@ -615,7 +613,7 @@ function _next(exId, targetRepsStr, sessions, profile, scheme, now) {
     }
     if (signal === 'MISS' && prevWasAlsoMiss) {
       return { weight: null, reps: Math.max(targetMin - 2, 1), bestReps: best, signal,
-               rationale: 'Take it down a notch — rebuild your base.', isBodyweight: true };
+               rationale: 'Short of the reps twice. A few less, done well, and up from there.', isBodyweight: true };
     }
     return { weight: null, reps: Math.min(Math.round(avgReps) + 1, targetMax + 2), bestReps: best, signal,
              rationale: 'Push for one more rep.', isBodyweight: true };
@@ -625,41 +623,41 @@ function _next(exId, targetRepsStr, sessions, profile, scheme, now) {
   const topReps = Math.max(0, ...workingSets.map(s => s.reps || 0));
   if (scheme === 'linear') {
     if (signal === 'MISS' && prevWasAlsoMiss) {
-      return { weight: stepDown(lastTopWeight, impl, lastTopWeight * 0.9), reps: targetMin, down: true, rationale: 'Linear — two misses, deload 10% and climb again.' };
+      return { weight: stepDown(lastTopWeight, impl, lastTopWeight * 0.9), reps: targetMin, down: true, rationale: 'Short of the reps twice, so 10% lighter and up again from there.' };
     }
     if (signal === 'MISS') {
-      return { weight: lastTopWeight, reps: targetMin, rationale: 'Linear — repeat this weight, then add next time.' };
+      return { weight: lastTopWeight, reps: targetMin, rationale: 'Short of the reps last time. The same weight once more.' };
     }
     const up = stepUp(lastTopWeight, impl);
-    return { weight: up, reps: targetMin, rationale: `Linear — ${more(lastTopWeight, up)} every session.` };
+    return { weight: up, reps: targetMin, rationale: `Every rep done, so ${more(lastTopWeight, up)}.` };
   }
   if (scheme === 'greyskull') {
     if (topReps >= targetMin * 2) {
       const up = stepUp(stepUp(lastTopWeight, impl), impl);
-      return { weight: up, reps: targetMin, rationale: `Greyskull — big AMRAP (${topReps}), double jump: ${more(lastTopWeight, up)}.` };
+      return { weight: up, reps: targetMin, rationale: `${topReps} reps in the last set is a lot, so ${more(lastTopWeight, up)} this time.` };
     }
     if (signal === 'MISS') {
-      return { weight: stepDown(lastTopWeight, impl, lastTopWeight * 0.9), reps: targetMin, down: true, rationale: 'Greyskull — missed, deload 10% and rebuild.' };
+      return { weight: stepDown(lastTopWeight, impl, lastTopWeight * 0.9), reps: targetMin, down: true, rationale: 'Short of the reps last time, so 10% lighter and up again from there.' };
     }
     const up = stepUp(lastTopWeight, impl);
-    return { weight: up, reps: targetMin, rationale: `Greyskull — AMRAP hit, ${more(lastTopWeight, up)}. Last set: go to failure.` };
+    return { weight: up, reps: targetMin, rationale: `Every rep done, so ${more(lastTopWeight, up)}. In the last set, do as many as you can.` };
   }
 
   // ── Default: double progression ──
   if (signal === 'HIT_UPPER') {
     const up = lastTopWeight > 0 ? stepUp(lastTopWeight, impl) : 0;
-    if (!up) return { weight: coldStartWeight(exId, profile, targetMin), reps: targetMin, rationale: 'Top of your range with no weight. Time to add some.' };
-    return { weight: up, reps: targetMin, rationale: `Hit the top of your range — ${more(lastTopWeight, up)}.` };
+    if (!up) return { weight: coldStartWeight(exId, profile, targetMin), reps: targetMin, rationale: 'All the reps with no weight. Time to add some.' };
+    return { weight: up, reps: targetMin, rationale: `All the reps last time, so ${more(lastTopWeight, up)}.` };
   }
   if (signal === 'HIT_LOWER') {
-    return { weight: lastTopWeight, reps: Math.min(Math.round(avgReps) + 1, targetMax), rationale: 'Good effort — push for one more rep.' };
+    return { weight: lastTopWeight, reps: Math.min(Math.round(avgReps) + 1, targetMax), rationale: 'Same weight. Try for one more rep.' };
   }
   if (signal === 'MISS' && prevWasAlsoMiss) {
     const deloadW = stepDown(lastTopWeight, impl, lastTopWeight * 0.9);
-    return { weight: deloadW, reps: targetMax, down: true, rationale: 'Deload — reset and rebuild with lighter weight.' };
+    return { weight: deloadW, reps: targetMax, down: true, rationale: 'Short of the reps twice, so 10% lighter and up again from there.' };
   }
   // Single miss — hold weight
-  return { weight: lastTopWeight, reps: targetMin, rationale: 'Hold this weight and nail the full rep range.' };
+  return { weight: lastTopWeight, reps: targetMin, rationale: `Same weight. Get ${targetMin} in every set first.` };
 }
 
 function classifySignal(avgReps, avgRIR, targetMin, targetMax) {

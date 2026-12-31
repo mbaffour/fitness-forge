@@ -16,7 +16,7 @@ export const WORDS = {
   overload: ['Progressive overload', 'Asking for a little more over time: a bit more weight, or one more rep. The app suggests when.'],
   max: ['Estimated max', 'The most you could probably lift once, worked out from a set of more. It is there to compare one day with another. You never have to try it.'],
   volume: ['Volume', 'How much you did: for a lift, weight × reps, added up over the sets.'],
-  phase: ['Phase', 'A part of your plan, a few weeks long. Foundation is for learning the lifts, Hypertrophy is for building muscle, Strength is heavier with fewer reps, and Peak is the heaviest.'],
+  phase: ['Phase', 'A part of your plan, a few weeks long. Foundation is for learning the lifts, Muscle is for building it, Strength is heavier with fewer reps, and Peak is the heaviest.'],
   easy: ['Easier week', 'A week with less in it, so you can recover. Some plans call it a deload.'],
   recovery: ['Recovered', 'The app’s estimate of how rested a muscle is, from what you did and how long ago. If a muscle feels different, trust how it feels.'],
   bodyweight: ['Bodyweight', 'With no weight but your own. Calisthenics is another word for training like that.'],
