@@ -3,7 +3,7 @@
 //   Pure functions — no side effects
 // ═══════════════════════════════════════════
 
-import { EXERCISES, isTimedMove, forceOf, isStretch } from '../data/exercises.js';
+import { EXERCISES, cardioOf, isTimedMove, forceOf, isStretch } from '../data/exercises.js';
 import { harder } from './ladders.js';
 
 // ── WEIGHTS THAT EXIST ──────────────────────────────────────────────────────
@@ -95,7 +95,7 @@ const BW_EXERCISES = new Set([
 const NO_LOAD_ITEMS = new Set(['bench', 'pull_up_bar', 'ab_wheel', 'rings_trx']);
 
 function isUnloaded(exId, ex) {
-  if (BW_EXERCISES.has(exId)) return true;
+  if (BW_EXERCISES.has(exId) || cardioOf(exId)) return true;
   const e = ex || EXERCISES[exId];
   if (!e) return false;
   if (!Array.isArray(e.requires)) return false;

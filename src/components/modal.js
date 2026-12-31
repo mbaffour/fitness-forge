@@ -15,7 +15,7 @@ import { icon, leave, sheet, toast, pullable, dayWord } from './ui.js';
 import { cue } from './feedback.js';
 import { exHurtHTML } from './hurts.js';
 import { state, save, savePlan, saveWorkoutAs, deleteSavedWorkout, ownedToday, formatWeight } from '../store.js';
-import { EXERCISES, isStretch, isStrengthExercise, isTimedMove, cuesMissing } from '../data/exercises.js';
+import { EXERCISES, isStretch, isStrengthExercise, isTimedMove, cuesMissing, cardioOf } from '../data/exercises.js';
 import { opensAt } from './active-workout.js';
 import { placeOf, repsAt, harder, easier } from '../engine/ladders.js';
 import { altsFor } from '../engine/session-fit.js';
@@ -319,6 +319,7 @@ function numsHTML(id) {
   const cell = (k, v, note = '') => `<div><span>${k}</span><b>${v}</b>${note ? `<small>${note}</small>` : ''}</div>`, out = [];
   const last = lastOf(id);
   if (last) out.push(cell('Last time', setsShort(id, last.sets), dayWord(last.date)));
+  if (!last && cardioOf(id)) out.push(cell('To start', '10 min'));
   const lift = isStrengthExercise(ex), scheme = state.settings?.progression || 'double';
   if (lift && isTimedMove(id)) { if (!last) out.push(cell('To start', '3 × 30–45 seconds')); }
   else if (lift && !(last && scheme === 'none')) {
@@ -384,7 +385,7 @@ window.exStart = (id) => {
   const ex = ex_(id); if (!ex) return; window.closeExModal(true);
   const st = isStretch(ex), timed = isTimedMove(id);
   if (st) { window.stretchRun(`one-${id}`, ex.name, [{ id, sets: '2', reps: '30s' }]); return; }
-  window.startActiveWorkout(`one-${Date.now()}`, ex.name, [{ id, name: ex.name, sets: st ? '2' : '3', reps: st || timed ? '30–45s' : _repsFor(id, ex), muscle: ex.muscle || '' }], st ? 'mobility' : 'strength');
+  window.startActiveWorkout(`one-${Date.now()}`, ex.name, [{ id, name: ex.name, sets: cardioOf(id) ? '1' : st ? '2' : '3', reps: cardioOf(id) ? '10 min' : st || timed ? '30–45s' : _repsFor(id, ex), muscle: ex.muscle || '' }], st ? 'mobility' : 'strength');
 };
 // Into a saved workout, a day of a plan of their own, or a new workout.
 window.exSave = (id) => {

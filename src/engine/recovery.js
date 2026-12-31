@@ -9,7 +9,7 @@
 //   most of it back within two to three days.
 // ═══════════════════════════════════════════
 
-import { REGIONS, subOf, isStretch } from '../data/exercises.js';
+import { REGIONS, subOf, isStretch, cardioOf } from '../data/exercises.js';
 
 const HOUR = 36e5;
 export const FRESH = 90, NEARLY = 60;
@@ -72,6 +72,14 @@ export function loads({ sessions = [], cardioLog = [], activityLog = [], extra =
     for (const e of s.exercises || []) {
       const ex = exercises[e?.exId] ? { id: e.exId, ...exercises[e.exId] } : null;
       if (!ex || isStretch(ex)) continue;
+      // Cardio inside a workout asks what the same minutes of it do anywhere
+      // else, and is no set for a muscle when those are being counted.
+      const c = cardioOf(e.exId);
+      if (c) {
+        const min = flat ? 0 : Math.min(240, (e.sets || []).reduce((a, st) => a + (st?.completed && st.timed ? Number(st.seconds) || 0 : 0), 0) / 60);
+        for (const [g, k] of Object.entries((min > 0 && CARDIO.find(([re]) => re.test(c.as))?.[1]) || {})) load[g] = (load[g] || 0) + k * (min / 10);
+        continue;
+      }
       const n = (e.sets || []).reduce((a, st) => a + (st?.completed && !st.warmup ? (flat ? 1 : effortOf(st)) * (st.drop ? 0.5 : 1) : 0), 0);
       if (!n) continue;
       const main = subOf(ex);

@@ -1,6 +1,6 @@
 import { exThumbHTML } from './modal.js';
 import { beside } from '../engine/lifts.js';
-import { exFacts, feelChanges, equipOf, equipText, lastOf, setsShort, perHand, attr } from './session-view.js';
+import { exFacts, cardioSay, feelChanges, equipOf, equipText, lastOf, setsShort, perHand, attr } from './session-view.js';
 import { plateSet, loadFor, PLATE_SIZES, BARS } from '../engine/plates.js';
 import { couldBeSore, trainedIn, breakNow, sayGap } from '../engine/checkin.js';
 import { summary as gamifySummary, enabled as gamifyEnabled, levelFor } from '../engine/gamify.js';
@@ -13,12 +13,12 @@ import { programSuggestion, programProfile } from './program-coach.js';
 //   Live set-by-set session overlay
 // ═══════════════════════════════════════════
 
-import { state, everySession, ownRest, savePlan, replaceWorkout, logSession, saveOk, recordPR, clampReps, clampSeconds, MAX_WEIGHT_LB, MAX_REPS, updateStreak, checkFirstSession, formatWeight, weightUnitLabel, toStoredWeight, toDisplayWeight, weightInputStep, todayMods, ownedToday, setExPref, setExNote, setExRest, save, easyNow, setFeel, cleanText, localDateStr, weightsHere, weightsAt, elsewhere, setWeights } from '../store.js';
+import { state, everySession, ownRest, savePlan, replaceWorkout, logSession, saveOk, recordPR, clampReps, clampSeconds, MAX_WEIGHT_LB, MAX_REPS, updateStreak, checkFirstSession, formatWeight, weightUnitLabel, toStoredWeight, toDisplayWeight, weightInputStep, toStoredDist, toDisplayDist, distUnitLabel, todayMods, ownedToday, setExPref, setExNote, setExRest, save, easyNow, setFeel, cleanText, localDateStr, weightsHere, weightsAt, elsewhere, setWeights } from '../store.js';
 import { detectPR, implementOf, computeSessionVolume, estimateOneRepMax, suggestAdded, carriesOwnWeight, correctStart, nextOnRack, setLoad, howOf, howsFor, SET_HOW } from '../engine/overload.js';
 import { openPicker, closePicker } from './picker.js';
 import { placeOf, repsAt, moveFor, firstSetSays } from '../engine/ladders.js';
-import { plannedRest, setRestRule, warmupSets, estMinutes, altFor, altsFor, setsOf } from '../engine/session-fit.js';
-import { EXERCISES, isTimedMove, isStretch, subOf, regionOf, hurtOf } from '../data/exercises.js';
+import { plannedRest, setRestRule, warmupSets, estMinutes, altFor, altsFor, setsOf, asCardio, swapReps } from '../engine/session-fit.js';
+import { EXERCISES, isTimedMove, isStretch, subOf, regionOf, hurtOf, cardioOf, secsOf, minSay } from '../data/exercises.js';
 import { cue, ring, hush, queueCues, clearQueue, speak, setting, acquireWakeLock, releaseWakeLock, notify, countUp, reducedMotion } from './feedback.js';
 import { toast, hideToast, icon, leave, sheet, sure, announce } from './ui.js';
 import { wordHTML } from './words.js';
@@ -38,6 +38,17 @@ let editingSet    = null; // {exIdx,setIdx} currently being edited inline
 // data flag when present, else falls back to a name/muscle heuristic.
 const _UNILAT_RE = /single-?arm|single-?leg|one-?arm|one-?leg|bulgarian|split squat|pistol|unilateral|\bstep-?up|lunge|concentration curl/i;
 const isTimed = (exId, exData) => isTimedMove(exId, exData);
+// Cardio in a workout: minutes on a clock, and how far if they like. One from
+// before v3.117 was logged in reps, and is left as it was written.
+const _cardio = (ex) => (ex?.timed ? cardioOf(ex.exId) : null);
+const minField = (s) => (s % 60 ? `${Math.floor(s / 60)}:${pad(s % 60)}` : `${s / 60}`);
+// '10', '10:30' or '10.5' as seconds; 0 when it is none of them, or over four hours.
+function _readMin(v) {
+  const t = String(v ?? '').trim().replace(',', '.'), m = /^(\d{1,3}):(\d{1,2})$/.exec(t), s = m ? (m[2] < 60 ? m[1] * 60 + Number(m[2]) : 0) : /^\d*\.?\d+$|^\d+\.$/.test(t) ? Math.round(parseFloat(t) * 60) : 0;
+  return s >= 1 && s <= 240 * 60 ? s : 0;
+}
+// Miles, null when nothing was written, NaN when it cannot be right.
+function _readFar(el) { const t = String(el?.value ?? '').trim().replace(',', '.'); if (!t) return null; const n = toStoredDist(t); return n > 0 && n <= 200 ? n : NaN; }
 function isUnilateral(exId, exData) {
   if (exData?.unilateral != null) return !!exData.unilateral;
   return _UNILAT_RE.test(exData?.name || exId || '');
@@ -106,6 +117,7 @@ function _nextLoad(from) {
   const i = sessionState.exercises.indexOf(ex), n = _doneSets(ex), w = !n && ex.warm?.[0];
   if (w) return [ex.exName, `Warm-up, ${formatWeight(w.w)} × ${w.r}`];
   const W = document.getElementById(`wi-${i}`)?.value.trim(), R = document.getElementById(`ri-${i}`)?.value.trim();
+  if (_cardio(ex)) return [ex.exName, _readMin(R) ? minSay(_readMin(R)) : ''];
   return [ex.exName, `Set ${n + 1}${R ? `, ${W ? `${_plain(W)} ${weightUnitLabel()} × ` : ''}${_plain(R)}${ex.timed ? ' seconds' : W ? '' : ' reps'}` : ''}`];
 }
 
@@ -308,7 +320,7 @@ export async function startActiveWorkout(workoutId, workoutLabel, exercises, wor
     ...(easyNow() && workoutType !== 'mobility' ? { easy: true } : {}),
     workoutType: workoutType || 'strength',
     date: new Date().toISOString(),
-    exercises: exercises.map(ex => {
+    exercises: exercises.map(asCardio).map(ex => {
       const exData = EXERCISES[ex.id] || {};
       return {
         exId:   ex.id,
@@ -688,7 +700,7 @@ window.sessionPast = (day, min) => {
 function renderExerciseBlock(ex, exIdx) {
   const suggestion = _suggest(ex);
   const pr = state.prs[ex.exId];
-  const isBodyweight = suggestion.isBodyweight, own = !ex.timed && carriesOwnWeight(ex.exId);   // own: pull-ups, dips, push-ups
+  const cardio = _cardio(ex), isBodyweight = suggestion.isBodyweight, own = !ex.timed && carriesOwnWeight(ex.exId);   // own: pull-ups, dips, push-ups
   const exData = EXERCISES[ex.exId];
 
   // What this lift did last time, set by set: the number to match or beat.
@@ -704,7 +716,7 @@ function renderExerciseBlock(ex, exIdx) {
   const prevCell = (k) => {
     const p = prevSets[k];
     if (!p) return '–';
-    if (p.timed) return `${p.seconds}s`;
+    if (p.timed) return cardio ? cardioSay(p, false) : `${p.seconds}s`;
     return !(p.weight > 0) ? `${p.reps}` : `${own ? '+' : ''}${formatWeight(p.weight, false)} × ${p.reps}`;
   };
   // Working sets are numbered; warm-ups are not.
@@ -727,7 +739,7 @@ function renderExerciseBlock(ex, exIdx) {
   const nextW = toDisplayWeight(stepped && !dropping ? steps[0] : dropping ? _loadable(ex, before.weight * 0.8) : fixed ? _loadable(ex, fixed.weight) : lastSet ? lastSet.weight : ex.prescribed?.weight || heavy) || '';
   // A hold starts from the last one, then the plan's seconds, then half a minute.
   const holdFor = lastSet?.seconds || prevSets[_doneSets(ex)]?.seconds || prevSets.at(-1)?.seconds || (/\d+\s*s/.test(`${ex.prescribed?.reps || ex.targetReps}`) ? parseInt(ex.prescribed?.reps || ex.targetReps) : 0) || 30;
-  const nextR = ex.timed ? holdFor : dropping ? before.reps : lastSet?.reps || (/^\d+$/.test(ex.prescribed?.reps || '') ? Number(ex.prescribed.reps) : 0) || suggestion.reps || '';
+  const nextR = cardio ? minField(secsOf(ex.targetReps) || 600) : ex.timed ? holdFor : dropping ? before.reps : lastSet?.reps || (/^\d+$/.test(ex.prescribed?.reps || '') ? Number(ex.prescribed.reps) : 0) || suggestion.reps || '';
 
   const doneSets = _doneSets(ex);
   const upcoming = Math.max(0, ex.targetSets - doneSets - 1);
@@ -735,7 +747,7 @@ function renderExerciseBlock(ex, exIdx) {
     ? `${ex.prescribed.sets ? `${ex.prescribed.sets} × ` : ''}${ex.prescribed.reps || ex.targetReps}${ex.prescribed.weight ? ` at ${formatWeight(ex.prescribed.weight)}` : ''}${ex.prescribed.rir ? `, ${ex.prescribed.rir} reps in reserve` : ''}${ex.prescribed.sub ? ' (substitute)' : ''}${ex.prescribed.note ? `. ${ex.prescribed.note}` : ''}`
     : '';
   const held = ex.timed ? Math.max(0, ...prevSets.map((x) => x.seconds || 0)) : 0;
-  const advice = ex.timed ? (held ? `Last time ${held} seconds. Try ${held + 5}.` : '') : ex.prescribed?.weight ? '' : suggestion.isColdStart
+  const advice = cardio ? '' : ex.timed ? (held ? `Last time ${held} seconds. Try ${held + 5}.` : '') : ex.prescribed?.weight ? '' : suggestion.isColdStart
     ? (isBodyweight || own ? '' : lastSet ? fixed?.say || '' : suggestion.weight ? `Start around ${formatWeight(suggestion.weight)}${suggestion.own ? `. ${suggestion.rationale}` : ''}` : `Pick a weight you could lift about three more times than asked.`)
     : suggestion.quiet || (suggestion.added && !suggestion.rationale) ? '' : suggestion.added && !suggestion.weight ? 'Write down only the weight you add.' : `${isBodyweight ? `${suggestion.reps} reps` : `${suggestion.added ? '+' : ''}${formatWeight(suggestion.weight)} × ${suggestion.reps}`}. ${suggestion.rationale}`;
 
@@ -756,10 +768,10 @@ function renderExerciseBlock(ex, exIdx) {
   const inSuperset = !!(groupedAbove || groupedBelow);
 
   const unit = weightUnitLabel(), impl = implementOf(ex.exId, exData);
-  const pal = sessionState.edit || sessionState.workoutType === 'mobility' ? '' : mateHTML(ex, exIdx, isBodyweight);   // whoever trains along
+  const pal = cardio || sessionState.edit || sessionState.workoutType === 'mobility' ? '' : mateHTML(ex, exIdx, isBodyweight);   // whoever trains along
   const pill = (f, word, less, more) => `<div class="set-step" role="group"><button type="button" data-step="-1" data-f="${f}" aria-label="${less}">−</button><span aria-hidden="true">${word}</span><button type="button" data-step="1" data-f="${f}" aria-label="${more}">+</button></div>`;
   return `
-<section class="session-ex-block${_curEx() === ex ? ' is-on' : ''}${inSuperset ? ' in-superset' : ''}${isBodyweight ? ' is-bw' : ''}" id="ex-block-${exIdx}" data-group="${ex.groupId || ''}" aria-label="${ex.exName}">
+<section class="session-ex-block${_curEx() === ex ? ' is-on' : ''}${inSuperset ? ' in-superset' : ''}${cardio ? ` is-cardio${cardio.far ? '' : ' is-bw'}` : isBodyweight ? ' is-bw' : ''}" id="ex-block-${exIdx}" data-group="${ex.groupId || ''}" aria-label="${ex.exName}">
   ${inSuperset && !groupedAbove ? `<div class="superset-label">${wordHTML('superset', 'Superset')}</div>` : ''}
   <header class="sx-head">
     <h2 class="sx-h"><button class="sx-open" onclick="openExDetail('${ex.exId}')" title="How to do it">
@@ -776,7 +788,7 @@ function renderExerciseBlock(ex, exIdx) {
   ${cuesHTML}
 
   <div class="set-rows-header set-grid" aria-hidden="true">
-    <span>Set</span><span>Previous</span>${isBodyweight ? '' : `<span>${own ? '+ ' : ''}${weightUnitLabel()}</span>`}<span>${ex.timed ? 'Seconds' : ex.unilateral ? 'Reps/side' : 'Reps'}</span><span></span>
+    <span>${cardio ? '' : 'Set'}</span><span>Previous</span>${cardio ? `<span>Minutes</span>${cardio.far ? `<span>${distUnitLabel() === 'km' ? 'Km' : 'Miles'}</span>` : ''}<span></span>` : isBodyweight ? '' : `<span>${own ? '+ ' : ''}${weightUnitLabel()}</span>`}${cardio ? '' : `<span>${ex.timed ? 'Seconds' : ex.unilateral ? 'Reps/side' : 'Reps'}</span><span></span>`}
   </div>
 
   <div id="set-rows-${exIdx}">
@@ -784,7 +796,7 @@ function renderExerciseBlock(ex, exIdx) {
   </div>
   ${!doneSets && ex.warm?.length ? `<div class="set-warms">${ex.warm.map((w, k) => `<div class="set-grid set-warm"><span>W</span><span class="set-prevcell">Warm-up</span><span>${formatWeight(w.w, false)}</span><span>${w.r}</span><button class="btn-warm" aria-label="Warm-up done: ${formatWeight(w.w)}, ${w.r} reps" onclick="warmDone(${exIdx},${k})">✓</button></div>`).join('')}<button class="set-link" onclick="warmSkip(${exIdx})">Skip warm-ups</button></div>` : ''}
 
-  ${doneSets < ex.targetSets || dropping ? `
+  ${cardio && doneSets < ex.targetSets ? _cardioRow(ex, exIdx, cardio, doneSets, nextR, prevSets.length ? prevCell(doneSets) : '–') : doneSets < ex.targetSets || dropping ? `
   <div class="set-input-row${dropping ? ' is-drop' : ''}" id="next-set-${exIdx}">
     ${dropping ? '<p class="drop-say">Drop set: lighter, straight away, as many as you can</p>' : ''}
     <div class="set-grid">
@@ -805,16 +817,27 @@ function renderExerciseBlock(ex, exIdx) {
     </div>
   </div>
   ${pal}
-  ${upcoming && doneSets < ex.targetSets ? `<span class="sr-only">Then ${upcoming} more set${upcoming === 1 ? '' : 's'}</span>` : ''}${Array.from({ length: doneSets < ex.targetSets ? upcoming + (dropping ? 1 : 0) : 0 }, (_, k) => `<div class="set-grid set-next" aria-hidden="true"><span>${doneSets + (dropping ? 1 : 2) + k}</span><span class="set-prevcell">${prevCell(doneSets + (dropping ? 0 : 1) + k)}</span>${isBodyweight ? '' : `<span>${(stepped ? toDisplayWeight(steps[k + (dropping ? 0 : 1)]) : dropping ? toDisplayWeight(lastSet.weight) : nextW) || '–'}</span>`}<span>${ex.how === 'max' && k === upcoming + (dropping ? 1 : 0) - 1 ? 'Max' : `${nextR || ex.targetReps}${ex.timed ? 's' : ''}`}</span><i></i></div>`).join('')}` : pal}
+  ${cardio ? '' : upcoming && doneSets < ex.targetSets ? `<span class="sr-only">Then ${upcoming} more set${upcoming === 1 ? '' : 's'}</span>` : ''}${Array.from({ length: doneSets < ex.targetSets ? upcoming + (dropping ? 1 : 0) : 0 }, (_, k) => `<div class="set-grid set-next" aria-hidden="true"><span>${doneSets + (dropping ? 1 : 2) + k}</span><span class="set-prevcell">${prevCell(doneSets + (dropping ? 0 : 1) + k)}</span>${isBodyweight ? '' : `<span>${(stepped ? toDisplayWeight(steps[k + (dropping ? 0 : 1)]) : dropping ? toDisplayWeight(lastSet.weight) : nextW) || '–'}</span>`}<span>${ex.how === 'max' && k === upcoming + (dropping ? 1 : 0) - 1 ? 'Max' : `${nextR || ex.targetReps}${ex.timed ? 's' : ''}`}</span><i></i></div>`).join('')}` : pal}
   ${!_rest && !_askMore && _asking()?.ex === ex ? _askHTML() : ''}
-  <div class="sx-adds"><button class="sx-add" onclick="removeSet(${exIdx})" aria-label="Remove set, ${ex.exName}"><span aria-hidden="true">−</span> Remove set</button><button class="sx-add" onclick="addSetRow(${exIdx})" aria-label="Add set, ${ex.exName}">${icon('plus')} Add set</button>${lastSet && !dropping && !isBodyweight && !ex.timed ? `<button class="sx-add" onclick="dropSet(${exIdx})">Drop set</button>` : ''}</div>
+  <div class="sx-adds">${cardio && ex.targetSets < 2 && !doneSets ? '' : `<button class="sx-add" onclick="removeSet(${exIdx})" aria-label="${cardio ? 'One time fewer' : 'Remove set'}, ${ex.exName}"><span aria-hidden="true">−</span> ${cardio ? 'Once less' : 'Remove set'}</button>`}<button class="sx-add" onclick="addSetRow(${exIdx})" aria-label="${cardio ? 'Once more' : 'Add set'}, ${ex.exName}">${icon('plus')} ${cardio ? 'Once more' : 'Add set'}</button>${lastSet && !dropping && !isBodyweight && !ex.timed ? `<button class="sx-add" onclick="dropSet(${exIdx})">Drop set</button>` : ''}</div>
 </section>
 `;
 }
 
+// The row to do for cardio: minutes, a clock that fills them in, how far.
+function _cardioRow(ex, i, c, done, min, prev) {
+  return `<div class="set-input-row" id="next-set-${i}"><div class="set-grid"><span class="set-num" aria-hidden="true">${done + 1}</span><span class="set-prevcell">${prev === '–' ? '' : '<span class="sr-only">Last time </span>'}${prev}</span>
+      <input type="text" autocomplete="off" class="set-input" id="ri-${i}" value="${min}" inputmode="decimal" aria-label="Minutes, ${ex.exName}" onkeydown="if(event.key==='Enter')logSet(${i})">
+      ${c.far ? `<input type="text" autocomplete="off" class="set-input" id="di-${i}" placeholder="–" inputmode="decimal" aria-label="Distance in ${distUnitLabel()}, if you like, ${ex.exName}" onkeydown="if(event.key==='Enter')logSet(${i})">` : ''}
+      <button class="btn-log-set" aria-label="Log ${ex.exName}" onclick="logSet(${i})">✓</button></div>
+    <div class="set-extra"><div class="set-steps"><div class="set-step" role="group"><button type="button" data-step="-1" data-f="r" aria-label="One minute less">−</button><span aria-hidden="true">min</span><button type="button" data-step="1" data-f="r" aria-label="One minute more">+</button></div>
+      <button class="sx-tool sx-time" id="tmr-${i}" onclick="toggleSetTimer(${i})">⏱<span class="t-go">Start clock</span><span class="t-on">Stop clock</span></button></div></div></div>`;
+}
+
 function renderSetRow(exIdx, setIdx, set, isBodyweight, num, prev) {
+  const c = set.timed ? cardioOf(sessionState.exercises[exIdx]?.exId) : null;
   const n = num ?? (set.drop ? 'D' : 'W');
-  const val = set.timed ? `${set.seconds ?? '–'}s` : `${set.reps || '–'}`;
+  const val = c ? minSay(set.seconds || 0) : set.timed ? `${set.seconds ?? '–'}s` : `${set.reps || '–'}`;
   // Inline edit mode for this row?
   if (editingSet && editingSet.exIdx === exIdx && editingSet.setIdx === setIdx) {
     return `
@@ -823,7 +846,7 @@ function renderSetRow(exIdx, setIdx, set, isBodyweight, num, prev) {
     <span class="set-num">${n}</span>
     <button class="set-link" onclick="cancelEditSet(${exIdx})">Cancel</button>
     ${isBodyweight ? '' : `<input type="text" autocomplete="off" class="set-input" id="edit-w-${exIdx}-${setIdx}" value="${toDisplayWeight(set.weight) || ''}" min="0" step="${weightInputStep()}" inputmode="decimal" aria-label="Weight">`}
-    <input type="text" autocomplete="off" class="set-input" id="edit-r-${exIdx}-${setIdx}" value="${set.timed ? (set.seconds ?? '') : (set.reps ?? '')}" min="1" step="1" inputmode="numeric" aria-label="${set.timed ? 'Seconds' : 'Reps'}">
+    <input type="text" autocomplete="off" class="set-input" id="edit-r-${exIdx}-${setIdx}" value="${c ? minField(set.seconds || 0) : set.timed ? (set.seconds ?? '') : (set.reps ?? '')}" min="1" step="1" inputmode="${c ? 'decimal' : 'numeric'}" aria-label="${c ? 'Minutes' : set.timed ? 'Seconds' : 'Reps'}">${c?.far ? `<input type="text" autocomplete="off" class="set-input" id="edit-d-${exIdx}-${setIdx}" value="${toDisplayDist(set.dist) ?? ''}" placeholder="–" inputmode="decimal" aria-label="Distance in ${distUnitLabel()}">` : ''}
     <button class="btn-log-set" title="Save" aria-label="Save set" onclick="saveEditSet(${exIdx},${setIdx})">✓</button>
   </div>
   ${set.timed || set.warmup || set.drop ? '' : `<div class="rir-selector" role="group" aria-label="Reps you had left"><span class="rir-cap" aria-hidden="true">Reps you had left</span>${_rirBtns(set.rir ?? null, 'editRIR(this)')}</div>`}
@@ -834,11 +857,11 @@ function renderSetRow(exIdx, setIdx, set, isBodyweight, num, prev) {
   // Tap a row to edit or delete it; swiping left deletes it directly.
   return `
 <div class="set-swipe" data-ex="${exIdx}" data-set="${setIdx}">
-<button class="set-row set-grid${set.completed ? ' set-row-done' : ''}${set.warmup ? ' set-row-warmup' : ''}${set.drop ? ' set-row-drop' : ''}" id="set-row-${exIdx}-${setIdx}" onclick="startEditSet(${exIdx},${setIdx})" aria-label="${num ? `Set ${num}` : set.drop ? 'Drop set' : 'Warm-up'}: ${isBodyweight ? '' : `${formatWeight(set.weight || 0)}, `}${val}${set.timed ? '' : ' reps'}. Edit or delete">
+<button class="set-row set-grid${set.completed ? ' set-row-done' : ''}${set.warmup ? ' set-row-warmup' : ''}${set.drop ? ' set-row-drop' : ''}" id="set-row-${exIdx}-${setIdx}" onclick="startEditSet(${exIdx},${setIdx})" aria-label="${c ? cardioSay(set) : num ? `Set ${num}` : set.drop ? 'Drop set' : 'Warm-up'}${c ? '' : `: ${isBodyweight ? '' : `${formatWeight(set.weight || 0)}, `}${val}${set.timed ? '' : ' reps'}`}. Edit or delete">
   <span class="set-num">${n}</span>
   <span class="set-prevcell">${prev || ''}</span>
   ${isBodyweight ? '' : `<span class="set-val">${set.weight ? formatWeight(set.weight, false) : '–'}</span>`}
-  <span class="set-val">${val}${set.rir != null ? `<small>${set.rir === 5 ? '5+' : set.rir} left</small>` : ''}</span>
+  <span class="set-val">${val}${set.rir != null ? `<small>${set.rir === 5 ? '5+' : set.rir} left</small>` : ''}</span>${c?.far ? `<span class="set-val">${set.dist > 0 ? toDisplayDist(set.dist) : '–'}</span>` : ''}
   <span class="set-check">✓</span>
   ${set.note ? `<span class="set-note">${_plain(set.note)}</span>` : ''}
 </button>
@@ -1077,7 +1100,8 @@ function _step(btn) {
   const block = btn.closest('.session-ex-block'), ex = block?._ex; if (!ex) return;
   const i = sessionState.exercises.indexOf(ex), dir = Number(btn.dataset.step), el = document.getElementById(`${btn.dataset.f}i-${i}`); if (!el) return;
   const v = parseFloat(el.value.replace(',', '.')) || 0;
-  if (btn.dataset.f === 'r') { const by = ex.timed ? 5 : 1; if (_setTimer?.ex === ex) window.toggleSetTimer(i); el.value = Math.min(ex.timed ? 3600 : MAX_REPS, Math.max(by, ex.timed ? (dir > 0 ? Math.floor(v / 5) + 1 : Math.ceil(v / 5) - 1) * 5 : v + dir)); }
+  if (btn.dataset.f === 'r' && _cardio(ex)) { if (_setTimer?.ex === ex) window.toggleSetTimer(i); const s = _readMin(el.value); el.value = Math.min(240, Math.max(1, dir > 0 ? Math.floor(s / 60) + 1 : Math.ceil(s / 60) - 1)); }
+  else if (btn.dataset.f === 'r') { const by = ex.timed ? 5 : 1; if (_setTimer?.ex === ex) window.toggleSetTimer(i); el.value = Math.min(ex.timed ? 3600 : MAX_REPS, Math.max(by, ex.timed ? (dir > 0 ? Math.floor(v / 5) + 1 : Math.ceil(v / 5) - 1) * 5 : v + dir)); }
   else { el.value = _nextWeight(ex, v, dir) || ''; _paintSide(i); }
   cue('tick'); _paintNextUp();
 }
@@ -1123,17 +1147,26 @@ window.toggleSetTimer = (exIdx) => {
   if (!ex || !input) return;
   const mine = _setTimer?.ex === ex;
   _stopSetTimer();
-  if (mine) { _held.set(ex, parseInt(input.value) || 0); document.getElementById(`tmr-${exIdx}`)?.classList.remove('active'); return; }
+  const c = _cardio(ex), read = () => (c ? _readMin(input.value) : parseInt(input.value) || 0);
+  delete ex.clock; if (mine) { _held.set(ex, read()); _saveDraft(); document.getElementById(`tmr-${exIdx}`)?.classList.remove('active'); return; }
   document.querySelectorAll('[id^="tmr-"].active').forEach((b) => b.classList.remove('active'));
   // What the field holds is the target until this timer has run: count from zero.
-  const t0 = Date.now() - (_held.has(ex) && _held.get(ex) === parseInt(input.value) ? _held.get(ex) : 0) * 1000;
-  input.value = Math.floor((Date.now() - t0) / 1000);
-  document.getElementById(`tmr-${exIdx}`)?.classList.add('active');
-  _setTimer = { ex, iv: setInterval(() => {
-    const el = document.getElementById(`ri-${sessionState?.exercises.indexOf(ex)}`);
-    if (el) el.value = Math.floor((Date.now() - t0) / 1000);
-  }, 250) };
+  const t0 = Date.now() - (_held.has(ex) && _held.get(ex) === read() ? _held.get(ex) : 0) * 1000;
+  // Minutes of cardio go on over a reload; the minutes asked for are said once.
+  if (c) ex.clock = { t0, to: _held.has(ex) && ex.clockTo ? ex.clockTo : (ex.clockTo = read()) };
+  _runSetTimer(ex, t0); if (c) { announce('Clock started'); _saveDraft(); }
 };
+function _runSetTimer(ex, t0) {
+  const c = _cardio(ex), at = () => sessionState?.exercises.indexOf(ex), sec = () => Math.max(0, Math.floor((Date.now() - t0) / 1000));
+  const show = () => { const el = document.getElementById(`ri-${at()}`); if (el) el.value = c ? `${Math.floor(sec() / 60)}:${pad(sec() % 60)}` : sec(); };
+  document.getElementById(`tmr-${at()}`)?.classList.add('active');
+  let was = sec(); show();
+  _setTimer = { ex, iv: setInterval(() => {
+    const now = sec(), to = ex.clock?.to; show();
+    if (c && to >= 60 && was < to && now >= to) { if (now - to < 120) { ring(); toast(`${minSay(to)} done. The clock goes on until you stop it.`); } _paintNextUp(); }
+    was = now;
+  }, 250) };
+}
 function _stopSetTimer() { if (_setTimer) { clearInterval(_setTimer.iv); _setTimer = null; } }
 
 // The partner to go straight to: further down the same superset and a set
@@ -1206,8 +1239,10 @@ window.logSet = (exIdx) => {
   // clamped into something the user did not lift.
   const weight = isBodyweight ? 0 : _readWeight(weightEl);
   if (weight === null) { _flagInput(weightEl, 'That weight does not look right.'); return; }
-  const count = _readCount(repsEl, ex.timed);
-  if (!count || count < 1) { _flagInput(repsEl, ex.timed ? 'Enter how many seconds you held it.' : 'Enter how many reps you did.'); return; }
+  const cardio = _cardio(ex), farEl = cardio && document.getElementById(`di-${exIdx}`), far = _readFar(farEl);
+  if (Number.isNaN(far)) { _flagInput(farEl, 'That distance does not look right.'); return; }
+  const count = cardio ? _readMin(repsEl?.value) : _readCount(repsEl, ex.timed);
+  if (!count || count < 1) { _flagInput(repsEl, cardio ? 'Enter how many minutes, like 10 or 10:30.' : ex.timed ? 'Enter how many seconds you held it.' : 'Enter how many reps you did.'); return; }
 
   _held.delete(ex);
   const drop       = !!ex.dropNext && !ex.timed && !isBodyweight;
@@ -1225,8 +1260,9 @@ window.logSet = (exIdx) => {
     completed: true,
     timestamp: Date.now(),
     ...(drop ? { drop: true } : {}),
+    ...(far ? { dist: far } : {}),
   };
-  ex.dropNext = false;
+  ex.dropNext = false; delete ex.clock; delete ex.clockTo;
 
   _setDone();
   ex.sets.push(setData);
@@ -1270,7 +1306,7 @@ window.logSet = (exIdx) => {
   // Where to go on is one swipe away, also when this exercise is done.
   if (hadFocus && (!document.activeElement || document.activeElement === document.body)) (document.querySelector('.session-ex-block.is-on .btn-log-set') || document.getElementById('session-finish'))?.focus({ preventScroll: true });
   const left = _owed(exIdx), num = ex.sets.filter((x) => !x.warmup && !x.drop).length;
-  announce(`${warmup ? 'Warm-up' : drop ? 'Drop set' : `Set ${num}`} done: ${isBodyweight ? '' : `${formatWeight(weight)}, `}${count} ${ex.timed ? 'seconds' : count === 1 ? 'rep' : 'reps'}.${wasPR ? ' A new record.' : ''}${_rest ? ` Rest ${_restSay(Math.round(_restMs() / 1000))}.` : ''}${!left ? ' That was the last set.' : left !== ex ? ` Next: ${left.exName}.` : ''}${_asking()?.set === setData && _rest ? ' How many more you could have done is asked at the end of the screen.' : ''}`);
+  announce(`${cardio ? `${ex.exName} done: ${cardioSay(setData)}` : `${warmup ? 'Warm-up' : drop ? 'Drop set' : `Set ${num}`} done: ${isBodyweight ? '' : `${formatWeight(weight)}, `}${count} ${ex.timed ? 'seconds' : count === 1 ? 'rep' : 'reps'}`}.${wasPR ? ' A new record.' : ''}${_rest ? ` Rest ${_restSay(Math.round(_restMs() / 1000))}.` : ''}${!left ? ' That was the last set.' : left !== ex ? ` Next: ${left.exName}.` : ''}${_asking()?.set === setData && _rest ? ' How many more you could have done is asked at the end of the screen.' : ''}`);
 };
 function _goOn(exIdx, ss = null) {
   // Whoever is training along has this set to do too, before the next exercise.
@@ -1282,6 +1318,7 @@ function _goOn(exIdx, ss = null) {
 // Nothing to rest for after the last set, unless the workout is being made up as it goes.
 function _restAfter(ex, exIdx) {
   const s = sessionState;
+  if (_cardio(ex) && !_owes(ex) && !state.exRest?.[ex.exId]) return stopRestTimer();   // straight on to what is next
   if (!s.grown && s.exercises.length > 1 && _nextUpLabel(exIdx) === 'All sets done') return stopRestTimer();
   startRestTimer(_restFor(ex), ex);
 }
@@ -1321,7 +1358,8 @@ window.saveEditSet = (exIdx, setIdx) => {
   if (!set) return;
   const wEl = document.getElementById(`edit-w-${exIdx}-${setIdx}`);
   const rEl = document.getElementById(`edit-r-${exIdx}-${setIdx}`);
-  const count = _readCount(rEl, set.timed);
+  const c = _cardio(ex), dEl = c && document.getElementById(`edit-d-${exIdx}-${setIdx}`), far = _readFar(dEl); if (Number.isNaN(far)) { _flagInput(dEl, 'That distance does not look right.'); return; }
+  const count = c ? _readMin(rEl?.value) : _readCount(rEl, set.timed);
   if (!count || count < 1) { _flagInput(rEl); return; }
   // Same rule as logging: a negative or absurd weight re-prompts instead of
   // silently becoming a 0-load set.
@@ -1331,6 +1369,7 @@ window.saveEditSet = (exIdx, setIdx) => {
   const note = cleanText(document.getElementById(`edit-n-${exIdx}-${setIdx}`)?.value, 120);
   if (note) set.note = note; else delete set.note;
   if (set.timed) set.seconds = count; else set.reps = count;
+  if (dEl) { if (far) set.dist = far; else delete set.dist; }
   const rir = document.querySelector(`#set-row-${exIdx}-${setIdx} .rir-selector`); if (rir) { const on = rir.querySelector('.active'); set.rir = on ? +on.dataset.rir : null; }
   editingSet = null;
   updateVolumeDisplay();
@@ -1472,6 +1511,8 @@ function _rung(ex, lastSet) {
   if (lastSet) { const m = firstSetSays(ex.exId, lastSet, o), n = ex.timed ? lastSet.seconds : lastSet.reps; return m && { to: m.to, say: m.dir > 0 ? `${n}${u} is more than this one asks for.` : `${n}${u} is few. An easier one lets you do enough.` }; }
   const m = moveFor(ex.exId, state.sessions, o); return m && { to: m.to, say: m.dir > 0 ? `Last time ${m.did.map((x) => x + u).join(', ')}. You are ready for the next one.` : `Last time ${m.did.map((x) => x + u).join(', ')}. An easier one builds up to it.` };
 }
+// Ten minutes on a bike is not three sets of eight, nor the other way round.
+const _swapAsk = (cur, to) => { if (!cardioOf(cur.exId) && !cardioOf(to)) return {}; const r = swapReps({ id: cur.exId, sets: cur.targetSets, reps: cur.targetReps }, to); return { targetReps: r.reps, ...(r.sets ? { targetSets: parseInt(r.sets) } : {}), clock: undefined, clockTo: undefined }; };
 function _swapTo(i, exId) {
     const exData = EXERCISES[exId], s = sessionState, cur = s?.exercises[i];
     if (cur && exData) {
@@ -1479,7 +1520,7 @@ function _swapTo(i, exId) {
       const was = { ...cur }, did = _doneSets(cur);
       // Sets already done stay where they were; the new one takes what is left.
       if (did) {
-        const next = { exId, exName: exData.name || exId, from: cur.from || cur.exId, targetSets: Math.max(1, cur.targetSets - did), targetReps: _repsOn(exId, cur.targetReps), ...(cur.how === 'max' && howOf(exId, 'max') ? { how: 'max' } : {}),
+        const next = { exId, exName: exData.name || exId, from: cur.from || cur.exId, targetSets: Math.max(1, cur.targetSets - did), targetReps: _repsOn(exId, cur.targetReps), ..._swapAsk(cur, exId), ...(cur.how === 'max' && howOf(exId, 'max') ? { how: 'max' } : {}),
           timed: isTimed(exId, exData), unilateral: isUnilateral(exId, exData), groupId: cur.groupId || null, sets: [], warm: [], prescribed: cur.prescribed ? { ...cur.prescribed, weight: null, sub: true } : null };
         _pending.delete(cur);
         _rebuild(() => { cur.targetSets = did; s.exercises.splice(i + 1, 0, next); });
@@ -1495,7 +1536,7 @@ function _swapTo(i, exId) {
         from: cur.from || cur.exId,          // what the plan had, for keeping the change
         exId,
         exName: exData.name || exId,
-        targetReps: _repsOn(exId, cur.targetReps),
+        targetReps: _repsOn(exId, cur.targetReps), ..._swapAsk(cur, exId),
         how: howOf(exId, cur.how) || undefined,
         timed: isTimed(exId, exData),
         unilateral: isUnilateral(exId, exData),
@@ -1516,7 +1557,7 @@ function _addEx(exId) {
   const exData = EXERCISES[exId], timed = isTimed(exId, exData);
   sessionState.grown = true; sessionState.exercises.push({
     exId, exName: exData.name || exId, added: true,
-    targetSets: 3, targetReps: timed ? '30s' : '8–10',
+    targetSets: cardioOf(exId) ? 1 : 3, targetReps: cardioOf(exId) ? '10 min' : timed ? '30s' : '8–10',
     timed, unilateral: isUnilateral(exId, exData),
     groupId: null, sets: [],
   });
@@ -1546,6 +1587,7 @@ window.finishActiveWorkout = (opts) => {
   const lastMin = !sessionState.past && _lastMs != null && durationMs - _lastMs >= 15 * 60000 ? _minsOf(_lastMs) : null;
 
   sessionState.notes = document.getElementById('session-notes')?.value || '';
+  for (const e of sessionState.exercises) { delete e.clock; delete e.clockTo; }
   sessionState.totalVolume = computeSessionVolume(sessionState);
   sessionState.durationMinutes = durationMinutes;
   mateEnd(sessionState);
@@ -1554,7 +1596,7 @@ window.finishActiveWorkout = (opts) => {
   sessionState.past = past;
   if (past) {
     const today = past.day === localDateStr(); sessionState.date = today ? new Date().toISOString() : _noonOf(past.day);
-    sessionState.durationMinutes = past.min || estMinutes(sessionState.exercises.filter((e) => _doneSets(e)).map((e) => ({ id: e.exId, sets: _doneSets(e) })));
+    sessionState.durationMinutes = past.min || estMinutes(sessionState.exercises.filter((e) => _doneSets(e)).map((e) => ({ id: e.exId, sets: _doneSets(e), ...(_cardio(e) ? { reps: `${e.sets.reduce((a, x) => a + (x.seconds || 0), 0) / 60 / _doneSets(e)} min` } : {}) })));
     if (today) delete sessionState.past; else delete sessionState.easy;   // written down the same day, it is a workout like any other
   } else delete sessionState.past;
 
@@ -1617,6 +1659,7 @@ function _bindBlock(ex, i) {
   const p = _pending.get(ex);
   _pending.delete(ex);
   if (_setTimer?.ex === ex) document.getElementById(`tmr-${i}`)?.classList.add('active');
+  else if (_cardio(ex) && ex.clock?.t0 > 0 && !_setTimer) _runSetTimer(ex, ex.clock.t0);   // still going after a reload
   if (!p) return;
   const w = document.getElementById(`wi-${i}`), r = document.getElementById(`ri-${i}`);
   if (w && p.w != null) w.value = p.w;
@@ -1660,7 +1703,7 @@ function scrollToExercise(exIdx) {
 window.swapExercise = (exIdx) => {
   const ex = sessionState?.exercises[exIdx]; if (!ex) return;
   const g = EXERCISES[ex.exId]?.groups?.[0] || 'all', stretch = isStretch({ id: ex.exId, ...EXERCISES[ex.exId] }), skip = new Set(sessionState.exercises.map((e) => e.exId));
-  openPicker({ title: `Swap ${ex.exName}`, one: true, owned: ownedToday(), skip, kind: stretch ? 'stretch' : g, first: stretch ? null : altFor(ex.exId, { owned: ownedToday(), level: state.profile?.level, used: skip })?.id,
+  openPicker({ title: `Swap ${ex.exName}`, one: true, owned: ownedToday(), skip, kind: stretch ? 'stretch' : cardioOf(ex.exId) ? 'cardio' : g, first: stretch ? null : altFor(ex.exId, { owned: ownedToday(), level: state.profile?.level, used: skip })?.id,
     pick: (id) => { closePicker(); _swapTo(sessionState?.exercises.indexOf(ex) ?? -1, id); } });
 };
 // Adding: as many as they like, a second tap takes one out again.
@@ -1879,7 +1922,7 @@ function _setChanges(session, plan) {
 }
 function changesIn(session, plan) {
   const did = session.exercises.filter((e) => EXERCISES[e.exId] && _doneSets(e)), has = (id) => plan.lists.some((l) => l.some((e) => e.id === id));
-  return { swaps: did.filter((e) => e.from && e.from !== e.exId && has(e.from) && !has(e.exId)).map((e) => [e.from, e.exId]), adds: did.filter((e) => e.added && !e.from && !has(e.exId)).map((e) => ({ id: e.exId, sets: Math.min(10, _doneSets(e)), reps: e.timed ? '30s' : e.targetReps, ...(howOf(e.exId, e.how) ? { how: e.how } : {}) })), sets: _setChanges(session, plan) };
+  return { swaps: did.filter((e) => e.from && e.from !== e.exId && has(e.from) && !has(e.exId)).map((e) => [e.from, e.exId]), adds: did.filter((e) => e.added && !e.from && !has(e.exId)).map((e) => ({ id: e.exId, sets: Math.min(10, _doneSets(e)), reps: _cardio(e) ? `${Math.max(1, Math.round(Math.max(...e.sets.map((x) => x.seconds || 0)) / 60))} min` : e.timed ? '30s' : e.targetReps, ...(howOf(e.exId, e.how) ? { how: e.how } : {}) })), sets: _setChanges(session, plan) };
 }
 function keepChangeHTML(session) {
   const plan = planBehind(session), c = plan && changesIn(session, plan); _keep = null;
@@ -1891,7 +1934,7 @@ function keepChangeHTML(session) {
 const _otherId = (e, b, named) => {
   const ex = EXERCISES[b], reps = _repsOn(b, null); if (named) for (const k of Object.keys(e)) if (!['sets', 'reps', 'rest'].includes(k)) delete e[k];
   e.id = b; if (named) Object.assign(e, { name: ex.name, muscle: ex.muscle });
-  if (reps) e.reps = reps; else if (isTimed(b, ex) !== /s$/.test(String(e.reps))) e.reps = isTimed(b, ex) ? '30s' : '8–12';
+  if (cardioOf(b)) { e.reps = '10 min'; e.sets = typeof e.sets === 'string' ? '1' : 1; } else if (/min$/.test(String(e.reps))) { e.reps = isTimed(b, ex) ? '30s' : '8–12'; e.sets = typeof e.sets === 'string' ? '3' : 3; } else if (reps) e.reps = reps; else if (isTimed(b, ex) !== /s$/.test(String(e.reps))) e.reps = isTimed(b, ex) ? '30s' : '8–12';
 };
 function _putKept(el, session, plan, lists, change) {
   const before = lists.map((l) => l.map((e) => ({ ...e }))), put = () => { if (plan.own) { const p = state.myPlans.find((x) => x.days.some((d) => d.exercises === plan.lists[0])); if (p) savePlan(p); } save(); };
@@ -1940,16 +1983,16 @@ window.sumTime = (date, min, back, btn) => {
 // ── HOW IT WENT ─────────────────────────────────────────────────────────────
 // Every lift beside the last time it was done, what was a record first, and
 // what to load next time: the number the next workout will open with.
-export const betterText = (l) => { const n = l.filter((x) => x.how === 'more').length, of = l.filter((x) => x.was).length; return n ? (n === of && n > 1 ? `All ${n} better than last time` : `${n} of ${of} better than last time`) : ''; };
+export const betterText = (l) => { const n = l.filter((x) => x.how === 'more').length, of = l.filter((x) => x.was && x.how !== 'cardio').length; return n ? (n === of && n > 1 ? `All ${n} better than last time` : `${n} of ${of} better than last time`) : ''; };
 function liftsHTML(session) {
   if (session.workoutType === 'mobility' || session.game) return '';
   const rec = new Set(session.prExIds || []), rank = (x) => (rec.has(x.id) ? 0 : x.how === 'more' ? 1 : 2), l = beside(session, everySession()).filter((x) => EXERCISES[x.id]).sort((a, b) => rank(a) - rank(b)); if (!l.length) return '';
   const ctx = session.programProgression ? { programProgression: session.programProgression } : null, light = session.easy || session.programDeload;
   const next = (x) => {
-    const e = session.exercises.find((y) => y.exId === x.id); if (session.past || light || e?.prescribed || state.settings?.progression === 'none') return '';
+    const e = session.exercises.find((y) => y.exId === x.id); if (session.past || light || e?.prescribed || x.how === 'cardio' || state.settings?.progression === 'none') return '';
     const s = opensAt({ id: x.id, sets: e.targetSets, reps: e.targetReps }, ctx); if (!s || (!s.w && !s.reps)) return '';
     return `<span class="ex-row-n sum-next">Next time<br><b class="ex-load">${s.w ? `${s.up ? '<i class="ex-up" aria-hidden="true">↑</i>' : ''}${s.added ? '+' : ''}${formatWeight(s.w)}${s.reps ? ` × ${s.reps}` : ''}` : `try ${s.reps}`}</b></span>`; };
-  const row = (x) => { const name = EXERCISES[x.id].name; return `<div class="sum-lift"><div class="ex-row-main"><span class="ex-row-name">${name}${rec.has(x.id) ? `<button class="tag tag-rec" onclick="shareOpen('lift','${x.id}')" aria-label="Record in ${name}: share it">Record <span aria-hidden="true">↗</span></button>` : ''}</span><span class="ex-row-sub${x.how === 'more' ? ' is-up' : ''}">${x.how === 'more' ? '<i class="ex-up" aria-hidden="true">↑</i><span class="sr-only">Better: </span>' : ''}${setsShort(x.id, x.sets)}</span><span class="ex-row-sub">${x.was ? `Last time ${setsShort(x.id, x.was)}` : 'First time'}</span></div>${next(x)}</div>`; };
+  const row = (x) => { const name = EXERCISES[x.id].name; return `<div class="sum-lift"><div class="ex-row-main"><span class="ex-row-name">${name}${rec.has(x.id) ? `<button class="tag tag-rec" onclick="shareOpen('lift','${x.id}')" aria-label="Record in ${name}: share it">Record <span aria-hidden="true">↗</span></button>` : ''}</span><span class="ex-row-sub${x.how === 'more' ? ' is-up' : ''}">${x.how === 'more' ? '<i class="ex-up" aria-hidden="true">↑</i><span class="sr-only">Better: </span>' : ''}${setsShort(x.id, x.sets)}</span><span class="ex-row-sub">${x.was ? `Last time ${setsShort(x.id, x.was)}` : x.how === 'cardio' ? 'Cardio' : 'First time'}</span></div>${next(x)}</div>`; };
   const few = l.length > 4 ? 3 : 4, say = light ? '' : betterText(l);
   return `<section class="sum-lifts"><h3>${say || 'Your lifts'}</h3>${l.slice(0, few).map(row).join('')}${l.length > few ? `<button class="today-more" aria-expanded="false" onclick="todayMore(this)">${l.length - few} more</button><div hidden>${l.slice(few).map(row).join('')}</div>` : ''}</section>`;
 }

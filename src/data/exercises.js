@@ -800,7 +800,23 @@ export function isStretch(ex) {
 // push | pull | static, from the source's own `force` field — or null.
 export function forceOf(id) { return EX_FORCE[id] || null; }
 
+// Cardio that can be part of a workout: what it is done on, which activity it
+// asks the same of the legs as, and whether it goes any distance. Counted in
+// minutes, with no weight, and never a set for a muscle or a record.
+export const CARDIO_MOVES = {
+  fx_Running_Treadmill: ['Treadmill', 'run', true], fx_Jogging_Treadmill: ['Treadmill', 'run', true], fx_Walking_Treadmill: ['Treadmill', 'walk', true],
+  fx_Bicycling_Stationary: ['Exercise bike', 'bike', true], fx_Rowing_Stationary: ['Rowing machine', 'row', true], fx_Elliptical_Trainer: ['Elliptical', 'bike', true],
+  fx_Stairmaster: ['Stair machine', 'stair', false], fx_Step_Mill: ['Stair machine', 'stair', false], fx_Rope_Jumping: ['Jump rope', 'run', false],
+  fx_Bicycling: ['Bike', 'bike', true], fx_Trail_Running_Walking: ['No equipment', 'run', true], fx_Skating: ['Skates', 'run', true],
+};
+export const cardioOf = (id) => (Object.hasOwn(CARDIO_MOVES, id) ? { kit: CARDIO_MOVES[id][0], as: CARDIO_MOVES[id][1], far: CARDIO_MOVES[id][2] } : null);
+// '10 min', '30s', '30–45s' or '2 min' as seconds, the first number of a range.
+export const secsOf = (reps) => { const t = String(reps ?? ''), n = parseFloat(t.replace(',', '.')); return n > 0 ? Math.round(/min/i.test(t) ? n * 60 : n) : 0; };
+// Seconds the way cardio is said: '10 min', '9:30'.
+export const minSay = (s) => { const n = Math.round(s) || 0; return n % 60 || !n ? `${Math.floor(n / 60)}:${String(n % 60).padStart(2, '0')}` : `${n / 60} min`; };
+
 export function isStrengthExercise(ex) {
+  if (ex?.id && cardioOf(ex.id)) return false;
   if (ex?.trainingType === 'mobility') return false;
   if (ex?.id && STRETCH_IDS.has(ex.id)) return false;
   // Anything performed on a foam roller is self-myofascial release, not a
@@ -839,7 +855,7 @@ const stapleAt = (id, g) => { const i = STAPLES[g]?.indexOf(id) ?? -1; return i 
 // hanging leg raises, hang cleans and plank jacks on the clock.
 const HOLD_RE = /\bplank\b|\bhold\b|\bholds\b|(?:dead|active|handed) hang\b|\bcarr(?:y|ies)\b|\bfarmer|wall ?sit|\bl-?sit\b|isometric/i;
 const COUNTED_RE = /\b(?:tap|jack|dip|raise|clean|snatch|pull[- ]?up|chin[- ]?up|push[- ]?up|press|row|curl)s?\b/i;
-export const isTimedMove = (id, ex = EXERCISES[id]) => (ex?.timed != null ? !!ex.timed : HOLD_RE.test(ex?.name || '') && !COUNTED_RE.test(ex?.name || ''));
+export const isTimedMove = (id, ex = EXERCISES[id]) => (cardioOf(id) ? true : ex?.timed != null ? !!ex.timed : HOLD_RE.test(ex?.name || '') && !COUNTED_RE.test(ex?.name || ''));
 
 // Lower is better. Movements that train this group as their PRIMARY target
 // rank above ones that only hit it as a secondary, and hand-authored entries

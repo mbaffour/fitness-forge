@@ -24,11 +24,11 @@
 // ═══════════════════════════════════════════
 
 import { state, everySession, save, formatWeight, weightUnitLabel } from '../store.js';
-import { EXERCISES } from '../data/exercises.js';
+import { EXERCISES, cardioOf } from '../data/exercises.js';
 import { coverCrop } from '../engine/run-tracker.js';
 import { estimateOneRepMax, carriesOwnWeight } from '../engine/overload.js';
 import { paintFigure } from './analytics.js';
-import { musclesOf, perHand } from './session-view.js';
+import { musclesOf, perHand, cardioSay } from './session-view.js';
 import { toast, leave } from './ui.js';
 import { cue } from './feedback.js';
 
@@ -386,6 +386,7 @@ export function bestSet(sets) {
 const clock = (s) => (s >= 60 ? `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}` : `${Math.round(s)} s`);
 export function setText(ex, x) {
   if (!x) return '';
+  if (x.timed && ex && cardioOf(ex.id)) return cardioSay(x);
   if (x.timed) return `${x.weight > 0 ? `${formatWeight(x.weight)} · ` : ''}${clock(x.seconds || 0)}`;
   return x.weight > 0 ? `${ex && carriesOwnWeight(ex.id) ? '+' : ''}${formatWeight(x.weight)}${ex && perHand(ex) ? '/hand' : ''} × ${x.reps}` : `${x.reps} reps`;
 }
@@ -459,7 +460,7 @@ export function drawFacts(p, F) {
 
 const STYLES = [['muscles', 'Muscles'], ['lifts', 'Exercises'], ['numbers', 'Numbers']];
 // In words, the way people write a workout down. My plans can read it back.
-export const workoutText = (s, F = workoutFacts(s), weights = true) => [`${F.title}, ${F.when}`, ...(s.exercises || []).map((e) => { const l = working(e), ex = { id: e.exId, ...EXERCISES[e.exId] }; return l.length ? `${ex.name || e.exName}: ${l.map((x) => (weights ? setText(ex, x) : x.timed ? clock(x.seconds || 0) : `${x.reps} reps`)).join(', ')}` : ''; }).filter(Boolean), F.stats({ weights }).map(([l, v, u]) => `${l} ${v}${u ? ` ${u}` : ''}`).join(' · ')].join('\n');
+export const workoutText = (s, F = workoutFacts(s), weights = true) => [`${F.title}, ${F.when}`, ...(s.exercises || []).map((e) => { const l = working(e), ex = { id: e.exId, ...EXERCISES[e.exId] }; return l.length ? `${ex.name || e.exName}: ${l.map((x) => (weights || cardioOf(e.exId) ? setText(ex, x) : x.timed ? clock(x.seconds || 0) : `${x.reps} reps`)).join(', ')}` : ''; }).filter(Boolean), F.stats({ weights }).map(([l, v, u]) => `${l} ${v}${u ? ` ${u}` : ''}`).join(' · ')].join('\n');
 // How tall a sticker each way of showing it needs.
 export const factsHeight = (o, F) => (o.style === 'numbers' ? 470 + Math.min(3, F.prs.length) * 62 : o.style === 'lifts' ? Math.min(1500, 420 + F.lifts.length * 118) : 1180);
 export function shareWorkout(s) {

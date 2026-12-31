@@ -8,7 +8,7 @@
 //   app says so. Pure (tools/test-hurts.mjs).
 // ═══════════════════════════════════════════
 
-import { EXERCISES, isStretch, isTimedMove, subOf } from '../data/exercises.js';
+import { EXERCISES, isStretch, isTimedMove, subOf, cardioOf } from '../data/exercises.js';
 import { movementPattern } from './overload.js';
 
 const JUMP = /\bjump|plyo|\bhops?\b|\bskater|bound|depth (drop|jump)|box (skip|jump)|burpee|skipping|sprint|high knees|jumping jack|double under/i;
@@ -53,6 +53,7 @@ const STAND_IN = {
 export const standIns = (id) => STAND_IN[EXERCISES[id]?.groups?.[0]] || [];
 /** Reps that suit the stand-in: nobody does leg curls in fives. */
 export function repsFor(id, from, reps) {
+  if (cardioOf(id)) return /min/.test(String(reps)) ? reps : '10 min';
   const timed = isTimedMove(id, EXERCISES[id]); if (timed) return isTimedMove(from, EXERCISES[from]) ? reps : '30s';
   const top = Math.max(0, ...(String(reps ?? '').match(/\d+/g) || []).map(Number)), light = EXERCISES[id]?.type === 'isolation' || !EXERCISES[id]?.requires?.length;
   return isTimedMove(from, EXERCISES[from]) || !top || (light && top < 10) ? '10–15' : reps;

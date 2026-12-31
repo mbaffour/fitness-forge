@@ -7,7 +7,7 @@
 // ═══════════════════════════════════════════
 
 import { state, everySession, formatWeight, weightUnitLabel, toDisplayWeight, localDateStr, displayName, distUnitLabel } from '../store.js';
-import { EXERCISES, isTimedMove, targetsOf } from '../data/exercises.js';
+import { EXERCISES, cardioOf, isTimedMove, targetsOf } from '../data/exercises.js';
 import { ICONS } from '../data/icons.js';
 import { medalSrc } from '../data/medals.js';
 import { coachGoal } from '../data/coach-goals.js';
@@ -100,13 +100,13 @@ function historyOf(id) {
     if (e?.exId !== id) continue;
     const l = (e.sets || []).filter((x) => x?.completed && !x.warmup && !x.drop), best = bestSet(l); if (!best) continue;
     const own = carriesOwnWeight(id), one = Math.max(0, ...l.filter((x) => x.weight > 0 && x.reps > 0 && x.reps <= 15).map((x) => (own ? x.weight : estimateOneRepMax(x.weight, x.reps) || 0)));
-    out.push({ t: new Date(s.date).getTime(), best, one, n: Math.max(0, ...l.map((x) => (timed ? x.seconds || 0 : x.reps || 0))) });
+    out.push({ t: new Date(s.date).getTime(), best, one, n: Math.max(0, ...l.map((x) => (timed ? (cardioOf(id) ? Math.round((x.seconds || 0) / 6) / 10 : x.seconds || 0) : x.reps || 0))) });
   }
   return out.filter((x) => Number.isFinite(x.t)).sort((a, b) => a.t - b.t);
 }
 export function liftSpec(id) {
   const ex = EXERCISES[id], h = ex ? historyOf(id) : []; if (!ex || (!h.length && !state.prs?.[id]) || (carriesOwnWeight(id) && !h.length)) return null;
-  const own = carriesOwnWeight(id), pr = own ? null : state.prs?.[id], loaded = h.some((x) => x.one > 0) || pr?.weight > 0, key = loaded ? 'one' : 'n', unit = isTimedMove(id) ? 'sec' : 'reps', pts = h.filter((x) => x[key] > 0).map((x) => ({ t: x.t, v: x[key] }));
+  const own = carriesOwnWeight(id), pr = own ? null : state.prs?.[id], loaded = h.some((x) => x.one > 0) || pr?.weight > 0, key = loaded ? 'one' : 'n', unit = cardioOf(id) ? 'min' : isTimedMove(id) ? 'sec' : 'reps', pts = h.filter((x) => x[key] > 0).map((x) => ({ t: x.t, v: x[key] }));
   const top = h.filter((x) => x[key] > 0).sort((a, b) => b[key] - a[key] || a.t - b.t)[0], best = loaded ? { w: top && (!pr || top.one >= (pr.e1rm || 0) - 0.5) ? top.best.weight : pr.weight, r: top && (!pr || top.one >= (pr.e1rm || 0) - 0.5) ? top.best.reps : pr.reps, one: Math.max(top?.one || 0, pr?.e1rm || 0), at: top && (!pr || top.one >= (pr.e1rm || 0) - 0.5) ? top.t : new Date(pr.date).getTime() } : { n: top.n, at: top.t };
   const first = pts[0]?.v, up = pts.length > 1 && first > 0 ? Math.round(((loaded ? best.one : best.n) / first - 1) * 100) : 0, plus = own && loaded ? '+' : '', say = (v) => (loaded ? plus + formatWeight(v) : `${Math.round(v)} ${unit}`), many = pts.length > 2;
   const styles = [['record', 'The record'], ...(many ? [['line', 'Over time']] : []), ['muscles', 'Muscles']];
@@ -114,7 +114,7 @@ export function liftSpec(id) {
   return { name: 'record', title: `Share ${ex.name}`, opts: { style: 'record', gain: true }, groups: () => [{ label: 'Show', k: 'style', items: styles }], checks: () => (up > 0 ? [['gain', 'Show how far it has come']] : []), sticker: (o) => (o.style === 'record' ? 590 : 1080), text: () => `${ex.name}: ${words}, ${short(best.at)}.${up > 0 ? ` Up ${up}% since ${short(pts[0].t)}.` : ''}`,
     draw: (p) => {
       const { o } = p, stats = [...(loaded && !own ? [['Best single, estimated', formatWeight(best.one, false), weightUnitLabel()]] : [['Times trained', String(h.length)]]), ...(o.gain && up > 0 ? [[`Since ${short(pts[0].t)}`, `+${up}%`]] : [])];
-      card(p, { title: ex.name, sub: `Personal record, ${short(best.at)}`, stats, all: o.style === 'record' ? 0.3 : 0.48 }, (r) => {
+      card(p, { title: ex.name, sub: `${cardioOf(id) ? 'Longest' : 'Personal record'}, ${short(best.at)}`, stats, all: o.style === 'record' ? 0.3 : 0.48 }, (r) => {
         if (o.style === 'line') return line(p, { ...r, h: r.h - 20 }, pts, say);
         if (o.style === 'muscles') { const on = [...targetsOf({ id, ...ex })], lit = Object.fromEntries(on.map((g, i) => [g, i ? 0.5 : 1])), w = r.h * (638 / 1266), k = Math.min(1, r.w / (w * 2 + 60)), fh = r.h * k, fw = w * k, x0 = r.x + (r.w - fw * 2 - 60) / 2; [['Front', x0], ['Back', x0 + fw + 60]].forEach(([side, x]) => paintFigure(p.ctx, side, x, r.y + (r.h - fh) / 2, fh, { ink: p.ink, color: p.fire, lit, body: p.hasPhoto ? 1.7 : 1 })); return; }
         const big = loaded ? plus + formatWeight(best.w, false) : String(best.n), mid = { ...r, y: r.y + Math.max(0, (r.h - 460) / 2) };
