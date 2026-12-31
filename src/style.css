@@ -3519,3 +3519,7 @@ body:has(#arc-on) .rest-timer-bar { visibility: hidden; }     /* the game has it
 /* The first questions: a weight in the other unit, and whether that was meant (v3.111) */
 .quiz-other { min-height: 20px; margin: 10px 0 0; font-size: .875rem; color: var(--text-2); }
 .quiz-meant { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+
+/* Workout: the list first; on a phone the hint is on the exercise's page (v3.112) */
+@media (max-width: 768px), (max-height: 500px) and (max-width: 960px) { .ex-cue { display: none; } }
+.wo-card > .btn + .ex-h { margin-top: 18px; } .wo-card > .brief { margin-bottom: 14px; } .ex-mind { margin: 16px 0 14px; font-size: .9375rem; line-height: 1.5; color: var(--text-2); } .ex-mind b { font-weight: 600; color: var(--text); }

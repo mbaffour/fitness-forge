@@ -138,16 +138,20 @@ const equipChips = (list) => {
 };
 
 // Target muscles and equipment for a session.
-export function sessionBriefHTML(list, { rec = recoveryNow(), max = 6 } = {}) {
+//   warn: false: the page says what is tired somewhere else, with tiredHTML().
+export function tiredHTML(list, rec = recoveryNow(), max = 6) {
+  const by = Object.fromEntries(rec.map((r) => [r.id, r])), tired = musclesOf(list || []).slice(0, max).filter((m) => m.sets >= 3 && by[m.id]?.status === 'tired');
+  return tired.length ? `<p class="brief-warn">${tired.map((m, i) => (i ? m.label.toLowerCase() : m.label)).join(' and ')} ${tired.length > 1 || /s$/.test(tired[0].label) ? 'are' : 'is'} still recovering. ${readyText(by[tired[0].id])}: go lighter, or train something fresh.</p>` : '';
+}
+export function sessionBriefHTML(list, { rec = recoveryNow(), max = 6, warn = true } = {}) {
   if (!list?.length) return '';
   const by = Object.fromEntries(rec.map((r) => [r.id, r]));
   const muscles = musclesOf(list).slice(0, max);
-  const tired = muscles.filter((m) => m.sets >= 3 && by[m.id]?.status === 'tired');
   return `
 <div class="brief">
   <h2 class="brief-h">Target muscles</h2>
   <div class="mt-row">${muscles.map((m) => muscleTileHTML(m, by[m.id], { note: `${m.sets} set${m.sets === 1 ? '' : 's'}` })).join('')}</div>
-  ${tired.length ? `<p class="brief-warn">${tired.map((m, i) => (i ? m.label.toLowerCase() : m.label)).join(' and ')} ${tired.length > 1 || /s$/.test(tired[0].label) ? 'are' : 'is'} still recovering. ${readyText(by[tired[0].id])}: go lighter, or train something fresh.</p>` : ''}
+  ${warn ? tiredHTML(list, rec, max) : ''}
   <h2 class="brief-h">Equipment</h2>
   <div class="eq-tags">${equipChips(list)}</div>
 </div>`;

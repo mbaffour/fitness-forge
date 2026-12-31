@@ -334,9 +334,11 @@ function stepsHTML(ex) {
   if (l.length) return `<ol class="ex-steps" id="ex-steps">${l.map((t) => `<li>${t}</li>`).join('')}</ol>`;
   return `<p class="dim ex-nosteps" id="ex-steps">${cuesMissing(ex.id) ? 'The written steps need a connection the first time.' : ex.custom ? 'No steps yet. Write your own under Yours.' : `No written steps for this one. ${mediaViews(ex).length ? 'Follow the demo above' : 'See the video below'}.`}</p>`;
 }
+// What the plan says to mind, for one of today's.
+const hintHTML = (id) => { const h = window.todayEx?.(id)?.hint; return h ? `<p class="ex-mind"><b>Mind this:</b> ${attr(h)}</p>` : ''; };
 // On a desktop the muscles go under the demo, where there is room.
 const wide = () => matchMedia('(min-width: 1000px)').matches;
-const howHTML = (ex, named) => `${stepsHTML(ex)}
+const howHTML = (ex, named) => `${hintHTML(ex.id)}${stepsHTML(ex)}
   ${ex.commonErrors?.length ? `<h3 class="brief-h">Common mistakes</h3><ul class="ex-errs">${ex.commonErrors.map((t) => `<li>${t}</li>`).join('')}</ul>` : ''}
   ${exerciseVideoHTML(ex)}
   ${wide() ? '' : exerciseBriefHTML(ex, named)}

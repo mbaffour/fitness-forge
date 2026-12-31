@@ -1,4 +1,4 @@
-import { state, everySession, save, setWhen, setPlanDays, setProgram, formatWeight, weightUnitLabel, distUnitLabel, localDateStr, renameSavedWorkout, deleteSavedWorkout, todayMods, setTodayMods } from '../store.js';
+import { state, everySession, save, logWorkout, updateStreak, deleteWorkout, setWhen, setPlanDays, setProgram, formatWeight, weightUnitLabel, distUnitLabel, localDateStr, renameSavedWorkout, deleteSavedWorkout, todayMods, setTodayMods } from '../store.js';
 import { rankWidgetHTML } from './achievements.js';
 import { p5Today, p5DayHTML, p5FeelHTML, p5RowHTML, p5Week, leads as p5Leads } from './project500.js';
 import { trainingWeek } from '../engine/gamify.js';
@@ -6,7 +6,7 @@ import { generateProgram, buildPhaseWorkouts, fewReps, plainNote } from '../engi
 import { PHASE_NAMES, PHASE_DESCS, EXERCISES, goalsOf, toItemSet } from '../data/exercises.js';
 import { logRowHTML } from './history.js';
 import { exPhotoURL, exThumbHTML } from './modal.js';
-import { load, exHeadHTML, exRowsHTML, exListHTML, sessionBriefHTML, sessionFactsHTML, sessionStatsHTML, fitNoteHTML, fitToday, forLogger, saveSession, easyOfferHTML, backHTML, backNow, muscleTileHTML, recoveryNow, weekNow } from './session-view.js';
+import { load, exHeadHTML, exRowsHTML, exListHTML, sessionBriefHTML, tiredHTML, sessionFactsHTML, sessionStatsHTML, fitNoteHTML, fitToday, forLogger, saveSession, easyOfferHTML, backHTML, backNow, muscleTileHTML, recoveryNow, weekNow } from './session-view.js';
 import { restAfter, restSay } from './active-workout.js';
 import { estMinutes, setsOf } from '../engine/session-fit.js';
 import { WEEK, dayIndex, todayPlan, phaseOfWeek, keyOf, offOn, weekSlots } from '../engine/week-plan.js';
@@ -188,7 +188,7 @@ function _upNow({ next, t, rest }) {
 // What is still to do today, for the page of an exercise in it.
 window.todayIds = () => { if (!state.program) return []; const d = _day(); if (d.p5) return d.p5.list.map((e) => e.id); return d.open ? (_upNow(d).w?.exercises || []).map((e) => e.id) : []; };
 // One of them as it is to be done today, and what the logger will be told of it.
-window.todayEx = (id) => { if (!state.program) return null; const d = _day(); if (d.p5 || !d.open) return null; const e = (_upNow(d).w?.exercises || []).find((x) => x.id === id); return e ? { e, ctx: d.next ? runCtx(d.next) : null } : null; };
+window.todayEx = (id) => { if (!state.program) return null; const d = _day(); if (d.p5 || !d.open) return null; const e = (_upNow(d).w?.exercises || []).find((x) => x.id === id); return e ? { e, hint: plainNote(e.note), ctx: d.next ? runCtx(d.next) : null } : null; };
 // The exercises of the week ahead, what is up next first: [ids, how many are the next session's].
 export function weekIds() {
   if (!state.program) return [[], 0];
@@ -360,9 +360,8 @@ export function renderWorkout() {
 ${todayWorkout ? renderExerciseCard(todayWorkout, todaySchedule, currentPhase, dayName) : _otherDayHTML(todaySchedule, dayName, done, t)}
 ${done ? '' : otherSessionHTML(t)}
 
-<!-- LOG BUTTON -->
 <div class="wo-acts">
-  ${done ? '' : `<button class="btn btn-secondary btn-lg" id="log-btn" onclick="logToday('${todaySchedule?.label || dayName}','${todaySchedule?.type || 'rest'}')">Mark complete</button>`}
+  ${todayWorkout?.exercises?.length ? '<button class="btn btn-secondary btn-lg" id="log-btn" onclick="woDone()">Already done it</button>' : ''}
   <button class="btn btn-secondary btn-lg" onclick="navigate('history')">History</button>
 </div>
 
@@ -384,6 +383,26 @@ ${done ? '' : otherSessionHTML(t)}
 `;
 }
 
+// Done without the app: the sets written down, so next time's weights know, or
+// only that it was done. Once, with a way back.
+const _woNow = () => { const t = planNow(), w = t.slot?.type === 'strength' ? state.program.phaseWorkouts?.[phaseKey(state.currentPhase)]?.[t.day] : null; return w?.exercises?.length ? { t, w } : null; };
+window.woDone = () => {
+  if (!_woNow()) return;
+  sheet({ id: 'wo-done', title: 'Already done it?', body: `<button class="pl-from" onclick="woWrite()"><span><b>Write down the sets</b><small>So the next weights go by them</small></span>${icon('chevron-right')}</button><button class="pl-from" onclick="woMark()"><span><b>Just mark it done</b><small>Counts as a workout, without weights or records</small></span>${icon('chevron-right')}</button>
+    <p class="keep-note">Done on another day, or something else? <button class="sec-link" onclick="closeSheet('wo-done');pastWorkout()">Log a past workout</button></p>` });
+};
+window.woWrite = () => {
+  const x = _woNow(); window.closeSheet('wo-done'); if (!x) return;
+  window.startActiveWorkout(`${x.t.day}-phase${state.currentPhase}`, x.w.label, forLogger(fitToday(x.w.exercises, { grow: true }).list), 'strength');
+  window.sessionPast(localDateStr());
+};
+window.woMark = () => {
+  const x = _woNow(); window.closeSheet('wo-done'); if (!x) return;
+  const date = new Date().toISOString(), streak = { ...state.streak };
+  logWorkout({ date, label: x.w.label || x.t.slot.label, type: 'strength', phase: state.currentPhase, week: state.currentWeek, notes: '' }); updateStreak(); cue('select'); window.refreshCurrentPage?.();
+  toast('Marked as done', { action: { label: 'Undo', fn: () => { deleteWorkout(date); state.streak = streak; save(); window.refreshCurrentPage?.(); } } });
+};
+
 function renderExerciseCard(plan, sched, currentPhase, dayName) {
   if (!plan?.exercises?.length) return '<div class="card tc" style="padding:40px"><div class="dim">No exercises defined for this session.</div></div>';
   const fit = fitToday(plan.exercises, { grow: true }), workout = { ...plan, exercises: fit.list }, kg = load();
@@ -392,9 +411,10 @@ function renderExerciseCard(plan, sched, currentPhase, dayName) {
   ${sessionStatsHTML(workout.exercises)}
   ${fitNoteHTML(fit)}
   <button class="btn btn-fire btn-lg w100" onclick='${startCall(workout, dayName, currentPhase)}'>Start workout</button>
-  ${sessionBriefHTML(workout.exercises)}
-  ${exListHTML(workout.exercises, (ex) => ({ ...kg(ex), extra: [`Rest ${restSay(restAfter(ex))}`, plainNote(ex.note)].filter(Boolean).join(' · ') }))}
+  ${tiredHTML(workout.exercises)}
+  ${exListHTML(workout.exercises, (ex) => { const hint = plainNote(ex.note); return { ...kg(ex), extra: `Rest ${restSay(restAfter(ex))}${hint ? `<span class="ex-cue"> · ${hint}</span>` : ''}` }; })}
   <button class="btn btn-secondary w100 wo-edit" onclick="planEdit('main','${dayName}')">Edit this workout</button>
+  ${sessionBriefHTML(workout.exercises, { warn: false })}
 </section>
 `;
 }
