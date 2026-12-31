@@ -50,9 +50,11 @@ export function onlyIn(a, b) {
   }));
 }
 const bite = (e) => `${str(e.meal)}|${str(e.name)}|${str(e.calories)}|${str(e.time)}`;
-function moreFood(has, x) { const n = new Map(); for (const e of arr(has.entries)) n.set(bite(e), (n.get(bite(e)) || 0) + 1); return arr(x.entries).filter((e) => { const c = n.get(bite(e)) || 0; if (c) n.set(bite(e), c - 1); return !c; }); }
+// A day from long ago is one entry for everything: either all of it is there, or nothing more is.
+const folded = (d) => arr(d?.entries).some((e) => e?.sum);
+function moreFood(has, x) { if (arr(has.entries).length && arr(x.entries).length && (folded(has) || folded(x))) return []; const n = new Map(); for (const e of arr(has.entries)) n.set(bite(e), (n.get(bite(e)) || 0) + 1); return arr(x.entries).filter((e) => { const c = n.get(bite(e)) || 0; if (c) n.set(bite(e), c - 1); return !c; }); }
 
-const CAP = { sessions: 400, workoutLog: 1000, cardioLog: 1500, activityLog: 1500, sleepLog: 1500, fastingLog: 400, savedWorkouts: 50, meals: 60, myPlans: 20 };
+const CAP = { workoutLog: 3000, cardioLog: 2500, activityLog: 2500, sleepLog: 2500, fastingLog: 1500, savedWorkouts: 50, meals: 60, myPlans: 20 };
 const DATED = new Set(['workoutLog', 'sessions', 'cardioLog', 'activityLog', 'bodyLog', 'sleepLog', 'metricLog', 'fastingLog', 'nutritionLog']);
 /** Everything in `base`, with what only `more` has. Plan, settings and anything there is one of are `base`'s. */
 export function together(base, more) {
@@ -73,7 +75,7 @@ export function together(base, more) {
   out.cardioLog = out.cardioLog.map((x) => (old.has(x) || x.gear == null || !pair.get(x.gear) ? x : { ...x, gear: pair.get(x.gear) }));
   const days = new Map(arr(base.nutritionLog).map((d) => [day(d.date), d]));
   for (const d of arr(more.nutritionLog)) {
-    const o = days.get(day(d.date)); if (!o) { days.set(day(d.date), d); continue; }
+    const o = days.get(day(d.date)); if (!o || (folded(o) && arr(d.entries).length && !folded(d))) { days.set(day(d.date), d); continue; }
     const add = moreFood(o, d); if (!add.length && !(Number(d.water) > Number(o.water || 0))) continue;
     const n = { ...o, entries: [...arr(o.entries), ...add], water: Math.max(Number(o.water) || 0, Number(d.water) || 0) }, taken = new Set();
     n.entries = n.entries.map((e, i) => { let id = Number(e.id) || i + 1; while (taken.has(id)) id++; taken.add(id); return id === e.id ? e : { ...e, id }; });

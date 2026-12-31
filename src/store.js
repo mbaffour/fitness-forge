@@ -12,7 +12,7 @@ import { sanitizeP500, syncLog } from './engine/project500.js';
 import { setOwnPlans } from './data/programs.js';
 import { startWeek, phaseOfWeek, firstWeekOf, mondayOf, advance, arrange, moveWorkouts, cleanWhen, offOn } from './engine/week-plan.js';
 import { setLoadUnit, setEased, setOwnRack, estimateOneRepMax } from './engine/overload.js';
-import { recordFrom, recordsIn, liftLog } from './engine/lifts.js';
+import { recordFrom, recordsIn, liftLog, splitOff } from './engine/lifts.js';
 import { newLifts } from './engine/csv-workouts.js';
 import { cleanGear, gearFor, kindOf, pastList } from './engine/past.js';
 import { cleanCoach, cleanPast } from './engine/coach.js';
@@ -190,7 +190,7 @@ export function save() {
   try { _p500(); } catch (e) { console.error('Project 500:', e); }   // it must never stop a save
   setLoadUnit(state.settings?.weightUnit);
   try {
-    localStorage.setItem(KEY, JSON.stringify(state));
+    const text = JSON.stringify(state); savedChars = text.length; localStorage.setItem(KEY, text);
     window.dispatchEvent?.(new CustomEvent('forge:saved'));
     if (!_lastSaveOk) {
       _lastSaveOk = true;
@@ -208,6 +208,9 @@ export function save() {
   }
 }
 
+// How long the last write was. Safari's limit is about 2.6 million characters.
+export let savedChars = 0;
+
 // True when the most recent write failed — the UI uses this to avoid claiming
 // something was saved when it was not.
 export function saveOk() { return _lastSaveOk; }
@@ -223,6 +226,22 @@ function _deepClean(v, depth) {
   if (typeof v === 'string') return /[<>"\u0000]/.test(v) ? cleanText(v, 100000) : v;
   if (typeof v === 'object') for (const k of Object.keys(v)) v[k] = _deepClean(v[k], depth + 1);
   return v;
+}
+
+// A workout's own fields: ids reach inline handlers, sets are read unguarded.
+function _cleanSets(s) {
+  if (s && 'feel' in s) { const f = cleanFeel(s.feel); if (f) s.feel = f; else delete s.feel; }
+  if (s && 'prn' in s && !(s.prn >= 0 && s.prn <= 100)) delete s.prn;
+  if (s && Array.isArray(s.exercises)) { s.exercises = s.exercises.filter((x) => x && isValidId(x.exId)); for (const x of s.exercises) if (x.sets) x.sets = Array.isArray(x.sets) ? x.sets.filter(Boolean) : []; }
+}
+/** Workouts from a file or the second store, put right the way the boot scrub does. */
+export function cleanSessions(list) {
+  return (Array.isArray(list) ? list : []).slice(0, 5000).filter((s) => s && typeof s === 'object' && Array.isArray(s.exercises) && typeof s.date === 'string' && Number.isFinite(Date.parse(s.date))).map((s) => {
+    _deepClean(s, 0); _cleanSets(s); if (!Number.isFinite(s.id)) s.id = Date.parse(s.date);
+    for (const k of ['notes', 'workoutLabel', 'workoutType']) if (s[k] != null) s[k] = cleanText(String(s[k]), k === 'notes' ? 2000 : 120);
+    if (s.game) { const g = cleanPlayed(s.game); if (g) s.game = g; else delete s.game; }
+    return s;
+  });
 }
 
 // One-time sweep of free text already in storage. A payload that arrived via
@@ -251,10 +270,8 @@ function _deepClean(v, depth) {
     state.streak.longest = int(state.streak.longest, 0, 100000, 0);
     // Ids that reach single-quoted or unquoted inline handlers. Cleaning text
     // cannot help there — an apostrophe or a bracket is enough — so validate.
-    state.sessions.forEach((s) => {
-      if (s && 'feel' in s) { const f = cleanFeel(s.feel); if (f) s.feel = f; else delete s.feel; }
-      if (s && Array.isArray(s.exercises)) { s.exercises = s.exercises.filter((x) => x && isValidId(x.exId)); for (const x of s.exercises) if (x.sets) x.sets = Array.isArray(x.sets) ? x.sets.filter(Boolean) : []; }
-    });
+    state.sessions.forEach(_cleanSets);
+    for (const l of state.workoutLog) if (l && 'sum' in l) { const x = l.sum, n = (v, hi) => Math.min(hi, Math.max(0, Number(v) || 0)); if (x && typeof x === 'object') l.sum = { n: Math.round(n(x.n, 500)), v: n(x.v, 1e7), pr: Math.round(n(x.pr, 100)), r: (Array.isArray(x.r) ? x.r : []).filter((g) => typeof g === 'string' && regionOf(g)).slice(0, 20) }; else delete l.sum; }
     state.bodyMapSel = state.bodyMapSel.filter(isValidId);
     state.gymProfiles = state.gymProfiles.filter((g) => g && Number.isFinite(g.id) && Array.isArray(g.items));
     if (state.activeGymId != null && !Number.isFinite(state.activeGymId)) state.activeGymId = null;
@@ -801,27 +818,58 @@ export function logWorkout(entry) {
     if (entry.type  != null) entry.type  = cleanText(entry.type, 60);
   }
   state.workoutLog.unshift({ id: Date.now(), ...entry });
-  if (state.workoutLog.length > 1000) state.workoutLog.length = 1000;
+  if (state.workoutLog.length > LOG_MAX) state.workoutLog.length = LOG_MAX;
   save();
 }
 
 // Every workout, with its sets and the records they set.
 export function clearLog() {
-  state.workoutLog = []; state.sessions = []; state.prs = {};
+  state.workoutLog = []; state.sessions = []; state.prs = {}; _older = []; _shelf.clear();
   save();
+}
+
+// ── WORKOUTS PAST THE NEWEST ──
+// The main store is written whole on every save and has a hard limit, so it holds
+// the newest workouts set by set, about two years. The older ones are in the second
+// store and are read from there at start; vault.js moves them and says how.
+export const SESSIONS_HERE = 400;
+const LOG_MAX = 3000;
+let _older = [], _shelf = { put: async () => false, drop() {}, clear() {} };
+export const setShelf = (s) => { _shelf = s; };
+export const setOlder = (l) => { const on = new Set(state.workoutLog.filter((x) => x?.sum).map((x) => x.date)), here = new Set(state.sessions.map((x) => x?.date)); _older = l.filter((s) => on.has(s.date) && !here.has(s.date)).sort(_late); };
+/** Every workout there is, newest first, also those from years ago. What only needs the last months reads state.sessions. */
+export const everySession = () => (_older.length ? [...state.sessions, ..._older].sort(_late) : state.sessions);
+export const olderHere = () => _older.length;
+/** Moves all but the newest out of the main store, once `kept` has them safely. */
+export async function moveOlder(max = SESSIONS_HERE) {
+  if (state.sessions.length <= max) return true;
+  const { over } = splitOff(state.sessions, [], max), was = state.sessions, n = was.length;
+  if (!await _shelf.put(over)) return false;
+  if (state.sessions !== was || was.length !== n) return false;   // something was logged or changed meanwhile: next time
+  const s = splitOff(state.sessions, state.workoutLog, max);
+  state.sessions = s.here; state.workoutLog = s.log; _older = [...s.over, ..._older].sort(_late);
+  return save();
+}
+/** One of the older ones back into the main store, where it can be changed. */
+export function bringBack(date) {
+  const i = _older.findIndex((s) => s.date === date); if (i < 0) return;
+  state.sessions = [...state.sessions, ..._older.splice(i, 1)].sort(_late);
+  for (const l of state.workoutLog) if (l.date === date) delete l.sum;
+  // Only out of there once it is safely here.
+  if (save()) _shelf.drop([date]);
 }
 
 // ── CHANGING WHAT WAS LOGGED ──
 // A workout is known by its date in both lists. A record goes with the set that
-// made it: the next best one still here takes its place. One set by a workout no
-// longer kept (past the 400 newest) is not touched.
+// made it: the next best one takes its place, however long ago.
 const _late = (a, b) => (Date.parse(b?.date) || 0) - (Date.parse(a?.date) || 0);
 const _liftsOf = (...l) => [...new Set(l.flatMap((s) => (s?.exercises || []).map((e) => e?.exId)).filter((id) => typeof id === 'string' && Object.hasOwn(EXERCISES, id)))];
 const _madeBy = (pr, s) => !!pr && Math.abs(Date.parse(pr.date) - Date.parse(s.date)) < 18 * 36e5 && (s.exercises || []).some((e) => state.prs[e.exId] === pr && (e.sets || []).some((x) => x?.weight === pr.weight && x?.reps === pr.reps));
 function _settleRecords(ids, gone, from) {
+  const every = everySession();
   for (const id of ids) {
     if (gone.has(id)) delete state.prs[id];
-    const best = recordFrom(state.sessions, id); if (best && best.e1rm > (state.prs[id]?.e1rm || 0)) state.prs[id] = best;
+    const best = recordFrom(every, id); if (best && best.e1rm > (state.prs[id]?.e1rm || 0)) state.prs[id] = best;
   }
   // Later workouts were judged against the set that has changed.
   if (state.sessions.length >= 400) return;
@@ -845,6 +893,7 @@ function _undoTo(was, date, next = null) {
 }
 /** Take one workout out of the history. Returns the way back, or null. */
 export function deleteWorkout(date) {
+  bringBack(date);
   const s = state.sessions.find((x) => x.date === date); if (!s && !state.workoutLog.some((l) => l.date === date)) return null;
   const was = _keepOf(), ids = _liftsOf(s), gone = new Set(s ? ids.filter((id) => _madeBy(state.prs[id], s)) : []);
   state.sessions = state.sessions.filter((x) => x !== s); state.workoutLog = state.workoutLog.filter((l) => l.date !== date);
@@ -860,6 +909,7 @@ export function deleteWorkout(date) {
 }
 /** Put a changed workout in place of the one logged on `date`. Returns the way back, or null. */
 export function replaceWorkout(date, next) {
+  bringBack(date);
   const i = state.sessions.findIndex((x) => x.date === date); if (i < 0) return null;
   const was = _keepOf(), old = state.sessions[i], ids = _liftsOf(old, next), gone = new Set(ids.filter((id) => _madeBy(state.prs[id], old)));
   const s = { ...old, ...next, id: old.id, workoutLabel: cleanText(next.workoutLabel ?? old.workoutLabel, 120), notes: cleanText(next.notes ?? old.notes, 2000), exercises: _cleanLogged(next.exercises || old.exercises) };
@@ -873,7 +923,7 @@ export function replaceWorkout(date, next) {
 }
 /** A new name for one. */
 export function renameWorkout(date, name) {
-  const n = cleanText(name, 120).trim(); if (!n) return false;
+  const n = cleanText(name, 120).trim(); if (!n) return false; bringBack(date);
   for (const s of state.sessions) if (s.date === date) s.workoutLabel = n;
   for (const l of state.workoutLog) if (l.date === date) l.label = n;
   return save();
@@ -883,7 +933,7 @@ export function easeLift(id) { if (!isValidId(id)) return null; const was = stat
 export function resetAll() {
   for (const id of Object.keys(state.customExercises || {})) removeExercise(id);
   for (const k of Object.keys(state)) delete state[k];
-  Object.assign(state, freshState());
+  Object.assign(state, freshState()); _older = [];
   setOwnPlans([]);
   try { localStorage.removeItem(KEY); } catch { /* storage blocked: state is reset in memory regardless */ }
 }
@@ -1007,8 +1057,6 @@ export function logSession(session) {
     exercises: _cleanLogged(session.exercises),
   };
   state.sessions.unshift({ id: Date.now(), ...safe });
-  // Two years at four a week, about a megabyte.
-  if (state.sessions.length > 400) state.sessions.length = 400;
   // Also create a workoutLog entry
   logWorkout({
     date: session.date,
@@ -1025,6 +1073,8 @@ export function logSession(session) {
   // lists as newest first.
   const late = (a, b) => (Date.parse(b?.date) || 0) - (Date.parse(a?.date) || 0);
   if (session.past) { state.sessions.sort(late); state.workoutLog.sort(late); }
+  // Only where there is no second store to move them to.
+  if (state.sessions.length > SESSIONS_HERE + 80) { const s = splitOff(state.sessions, state.workoutLog, SESSIONS_HERE); state.sessions = s.here; state.workoutLog = s.log; }
   save();
 }
 
@@ -1038,7 +1088,7 @@ export function getSessionsForExercise(exId, limit = 10) {
 
 // Years of imported history has to fit; an entry is 150 to 300 bytes.
 export const ROUTES_HERE = 20;
-const CARDIO_MAX = 1500, ACTIVITY_MAX = 1500, SLEEP_MAX = 1500;
+const CARDIO_MAX = 2500, ACTIVITY_MAX = 2500, SLEEP_MAX = 2500;
 
 /**
  * Add imported history in one save (see engine/health-import.js, which has
@@ -1106,28 +1156,31 @@ export function addImported({ workouts = [], body = [], sleep = [], rhr = [], ma
  */
 export function addLifts({ sessions, own = {}, runs = [] }) {
   const KEYS = ['sessions', 'workoutLog', 'prs', 'customExercises', 'cardioLog', 'activityLog', 'bodyLog', 'sleepLog'], before = Object.fromEntries(KEYS.map((k) => [k, state[k]])), made = {};
-  const restore = () => { Object.assign(state, before); for (const id of Object.values(made)) removeExercise(id); return save(); };
-  const { fresh, old, here } = newLifts(sessions, before.sessions, before.workoutLog);
+  const restore = () => { Object.assign(state, before); if (_older !== wasOlder) { const had = new Set(wasOlder.map((x) => x.date)); _shelf.drop(_older.map((x) => x.date).filter((d) => !had.has(d))); if (had.size) _shelf.put(wasOlder); _older = wasOlder; } for (const id of Object.values(made)) removeExercise(id); return save(); };
+  const all = everySession(), wasOlder = _older, { fresh, old, here } = newLifts(sessions, all, before.workoutLog);
   state.customExercises = { ...before.customExercises };
   const idOf = (name) => made[name] ||= (() => { const base = `custom_${cleanText(name, 80).toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '').slice(0, 24) || 'exercise'}`; let id = base, n = 2; while (state.customExercises[id]) id = `${base}_${n++}`; state.customExercises[id] = cleanCustomExercise(own[name]); upsertExercise(id, state.customExercises[id]); return id; })();
-  const taken = new Set([...before.sessions, ...before.workoutLog].map((x) => x?.id)), gone = new Set(old), dates = new Set(old.map((x) => x.date)), drop = (x) => gone.has(x) || (dates.has(x?.date) && old.some((o) => o.date === x.date && o.workoutLabel === x.label));
+  const taken = new Set([...all, ...before.workoutLog].map((x) => x?.id)), gone = new Set(old), dates = new Set(old.map((x) => x.date)), drop = (x) => gone.has(x) || (dates.has(x?.date) && old.some((o) => o.date === x.date && o.workoutLabel === x.label));
   const list = fresh.map((s) => {
     let id = s.start; while (taken.has(id)) id++; taken.add(id);
     const by = new Map();
     for (const e of s.exercises) { const ex = e.exId || (own[e.own] ? idOf(e.own) : null); if (!isValidId(ex)) continue; if (!by.has(ex)) by.set(ex, []); by.get(ex).push(...e.sets); }
     const exercises = _cleanLogged([...by].map(([exId, sets]) => ({ exId, exName: EXERCISES[exId]?.name || exId, sets: sets.map((x, i) => ({ setNum: i + 1, ...x })) })));
-    return { id, date: new Date(s.start).toISOString(), workoutLabel: cleanText(s.label, 120) || 'Workout', workoutType: 'strength', exercises, totalVolume: Math.round(exercises.reduce((a, e) => a + e.sets.reduce((b, x) => b + (x.warmup ? 0 : x.weight * x.reps), 0), 0)), durationMinutes: s.min || 0, notes: cleanText(s.notes, 2000) || '', imported: true, from: cleanText(s.from, 20) };
+    return { id, date: new Date(id).toISOString(), workoutLabel: cleanText(s.label, 120) || 'Workout', workoutType: 'strength', exercises, totalVolume: Math.round(exercises.reduce((a, e) => a + e.sets.reduce((b, x) => b + (x.warmup ? 0 : x.weight * x.reps), 0), 0)), durationMinutes: s.min || 0, notes: cleanText(s.notes, 2000) || '', imported: true, from: cleanText(s.from, 20) };
   }).filter((s) => s.exercises.length);
-  const every = [...list, ...before.sessions.filter((x) => !drop(x))].sort(_late);
+  const every = [...list, ...all.filter((x) => !drop(x))].sort(_late);
   // The records of all of it, also of what is too old to keep set by set.
   state.prs = { ...before.prs }; let records = 0;
   for (const x of old) for (const e of x.exercises || []) if (/^imp_/.test(e.exId) || _madeBy(state.prs[e.exId], x)) delete state.prs[e.exId];
   for (const [id, log] of liftLog(every)) { const best = log.reduce((a, b) => (b.load > (a?.load || 0) ? b : a), null); if (best?.set && Math.round(best.load) > (state.prs[id]?.e1rm || 0)) { state.prs[id] = { weight: best.set.weight, reps: best.set.reps, date: best.date, e1rm: Math.round(best.load) }; records++; } }
-  state.sessions = every.slice(0, 400);
-  state.workoutLog = [...list.map((s) => ({ id: s.id, date: s.date, label: s.workoutLabel, type: 'strength', sessionId: s.id, totalVolume: s.totalVolume, duration: s.durationMinutes, notes: s.notes })), ...before.workoutLog.filter((x) => !drop(x))].sort(_late).slice(0, 1000);
-  const said = { added: list.length - old.length, better: old.length, here, records, brief: Math.max(0, every.length - 400), lost: Math.max(0, before.workoutLog.length + list.length - old.length - 1000), first: list.at(-1)?.date };
+  state.workoutLog = [...list.map((s) => ({ id: s.id, date: s.date, label: s.workoutLabel, type: 'strength', sessionId: s.id, totalVolume: s.totalVolume, duration: s.durationMinutes, notes: s.notes })), ...before.workoutLog.filter((x) => !drop(x))].sort(_late).slice(0, LOG_MAX);
+  const cut = splitOff(every, state.workoutLog, SESSIONS_HERE); state.sessions = cut.here; state.workoutLog = cut.log;
+  const said = { added: list.length - old.length, better: old.length, here, records, brief: cut.over.length, lost: Math.max(0, before.workoutLog.length + list.length - old.length - LOG_MAX), first: list.at(-1)?.date };
   if (runs.length ? !addImported({ workouts: runs }).ok : !save()) { restore(); return { ok: false }; }
-  return { ok: true, ...said, ids: made, undo: restore };
+  if (cut.over.length || wasOlder.length) _older = cut.over;
+  // The second store may refuse; then the older ones are what they came to.
+  const kept = cut.over.length ? _shelf.put(cut.over).then((ok) => { if (!ok && _older === cut.over) _older = wasOlder; return ok; }) : Promise.resolve(true);
+  return { ok: true, ...said, kept, ids: made, undo: restore };
 }
 
 export function addCardioEntry(entry) {
@@ -1185,7 +1238,14 @@ function todayStr() {
   return localDateStr();
 }
 
-const NUTRITION_MAX = 400;   // days; what someone usually eats is read from these
+const NUTRITION_MAX = 2000, FOOD_DAYS = 400;   // days in all, and those with every food; what someone usually eats is read from these
+/** Older days keep what they came to, as one entry. */
+export function foldFood(max = FOOD_DAYS) {
+  for (const d of state.nutritionLog.slice(max)) if (!d.had && d.entries?.length) {
+    const t = Object.fromEntries(_MACROS.map((k) => [k, Number(d[k]) || 0]));
+    d.had = d.entries.length; d.entries = [{ id: 1, name: 'Everything that day', meal: 'Snack', sum: true, ...t }]; delete d.totals;
+  }
+}
 const _emptyFoodDay = (date) => ({ date, calories: 0, protein: 0, carbs: 0, fat: 0, entries: [], water: 0, target: _calcNutritionTarget() });
 
 /** One day as it stands, to look at. Never makes one: a page that is only read writes nothing. */
@@ -1213,6 +1273,7 @@ function _foodDay(date = localDateStr()) {
     const at = state.nutritionLog.findIndex((d) => !(String(d?.date || '') > date));
     state.nutritionLog.splice(at < 0 ? state.nutritionLog.length : at, 0, day);
     if (state.nutritionLog.length > NUTRITION_MAX) state.nutritionLog.length = NUTRITION_MAX;
+    if (state.nutritionLog.length > FOOD_DAYS) foldFood();
   }
   if (date === localDateStr() && state.profile?.tdee) day.target = _goalOn(date);
   return day;
@@ -1367,7 +1428,7 @@ function _sortBodyLog() {
   state.bodyLog.sort((a, b) => (Date.parse(b?.date) || 0) - (Date.parse(a?.date) || 0));
 }
 
-const BODY_LOG_MAX = 1500;   // ~4 years of daily weigh-ins; entries are ~100 bytes
+const BODY_LOG_MAX = 2500;   // ~7 years of daily weigh-ins; entries are ~100 bytes
 
 export function addBodyCheckIn(entry) {
   if (entry && typeof entry === 'object') {
@@ -1579,7 +1640,7 @@ export function endFast(ms = Date.now()) {
     completed: actual >= state.activeFast.plannedHours * 0.9,
   };
   state.fastingLog.unshift(entry); _sortFasts();
-  if (state.fastingLog.length > 400) state.fastingLog.length = 400;
+  if (state.fastingLog.length > 1500) state.fastingLog.length = 1500;
   state.activeFast = null;
   save();
   return entry;
@@ -1590,7 +1651,7 @@ export function addFast({ start, end, protocol, plannedHours }) {
   if (!(end > start) || end > Date.now()) return null;
   const actual = parseFloat(((end - start) / 3600000).toFixed(2));
   const entry = { id: _uniqueId(state.fastingLog), date: localDateStr(new Date(start)), protocol, plannedHours, startTime: new Date(start).toISOString(), endTime: new Date(end).toISOString(), actualHours: actual, completed: actual >= plannedHours * 0.9 };
-  state.fastingLog.push(entry); _sortFasts(); state.fastingLog.length = Math.min(400, state.fastingLog.length); save();
+  state.fastingLog.push(entry); _sortFasts(); state.fastingLog.length = Math.min(1500, state.fastingLog.length); save();
   return entry;
 }
 

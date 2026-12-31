@@ -6,7 +6,7 @@
 //   by the files that know them. The dialog and canvas are photo-share.js.
 // ═══════════════════════════════════════════
 
-import { state, formatWeight, weightUnitLabel, toDisplayWeight, localDateStr, displayName, distUnitLabel } from '../store.js';
+import { state, everySession, formatWeight, weightUnitLabel, toDisplayWeight, localDateStr, displayName, distUnitLabel } from '../store.js';
 import { EXERCISES, isTimedMove, targetsOf } from '../data/exercises.js';
 import { ICONS } from '../data/icons.js';
 import { medalSrc } from '../data/medals.js';
@@ -96,7 +96,7 @@ export function streakSpec(kind = null) {
 // The best of each session: estimated single, or reps, or seconds.
 function historyOf(id) {
   const timed = isTimedMove(id), out = [];
-  for (const s of state.sessions || []) for (const e of s?.exercises || []) {
+  for (const s of everySession()) for (const e of s?.exercises || []) {
     if (e?.exId !== id) continue;
     const l = (e.sets || []).filter((x) => x?.completed && !x.warmup && !x.drop), best = bestSet(l); if (!best) continue;
     const own = carriesOwnWeight(id), one = Math.max(0, ...l.filter((x) => x.weight > 0 && x.reps > 0 && x.reps <= 15).map((x) => (own ? x.weight : estimateOneRepMax(x.weight, x.reps) || 0)));

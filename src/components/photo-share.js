@@ -23,7 +23,7 @@
 //     note     more to say about privacy
 // ═══════════════════════════════════════════
 
-import { state, save, formatWeight, weightUnitLabel } from '../store.js';
+import { state, everySession, save, formatWeight, weightUnitLabel } from '../store.js';
 import { EXERCISES } from '../data/exercises.js';
 import { coverCrop } from '../engine/run-tracker.js';
 import { estimateOneRepMax, carriesOwnWeight } from '../engine/overload.js';
@@ -481,6 +481,6 @@ export function workoutSpec(s) {
   };
 }
 window.sessionPicture = (id) => {
-  const s = (state.sessions || []).find((x) => x?.id === Number(id));
+  const s = everySession().find((x) => x?.id === Number(id));
   if (s) shareWorkout(s);
 };

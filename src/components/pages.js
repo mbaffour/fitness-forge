@@ -1,4 +1,4 @@
-import { state, save, setWhen, setPlanDays, setProgram, formatWeight, weightUnitLabel, distUnitLabel, localDateStr, renameSavedWorkout, deleteSavedWorkout, todayMods, setTodayMods } from '../store.js';
+import { state, everySession, save, setWhen, setPlanDays, setProgram, formatWeight, weightUnitLabel, distUnitLabel, localDateStr, renameSavedWorkout, deleteSavedWorkout, todayMods, setTodayMods } from '../store.js';
 import { rankWidgetHTML } from './achievements.js';
 import { p5Today, p5DayHTML, p5FeelHTML, p5RowHTML, p5Week, leads as p5Leads } from './project500.js';
 import { trainingWeek } from '../engine/gamify.js';
@@ -443,7 +443,7 @@ window.savedStart = (id) => {
 // A past session, done again: the same lifts and the sets you did, with today's
 // weights worked out from it.
 const _again = (id) => {
-  const s = (state.sessions || []).find((x) => x.id === id);
+  const s = everySession().find((x) => x.id === id);
   const list = (s?.exercises || []).filter((e) => EXERCISES[e.exId]).map((e) => ({ id: e.exId, sets: Math.max(1, (e.sets || []).filter((x) => x.completed && !x.warmup && !x.drop).length || e.targetSets || 3), reps: e.targetReps || '8–12' }));
   return list.length ? { s, list } : null;
 };

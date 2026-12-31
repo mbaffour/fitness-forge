@@ -5,7 +5,7 @@
 //   over the time you choose, the lifts that have stopped, and the days trained.
 // ═══════════════════════════════════════════
 
-import { state, easeLift, formatWeight, toDisplayWeight, weightUnitLabel, distUnitLabel, localDateStr } from '../store.js';
+import { state, everySession, easeLift, formatWeight, toDisplayWeight, weightUnitLabel, distUnitLabel, localDateStr } from '../store.js';
 import { EXERCISES, goalsOf } from '../data/exercises.js';
 import { liftTrends, liftLog } from '../engine/lifts.js';
 import { liftSignal, weightSignal, runSignal, daysSignal, answers, inTheWay } from '../engine/working.js';
@@ -123,7 +123,7 @@ export function renderProgress() {
   if (!any) return `${pageHeader('Progress', { sub: SUB })}<section class="card empty-next"><h2 class="ex-row-name">Nothing logged yet</h2><p class="fs14">Three weeks of training are enough to show whether it is working.</p><button class="btn btn-fire" onclick="navigate('workout')">Go to today’s workout</button></section>${moreHTML()}`;
   const first = Math.min(...every.map((s) => Date.parse(s?.date)).filter(Number.isFinite), Date.now()), age = (Date.now() - first) / D;
   const spans = SPANS.filter(([, , d], i) => !i || (d ? age > SPANS[i - 1][2] : age > 91)); if (!spans.some(([k]) => k === _span)) _span = '3m';
-  const days = SPANS.find(([k]) => k === _span)[2], from = days ? lastDay() - days * D : 0, all = liftTrends(state.sessions, { from });
+  const days = SPANS.find(([k]) => k === _span)[2], from = days ? lastDay() - days * D : 0, all = liftTrends(everySession(), { from });
   // Away, the lifts are judged from the last day trained, not from today.
   const br = breakNow(state.sessions), end = lastDay(), over = days && age > days ? ` over ${{ 91: 'three months', 182: 'six months', 365: 'a year' }[days]}` : ' since you started';
   const live = all.filter((t) => end - t.last < 6 * WK), old = all.filter((t) => !live.includes(t)), up = live.filter((t) => moved(t) > 0), s = look(from, live, age), moving = s.moves.length > 0, away = br?.away && !moving;
@@ -153,8 +153,8 @@ export function planWith(id) {
   return Object.values(state.program?.phaseWorkouts?.[`phase${state.currentPhase || 1}`] || {}).some((d) => d?.exercises?.some((e) => e.id === id)) ? 'main' : null;
 }
 window.liftStuck = (id) => {
-  const t = liftTrends(state.sessions).find((x) => x.id === id), ex = EXERCISES[id]; if (!t || !ex) return;
-  const log = liftLog(state.sessions, id).get(id), top = Math.max(...t.points.map((p) => p.v)), when = t.points.findLast((p) => p.v === top), day = log.find((x) => x.t === when.t), since = t.points.filter((p) => p.t > when.t).length;
+  const t = liftTrends(everySession()).find((x) => x.id === id), ex = EXERCISES[id]; if (!t || !ex) return;
+  const log = liftLog(everySession(), id).get(id), top = Math.max(...t.points.map((p) => p.v)), when = t.points.findLast((p) => p.v === top), day = log.find((x) => x.t === when.t), since = t.points.filter((p) => p.t > when.t).length;
   const g = ex.groups?.[0], lo = g && setTargets(state.profile || {}, weeklyGoal())[g]?.[0], got = g && (weekSets(state.sessions, Date.now() - 4 * WK)[g] || 0) / 4, few = lo && got < lo - 1, plan = planWith(id), name = regionOf(g)?.label;
   const best = day.set && t.by === 'load' ? `${formatWeight(day.set.weight)} × ${day.set.reps}${perHand(ex) ? ', each hand' : ''}` : valueOf(t, top);
   const row = (h, p, b) => `<div class="stk"><div><h3>${h}</h3><p>${p}</p></div>${b}</div>`;

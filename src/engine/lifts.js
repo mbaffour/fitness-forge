@@ -5,7 +5,7 @@
 //   changed or deleted, and finding one again. Pure: tools/test-lifts.mjs.
 // ═══════════════════════════════════════════
 
-import { EXERCISES, isStretch } from '../data/exercises.js';
+import { EXERCISES, isStretch, targetsOf } from '../data/exercises.js';
 import { estimateOneRepMax, carriesOwnWeight } from './overload.js';
 
 const WK = 6048e5, at = (s) => Date.parse(s?.date);
@@ -110,4 +110,42 @@ export function findWorkouts(log, sessions, q, idsFor = () => new Set()) {
     const said = [r.l.label, r.l.notes, r.s?.notes, ...(r.s?.exercises || []).flatMap((e) => (e.sets || []).map((x) => x?.note))].join(' ');
     return has(plain(`${said} ${when}`).split(' ')) ? r : null;
   }).filter(Boolean);
+}
+
+// ── YEARS OF THEM ───────────────────────────────────────────────────────────
+// The main store holds the newest workouts set by set, and the rest are in the
+// second one (vault.js). What an old one was worth stays on its log entry, as
+// `sum`, so the days, the level and the medals are the same either way.
+const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
+/** What one workout comes to: { n: sets, v: weight moved, r: [muscles] } */
+export function sumOf(s) {
+  const out = { n: 0, v: 0, r: [] }; if (s?.workoutType === 'mobility') return out;
+  const r = new Set();
+  for (const ex of s?.exercises || []) {
+    let worked = false;
+    for (const x of ex?.sets || []) { if (!counts(x)) continue; worked = true; out.n++; const w = num(x.weight), k = num(x.reps); if (w > 0 && k > 0 && !x.timed) out.v += w * k; }
+    const def = EXERCISES[ex?.exId]; if (worked && def && !isStretch(ex.exId)) for (const g of targetsOf(def)) r.add(g);
+  }
+  out.r = [...r]; return out;
+}
+/** Records in each workout, one a lift. The logger's own verdict where there is one, else judged against what came before it. → Map(session → n) */
+export function prCounts(sessions) {
+  const best = {}, out = new Map();
+  for (const s of [...(sessions || [])].filter((x) => Number.isFinite(at(x))).sort((a, b) => at(a) - at(b))) {
+    let n = 0;
+    if (s.workoutType !== 'mobility') for (const ex of s.exercises || []) for (const x of ex?.sets || []) {
+      if (!counts(x)) continue; const w = num(x.weight), r = num(x.reps); if (!(w > 0 && r > 0) || x.timed || r > 30) continue;
+      const e = estimateOneRepMax(w, r); if (e && (best[ex.exId] == null || e > best[ex.exId])) { best[ex.exId] = e; n++; }
+    }
+    out.set(s, Array.isArray(s.prExIds) ? new Set(s.prExIds).size : Number.isFinite(s.prn) ? s.prn : Math.min(n, (s.exercises || []).length));
+  }
+  return out;
+}
+/** Splits them at the `max` newest. → { here, over, log } with what the older ones came to in the log. */
+export function splitOff(sessions, log, max) {
+  const all = [...sessions].sort((a, b) => (at(b) || 0) - (at(a) || 0)), bare = (l) => { const { sum, ...x } = l; return x; };
+  const prs = all.length > max ? prCounts(all) : null, mark = (s) => (!prs || Array.isArray(s.prExIds) || Number.isFinite(s.prn) ? s : { ...s, prn: prs.get(s) || 0 });
+  const here = all.slice(0, max).map(mark), over = all.slice(max).map(mark), old = new Map(over.map((s) => [s.date, s])), now = new Set(here.map((s) => s.date)), had = new Set();
+  const next = (log || []).map((l) => { const s = l && old.get(l.date); if (s && !had.has(l.date)) { had.add(l.date); return { ...l, sum: { ...sumOf(s), pr: Array.isArray(s.prExIds) ? new Set(s.prExIds).size : s.prn || 0 } }; } return l?.sum && now.has(l.date) ? bare(l) : l; });
+  return { here, over, log: next };
 }
