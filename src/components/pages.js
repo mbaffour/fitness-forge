@@ -1,4 +1,4 @@
-import { state, save, setWhen, setPlanDays, setProgram, formatWeight, weightUnitLabel, distUnitLabel, localDateStr, pruneIdMap, cleanCustomExercise, cleanMetricDefs, cleanMetricLog, renameSavedWorkout, deleteSavedWorkout, todayMods, setTodayMods } from '../store.js';
+import { state, save, setWhen, setPlanDays, setProgram, formatWeight, weightUnitLabel, distUnitLabel, localDateStr, renameSavedWorkout, deleteSavedWorkout, todayMods, setTodayMods } from '../store.js';
 import { rankWidgetHTML } from './achievements.js';
 import { p5Today, p5DayHTML, p5FeelHTML, p5RowHTML, p5Week, leads as p5Leads } from './project500.js';
 import { trainingWeek } from '../engine/gamify.js';
@@ -12,8 +12,8 @@ import { WEEK, dayIndex, todayPlan, phaseOfWeek, keyOf, offOn, weekSlots } from 
 import { breakNow } from '../engine/checkin.js';
 import { freshSplit, byFreshness } from '../engine/recovery.js';
 import { photoLayer, pageHeader, toast, sheet, sure, icon } from './ui.js';
-import { keepCopy, backupNudgeHTML, putRoutes } from './vault.js';
-import { cleanRoute, pastList } from '../engine/past.js';
+import { backupNudgeHTML } from './vault.js';
+import { pastList } from '../engine/past.js';
 import { activityRowHTML } from './past.js';
 import { nextSession, runDoneHTML, runWeeks } from './programs.js';
 import { hurtTodayHTML, hurtWords } from './hurts.js';
@@ -556,69 +556,4 @@ window.historyClear = async () => { const n = state.workoutLog.length; if (await
 
 // ── GLOBAL HANDLERS ──
 
-// Reduce a restored backup to the shape this app writes. Unknown top-level
-// keys are dropped rather than carried along: `__proto__`, `constructor` and
-// `prototype` among them, so nothing in a backup can reach Object.prototype
-// even if a future loader stops using spread.
-const BACKUP_KEYS = [
-  'onboarded', 'profile', 'program', 'currentPhase', 'currentWeek',
-  'workoutLog', 'sessions', 'cardioLog', 'nutritionLog', 'bodyLog', 'sleepLog',
-  'activityLog', 'achievements', 'prs', 'customExercises', 'streak', 'settings',
-  'gymProfiles', 'activeGymId', 'goalProgram', 'heldProgram', 'challenge', 'challengesPast', 'bodyMapTray',
-  'bodyMapSel', 'metricDefs', 'metricLog', 'gamify', 'p500',
-  // These four were missing — the list said 'fasting', a key the app never
-  // writes — so restoring a backup silently dropped the whole fasting history,
-  // any fast in progress, HIIT progress and the Overload rotation.
-  'fastingLog', 'activeFast', 'hiitState', 'overloadState',
-  'exPrefs', 'exNotes', 'exRest', 'savedWorkouts', 'recoveryAdj', 'eased', 'hurts', 'burn', 'meals', 'myPlans', 'easyWeek', 'gear', 'coach', 'play', 'when',
-];
-function sanitizeBackup(parsed) {
-  const out = {};
-  for (const k of BACKUP_KEYS) {
-    if (!Object.prototype.hasOwnProperty.call(parsed, k)) continue;
-    out[k] = parsed[k];
-  }
-  out.prs = pruneIdMap(out.prs);
-  out.customExercises = pruneIdMap(out.customExercises);
-  for (const [id, ex] of Object.entries(out.customExercises)) {
-    const clean = cleanCustomExercise(ex);
-    if (clean) out.customExercises[id] = clean; else delete out.customExercises[id];
-  }
-  out.metricDefs = cleanMetricDefs(out.metricDefs);
-  out.metricLog = cleanMetricLog(out.metricLog, out.metricDefs);
-  return out;
-}
-
-// What is here now is copied first, so a wrong file is not the end of it.
-window.restoreText = async (text) => {
-  let parsed = null;
-  try { parsed = JSON.parse(text); } catch { /* said below */ }
-  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed) || !parsed.onboarded) return toast('That is not a Fitness Forge backup.', { type: 'danger' });
-  // A backup is an UNTRUSTED file: it is a thing a user can be sent. Reducing
-  // it here means a hostile one is defused before it is stored; the boot scrub
-  // in store.js then catches anything an older build left in storage.
-  const safe = JSON.stringify(sanitizeBackup(parsed));
-  await keepCopy('restore');
-  const routes = (Array.isArray(parsed.routes) ? parsed.routes : []).slice(0, 3000).map((x) => ({ id: Number(x?.id), date: String(x?.date || '').slice(0, 40), route: cleanRoute(x?.route) })).filter((x) => Number.isFinite(x.id) && x.route);
-  try { localStorage.setItem('fitness_forge_v1', safe); } catch { return toast('There is not enough room to restore that.', { type: 'danger' }); }
-  await putRoutes(routes);
-  window.location.reload();
-};
-window.importData = (evt) => {
-  const file = evt.target.files?.[0];
-  // Clear the picker, or choosing the same file again fires no change event.
-  evt.target.value = '';
-  if (!file) return;
-  const reader = new FileReader();
-  reader.onload = (e) => {
-    let n = -1;
-    try { const p = JSON.parse(e.target.result); if (p?.onboarded) n = Array.isArray(p.workoutLog) ? p.workoutLog.length : 0; } catch { /* not ours */ }
-    if (n < 0) return toast('That is not a Fitness Forge backup.', { type: 'danger' });
-    _restoring = e.target.result;
-    sheet({ id: 'restore-ask', title: 'Restore this backup?', body: `<p>It has ${n} workout${n === 1 ? '' : 's'}; the app has ${(state.workoutLog || []).length} now. It replaces everything here. What you have now is kept as a copy on this device, so you can go back.</p>`, foot: '<button class="btn btn-fire btn-lg w100" onclick="restoreGo()">Restore</button>', onClose: () => { _restoring = null; } });
-  };
-  reader.readAsText(file);
-};
-let _restoring = null;
-window.restoreGo = () => { if (_restoring) window.restoreText(_restoring); };
 

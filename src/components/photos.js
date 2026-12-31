@@ -2,7 +2,7 @@
 //   FITNESS FORGE — Progress photos
 //   Front, side and back over time, two of them side by side. They are kept in
 //   the second store on this device (vault.js), at a size a phone screen needs,
-//   and are in no backup and no request; the page says both.
+//   go in a backup only when asked for, and are in no request; the page says both.
 // ═══════════════════════════════════════════
 
 import { state, localDateStr, toDisplayWeight, weightUnitLabel } from '../store.js';
@@ -43,7 +43,7 @@ export function photosCardHTML() {
   if (!_list) { load(); return '<section class="card" id="ph-card"><div class="card-head"><h2>Progress photos</h2></div><p class="dim">Loading</p></section>'; }
   const { l, a, b } = pair(), add = `<button class="btn btn-secondary" onclick="phAdd()">${icon('camera')} Add a photo</button>`;
   const chips = `<div class="snd-chips" role="group" aria-label="View">${VIEWS.map(([v, n]) => `<button class="seg-btn${v === _view ? ' active' : ''}" aria-pressed="${v === _view}" onclick="phView('${v}')">${n}</button>`).join('')}</div>`;
-  const keep = '<p class="dim fs13">Only on this device: not in your backup file and never uploaded. Deleting the app’s data deletes them, so save copies of any you want to keep.</p>';
+  const keep = '<p class="dim fs13">Only on this device and never uploaded. They go in a backup file only when you switch them on there. Deleting the app’s data deletes them.</p>';
   if (_err) return '<section class="card" id="ph-card"><div class="card-head"><h2>Progress photos</h2></div><p class="dim">This browser window does not allow photos to be kept, which is usual in private browsing.</p></section>';
   if (!_list.length) return `<section class="card" id="ph-card"><div class="card-head"><h2>Progress photos</h2></div><p>The mirror changes too slowly to notice. A photo every few weeks, same place and same light, shows what the scale does not.</p><div style="margin:14px 0">${add}</div>${keep}</section>`;
   const side = (p, k, other) => `<figure class="ph-side"><button class="ph-img" onclick="phOpen('${p.id}')" aria-label="${viewName(p.view)}, ${day(p.date)}. Open"><img src="${urlOf(p)}" alt=""></button>
