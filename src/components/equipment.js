@@ -5,7 +5,8 @@
 //   here and used all over the app.
 // ═══════════════════════════════════════════
 
-import { state, save, getOwnedItems, ownedToday, todayMods, setTodayMods, saveGymProfile, setActiveGym, deleteGymProfile, renameGymProfile } from '../store.js';
+import { state, save, getOwnedItems, ownedToday, todayMods, setTodayMods, saveGymProfile, setActiveGym, deleteGymProfile, renameGymProfile, weightsAt, setWeights, elsewhere, weightUnitLabel } from '../store.js';
+import { SIZES, sizesBetween } from '../engine/plates.js';
 import { EQUIP_ITEMS, LOCATION_PRESETS } from '../data/exercises.js';
 import { icon, sheet, toast } from './ui.js';
 import { cue } from './feedback.js';
@@ -38,11 +39,41 @@ export function kitBarHTML() {
 let _x = null;
 const rerender = () => { _x = document.getElementById('eq-spots')?.scrollLeft ?? null; window.refreshCurrentPage?.(); redrawEdit(); };
 
+// ── THE WEIGHTS THERE ARE ───────────────────────────────────────────────────
+// Kept with the saved gym in use, so a full gym elsewhere is not held back.
+const NAMES = { dumbbells: 'Dumbbells', kettlebells: 'Kettlebells' };
+const sizeText = (l) => { const u = weightUnitLabel(), step = l.length > 3 && l.every((v, i) => !i || Math.abs(v - l[i - 1] - (l[1] - l[0])) < 1e-9); return !l.length ? 'None picked yet' : l.length === 1 ? `Only ${l[0]} ${u}` : step || l.length > 5 ? `${l[0]} to ${l.at(-1)} ${u}, ${l.length} sizes` : `${andList(l.map(String))} ${u}`; };
+function weightRows(own) {
+  if (trying() || elsewhere()) return '';
+  const row = (name, say, call) => `<button class="snd-row wt-row" onclick="${call}"><span class="snd-name">${name}</span><span class="snd-note">${say}</span></button>`;
+  const l = ['dumbbells', 'kettlebells'].filter((k) => own.has(k === 'dumbbells' ? k : 'kettlebell')).map((k) => { const v = weightsAt(k); return row(NAMES[k], v ? sizeText(v) : 'Every size', `weightsOpen('${k}')`); });
+  if (own.has('barbell')) { const p = weightsAt('plates'); l.push(row('Plates', p ? `${Object.values(p).reduce((a, n) => a + n, 0)} pairs` : 'Every size', 'platesOpen()')); }
+  return l.length ? `<h3 class="brief-h">Weights</h3><p class="dim fs14">Say which you have, and the app only suggests those.</p>${l.join('')}` : '';
+}
+let _w = null;
+const weightsBody = () => { const k = _w.kind, u = weightUnitLabel(), l = weightsAt(k), one = NAMES[k].toLowerCase(), all = l && [...new Set([...SIZES[k][u], ...l])].sort((a, b) => a - b);
+  return `<div class="snd-row"><div><div class="snd-name">Only the ones I have</div><div class="snd-note">${l ? sizeText(l) : `Off: any size a gym has`}</div></div><button class="switch" role="switch" aria-checked="${!!l}" aria-label="Only the ones I have" onclick="weightsOn(${!l})"><i></i></button></div>
+  ${l ? `<h3 class="brief-h">${NAMES[k]}, ${u}${k === 'dumbbells' ? ' each' : ''}</h3><div class="snd-chips wt-chips" role="group" aria-label="${NAMES[k]} you have">${all.map((v) => `<button class="seg-btn${l.includes(v) ? ' active' : ''}" aria-pressed="${l.includes(v)}" onclick="weightsFlip(${v})">${v}</button>`).join('')}</div>
+  <form class="wt-range" onsubmit="event.preventDefault();weightsFill(this)"><h3 class="brief-h">Adjustable ones</h3><div><label>From<input class="input" name="a" inputmode="decimal" placeholder="${u === 'kg' ? 2 : 5}"></label><label>To<input class="input" name="b" inputmode="decimal" placeholder="${u === 'kg' ? 24 : 50}"></label><label>Step<input class="input" name="s" inputmode="decimal" placeholder="${u === 'kg' ? 2 : 5}"></label></div><button class="btn btn-secondary">Add these</button></form>
+  <p class="dim fs14">${k === 'dumbbells' ? 'When the next pair is a big step, the app has you add reps first, and says how many.' : 'When the next one is a big step, the app has you add reps first, and says how many.'}</p>` : `<p class="dim fs14">For a home with a few ${one}, or adjustable ones. ${activeName()}</p>`}`; };
+const activeName = () => { const g = (state.gymProfiles || []).find((x) => x.id === state.activeGymId); return g ? `This is kept with ${attr(g.name)}.` : 'Save your home as a gym to keep it apart from where else you train.'; };
+const redrawWeights = () => { const b = document.querySelector('#wt-own .modal-body'); if (!b) return; const at = document.activeElement?.getAttribute?.('onclick'), sw = document.activeElement?.classList?.contains('switch'), y = b.scrollTop; b.innerHTML = weightsBody(); b.scrollTop = y; (sw ? b.querySelector('.switch') : [...b.querySelectorAll('[onclick]')].find((x) => x.getAttribute('onclick') === at))?.focus({ preventScroll: true }); };
+window.weightsOpen = (kind) => {
+  if (!Object.hasOwn(NAMES, kind)) return; if (elsewhere()) { toast('Today you train somewhere else. Change this when you are back'); return; }
+  _w = { kind, was: JSON.stringify(weightsAt(kind)) };
+  sheet({ id: 'wt-own', title: `Your ${kind}`, body: weightsBody(), foot: '<button class="btn btn-fire btn-lg w100" onclick="closeSheet(\'wt-own\')">Done</button>', onClose: () => { if (_w && JSON.stringify(weightsAt(_w.kind)) !== _w.was) { window.weightsMoved?.(); window.refreshCurrentPage?.(); } _w = null; redrawEdit(); } });
+};
+window.weightsOn = (on) => { if (!_w) return; setWeights(_w.kind, on ? [] : null); cue('select'); redrawWeights(); };
+window.weightsFlip = (v) => { const l = _w && weightsAt(_w.kind); if (!l || !Number.isFinite(v)) return; setWeights(_w.kind, l.includes(v) ? l.filter((x) => x !== v) : [...l, v]); cue('select'); redrawWeights(); };
+window.weightsFill = (f) => { const n = (k) => String(f.elements[k].value).replace(',', '.'), l = _w && sizesBetween(n('a'), n('b'), n('s')); if (!l) { cue('error'); toast('That needs a lightest, a heaviest and the step between them'); return; } setWeights(_w.kind, [...(weightsAt(_w.kind) || []), ...l]); cue('select'); redrawWeights(); };
+window.equipRedraw = () => redrawEdit();
+
 // ── EDIT KIT ────────────────────────────────────────────────────────────────
 // A saved gym changes as it is ticked; anything else can be kept as a new one.
 const editBody = () => { const own = kitNow(), g = gym();
   return `<div class="snd-chips eq-places" role="group" aria-label="Where you train">${spotsHTML()}</div>${g ? `<label class="eq-name">Name<input class="input" id="eq-name" value="${attr(g.name)}" maxlength="40" onchange="equipRenameProfile(${Number(g.id)}, this.value)"></label>` : ''}
   <h3 class="brief-h">What you have</h3><div class="eq-kit" role="group" aria-label="What you have">${EQUIP_ITEMS.map((i) => { const on = own.has(i.id); return `<button class="eq-item${on ? ' is-on' : ''}" aria-pressed="${on}" onclick="equipToggle('${i.id}')">${icon(i.icon)}<span>${i.label}</span><i>${on ? '✓' : ''}</i></button>`; }).join('')}</div>
+  ${weightRows(own)}
   ${g ? `<button class="quiet-danger" onclick="equipDeleteProfile(${Number(g.id)})">Delete this gym</button>`
     : `<form class="eq-save" onsubmit="event.preventDefault();equipSaveProfile(this.elements.n.value)"><label for="eq-new">Keep it as a gym</label><div><input class="input" id="eq-new" name="n" maxlength="40" placeholder="Home, work, travel" enterkeyhint="done"><button class="btn btn-secondary">Save</button></div><p class="dim fs13">${trying() ? 'Until then this is only for Full body. ' : ''}Once kept, the whole app suggests only what you can do there.</p></form>`}`; };
 const redrawEdit = () => { const b = document.querySelector('#eq-edit .modal-body'); if (!b) return; const y = b.scrollTop, at = document.activeElement?.getAttribute?.('onclick'), typed = document.getElementById('eq-new')?.value; b.innerHTML = editBody(); b.scrollTop = y; const i = document.getElementById('eq-new'); if (i && typed) i.value = typed; if (at) [...b.querySelectorAll('button')].find((x) => x.getAttribute('onclick') === at)?.focus({ preventScroll: true }); };

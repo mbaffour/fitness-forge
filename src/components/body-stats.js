@@ -303,7 +303,7 @@ function weightHTML(W) {
   }
   const pts = inRange(W.s.points), dec = kgMode() ? 2 : 1;
   const old = Date.now() - W.lastAt >= 14 * DAY;   // what it did in a week back then says nothing about now
-  const facts = old ? [] : [[W.d7, '7 days', 1], [W.d30, '30 days', 1], [W.rate, 'A week', dec]].filter(([v]) => v != null).map(([v, t, d]) => [signed(v, d), t, toneOf(v, W.s.dir, d)]);
+  const facts = old ? [] : [[W.d7, '7 days', 1], [W.d30, '30 days', 1], [W.rate, 'Average a week', dec]].filter(([v]) => v != null).map(([v, t, d]) => [signed(v, d), t, toneOf(v, W.s.dir, d)]);
   return `<section class="card bs-w"><div class="card-head"><h2>Weight</h2>${goal}</div>
   <div class="big-n">${fmt(W.now, 1)}<small>${u}</small></div><p>${old ? `From ${sayGap((Date.now() - W.lastAt) / DAY)} ago, so it may have moved. The scale said ${fmt(W.scale, 1)} ${when(W.lastAt)}.` : `The trend. The scale said ${fmt(W.scale, 1)} ${when(W.lastAt)}.`}</p>
   ${goalHTML(W)}${log}

@@ -16,6 +16,9 @@ let _kg = false;
 let _eased = () => null;
 export function setEased(fn) { _eased = fn; }
 export function setLoadUnit(unit) { _kg = unit === 'kg'; }
+// The dumbbells or kettlebells someone has, as written on them, or null.
+let _ownRack = () => null, _free = false;      // _free: what it would be with every size there is
+export function setOwnRack(fn) { _ownRack = fn; }
 const range = (a, b, step) => Array.from({ length: Math.floor((b - a) / step) + 1 }, (_, i) => a + i * step);
 const RACK = {
   lbs: { dumbbell: [3, 5, 8, 10, 12, ...range(15, 200, 5)], kettlebell: range(10, 200, 5), other: range(5, 1500, 5) },
@@ -26,6 +29,7 @@ const stored = (v) => (_kg ? v * LB_PER_KG : v);
 export const unitName = () => (_kg ? 'kg' : 'lbs');
 // A gym with 12, 14 and 16 kg dumbbells is known by what was lifted there.
 function rack(impl, last) {
+  const own = _free ? null : _ownRack(impl); if (own?.length) return own;
   const list = RACK[_kg ? 'kg' : 'lbs'][impl] || RACK[_kg ? 'kg' : 'lbs'].other, v = last ? shown(last) : 0;
   if (!v || list.includes(v)) return list;
   // Lifted in the other unit (180 lbs is 81.65 kg): no gym has steps from there.
@@ -443,6 +447,33 @@ function coldStartRationale(profile, weight, isBodyweight) {
  * Returns { weight, reps, rationale, isBodyweight }
  */
 export function suggestNextSet(exId, targetRepsStr, sessions, profile, scheme = 'double', now = Date.now()) {
+  const s = _next(exId, targetRepsStr, sessions, profile, scheme, now), impl = implementOf(exId, EXERCISES[exId]), own = s.isBodyweight || !(s.weight > 0) || scheme === 'none' ? null : _ownRack(impl);
+  return own?.length ? _withOwn(s, own, exId, impl, targetRepsStr, sessions, profile) : s;
+}
+// With three pairs of dumbbells the next one can be half as heavy again. Reps
+// fill the gap: by the usual formula, enough of them with this pair to do nearly
+// the bottom of the range with the next. 25 at most, a judgement.
+const GAP_REPS = 25;
+function _withOwn(s, own, exId, impl, targetRepsStr, sessions, profile) {
+  const u = unitName(), say = (v) => `${v} ${u}`, { min } = parseRepRange(targetRepsStr), lo = own[0], hi = own.at(-1), is = shown(s.weight);
+  if (s.isColdStart) {
+    _free = true; const want = shown(coldStartWeight(exId, profile, min) || 0); _free = false;
+    return want && lo > want * 1.3 ? { ...s, own: 'heavy', rationale: `Your lightest is ${say(lo)}, which may be a lot for this one. Do what you can well, or swap it.` } : want && hi < want * 0.75 ? { ...s, own: 'light', rationale: `Your heaviest is ${say(hi)}. If it is easy, do more reps or lower it slowly.` } : s;
+  }
+  const last = (sessions || []).filter((x) => !x.game).map((x) => (x.exercises || []).filter((e) => e.exId === exId).flatMap((e) => (e.sets || []).filter((y) => y?.completed && !y.warmup && !y.drop && !y.timed && y.weight > 0))).find((l) => l.length); if (!last) return s;
+  const w = shown(Math.max(...last.map((x) => x.weight))), best = Math.max(1, ...last.filter((x) => shown(x.weight) === w).map((x) => x.reps || 0)), max1 = w * (1 + best / 30);
+  // Lifted where there was more to choose from.
+  if (!own.includes(w)) { const to = own.includes(is) ? is : own.reduce((a, b) => (Math.abs(b - is) < Math.abs(a - is) ? b : a)), reps = Math.min(GAP_REPS, Math.max(1, Math.floor(30 * (max1 / to - 1)))); return { ...s, own: 'near', weight: stored(to), reps, rationale: `The closest you have to last time's ${say(w)}.` }; }
+  if (is > w) {
+    if (hi <= w) return { ...s, own: 'top', weight: stored(w), reps: Math.min(30, best + 1), rationale: best >= GAP_REPS ? `${say(hi)} is your heaviest. Lower it slowly, or pick a harder move.` : `${say(hi)} is your heaviest, so reps go up instead.` };
+    const to = own.includes(is) ? is : own.find((v) => v > w), usual = RACK[_kg ? 'kg' : 'lbs'][impl]?.find((v) => v > w) || to, need = Math.min(GAP_REPS, Math.ceil(30 * ((to / w) * (1 + Math.max(1, min - 2) / 30) - 1)));
+    if (to > usual && best < need) return { ...s, own: 'gap', weight: stored(w), reps: best + 1, rationale: `Your next is ${say(to)}. Get to ${need} reps with ${w} first.` };
+    return { ...s, weight: stored(to) };
+  }
+  if (w === lo && is === w && s.down) return { ...s, own: 'low', reps: Math.max(1, best), rationale: `${say(lo)} is your lightest. Fewer reps, done well.` };
+  return s;
+}
+function _next(exId, targetRepsStr, sessions, profile, scheme, now) {
   const exType  = classifyExercise(exId);
   const isBodyweight = exType === 'bodyweight';
   const level   = profile?.level || 'intermediate';
@@ -562,7 +593,7 @@ export function suggestNextSet(exId, targetRepsStr, sessions, profile, scheme = 
   const topReps = Math.max(0, ...workingSets.map(s => s.reps || 0));
   if (scheme === 'linear') {
     if (signal === 'MISS' && prevWasAlsoMiss) {
-      return { weight: stepDown(lastTopWeight, impl, lastTopWeight * 0.9), reps: targetMin, rationale: 'Linear — two misses, deload 10% and climb again.' };
+      return { weight: stepDown(lastTopWeight, impl, lastTopWeight * 0.9), reps: targetMin, down: true, rationale: 'Linear — two misses, deload 10% and climb again.' };
     }
     if (signal === 'MISS') {
       return { weight: lastTopWeight, reps: targetMin, rationale: 'Linear — repeat this weight, then add next time.' };
@@ -576,7 +607,7 @@ export function suggestNextSet(exId, targetRepsStr, sessions, profile, scheme = 
       return { weight: up, reps: targetMin, rationale: `Greyskull — big AMRAP (${topReps}), double jump: ${more(lastTopWeight, up)}.` };
     }
     if (signal === 'MISS') {
-      return { weight: stepDown(lastTopWeight, impl, lastTopWeight * 0.9), reps: targetMin, rationale: 'Greyskull — missed, deload 10% and rebuild.' };
+      return { weight: stepDown(lastTopWeight, impl, lastTopWeight * 0.9), reps: targetMin, down: true, rationale: 'Greyskull — missed, deload 10% and rebuild.' };
     }
     const up = stepUp(lastTopWeight, impl);
     return { weight: up, reps: targetMin, rationale: `Greyskull — AMRAP hit, ${more(lastTopWeight, up)}. Last set: go to failure.` };
@@ -593,7 +624,7 @@ export function suggestNextSet(exId, targetRepsStr, sessions, profile, scheme = 
   }
   if (signal === 'MISS' && prevWasAlsoMiss) {
     const deloadW = stepDown(lastTopWeight, impl, lastTopWeight * 0.9);
-    return { weight: deloadW, reps: targetMax, rationale: 'Deload — reset and rebuild with lighter weight.' };
+    return { weight: deloadW, reps: targetMax, down: true, rationale: 'Deload — reset and rebuild with lighter weight.' };
   }
   // Single miss — hold weight
   return { weight: lastTopWeight, reps: targetMin, rationale: 'Hold this weight and nail the full rep range.' };
@@ -622,9 +653,9 @@ export function suggestAdded(exId, targetRepsStr, sessions, scheme = 'double') {
 // it: a step up with four left, two with five or more, a step down when the
 // reps were not there. Null when it was about right.
 export function correctStart(exId, set, targetRepsStr) {
-  const w = set?.weight, impl = implementOf(exId, EXERCISES[exId]); if (!(w > 0)) return null;
+  const w = set?.weight, impl = implementOf(exId, EXERCISES[exId]), own = _ownRack(impl), most = own?.length ? stored(own.at(-1)) + 0.01 : Infinity; if (!(w > 0)) return null;
   const { min } = parseRepRange(targetRepsStr);
-  if (set.rir >= 4 && set.reps >= min) { const up = stepUp(w, impl), to = set.rir >= 5 ? stepUp(up, impl) : up; return to > w ? { weight: to, say: `You had ${set.rir >= 5 ? 'five or more' : 'four'} left, so a little heavier.` } : null; }
+  if (set.rir >= 4 && set.reps >= min) { const up = Math.min(most, stepUp(w, impl)), two = set.rir >= 5 ? stepUp(up, impl) : up, to = two > most || (own?.length && two > w * 1.4) ? up : two; return to > w + 0.02 && to < w * (own?.length ? 1.6 : Infinity) ? { weight: to, say: `You had ${set.rir >= 5 ? 'five or more' : 'four'} left, so a little heavier.` } : null; }
   if (set.reps < min) { const to = stepDown(w, impl, w * 0.9); return to < w ? { weight: to, say: 'Short of the reps, so a little lighter.' } : null; }
   return null;
 }

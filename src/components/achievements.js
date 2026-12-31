@@ -33,7 +33,7 @@ export function renderAchievements() {
   return `
 <div class="page-header"><h1 class="page-title">Rank &amp; Awards</h1></div>
 <div class="rk">${on ? `${_rankCard(G)}${_streaksCard(G)}${_goalsCard(G)}${_medalsCard(G)}${_latelyCard(G)}` : `
-<section class="card"><h2 class="rk-h">Rank and awards are off</h2><p class="dim fs14">No levels, streaks, medals or cards. Everything you have logged is still there, and so is your rank if you turn it on again.</p><button class="btn btn-secondary" onclick="setGamify(true)">Turn on</button></section>`}
+<section class="card"><h2 class="rk-h">Rank and awards are off</h2><p class="dim fs14">No levels, streaks, medals or cards. Everything you have logged is still there, and so is your rank if you turn it on again.</p><button class="btn btn-secondary mt-4" onclick="setGamify(true)">Turn on</button></section>`}
 ${recordsHTML()}</div>`;
 }
 

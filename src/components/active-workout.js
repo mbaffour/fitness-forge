@@ -12,7 +12,7 @@ import { programSuggestion, programProfile } from './program-coach.js';
 //   Live set-by-set session overlay
 // ═══════════════════════════════════════════
 
-import { state, savePlan, replaceWorkout, logSession, saveOk, recordPR, clampReps, clampSeconds, MAX_WEIGHT_LB, MAX_REPS, updateStreak, checkFirstSession, formatWeight, weightUnitLabel, toStoredWeight, toDisplayWeight, weightInputStep, todayMods, ownedToday, setExPref, setExNote, setExRest, save, easyNow, setFeel, cleanText, localDateStr } from '../store.js';
+import { state, savePlan, replaceWorkout, logSession, saveOk, recordPR, clampReps, clampSeconds, MAX_WEIGHT_LB, MAX_REPS, updateStreak, checkFirstSession, formatWeight, weightUnitLabel, toStoredWeight, toDisplayWeight, weightInputStep, todayMods, ownedToday, setExPref, setExNote, setExRest, save, easyNow, setFeel, cleanText, localDateStr, weightsHere, weightsAt, elsewhere, setWeights } from '../store.js';
 import { detectPR, implementOf, computeSessionVolume, estimateOneRepMax, suggestAdded, carriesOwnWeight, correctStart, nextOnRack } from '../engine/overload.js';
 import { openPicker, closePicker } from './picker.js';
 import { placeOf, repsAt, moveFor, firstSetSays } from '../engine/ladders.js';
@@ -339,8 +339,16 @@ function _warmFor(ex) {
   if (state.settings?.autoWarmup === false || sessionState.workoutType === 'mobility' || d?.type !== 'compound' || ex.timed) return [];
   const w = ex.prescribed?.weight || _suggest(ex).weight;
   const m = todayMods().minutes;
-  return warmupSets(w, { impl: implementOf(ex.exId, d), kg: weightUnitLabel() === 'kg', short: !!m && m <= 30, load: _own() ? (x, bar) => _load(x, bar).total : null });
+  return warmupSets(w, { impl: implementOf(ex.exId, d), kg: weightUnitLabel() === 'kg', short: !!m && m <= 30, load: _warmLoad(implementOf(ex.exId, d)) });
 }
+// Only what there is: their plates on a bar, their own dumbbells.
+function _warmLoad(impl) {
+  if (impl === 'barbell') return _own() ? (x, bar) => _load(x, bar).total : null;
+  const l = impl === 'dumbbell' ? weightsHere('dumbbells') : impl === 'kettlebell' ? weightsHere('kettlebells') : null;
+  return l ? (x) => l.findLast((v) => v <= x * 1.15) || 0 : null;
+}
+// Asked once in a workout, of someone who does not train in a full gym and has not said.
+const _fewSizes = (ex, impl, s, last) => s.isColdStart && !last && /^(dumbbell|kettlebell)$/.test(impl) && !weightsAt(`${impl}s`) && !elsewhere() && !ownedToday().includes('machine') && sessionState.exercises.find((e) => implementOf(e.exId, EXERCISES[e.exId]) === impl) === ex;
 function _planWarmups() {
   const warm = new Set();
   for (const ex of sessionState.exercises) {
@@ -703,7 +711,7 @@ function renderExerciseBlock(ex, exIdx) {
     : '';
   const held = ex.timed ? Math.max(0, ...prevSets.map((x) => x.seconds || 0)) : 0;
   const advice = ex.timed ? (held ? `Last time ${held} seconds. Try ${held + 5}.` : '') : ex.prescribed?.weight ? '' : suggestion.isColdStart
-    ? (isBodyweight || own ? '' : lastSet ? fixed?.say || '' : suggestion.weight ? `Start around ${formatWeight(suggestion.weight)}` : `Pick a weight you could lift about three more times than asked.`)
+    ? (isBodyweight || own ? '' : lastSet ? fixed?.say || '' : suggestion.weight ? `Start around ${formatWeight(suggestion.weight)}${suggestion.own ? `. ${suggestion.rationale}` : ''}` : `Pick a weight you could lift about three more times than asked.`)
     : suggestion.quiet || (suggestion.added && !suggestion.rationale) ? '' : suggestion.added && !suggestion.weight ? 'Write down only the weight you add.' : `${isBodyweight ? `${suggestion.reps} reps` : `${suggestion.added ? '+' : ''}${formatWeight(suggestion.weight)} × ${suggestion.reps}`}. ${suggestion.rationale}`;
 
   // With no weight to add, the way on is the next move (engine/ladders.js).
@@ -736,7 +744,7 @@ function renderExerciseBlock(ex, exIdx) {
   </header>
   <div id="sx-own-${exIdx}">${_noteHTML(ex, exIdx)}</div>
   ${target ? `<p class="sx-note"><b>Prescribed</b> ${target}</p>` : ''}
-  ${rung ? `<p class="sx-note sx-rung">${rung.say} <button class="set-link" onclick="swapInWorkout('${ex.exId}','${rung.to}')">Do ${EXERCISES[rung.to].name}${doneSets ? ' for the rest' : ' instead'}</button></p>` : advice ? `<p class="sx-note">${advice}</p>` : ''}
+  ${rung ? `<p class="sx-note sx-rung">${rung.say} <button class="set-link" onclick="swapInWorkout('${ex.exId}','${rung.to}')">Do ${EXERCISES[rung.to].name}${doneSets ? ' for the rest' : ' instead'}</button></p>` : advice ? `<p class="sx-note">${advice}${_fewSizes(ex, impl, suggestion, lastSet) ? ` <button class="set-link" onclick="weightsOpen('${impl}s')">Only have some sizes?</button>` : ''}</p>` : ''}
   ${cuesHTML}
 
   <div class="set-rows-header set-grid" aria-hidden="true">
@@ -883,6 +891,7 @@ window.toggleExMenu = (exIdx) => {
     ${exIdx > 0 ? `<button onclick="toggleSuperset(${exIdx})">${icon('link-2')} ${groupedAbove ? 'Remove from superset' : 'Superset with the one above'}</button>` : ''}
     ${!ex.timed ? `<button onclick="logRemainingSets(${exIdx})">${icon('list-checks')} Log all remaining sets</button>` : ''}
     ${own ? `<button onclick="addedLoad(${exIdx}, ${isBodyweight})">${icon('dumbbell')} ${isBodyweight ? 'Add weight (belt, vest, plate)' : 'Only my bodyweight'}</button>` : ''}
+    ${{ dumbbell: 1, kettlebell: 1 }[implementOf(ex.exId, EXERCISES[ex.exId])] ? `<button onclick="closeSheet('ex-menu');weightsOpen('${implementOf(ex.exId, EXERCISES[ex.exId])}s')">${icon('dumbbell')} The ${implementOf(ex.exId, EXERCISES[ex.exId])}s you have</button>` : ''}
     <button onclick="restPick(${exIdx})">${icon('timer')} Rest: ${_restSay(_restFor(ex))}${state.exRest?.[ex.exId] ? '' : ' (usual)'}</button>
     <button onclick="noteEdit(${exIdx})">${icon('scroll-text')} ${state.exNotes?.[ex.exId] ? 'Edit your note' : 'Add a note'}</button>
     <button onclick="thisHurts(${exIdx})">${icon('bandage')} This hurts</button>
@@ -1684,7 +1693,7 @@ let _pcBar = null;   // selected bar weight (in display unit)
 const _isKg = () => weightUnitLabel() === 'kg';
 const _unit = () => (_isKg() ? 'kg' : 'lbs');
 // The person's own plates, or null for a full gym's.
-const _own = () => state.settings?.plates?.[_unit()] || null;
+const _own = () => weightsHere('plates');
 const _load = (total, bar) => loadFor(total, bar, plateSet(_own(), _unit()));
 // A suggested weight on a bar, moved to the nearest one their plates can make.
 // More than last time stays more: with no small plates, adding 2.5 would round
@@ -1718,9 +1727,7 @@ function _pcPlatesHTML() {
 }
 let _pcMoved = false;   // plates changed: suggested weights may have too
 function _pcSet(own) {
-  _pcMoved = true;
-  state.settings.plates = { lbs: null, kg: null, ...(state.settings.plates || {}), [_unit()]: own };
-  save(); cue('select');
+  _pcMoved = true; setWeights('plates', own); cue('select');
   const el = document.getElementById('pc-plates'), at = document.activeElement?.getAttribute('aria-label');
   if (el) { el.innerHTML = _pcPlatesHTML(); [...el.querySelectorAll('[aria-label]')].find((x) => x.getAttribute('aria-label') === at && !x.disabled)?.focus({ preventScroll: true }); }
   window.pcUpdate();
@@ -1744,6 +1751,9 @@ window.pcSetBar = (b) => {
 };
 
 window.closePlateCalc = () => window.closeSheet('plate-calc-modal');
+// The weights someone has were changed: what is suggested may have too.
+window.weightsMoved = () => { sessionState?.exercises.forEach((ex, i) => { ex.warm = ex.warm?.length && !ex.sets.length ? _warmFor(ex) : ex.warm; refreshExerciseBlock(i); }); };
+window.platesOpen = () => sheet({ id: 'pl-own', title: 'Your plates', body: `<div id="pc-plates">${_pcPlatesHTML()}</div>`, foot: '<button class="btn btn-fire btn-lg w100" onclick="closeSheet(\'pl-own\')">Done</button>', onClose: () => { if (_pcMoved) { window.weightsMoved(); window.refreshCurrentPage?.(); } _pcMoved = false; window.equipRedraw?.(); } });
 window.openPlateCalc = (weightDisp = null) => {
   const unit = _unit();
   if (_pcBar == null || !BARS[unit].includes(_pcBar)) _pcBar = BARS[unit][0];

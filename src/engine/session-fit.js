@@ -226,8 +226,8 @@ export function warmupSets(lbs, { impl = 'barbell', kg = false, short = false, l
     : [[0.5, 10], [0.75, 5]];
   const out = [];
   for (const [f, r] of plan) {
-    const x = barbell && load ? Math.max(low, load(w * f, bar)) : Math.max(low, Math.round((w * f) / step) * step);
-    if (x < w * 0.95 && (!out.length || x > out.at(-1).x)) out.push({ x, w: Math.round(x * u * 100) / 100, r });
+    const x = load ? Math.max(barbell ? low : 0, load(w * f, bar)) : Math.max(low, Math.round((w * f) / step) * step);
+    if (x > 0 && x < w * 0.95 && (!out.length || x > out.at(-1).x)) out.push({ x, w: Math.round(x * u * 100) / 100, r });
   }
   return out.map(({ w: ww, r }) => ({ w: ww, r }));
 }
