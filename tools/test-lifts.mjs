@@ -1,4 +1,5 @@
 // node tools/test-lifts.mjs
+import { suggestHelp } from '../src/engine/overload.js';
 import { liftLog, liftTrends, measureOf, stuckFor, recordFrom, recordsIn, findWorkouts, STUCK, sumOf, prCounts, splitOff, beside } from '../src/engine/lifts.js';
 let n = 0, bad = 0; const ok = (c, m) => { n++; if (!c) { bad++; console.log('FAIL', m); } }, eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m}: ${JSON.stringify(a)} not ${JSON.stringify(b)}`);
 const D = 864e5, NOW = Date.parse('2026-12-24T15:00:00Z'), day = (k) => new Date(NOW - k * D).toISOString();
@@ -32,4 +33,10 @@ const set = (w, r, o = {}) => ({ completed: true, weight: w, reps: r, ...o }), S
 { const many = Array.from({ length: 30 }, (_, i) => S(i * 2, { bench_bb: [set(200 - i, 5), set(50, 5, { warmup: true })], plank: [{ completed: true, timed: true, seconds: 40 }] }, i % 3 ? {} : { prExIds: ['bench_bb'] })), log = many.map((s) => ({ date: s.date, label: 'x' })), total = (p) => [...p.values()].reduce((a, x) => a + x, 0), all = total(prCounts(many)), c = splitOff(many, log, 10);
   eq([c.here.length, c.over.length, c.log.filter((l) => l.sum).length], [10, 20, 20], 'parted at the ten newest'); eq(total(prCounts(c.here)) + c.log.reduce((a, l) => a + (l.sum?.pr || 0), 0), all, 'as many records either way'); eq(sumOf(many[0]).n, 2, 'warm-ups are not counted'); eq(sumOf(many[0]).v, 1000, 'nor their weight'); ok(sumOf(many[0]).r.includes('chest'), 'the muscles');
   const back = splitOff([...c.here, ...c.over], c.log, 400); ok(!back.over.length && !back.log.some((l) => l.sum), 'and together again'); eq(total(prCounts(back.here)), all, 'with the same records'); eq(sumOf({ workoutType: 'mobility', exercises: many[0].exercises }).n, 0, 'a stretch is none'); eq(splitOff([], [], 5), { here: [], over: [], log: [] }, 'nothing'); }
+{ // the machine that takes weight off: less help is better
+  const H = 'wg_assisted_dip', h = (k, help, ...r) => S(k, { [H]: r.map((x) => set(0, x, { help })) }), say = (l, how) => { const x = suggestHelp(H, '8–12', l, how); return [x.weight, x.reps]; };
+  eq(say([]), [null, 8], 'nothing made up'); eq(say([h(1, 60, 12, 12)]), [50, 8], 'less after a good day'); eq(say([h(1, 60, 10, 9)]), [60, 10], 'the same, one more'); eq(say([h(1, 60, 6, 5)]), [70, 8], 'more when it was too hard'); eq(say([h(1, 5, 12)]), [0, 8], 'never under none'); eq(say([h(1, 60, 12)], 'none'), [60, 12], 'no opinion when asked for none');
+  const l = [h(1, 40, 8), h(8, 60, 8), h(15, 70, 9)], [t] = liftTrends(l, { now: NOW }); ok(t.by === 'help' && t.diff > 0 && t.now === -40, `going up: ${JSON.stringify(t)}`); eq([beside(l[0], l)[0].how, beside(h(0, 50, 12), l)[0].how, beside(h(0, 40, 9), l)[0].how], ['more', 'less', 'more'], 'beside last time');
+  const long = Array.from({ length: 9 }, (_, i) => h(i * 7 + 1, 40, 8)); ok(liftTrends(long, { now: NOW })[0].stuck >= 5, 'one that has stopped'); eq(recordFrom(l, H), null, 'no record'); eq(sumOf(l[0]).v, 0, 'no weight moved');
+}
 console.log(`lifts: ${n - bad}/${n}`); process.exit(bad ? 1 : 0);

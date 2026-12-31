@@ -3,7 +3,7 @@
 //   Pure functions — no side effects
 // ═══════════════════════════════════════════
 
-import { EXERCISES, cardioOf, isTimedMove, forceOf, isStretch } from '../data/exercises.js';
+import { EXERCISES, cardioOf, helpedMove, isTimedMove, forceOf, isStretch } from '../data/exercises.js';
 import { harder } from './ladders.js';
 
 // ── WEIGHTS THAT EXIST ──────────────────────────────────────────────────────
@@ -95,7 +95,7 @@ const BW_EXERCISES = new Set([
 const NO_LOAD_ITEMS = new Set(['bench', 'pull_up_bar', 'ab_wheel', 'rings_trx']);
 
 function isUnloaded(exId, ex) {
-  if (BW_EXERCISES.has(exId) || cardioOf(exId)) return true;
+  if (BW_EXERCISES.has(exId) || cardioOf(exId) || helpedMove(exId)) return true;
   const e = ex || EXERCISES[exId];
   if (!e) return false;
   if (!Array.isArray(e.requires)) return false;
@@ -678,6 +678,20 @@ export function suggestAdded(exId, targetRepsStr, sessions, scheme = 'double') {
   const w = Math.max(0, ...(last || []).map((x) => x.weight || 0)); if (!w) return null;
   const top = last.filter((x) => x.weight === w), least = Math.min(...top.map((x) => x.reps || 0)), up = scheme !== 'none' && least >= max;
   return { weight: up ? w + (_kg ? 2.5 * LB_PER_KG : 5) : w, reps: up ? Math.max(1, parseRepRange(targetRepsStr).min) : scheme === 'none' ? least : Math.min(least + 1, max), rationale: scheme === 'none' ? '' : up ? 'Every set at the top. A little more on the belt.' : 'Same weight, one more rep.', added: true, isBodyweight: false };
+}
+// The machine that takes weight off (`help` on a set): every set at the top of
+// the range earns a little less of it, none within it a little more. The steps,
+// 10 lbs or 5 kg, are a judgement: about one plate of the stack.
+export function suggestHelp(exId, targetRepsStr, sessions, scheme = 'double') {
+  const { min, max } = parseRepRange(targetRepsStr), base = { help: true, isBodyweight: false };
+  const last = (sessions || []).filter((s) => !s.game).map((s) => (s.exercises || []).filter((e) => e.exId === exId).flatMap((e) => (e.sets || []).filter((x) => x?.completed && !x.warmup && !x.drop && !x.timed && Number.isFinite(x.help)))).find((l) => l.length);
+  if (!last) return { ...base, weight: null, reps: min, rationale: '', isColdStart: true };
+  const h = Math.min(...last.map((x) => x.help)), at = last.filter((x) => x.help <= h + 0.01).map((x) => x.reps || 0), least = Math.min(...at), step = _kg ? 5 * LB_PER_KG : 10;
+  if (scheme === 'none') return { ...base, weight: h, reps: least, rationale: '', quiet: true };
+  if (least >= max && h > 0) { const to = h - step > 0.5 ? h - step : 0; return { ...base, weight: to, reps: min, better: true, rationale: to ? 'Every set at the top, so a little less help.' : 'Every set at the top. Try it without help.' }; }
+  if (least >= max) return { ...base, weight: 0, reps: max, better: true, rationale: 'All of it without help.' };
+  if (h > 0 && Math.max(...at) < min) return { ...base, weight: h + step, reps: min, rationale: 'Short of the reps, so a little more help.' };
+  return { ...base, weight: h, reps: Math.min(least + 1, max), rationale: h ? 'The same help, one more rep.' : 'One more rep.' };
 }
 // The first time a lift is done its weight is a guess, so the first sets correct
 // it: a step up with four left, two with five or more, a step down when the

@@ -6,7 +6,7 @@
 // ═══════════════════════════════════════════
 
 import { state, save, cleanText, addImported, addLifts, savePlan, localDateStr, distUnitLabel, formatWeight } from '../store.js';
-import { EXERCISES } from '../data/exercises.js';
+import { EXERCISES, helpedMove } from '../data/exercises.js';
 import * as H from '../engine/health-import.js';
 import * as C from '../engine/csv-workouts.js';
 import { toast, leave, sheet, icon } from './ui.js';
@@ -284,8 +284,8 @@ function _build() {
       if (!(w <= 2000)) { odd++; continue; }
       if (!it.id) own[r.name] ||= C.ownFrom({ ...it, name: cleanText(r.name, 80), loaded: it.loaded && !C.assisted(r.name) }, EXERCISES[it.about]);
       if (!by.has(k)) by.set(k, { ...(it.id ? { exId: it.id } : { own: r.name }), ...(r.turn ? { turn: r.turn } : {}), sets: [] });
-      const note = [help ? `${r.w} ${r.u || p.use} of help` : '', cleanText(r.note, 100)].filter(Boolean).join(' · ');
-      by.get(k).sets.push({ weight: w, reps: r.reps, ...(r.reps ? {} : { seconds: r.sec, timed: true }), warmup: r.warm, ...(r.drop ? { drop: true } : {}), rir: r.rir, completed: true, ...(note ? { note } : {}) }); sets++;
+      const takes = help && !!helpedMove(it.id), note = [help && !takes ? `${r.w} ${r.u || p.use} of help` : '', cleanText(r.note, 100)].filter(Boolean).join(' · ');
+      by.get(k).sets.push({ weight: w, reps: r.reps, ...(r.reps ? {} : { seconds: r.sec, timed: true }), warmup: r.warm, ...(r.drop ? { drop: true } : {}), ...(takes ? { help: Math.round(lbsOf(r.w, r.u || p.use) * 1000) / 1000 } : {}), rir: r.rir, completed: true, ...(note ? { note } : {}) }); sets++;
     }
     return { start: s.start, label: s.label, min: s.min, notes: s.notes, from: p.format, exercises: [...by.values()] };
   }).filter((s) => s.exercises.length);

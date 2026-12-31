@@ -74,7 +74,7 @@ function pickForGroup(groupId, n = 8) {
 // falls back to a bodyweight-derived starting weight with no history).
 function setPlan(ex) {
   const { sets, reps } = prescribe(ex);
-  const at = opensAt({ id: ex.id, sets, reps }), sug = { weight: at?.w || null, reps: at?.reps, isBodyweight: !at || at.body, isColdStart: at?.cold };
+  const at = opensAt({ id: ex.id, sets, reps }), sug = { weight: (!at?.help && at?.w) || null, reps: at?.reps, isBodyweight: !at || at.body || at.help, isColdStart: at?.cold };
   const r = sug.reps != null ? sug.reps : parseInt(reps, 10) || 10;
   return {
     sets, reps, weight: sug.weight,

@@ -809,6 +809,10 @@ export const CARDIO_MOVES = {
   fx_Stairmaster: ['Stair machine', 'stair', false], fx_Step_Mill: ['Stair machine', 'stair', false], fx_Rope_Jumping: ['Jump rope', 'run', false],
   fx_Bicycling: ['Bike', 'bike', true], fx_Trail_Running_Walking: ['No equipment', 'run', true], fx_Skating: ['Skates', 'run', true],
 };
+// Machines that take weight off: the number on them is help, so less is better.
+// A set keeps it as `help`, never as `weight`. The move it leads to stands beside it.
+export const HELPED_MOVES = { wg_assisted_chin_up: 'chinup', wg_assisted_dip: 'dips' };
+export const helpedMove = (id) => (Object.hasOwn(HELPED_MOVES, id) ? HELPED_MOVES[id] : null);
 export const cardioOf = (id) => (Object.hasOwn(CARDIO_MOVES, id) ? { kit: CARDIO_MOVES[id][0], as: CARDIO_MOVES[id][1], far: CARDIO_MOVES[id][2] } : null);
 // '10 min', '30s', '30–45s' or '2 min' as seconds, the first number of a range.
 export const secsOf = (reps) => { const t = String(reps ?? ''), n = parseFloat(t.replace(',', '.')); return n > 0 ? Math.round(/min/i.test(t) ? n * 60 : n) : 0; };
