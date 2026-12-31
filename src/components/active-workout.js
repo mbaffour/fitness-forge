@@ -664,7 +664,7 @@ window.addToWorkout = (id) => {
 // A workout written down afterwards: which day, and how long it took. The rest
 // timer stays off and the clock's own time is not used.
 function _cleanPast(p) {
-  if (!p || !/^\d{4}-\d{2}-\d{2}$/.test(p.day) || !Number.isFinite(Date.parse(p.day)) || p.day > localDateStr() || (p.day === localDateStr() && !sessionState?.edit)) return null;
+  if (!p || !/^\d{4}-\d{2}-\d{2}$/.test(p.day) || !Number.isFinite(Date.parse(p.day)) || p.day > localDateStr()) return null;
   const min = Math.round(Number(p.min));
   return { day: p.day, min: min >= 1 && min <= 600 ? min : null };
 }
@@ -672,7 +672,7 @@ function _pastHTML() {
   const p = sessionState.past, y = new Date(); y.setDate(y.getDate() - 1);
   if (!p) return `<button class="set-link" onclick="sessionPast('${localDateStr(y)}')">Did this on another day?</button>`;
   return `<div class="sx-past-row"><label>Day<input type="date" class="input" value="${p.day}" max="${localDateStr()}" onchange="sessionPast(this.value)"></label><label>Minutes<input type="number" class="input" inputmode="numeric" min="1" max="600" placeholder="about ${estMinutes(sessionState.exercises.map((e) => ({ id: e.exId, sets: e.targetSets })))}" value="${p.min || ''}" onchange="sessionPast(null, this.value)"></label></div>
-  <p class="dim fs13">${sessionState.edit ? 'The day it was done, and how long it took.' : `Saved under ${new Date(`${p.day}T12:00:00`).toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' })}. Rest timers are off. <button class="set-link" onclick="sessionPast('')">It was today</button>`}</p>`;
+  <p class="dim fs13">${sessionState.edit ? 'The day it was done, and how long it took.' : p.day === localDateStr() ? `Done earlier today. Rest timers are off. <button class="set-link" onclick="sessionPast('')">I am doing it now</button>` : `Saved under ${new Date(`${p.day}T12:00:00`).toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' })}. Rest timers are off. <button class="set-link" onclick="sessionPast('')">It is today’s</button>`}</p>`;
 }
 window.firstTipDone = () => { state.settings.firstTip = true; save(); document.getElementById('sx-first')?.remove(); };
 window.sessionPast = (day, min) => {
@@ -1552,9 +1552,9 @@ window.finishActiveWorkout = (opts) => {
   const past = _cleanPast(sessionState.past);
   sessionState.past = past;
   if (past) {
-    sessionState.date = _noonOf(past.day);
+    const today = past.day === localDateStr(); sessionState.date = today ? new Date().toISOString() : _noonOf(past.day);
     sessionState.durationMinutes = past.min || estMinutes(sessionState.exercises.filter((e) => _doneSets(e)).map((e) => ({ id: e.exId, sets: _doneSets(e) })));
-    delete sessionState.easy;
+    if (today) delete sessionState.past; else delete sessionState.easy;   // written down the same day, it is a workout like any other
   } else delete sessionState.past;
 
   const sessionId = Date.now();
@@ -1587,7 +1587,7 @@ window.finishActiveWorkout = (opts) => {
   // Programs that track their own history (Project 500) pick the session up here.
   if (persisted) window.dispatchEvent(new CustomEvent('forge:session-saved', { detail: { session: { ...sessionState } } }));
   if (!persisted && key) gp.done = previousDone;
-  if (!past) updateStreak();
+  if (!sessionState.past) updateStreak();
   checkFirstSession();
 
   showSessionSummary(sessionState, persisted, xpBefore, lastMin);

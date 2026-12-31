@@ -764,28 +764,6 @@ window.changeWeek = (n) => {
   }
 };
 
-window.logToday = (label, type) => {
-  logWorkout({
-    date: new Date().toISOString(),
-    label, type,
-    phase: state.currentPhase,
-    week: state.currentWeek,
-    notes: '',
-  });
-  updateStreak();
-  const btn = document.getElementById('log-btn');
-  if (btn) {
-    btn.textContent = '✓ Logged!';
-    btn.style.background = 'var(--forge-green)';
-    btn.style.color = 'var(--bg)';
-    setTimeout(() => {
-      btn.textContent = '✓ Mark Complete';
-      btn.style.background = '';
-      btn.style.color = '';
-    }, 2000);
-  }
-};
-
 window.clearWorkoutLog = () => {
   clearLog();
   const el = document.getElementById('page-history');
