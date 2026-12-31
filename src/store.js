@@ -11,7 +11,7 @@ import { learnBurn, stepBurn, useBurn, cleanBurn, BURN } from './engine/energy.j
 import { sanitizeP500, syncLog } from './engine/project500.js';
 import { setOwnPlans } from './data/programs.js';
 import { startWeek, phaseOfWeek, firstWeekOf, mondayOf, advance, arrange, moveWorkouts, cleanWhen, offOn } from './engine/week-plan.js';
-import { setLoadUnit, setEased, estimateOneRepMax } from './engine/overload.js';
+import { setLoadUnit, setEased, setOwnRack, estimateOneRepMax } from './engine/overload.js';
 import { recordFrom, recordsIn, liftLog } from './engine/lifts.js';
 import { newLifts } from './engine/csv-workouts.js';
 import { cleanGear, gearFor, kindOf, pastList } from './engine/past.js';
@@ -19,7 +19,7 @@ import { cleanCoach, cleanPast } from './engine/coach.js';
 import { cleanPlay, cleanPlayed } from './engine/games.js';
 import { TRAILS } from './data/trails.js';
 import { cleanFeel } from './engine/checkin.js';
-import { cleanPlates } from './engine/plates.js';
+import { cleanPlates, cleanSizes, cleanWeights } from './engine/plates.js';
 
 const KEY = 'fitness_forge_v1';
 
@@ -378,6 +378,8 @@ function _deepClean(v, depth) {
     for (const s of state.sessions) if (s?.game) { const g = cleanPlayed(s.game); if (g) s.game = g; else delete s.game; }
     const ew = state.easyWeek;
     state.easyWeek = Number.isFinite(ew?.from) && Number.isFinite(ew?.until) && ew.until > ew.from && ew.until - ew.from < 15 * 864e5 ? { from: ew.from, until: ew.until } : null;
+    for (const g of state.gymProfiles) { const w = cleanWeights(g.weights); if (w) g.weights = w; else delete g.weights; }
+    for (const k of ['dumbbells', 'kettlebells']) if (state.settings[k]) state.settings[k] = { lbs: cleanSizes(state.settings[k].lbs), kg: cleanSizes(state.settings[k].kg) };
     if (state.settings.plates) state.settings.plates = { lbs: cleanPlates(state.settings.plates.lbs, 'lbs'), kg: cleanPlates(state.settings.plates.kg, 'kg') };
     if (state.goalProgram && !isValidId(state.goalProgram.id)) state.goalProgram = null;
     if (state.heldProgram && (!isValidId(state.heldProgram.id) || !Array.isArray(state.heldProgram.done))) state.heldProgram = null;
@@ -933,6 +935,22 @@ export function getOwnedItems() {
 
 // What is within reach right now: today's place if one was chosen.
 export function ownedToday() { return todayMods().items?.slice() || getOwnedItems(); }
+
+// ── THE WEIGHTS THERE ARE ──
+// Kept with the saved gym in use, else in the settings. Somewhere else for today,
+// or away, nobody knows what is there, so nothing is held back.
+const _weightKey = () => (state.settings?.weightUnit === 'kg' ? 'kg' : 'lbs');
+const _homeGym = () => state.gymProfiles.find((p) => p.id === state.activeGymId);
+export function elsewhere() { const it = todayMods().items; if (!it) return false; const here = new Set(getOwnedItems()); return it.length !== here.size || it.some((i) => !here.has(i)); }
+/** 'plates' | 'dumbbells' | 'kettlebells': what there is, in the unit used, or null for all there are. */
+export function weightsAt(kind) { const g = _homeGym(), v = (g?.weights || state.settings || {})[kind]?.[_weightKey()]; return v || null; }
+export function weightsHere(kind) { const v = elsewhere() ? null : weightsAt(kind); return Array.isArray(v) && !v.length ? null : v; }
+export function setWeights(kind, v) {
+  if (!['plates', 'dumbbells', 'kettlebells'].includes(kind)) return; const g = _homeGym(), s = state.settings, u = _weightKey();
+  if (g && !g.weights) g.weights = cleanWeights({ plates: s.plates, dumbbells: s.dumbbells, kettlebells: s.kettlebells });
+  const to = g ? g.weights : s; to[kind] = { lbs: null, kg: null, ...(to[kind] || {}), [u]: kind === 'plates' ? cleanPlates(v, u) : cleanSizes(v) }; save();
+}
+setOwnRack((impl) => (impl === 'dumbbell' ? weightsHere('dumbbells') : impl === 'kettlebell' ? weightsHere('kettlebells') : null));
 
 export function saveGymProfile(name, items) {
   const id = Date.now();

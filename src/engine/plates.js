@@ -18,6 +18,20 @@ export function plateSet(own, unit) {
 }
 export const cleanPlates = (own, unit) => (own && typeof own === 'object' && !Array.isArray(own) ? plateSet(own, unit) : null);
 
+// Dumbbells and kettlebells someone has, as the sizes written on them: null for
+// a full rack. Halves are the finest step the app shows.
+export const SIZES = { dumbbells: { lbs: [3, 5, 8, 10, 12, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 75, 80, 90, 100], kg: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 12.5, 14, 15, 16, 17.5, 18, 20, 22, 22.5, 24, 25, 27.5, 30, 32.5, 35, 40] },
+  kettlebells: { lbs: [10, 15, 18, 20, 25, 26, 30, 35, 40, 44, 45, 50, 53, 60, 62, 70, 80, 88], kg: [4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 28, 32, 36, 40] } };
+export const cleanSizes = (l) => (Array.isArray(l) ? [...new Set(l.map((v) => (typeof v === 'number' ? Math.round(v * 2) / 2 : NaN)).filter((v) => v >= 0.5 && v <= 300))].sort((a, b) => a - b).slice(0, 80) : null);
+/** Adjustable ones: every size from one to another. Null when it makes no sense. */
+export function sizesBetween(from, to, step) {
+  const [a, b, s] = [from, to, step].map((v) => Math.round(Number(v) * 2) / 2); if (!(a >= 0.5 && b > a && b <= 300 && s >= 0.5) || (b - a) / s > 79) return null;
+  const l = []; for (let v = a; v <= b + 1e-9; v += s) l.push(v); if (l.at(-1) < b) l.push(b); return cleanSizes(l);
+}
+const _each = (o, f) => ({ lbs: f(o?.lbs, 'lbs'), kg: f(o?.kg, 'kg') });
+/** What a gym has: { plates, dumbbells, kettlebells }, each per unit, null for all there are. */
+export const cleanWeights = (w) => (w && typeof w === 'object' && !Array.isArray(w) ? { plates: _each(w.plates, cleanPlates), dumbbells: _each(w.dumbbells, cleanSizes), kettlebells: _each(w.kettlebells, cleanSizes) } : null);
+
 // Every load one side can carry up to `max`, each with the biggest plates that
 // make it. Quarters of a unit keep it in whole numbers.
 let _memo = { key: '', side: null };
