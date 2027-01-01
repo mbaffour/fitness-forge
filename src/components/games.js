@@ -10,10 +10,9 @@ import { EXERCISE_LOOPS, LOOP_BASE } from '../data/exercise-media.js';
 import { TRAILS, trailOf } from '../data/trails.js';
 import * as G from '../engine/games.js';
 import { _internals, weekOf } from '../engine/gamify.js';
-import { freshSplit } from '../engine/recovery.js';
 import { kindOf } from '../engine/past.js';
 import { fmtTime } from '../engine/project500.js';
-import { recoveryNow, needNow, sessionStatsHTML, sessionBriefHTML, exListHTML, load, fitToday, fitNoteHTML, forLogger } from './session-view.js';
+import { recoveryNow, freshNow, noLegs, sessionStatsHTML, sessionBriefHTML, exListHTML, load, fitToday, fitNoteHTML, forLogger } from './session-view.js';
 import { exThumbHTML, exPhotoURL } from './modal.js';
 import { quickHTML } from './arcade.js';
 import { pageHeader, sectionHead, sheet, sure, toast, icon } from './ui.js';
@@ -52,7 +51,7 @@ const freshSeed = () => { try { return crypto.getRandomValues(new Uint32Array(1)
 export function renderGames() { return `${pageHeader('Games', { sub: 'Workouts that do not feel like one, and a few quick games just for fun.' })}<div id="games-root" class="gm-page">${bodyHTML()}</div>`; }
 function bodyHTML() {
   const p = play();
-  return `${dareHTML()}${handHTML()}${cardsHTML(p)}${quickHTML()}${sealedHTML()}${bingoHTML(p)}${walkHTML(p)}`;
+  return `${dareHTML()}${handHTML()}${state.profile?.seated ? '<section class="card"><p>The cards and the dice are floor moves, so they are not here. Sealed workouts and bingo follow what you can do sitting down.</p></section>' : cardsHTML(p)}${quickHTML()}${sealedHTML()}${bingoHTML(p)}${walkHTML(p)}`;
 }
 function dareHTML() {
   if (!_dare) return '';
@@ -214,7 +213,7 @@ function sealed(k) {
   const pool = (g) => rankedForGroup(getExercisesForItems(g, owned, level).filter((e) => isStrengthExercise(e) && prefOf(e.id) !== 'never'), g), out = [], used = new Set();
   const add = (e, sets, reps) => { if (!e || used.has(e.id)) return false; used.add(e.id); out.push({ id: e.id, name: e.name, muscle: e.muscle, sets, reps: isTimedMove(e.id) ? '30 sec' : reps }); return true; };
   if (k === 'quick') { for (const g of ['quads', 'chest', 'back', 'core']) add(pool(g).slice(0, 5)[Math.floor(r() * Math.min(5, pool(g).length))], 3, '10–12'); return out; }
-  const split = freshSplit(rec, Date.now(), needNow()), main = split ? split.muscles : ['quads', 'chest', 'back', 'core'];
+  const split = freshNow(rec), main = split ? split.muscles : noLegs() ? ['chest', 'back', 'shoulders', 'core'] : ['quads', 'chest', 'back', 'core'];
   if (k === 'old') {
     const l = [...done].map(([id, n]) => ({ id, n: n + r() * 1.5, ...(EXERCISES[id] || {}) })).filter((e) => e.name && !isStretch(e.id) && prefOf(e.id) !== 'never' && isStrengthExercise(e)).sort((a, b) => b.n - a.n), per = {};
     for (const e of l) { const g = parentOf([...targetsOf(e)][0]); if (out.length >= 5) break; if ((pct[g] ?? 100) < 60 || (per[g] || 0) >= 2) continue; if (add(e, 3, '8–12')) per[g] = (per[g] || 0) + 1; }

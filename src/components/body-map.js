@@ -8,8 +8,8 @@
 import { state, logWorkout, deleteWorkout, ownedToday, formatWeight, save, setMuscleFeel } from '../store.js';
 import { EXERCISES, getExercisesForItems, isStrengthExercise, rankedForGroup, isTimedMove, regionOf, parentOf, subOf, targetsOf } from '../data/exercises.js';
 import { renderBodyFigures } from './analytics.js';
-import { exFacts, kindSay, sessionBriefHTML, sessionStatsHTML, fitNoteHTML, fitToday, forLogger, saveSession, exRowsHTML, load, perHand, muscleTileHTML, recoveryNow, weekNow, needNow, recLegendHTML } from './session-view.js';
-import { freshSplit, byFreshness, readyText, lastText } from '../engine/recovery.js';
+import { freshNow, exFacts, kindSay, sessionBriefHTML, sessionStatsHTML, fitNoteHTML, fitToday, forLogger, saveSession, exRowsHTML, load, perHand, muscleTileHTML, recoveryNow, weekNow, needNow, recLegendHTML } from './session-view.js';
+import { byFreshness, readyText, lastText } from '../engine/recovery.js';
 import { opensAt } from './active-workout.js';
 import { cue, reducedMotion } from './feedback.js';
 import { toast } from './ui.js';
@@ -157,7 +157,7 @@ function groupSectionHTML(groupId, picked, recs, week) {
 
 // Nothing chosen: what is fresh, and every muscle to pick from.
 function freshHTML(recs) {
-  const split = freshSplit(recs, Date.now(), needNow());
+  const split = freshNow(recs);
   return `
   <div class="card">
     <div class="card-head"><h2>${split ? `Fresh for ${split.id === 'legs' ? 'legs' : `${/^[aeiou]/.test(split.id) ? 'an' : 'a'} ${split.id} session`}` : 'Take it easy'}</h2></div>

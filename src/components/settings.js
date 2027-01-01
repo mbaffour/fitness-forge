@@ -19,6 +19,7 @@ import { setsText, helpSay } from './session-view.js';
 import { hurtWords } from './hurts.js';
 import { babyWords } from './baby.js';
 import { healthWords } from './health.js';
+import { seatedWords } from './seated.js';
 import { icon, pageHeader, toast, sheet, spanWord } from './ui.js';
 import { keepCardHTML } from './vault.js';
 import { requestNotifyPermission, setting, ALARMS, canRingSilent, applyAudioSettings, ring, hush, cue, speak } from './feedback.js';
@@ -96,6 +97,7 @@ ${group('Workouts', [
     row('hurts', 'Something hurts', hurtWords() || 'Nothing', 'hurtOpen()'),
     p?.sex === 'male' && !p.baby ? '' : row('baby', 'Pregnant, or a new baby', babyWords(), 'babyOpen()'),
     row('health', 'Health conditions', healthWords(), 'healthOpen()'),
+    row('seated', 'Training sitting down', seatedWords(), 'seatedOpen()'),
     row('picks', 'Exercise choices', picks ? String(picks) : 'None'),
     flip('Warm-up sets', 'Lighter sets before your first heavy lift for each muscle', S.autoWarmup !== false, `setAutoWarmup(${S.autoWarmup === false})`),
     flip('Check-ins change my sets', 'Say how a workout was, and your plan gets a set more or fewer', S.autoSets !== false, `setAutoSets(${S.autoSets === false})`),

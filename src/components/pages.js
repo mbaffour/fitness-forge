@@ -6,12 +6,13 @@ import { lightKit, generateProgram, buildPhaseWorkouts, fewReps, planGaps, plain
 import { PHASE_NAMES, PHASE_DESCS, EXERCISES, goalsOf, toItemSet } from '../data/exercises.js';
 import { logRowHTML } from './history.js';
 import { exPhotoURL, exThumbHTML } from './modal.js';
-import { load, exHeadHTML, exRowsHTML, exListHTML, sessionBriefHTML, tiredHTML, sessionFactsHTML, sessionStatsHTML, fitNoteHTML, fitToday, forLogger, saveSession, easyOfferHTML, backHTML, backNow, muscleTileHTML, recoveryNow, weekNow } from './session-view.js';
+import { LEG_GROUPS } from '../engine/seated.js';
+import { freshNow, noLegs, load, exHeadHTML, exRowsHTML, exListHTML, sessionBriefHTML, tiredHTML, sessionFactsHTML, sessionStatsHTML, fitNoteHTML, fitToday, forLogger, saveSession, easyOfferHTML, backHTML, backNow, muscleTileHTML, recoveryNow, weekNow } from './session-view.js';
 import { restAfter, restSay } from './active-workout.js';
 import { estMinutes, setsOf, pairsIn, cleanMinutes, fitPhases } from '../engine/session-fit.js';
 import { WEEK, dayIndex, todayPlan, phaseOfWeek, keyOf, offOn, weekSlots, startWeek } from '../engine/week-plan.js';
 import { breakNow } from '../engine/checkin.js';
-import { freshSplit, byFreshness } from '../engine/recovery.js';
+import { byFreshness } from '../engine/recovery.js';
 import { photoLayer, pageHeader, toast, sheet, sure, icon, spanWord } from './ui.js';
 import { backupNudgeHTML } from './vault.js';
 import { pastList, isWater, usualWeek } from '../engine/past.js';
@@ -358,8 +359,8 @@ const SMALL = new Set(['lower_back', 'obliques', 'adductors', 'neck']);   // on 
 function _recoveryCardHTML(trained = false) {
   if (!(state.sessions || []).length && !(state.cardioLog || []).length && !(state.activityLog || []).length) return '';
   const week = Object.fromEntries(weekNow().map((w) => [w.id, w]));
-  const rec = recoveryNow(), split = freshSplit(rec, Date.now(), Object.fromEntries(Object.values(week).map((w) => [w.id, w.short])));
-  const list = byFreshness(rec).filter((r) => !SMALL.has(r.id));
+  const rec = recoveryNow(), split = freshNow(rec);
+  const list = byFreshness(rec).filter((r) => !SMALL.has(r.id) && !(noLegs() && LEG_GROUPS.includes(r.id)));
   const name = (id) => rec.find((r) => r.id === id).label.toLowerCase();
   const tired = list.filter((r) => r.status === 'tired').slice(-3).reverse();
   const names = split ? split.muscles.map(name) : [];
