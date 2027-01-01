@@ -224,7 +224,7 @@ window.toggleGoal = (id) => {
 window.rebuildForGoals = () => {
   const p = state.program, pr = state.profile, goals = goalsOf(pr);
   const before = { phaseWorkouts: p.phaseWorkouts, targets: p.targets, profile: p.profile };
-  p.phaseWorkouts = buildPhaseWorkouts(pr.equipment || 'full_gym', pr.level || 'intermediate', goals, p.splitDays, pr.minutes);
+  p.phaseWorkouts = buildPhaseWorkouts(pr.equipment || 'full_gym', pr.level || 'intermediate', goals, p.splitDays, pr.minutes, pr.age);
   p.targets = buildTargets(goals);
   p.profile = { ...p.profile, goals, goal: goals[0] };
   save(); _refreshGoals();

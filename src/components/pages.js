@@ -88,7 +88,7 @@ function oldPlanHTML() {
 window.oldPlanNo = (what = 'bareAsked') => { if (what === 'gapAsked') state.settings.gapAsked = true; else state.settings.bareAsked = true; save(); window.refreshCurrentPage?.(); };
 window.oldPlanNew = () => {
   const p = state.program, pr = state.profile, before = p.phaseWorkouts;
-  p.phaseWorkouts = buildPhaseWorkouts(pr.equipment, pr.level || 'beginner', goalsOf(pr), p.splitDays || [], pr.minutes); save(); cue('select'); window.refreshCurrentPage?.();
+  p.phaseWorkouts = buildPhaseWorkouts(pr.equipment, pr.level || 'beginner', goalsOf(pr), p.splitDays || [], pr.minutes, pr.age); save(); cue('select'); window.refreshCurrentPage?.();
   toast('Workouts updated', { action: { label: 'Undo', fn: () => { p.phaseWorkouts = before; save(); window.refreshCurrentPage?.(); } } });
 };
 function planNoteHTML() {
@@ -112,7 +112,7 @@ window.planTime = (n) => {
   const m = cleanMinutes(n), pr = state.profile, p = state.program, was = cleanMinutes(pr?.minutes); if (!pr || !p) return;
   window.closeSheet('set-time'); window.closeAdjustToday?.(); if (m === was) return;
   const b = _planCopy(), t = todayMods().minutes; pr.minutes = m; setTodayMods({ minutes: null, short: false });
-  p.phaseWorkouts = m && (!was || m < was) ? fitPhases(p.phaseWorkouts, m) : buildPhaseWorkouts(pr.equipment || 'full_gym', pr.level || 'beginner', goalsOf(pr), p.splitDays || [], m);
+  p.phaseWorkouts = m && (!was || m < was) ? fitPhases(p.phaseWorkouts, m) : buildPhaseWorkouts(pr.equipment || 'full_gym', pr.level || 'beginner', goalsOf(pr), p.splitDays || [], m, pr.age);
   save(); cue('select'); window.refreshCurrentPage?.(); const undo = _planUndo(b);
   toast(m ? `Workouts of about ${m} minutes now` : 'Workouts as long as they take', { action: { ...undo, fn: () => { setTodayMods({ minutes: t }); undo.fn(); } } });
 };

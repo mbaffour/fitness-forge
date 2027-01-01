@@ -475,8 +475,29 @@ function build6DaySplit() {
 
 // ── PHASE WORKOUT TABLES ──
 
-export const buildPhaseWorkouts = (equip, level, goal, splitDays, minutes = null) => fitPhases(_phases(equip, level, goal, splitDays), minutes);
-function _phases(equip, level, goal, splitDays) {
+// ── NEW TO IT, AND SIXTY OR MORE ────────────────────────────────────────────
+// The same plan, without what asks for balance under a weight, a hang on one
+// arm or a barbell, and no fewer than eight reps. What takes the place of what,
+// and the age, are judgements; someone past beginner chose more, and gets it.
+export const isGentle = (level, age) => level === 'beginner' && Number(age) >= 60;
+export const STEADY = {
+  lunge_db: ['stepup', 'squat_db', 'legpress'], lunge_bw: ['stepup', 'squat_bw'], side_plank: ['wg_bird_dog', 'deadbug'], wg_plank_shoulder_tap: ['ff_wall_slide', 'wg_bird_dog'],
+  wg_lying_hamstring_walkout: ['hipthrust_bw', 'wg_bird_dog'], wg_superman_hold: ['wg_bird_dog', 'deadbug'], wg_chair_dip: ['wg_wall_push_up', 'fx_Incline_Push_Up'], wg_knee_push_up: ['fx_Incline_Push_Up', 'wg_wall_push_up'],
+  calfr_bw: ['fx_Standing_Dumbbell_Calf_Raise', 'seated_calf', 'calfr_bw'], calfr_bb: ['seated_calf', 'fx_Standing_Dumbbell_Calf_Raise'], curl_bb: ['curl_db', 'cable_curl', 'curl_hammer'], reverse_curl: ['curl_hammer', 'cable_curl', 'curl_db'], preacher_curl: ['cable_curl', 'curl_db', 'curl_hammer'], shrug_bb: ['shrug_db'],
+  squat_bb: ['legpress', 'squat_db'], deadlift: ['rdl_db'], rdl_bb: ['rdl_db'], bench_bb: ['machine_press', 'bench_db'], ohp_bb: ['ohp_db'], row_bb: ['row_db', 'row_cable'],
+};
+const STEADY_SAY = { stepup: 'Hold a rail if you want to', calfr_bw: 'Hold on to something steady. Both feet if one is too much' };
+export function gentled(list, equip) {
+  const have = toItemSet(equip), used = new Set((list || []).filter((e) => e && !STEADY[e.id]).map((e) => e.id));
+  return (list || []).map((e) => {
+    if (!e) return e; const to = STEADY[e.id]?.find((id) => !used.has(id) && EXERCISES[id] && exerciseAvailable(EXERCISES[id], have, id) && prefOf(id) !== 'never'), id = to || (STEADY[e.id] && e.id !== 'calfr_bw' ? null : e.id);
+    if (!id) return null; used.add(id);
+    const sets = String(Math.min(4, parseInt(e.sets, 10) || 3)), low = Number(/\d+/.exec(e.reps)?.[0]), few = !isTimedMove(id) && (isTimedMove(e.id) || (EXERCISES[id].requires?.length && low < 8)), note = STEADY_SAY[id] || (id === e.id ? e.note : '');
+    return { ...(id === e.id ? e : { ...e, ...exRow(id, sets, e.reps, e.rest) }), sets, ...(few || (id !== e.id && low < 8) ? { reps: placeOf(id) ? repsAt(id) : '8–10' } : {}), note };
+  }).filter(Boolean);
+}
+export const buildPhaseWorkouts = (equip, level, goal, splitDays, minutes = null, age = 0) => fitPhases(_phases(equip, level, goal, splitDays, isGentle(level, age)), minutes);
+function _phases(equip, level, goal, splitDays, soft = false) {
   const phases = {}, keeps = {}, seed = Math.random(), bare = !!lightKit(equip);
   for (let p = 1; p <= 4; p++) {
     const sessions = {};
@@ -505,6 +526,7 @@ function _phases(equip, level, goal, splitDays) {
       } else {
         exercises = buildFullBody(equip, level, goal, p);
       }
+      if (soft) exercises = gentled(exercises, equip);
       for (const e of exercises) if (e) week.add(e.id);
       sessions[d.day] = { label: d.label, exercises };
     });
@@ -517,7 +539,7 @@ function _phases(equip, level, goal, splitDays) {
 // ── MAIN GENERATOR ──
 
 // One session of a kind (Full body, Upper body, Push, Legs…), for a plan someone builds.
-export const buildDays = (labels, items, level, goals, minutes = null) => calmly(() => {
+export const buildDays = (labels, items, level, goals, minutes = null, age = 0) => calmly(() => {
   const have = toItemSet(items), equip = ['barbell', 'machine', 'cable', 'dumbbells', 'bench'].every((x) => have.has(x)) ? 'full_gym' : [...have];
   const kinds = labels.map((label, i) => ({ day: String(i), type: 'strength', label }));
   const days = Object.values(buildPhaseWorkouts(equip, level, goals, kinds).phase1).map((d, n) => {
@@ -527,7 +549,8 @@ export const buildDays = (labels, items, level, goals, minutes = null) => calmly
     if (have.size && out.length < 4) for (const [lv, need] of [[level, 5], ['intermediate', 4]]) for (const g of groups) { const e = out.length < need && pickForGroup(g, equip, lv, used, n); if (!e || used.has(e.id)) continue; used.add(e.id); out.push(exRow(e.id, '3', isTimedMove(e.id) ? '30s' : e.type === 'compound' ? '8–12' : '10–15', '60s', '')); }
     return out;
   });
-  return cleanMinutes(minutes) ? fitWeek(days, minutes) : days;
+  const out = isGentle(level, age) ? days.map((d) => gentled(d, equip)) : days;
+  return cleanMinutes(minutes) ? fitWeek(out, minutes) : out;
 });
 export const generateProgram = (profile) => calmly(() => _program(profile));
 function _program(profile) {
@@ -541,7 +564,7 @@ function _program(profile) {
   const splitDays = (splitBuilders[daysPerWeek] || build4DaySplit)().map((d) => (cardioLevel === 'none' && d.type === 'cardio' ? { ...d, type: 'rest', label: 'Rest' } : d));
 
   // Build workouts for each phase
-  const phaseWorkouts = buildPhaseWorkouts(equipment, level, goal, splitDays, profile.minutes);
+  const phaseWorkouts = buildPhaseWorkouts(equipment, level, goal, splitDays, profile.minutes, profile.age);
 
   // Cardio prescriptions
   const cardioPrescriptions = buildCardioPrescriptions(level, cardioLevel);
