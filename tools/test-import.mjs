@@ -74,6 +74,7 @@ if (process.argv[1]?.endsWith('test-import.mjs')) {
   ok(run.file.endsWith('6.30pm.gpx') && !run.indoor, 'route reference');
   eq([ride.type, ride.distM, ride.kcal, ride.start], ['bike', 19956, 500, Date.UTC(2016, 3, 2, 9, 40, 38)], 'ride from the older attributes');
   eq([lift.log, lift.type, paddle.type, paddle.label], ['activity', 'Weightlifting', 'Custom', 'Paddle sports'], 'other kinds');
+  for (const [k, t] of [['HandCycling', 'hand'], ['WheelchairRunPace', 'push'], ['WheelchairWalkPace', 'push']]) { const s = H.appleScanner(); s.push(APPLE.replace('ActivityTypeCycling', `ActivityType${k}`)); const w = s.end().workouts[1]; eq([w.type, w.activity, w.distM], [t, t, 19956], `${k} by the arms`); }
   eq([want.workouts.length, odd.type], [5, 'Custom'], 'under a minute dropped; an inherited name is not a kind');
   eq(want.body.map((b) => [b.day, b.weight, b.fat]), [['2026-01-05', 178.6, null], ['2026-01-06', 176.4, 21.3]], 'weights: last of the day, kg to lb, impossible dropped, fat as percent');
   eq(want.rhr.map((r) => [r.day, r.v]), [['2026-01-05', 52]], 'resting heart rate');

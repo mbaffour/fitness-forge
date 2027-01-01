@@ -111,7 +111,7 @@ export function appleDate(s) {
 const C = (type, activity) => ({ log: 'cardio', type, activity });
 const A = (type, label) => ({ log: 'activity', type, label });
 const APPLE = {
-  Running: C('run', 'run'), TrackAndField: C('run', 'run'), Walking: C('walk', 'walk'), Hiking: C('hike', 'hike'), Cycling: C('bike', 'ride'), HandCycling: C('bike', 'ride'),
+  Running: C('run', 'run'), TrackAndField: C('run', 'run'), Walking: C('walk', 'walk'), Hiking: C('hike', 'hike'), Cycling: C('bike', 'ride'), HandCycling: C('hand', 'hand'), WheelchairWalkPace: C('push', 'push'), WheelchairRunPace: C('push', 'push'),
   Swimming: C('swim'), Rowing: C('row'), Elliptical: C('elliptical'), JumpRope: C('jumprope'), Stairs: C('other'), StairClimbing: C('other'), StepTraining: C('other'), MixedCardio: C('other'),
   TraditionalStrengthTraining: A('Weightlifting'), FunctionalStrengthTraining: A('Weightlifting'), CoreTraining: A('Weightlifting', 'Core training'), CrossTraining: A('Weightlifting', 'Cross training'),
   HighIntensityIntervalTraining: A('HIIT'), Yoga: A('Yoga'), Soccer: A('Soccer'), Basketball: A('Basketball'), Tennis: A('Tennis'), Boxing: A('Boxing'), Kickboxing: A('Boxing', 'Kickboxing'),
@@ -119,7 +119,7 @@ const APPLE = {
 };
 const STRAVA = {
   run: C('run', 'run'), trailrun: C('run', 'run'), virtualrun: C('run', 'run'), walk: C('walk', 'walk'), hike: C('hike', 'hike'), snowshoe: C('hike', 'hike'),
-  ride: C('bike', 'ride'), virtualride: C('bike', 'ride'), ebikeride: C('bike', 'ride'), emountainbikeride: C('bike', 'ride'), mountainbikeride: C('bike', 'ride'), gravelride: C('bike', 'ride'), handcycle: C('bike', 'ride'), velomobile: C('bike', 'ride'),
+  ride: C('bike', 'ride'), virtualride: C('bike', 'ride'), ebikeride: C('bike', 'ride'), emountainbikeride: C('bike', 'ride'), mountainbikeride: C('bike', 'ride'), gravelride: C('bike', 'ride'), handcycle: C('hand', 'hand'), wheelchair: C('push', 'push'), velomobile: C('bike', 'ride'),
   swim: C('swim'), rowing: C('row'), virtualrow: C('row'), elliptical: C('elliptical'), stairstepper: C('other'),
   weighttraining: A('Weightlifting'), crossfit: A('Weightlifting', 'Crossfit'), highintensityintervaltraining: A('HIIT'), yoga: A('Yoga'), soccer: A('Soccer'), football: A('Soccer', 'Football'), tennis: A('Tennis'), basketball: A('Basketball'), dance: A('Dancing'),
 };
@@ -327,7 +327,7 @@ function points(xml, tag, read) {
 const okLL = (la, lo) => Math.abs(la) <= 90 && Math.abs(lo) <= 180;
 const kindOf = (s) => {
   const t = String(s || '').toLowerCase();
-  return /run|^9$/.test(t) ? C('run', 'run') : /hik/.test(t) ? C('hike', 'hike') : /walk|^10$/.test(t) ? C('walk', 'walk') : /rid|bik|cycl|^1$/.test(t) ? C('bike', 'ride') : null;
+  return /wheelchair/.test(t) ? C('push', 'push') : /hand ?cycl/.test(t) ? C('hand', 'hand') : /run|^9$/.test(t) ? C('run', 'run') : /hik/.test(t) ? C('hike', 'hike') : /walk|^10$/.test(t) ? C('walk', 'walk') : /rid|bik|cycl|^1$/.test(t) ? C('bike', 'ride') : null;
 };
 
 /** One activity from a GPX or TCX file: the workout and its route. */

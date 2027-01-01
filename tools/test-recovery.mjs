@@ -68,6 +68,7 @@ const t = next(...all);
 ok(t === null || !['push', 'pull', 'legs'].includes(t.id), 'nothing big offered straight after everything');
 // Sports from the Activity log.
 const A = (a, now = NOW) => Object.fromEntries(recovery({ activityLog: a, exercises: EXERCISES }, now).map((r) => [r.id, r])), day = '2026-06-17';
+for (const e of [{ type: 'Custom', notes: 'Hand cycling · windy' }, { type: 'Custom', notes: 'Wheelchair push' }]) { const x = A([{ ...e, date: day, durationMin: 60 }]); ok(x.shoulders.pct < 90 && x.quads.pct === 100, `${e.notes} is for the arms`); }
 r = A([{ type: 'Soccer', date: day, durationMin: 90, intensity: 'High' }]);
 ok(['quads', 'hamstrings', 'calves', 'glutes', 'adductors'].every((g) => r[g].pct < 90) && r.chest.pct === 100, 'soccer tires the legs only');
 ok(A([{ type: 'Soccer', date: day, durationMin: 90, intensity: 'Low' }]).quads.pct > r.quads.pct && A([{ type: 'Soccer', date: day, durationMin: 20, intensity: 'High' }]).quads.pct > r.quads.pct, 'easier or shorter tires less');

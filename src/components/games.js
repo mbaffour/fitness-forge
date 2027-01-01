@@ -248,7 +248,7 @@ function facts(week) {
   }
   for (const d of D) { run = d && isActive(d) ? run + 1 : 0; most = Math.max(most, run); }
   const mins = (state.workoutLog || []).filter((w) => inWeek(w) && w.type !== 'mobility').map((w) => Number(w.duration) || 0), trips = everyCardio().filter(inWeek).map((e) => ({ k: kindOf(e), m: metres(e) }));
-  return { early: some((d) => d.early), late: some((d) => d.late), stretch: some((d) => d.mobility), fresh, records: some((d) => d.prs), walkM: Math.max(0, ...trips.filter((t) => t.k === 'walk' || t.k === 'hike').map((t) => t.m)), farM: Math.max(0, ...trips.map((t) => t.m)),
+  return { early: some((d) => d.early), late: some((d) => d.late), stretch: some((d) => d.mobility), fresh, records: some((d) => d.prs), walkM: Math.max(0, ...trips.filter((t) => ['walk', 'hike', 'push'].includes(t.k)).map((t) => t.m)), farM: Math.max(0, ...trips.map((t) => t.m)),
     days: count((d) => d.strength + d.cardio + d.hiit + d.assess + d.aft > 0), run: most, maxSets, short: mins.some((m) => m >= 5 && m <= 25), long: mins.some((m) => m >= 60), muscles, weekend: [D[5], D[6]].some((d) => d && isActive(d)), nights: count((d) => d.sleep), foodDays: count((d) => d.foodDay), measured: some((d) => d.checkin || d.metrics > 0), hold,
     sport: (state.activityLog || []).some(inWeek), game: mine.some((s) => s.game || /^sealed-/.test(s.workoutId || '')) };
 }
@@ -272,14 +272,14 @@ window.playSquare = (i) => {
 window.playSwap = (i) => { const p = play(), week = weekOf(localDateStr()); if (p.swap?.week === week || i === 4) return; p.swap = { week, i }; save(); cue('deal'); window.closeSheet('play-sq'); redraw(); };
 
 // ── THE LONG WALK ───────────────────────────────────────────────────────────
-const tripsSince = (from) => everyCardio().filter((e) => ['run', 'walk', 'hike'].includes(kindOf(e))).map((e) => ({ t: new Date(/^\d{4}-\d\d-\d\d$/.test(e.date) ? `${e.date}T12:00` : e.date).getTime(), m: metres(e) })).filter((x) => localDateStr(new Date(x.t)) >= from);
+const tripsSince = (from) => everyCardio().filter((e) => ['run', 'walk', 'hike', 'push'].includes(kindOf(e))).map((e) => ({ t: new Date(/^\d{4}-\d\d-\d\d$/.test(e.date) ? `${e.date}T12:00` : e.date).getTime(), m: metres(e) })).filter((x) => localDateStr(new Date(x.t)) >= from);
 export function walkNow() {
   const j = play().journey, trail = j && trailOf(j.id); if (!trail) return null;
   return { trail, from: j.from, ...G.journeyAt(trail, tripsSince(j.from)) };
 }
 function walkHTML(p) {
   const w = walkNow(), been = p.walked;
-  if (!w) return `${sectionHead('A long walk')}<section class="card list-card"><p class="dim gm-lead">Pick a real trail. Every walk, run and hike you log takes you further along it, on a treadmill too.</p>${TRAILS.map((t) => { const n = been.filter((x) => x.id === t.id).length; return `<button class="pl-from" onclick="playWalk('${t.id}')"><span><b>${t.name}</b><small>${t.where}. ${t.line}.${n ? ` Walked${n > 1 ? ` ${n} times` : ''}.` : ''}</small></span><span class="gm-far">${dist(t.stops.at(-1)[1], 0)}</span></button>`; }).join('')}</section>`;
+  if (!w) return `${sectionHead('A long walk')}<section class="card list-card"><p class="dim gm-lead">Pick a real trail. Every walk, run, hike and wheelchair push you log takes you further along it, on a treadmill too.</p>${TRAILS.map((t) => { const n = been.filter((x) => x.id === t.id).length; return `<button class="pl-from" onclick="playWalk('${t.id}')"><span><b>${t.name}</b><small>${t.where}. ${t.line}.${n ? ` Walked${n > 1 ? ` ${n} times` : ''}.` : ''}</small></span><span class="gm-far">${dist(t.stops.at(-1)[1], 0)}</span></button>`; }).join('')}</section>`;
   const stop = (s, i) => `<li class="${s.t && i <= w.at ? 'is-past' : ''}${i === w.at + 1 ? ' is-next' : ''}"><span>${s.name}</span><small>${s.t && i ? day(s.t) : i === w.at + 1 && !w.doneAt ? `${dist(w.left)} to go` : dist(s.m, 0)}</small></li>`;
   const near = w.stops.map((s, i) => [s, i]).filter(([, i]) => i >= w.at - 1 && i <= w.at + 3);
   return `${sectionHead('A long walk')}<section class="card gm-walk"><div class="card-head"><h2>${w.trail.name}</h2><span>${Math.floor(w.pct * 100)}%</span></div>

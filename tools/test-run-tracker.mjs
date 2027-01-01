@@ -304,6 +304,8 @@ eq('splits: 100 m for a 400', R.splitFor({ kind: 'distance', m: 400 }, true), 10
   near('hike 1.1 m/s, 2 km on a bend: within 3%', sim('hike', 1.1, 2000, 4, true), 1, 0.03);
   near('ride 8 m/s, 10 km: within 2%', sim('ride', 8, 10000), 1, 0.02);
   near('ride 12 m/s on a bend: within 3%', sim('ride', 12, 8000, 4, true), 1, 0.03);
+  near('push 1.3 m/s, 1.6 km: within 3%', sim('push', 1.3, 1600), 1, 0.03); near('push 4 m/s, 5 km on a bend: within 3%', sim('push', 4, 5000, 4, true), 1, 0.03); near('hand cycle 7 m/s, 10 km: within 2%', sim('hand', 7, 10000), 1, 0.02);
+  eq('what goes by the arms says so', [R.activityOf('push').label, R.distancesFor('hand')[0].id, R.distancesFor('push')[0].id, R.activityOf('nope').id], ['Wheelchair push', 'r5mi', '400m', 'run']);
   eq('run filter rejects 15 m/s as a jump', R.createRun({ source: 'gps', now: T0 }).maxMps, 11);
   eq('ride filter allows it', R.createRun({ source: 'gps', activity: 'ride', now: T0 }).maxMps, 25);
   eq('unknown activity → run', R.createRun({ source: 'gps', activity: 'zzz', now: T0 }).activity, 'run');
