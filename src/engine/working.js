@@ -27,8 +27,8 @@ export function weightSignal(trend, { from = 0, now = Date.now() } = {}) {
  * Runs (or rides, or walks), [{ t, sec, distM }]: the pace of those about as
  * long as each other, the distance in a week, and the longest one.
  */
-export function runSignal(list, { from = 0, now = Date.now() } = {}) {
-  const l = list.filter((x) => x.t >= from && x.t <= now && x.distM >= 400 && x.sec > 60).sort((a, b) => a.t - b.t); if (l.length < 4) return null;
+export function runSignal(list, { from = 0, now = Date.now(), least = 400 } = {}) {
+  const l = list.filter((x) => x.t >= from && x.t <= now && x.distM >= least && x.sec > 60).sort((a, b) => a.t - b.t); if (l.length < 4) return null;
   const span = Math.max(l[0].t, from), weeks = (now - span) / WK; if (weeks < 3 || now - l.at(-1).t > 21 * D) return null;
   let set = []; for (const x of l) { const s = l.filter((y) => Math.abs(y.distM / x.distM - 1) <= 0.12); if (s.length > set.length) set = s; }
   const half = Math.min(4, weeks / 2), first = l.filter((x) => x.t < span + half * WK), last = l.filter((x) => x.t > now - half * WK), sum = (a) => a.reduce((n, x) => n + x.distM, 0) / half, far = (a) => Math.max(0, ...a.map((x) => x.distM));

@@ -130,6 +130,7 @@ window.setWeightUnit = (unit) => {
   refreshCurrentPage();
 };
 
+window.setSwimUnit = (unit) => { state.settings.swimUnit = unit === 'yd' ? 'yd' : 'm'; save(); refreshCurrentPage(); };
 window.setDistanceUnit = (unit) => {
   state.settings.distanceUnit = unit === 'km' ? 'km' : 'miles';
   save();

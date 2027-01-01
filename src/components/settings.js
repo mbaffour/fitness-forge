@@ -6,7 +6,7 @@
 // ═══════════════════════════════════════════
 
 import { gymName } from './equipment.js';
-import { state, everySession, save, updateProfile, formatWeight, toDisplayWeight, toStoredWeight, weightUnitLabel, displayName, localDateStr, setGoals, setExPref, cleanText, ownRest, toDisplayDist, distUnitLabel } from '../store.js';
+import { state, everySession, save, updateProfile, formatWeight, toDisplayWeight, toStoredWeight, weightUnitLabel, displayName, localDateStr, setGoals, setExPref, cleanText, ownRest, toDisplayDist, distUnitLabel, swimUnit } from '../store.js';
 import { deliver, saveCSV } from './photo-share.js';
 import { weeklyGoal } from '../engine/gamify.js';
 import { buildPhaseWorkouts, buildTargets, goalNotes, fewReps } from '../engine/generator.js';
@@ -99,6 +99,7 @@ ${group('App', [
     row('text', 'Text and contrast', (textNow() ? (TEXT_SIZES.find(([v]) => v === textNow()) || TEXT_SIZES[0])[1] : 'As on this phone')),
     two('Weight', [['lbs', 'lbs'], ['kg', 'kg']], S.weightUnit === 'kg' ? 'kg' : 'lbs', 'setWeightUnit'),
     two('Distance', [['miles', 'mi'], ['km', 'km']], S.distanceUnit === 'km' ? 'km' : 'miles', 'setDistanceUnit'),
+    (state.activityLog || []).some((x) => x?.type === 'Swimming') || (state.cardioLog || []).some((x) => x?.type === 'swim') || S.swimUnit ? two('Swimming', [['yd', 'yd'], ['m', 'm']], swimUnit(), 'setSwimUnit') : '',
     row('words', 'What the words mean', '', 'wordOpen()'),
     row('week', 'Weekly goal', `${weeklyGoal()} day${weeklyGoal() === 1 ? '' : 's'}`),
     flip('Rank and awards', 'Levels, daily goals, medals and streak cards', S.gamify !== false, `setGamify(${S.gamify === false})`),

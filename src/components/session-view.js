@@ -9,6 +9,7 @@
 import { coachGoal } from '../data/coach-goals.js';
 import { state, everySession, save, todayMods, setTodayMods, easyNow, setEasyWeek, setWeek, getOwnedItems, localDateStr, setExPref, setExNote, saveWorkoutAs, formatWeight, weightUnitLabel, toDisplayWeight, toDisplayDist, distUnitLabel } from '../store.js';
 import { hurtLabel } from '../engine/hurts.js';
+import { waterFar } from '../engine/past.js';
 import { EXERCISES, EQUIP_ITEMS, LOCATION_PRESETS, ownPrefOf, equipTags, needsGym, regionOf, subOf, targetsOf, cardioOf, helpedMove, bandSay, BANDS, minSay } from '../data/exercises.js';
 import { recovery, readyText, lastText } from '../engine/recovery.js';
 import { fitSession, estMinutes, setsOf, asCardio, blocksOf, turnWord } from '../engine/session-fit.js';
@@ -365,13 +366,13 @@ window.exNote = (id, el) => { setExNote(id, el.value); };
 
 // "135 × 10, 135 × 9", or "60s, 45s": the sets that were done, warm-ups left out.
 // Cardio in minutes, with how far when it was written down.
-export const cardioSay = (x, far = true) => `${minSay(x.seconds || 0)}${far && x.dist > 0 ? `, ${toDisplayDist(x.dist)} ${distUnitLabel()}` : ''}`;
+export const cardioSay = (x, far = true, id = '') => `${minSay(x.seconds || 0)}${far && x.dist > 0 ? `, ${cardioOf(id)?.as === 'row' ? waterFar('row', x.dist * 1609.344) : `${toDisplayDist(x.dist)} ${distUnitLabel()}`}` : ''}`;
 // The help of an assisted machine: "40 lbs help", or that there was none.
 export const helpSay = (lbs, unit = true) => (lbs > 0 ? `${formatWeight(lbs, unit)} help` : 'no help');
 /** What opensAt() answers where it is not a weight: help, or a band. */
 export const kindSay = (s) => (s.band ? bandSay(s.w) : helpSay(s.w));
 const helped = (x) => Number.isFinite(x.help);
-const oneSet = (id) => (x) => (x.drop ? '↓ ' : '') + (x.band ? `${BANDS[x.band]} × ${x.reps}` : helped(x) ? `${x.reps} (${helpSay(x.help, false)})` : x.timed && cardioOf(id) ? cardioSay(x) : x.timed ? `${x.weight > 0 ? `${carriesOwnWeight(id) ? '+' : ''}${formatWeight(x.weight, false)} × ` : ''}${x.seconds || 0}s` : x.weight > 0 ? `${carriesOwnWeight(id) ? '+' : ''}${formatWeight(x.weight, false)} × ${x.reps}` : `${x.reps}`);
+const oneSet = (id) => (x) => (x.drop ? '↓ ' : '') + (x.band ? `${BANDS[x.band]} × ${x.reps}` : helped(x) ? `${x.reps} (${helpSay(x.help, false)})` : x.timed && cardioOf(id) ? cardioSay(x, true, id) : x.timed ? `${x.weight > 0 ? `${carriesOwnWeight(id) ? '+' : ''}${formatWeight(x.weight, false)} × ` : ''}${x.seconds || 0}s` : x.weight > 0 ? `${carriesOwnWeight(id) ? '+' : ''}${formatWeight(x.weight, false)} × ${x.reps}` : `${x.reps}`);
 export const setsText = (id, sets, max = 6) => {
   const l = (sets || []).filter((x) => x?.completed && !x.warmup), t = l.slice(0, max).map(oneSet(id)).join(', '), more = l.length > max ? `, +${l.length - max}` : '';
   return !l.length ? 'Warm-up only' : l.some((x) => x.weight > 0 || x.timed || x.band) ? t + more : `${t}${more} rep${l.length === 1 && Number(l[0].reps) === 1 ? '' : 's'}`;

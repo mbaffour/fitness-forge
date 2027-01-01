@@ -128,7 +128,7 @@ export function readDare(text) {
 export const MOST = 3;                  // at once
 const MI = 1609.344, LB = 2.2046226218;
 /** The goals on offer, as they are kept: metres, pounds, seconds, or a count. */
-export const goalsOf = (t, { km = false, kg = false } = {}) => (t.unit === 'dist' ? (km ? t.km : t.sizes).map((n) => Math.round(n * (km ? 1000 : MI))) : t.unit === 'weight' ? (kg ? t.kg : t.sizes).map((n) => Math.round(n * (kg ? LB : 1))) : t.of === 'holds' ? t.sizes.map((n) => n * 60) : t.sizes.slice());
+export const goalsOf = (t, { km = false, kg = false, yd = false } = {}) => (t.unit === 'water' ? t.sizes.map((n) => n * (yd && t.of === 'swim' ? 0.9144 : 1)) : t.unit === 'dist' ? (km ? t.km : t.sizes).map((n) => Math.round(n * (km ? 1000 : MI))) : t.unit === 'weight' ? (kg ? t.kg : t.sizes).map((n) => Math.round(n * (kg ? LB : 1))) : t.of === 'holds' ? t.sizes.map((n) => n * 60) : t.sizes.slice());
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const plus = (d, n) => new Date(Date.parse(`${d}T12:00:00Z`) + n * 864e5).toISOString().slice(0, 10);
 export const lastDay = (x) => plus(x.startedAt, x.days - 1);

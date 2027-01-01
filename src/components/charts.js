@@ -388,7 +388,7 @@ export function initDailyChart(canvasId, days, { fmt, tick, note, goal = null, c
 
 // ── DISTANCE BY WEEK ──
 // `weeks` from byWeek() in engine/past.js; `toUnit` turns metres into `unit`.
-export function initDistanceChart(canvasId, weeks, { toUnit, unit }) {
+export function initDistanceChart(canvasId, weeks, { toUnit, unit, dec = 1 }) {
   ensureDefaults();
   if (!window.Chart) return chartLater(initDistanceChart, arguments);
   destroyIfExists(canvasId);
@@ -397,11 +397,11 @@ export function initDistanceChart(canvasId, weeks, { toUnit, unit }) {
   const labels = weeks.map((w) => dayLabel(new Date(w.t))), n = weeks.length;
   make(canvasId, canvas, {
     type: 'bar',
-    data: { labels, datasets: [{ label: `Distance (${unit})`, data: weeks.map((w) => Math.round(toUnit(w.distM) * 10) / 10), backgroundColor: nowBars(COLORS.fire, n) }] },
+    data: { labels, datasets: [{ label: `Distance (${unit})`, data: weeks.map((w) => +toUnit(w.distM).toFixed(dec)), backgroundColor: nowBars(COLORS.fire, n) }] },
     options: {
       responsive: true, maintainAspectRatio: false,
-      plugins: read({ unit: ` ${unit}`, dec: 1, change: 'up', noun: 'week', partial: true, keys: weeks.map((w) => new Date(w.t)), title: (i) => (i === n - 1 ? 'This week so far' : `Week of ${labels[i]}`) }),
-      scales: { x: { grid: { display: false } }, y: { grid: { color: COLORS.border }, beginAtZero: true, ticks: { maxTicksLimit: 5, callback: (v) => `${v} ${unit}` } } },
+      plugins: read({ unit: ` ${unit}`, dec, change: 'up', noun: 'week', partial: true, keys: weeks.map((w) => new Date(w.t)), title: (i) => (i === n - 1 ? 'This week so far' : `Week of ${labels[i]}`) }),
+      scales: { x: { grid: { display: false } }, y: { grid: { color: COLORS.border }, beginAtZero: true, ticks: { maxTicksLimit: 5, callback: (v) => `${v.toLocaleString('en-US')} ${unit}` } } },
     },
   });
 }
