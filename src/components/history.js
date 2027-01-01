@@ -12,7 +12,7 @@ import { findExercises } from '../engine/find.js';
 import { setsText } from './session-view.js';
 import { exThumbHTML, closeExModal } from './modal.js';
 import { editWorkout, betterText } from './active-workout.js';
-import { pageHeader, sheet, toast } from './ui.js';
+import { pageHeader, sheet, toast, otherYear } from './ui.js';
 import { cue } from './feedback.js';
 
 const attr = (x) => String(x ?? '').replace(/&/g, '&amp;').replace(/[<>]/g, '').replace(/"/g, '&quot;');
@@ -33,7 +33,7 @@ export function logRowHTML(l, { s = everySession().find((x) => x.date === l.date
     <span class="ex-row-main"><span class="ex-row-name">${l.label || 'Workout'}</span>
       <span class="ex-row-sub">${did ? `${EXERCISES[hit].name}: ${setsText(hit, did.sets, 4)}` : factsOf(l, s) || 'Marked complete'}</span>
       ${l.notes ? `<span class="ex-row-sub log-note">${l.notes}</span>` : ''}</span>
-    <span class="ex-row-n">${Number.isFinite(t) ? `${d.toLocaleDateString('en-US', { weekday: 'short' })}<br><span class="muted">${d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', ...(d.getFullYear() === new Date().getFullYear() || !hit && !_q ? {} : { year: '2-digit' }) })}</span>` : ''}</span>
+    <span class="ex-row-n">${Number.isFinite(t) ? `${d.toLocaleDateString('en-US', { weekday: 'short' })}<br><span class="muted">${d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', ...(otherYear(d) && (hit || _q) ? { year: '2-digit' } : {}) })}</span>` : ''}</span>
   </button>`;
 }
 

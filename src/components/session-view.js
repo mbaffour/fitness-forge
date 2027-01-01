@@ -22,7 +22,7 @@ import { weeklyGoal } from '../engine/gamify.js';
 import { muscleFigure } from './analytics.js';
 import { opensAt } from './active-workout.js';
 import { exThumbHTML } from './modal.js';
-import { icon, leave, toast, sheet } from './ui.js';
+import { icon, leave, toast, sheet, otherYear } from './ui.js';
 import { cue } from './feedback.js';
 
 const exOf = (id) => (EXERCISES[id] ? { id, ...EXERCISES[id] } : null);
@@ -427,7 +427,7 @@ function historyHTML(id) {
   const now = new Date().getFullYear(), older = hist.some((h) => h.d.getFullYear() < now), yr = hist.filter((h) => h.d.getFullYear() === now).map(of);
   return `<h3 class="brief-h brief-act">Your history<button class="sec-link" onclick="shareOpen('lift','${id}')">Share</button></h3>
   <div class="ex-mine"><div><div class="big-n">${Math.abs(Math.round(best))}<small>${unit}</small></div><div class="big-sub">${less ? 'least help' : loaded ? `${hold ? 'heaviest' : carriesOwnWeight(id) ? 'most added' : 'best estimated max'}${perHand(ex) ? ', each hand' : ''}` : mins ? 'longest' : timed ? 'longest hold' : 'most in one set'}${older && yr.length ? `. ${Math.abs(Math.round(Math.max(...yr)))} this year` : ''}</div></div>${line}</div>
-  <div class="ex-hist">${(all ? hist : hist.slice(0, 4)).map((h) => `<button onclick="workoutOpen(${h.t})" aria-label="Open the workout of ${h.d.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}"><span>${h.d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', ...(h.d.getFullYear() === now ? {} : { year: '2-digit' }) })}</span><b>${h.sets.slice(0, 6).map(one).join(', ')}${said(h)}</b></button>`).join('')}</div>
+  <div class="ex-hist">${(all ? hist : hist.slice(0, 4)).map((h) => `<button onclick="workoutOpen(${h.t})" aria-label="Open the workout of ${h.d.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}"><span>${h.d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', ...(otherYear(h.d) ? { year: '2-digit' } : {}) })}</span><b>${h.sets.slice(0, 6).map(one).join(', ')}${said(h)}</b></button>`).join('')}</div>
   ${!all && hist.length > 4 ? `<button class="sec-link" id="ex-hist-more" onclick="exHistAll('${id}')">All ${hist.length} times</button>` : ''}`;
 }
 export function exerciseYoursHTML(ex) {

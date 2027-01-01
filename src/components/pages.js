@@ -610,7 +610,7 @@ let _other = false;   // the weekly plan is shown though a program leads
 let _nextOpen = null;   // as they left it, over a redraw
 window.schedNext = (on) => { _nextOpen = on; };
 window.scheduleSide = (on) => { _other = !!on; cue('select'); window.refreshCurrentPage?.(); };
-const _weeksHTML = (one, two) => `<div class="sc-weeks"><section class="card list-card sc-week"><div class="card-head"><h2>This week</h2><span>${one.say}</span></div>${one.rows}</section>${two ? `<details class="card list-card sc-week hist-m" ${_nextOpen ?? window.innerWidth >= 1100 ? 'open' : ''} ontoggle="schedNext(this.open)"><summary><h2>Next week</h2><span>${two.say}</span></summary>${two.rows}</details>` : ''}</div>`;
+const _weeksHTML = (one, two) => `<div class="sc-weeks"><section class="card list-card sc-week"><div class="card-head"><h2>This week</h2><span>${one.say}</span></div>${one.rows || '<p class="dim fs14" style="margin:0 0 16px">Nothing more to do this week.</p>'}</section>${two ? `<details class="card list-card sc-week hist-m" ${_nextOpen ?? window.innerWidth >= 1100 ? 'open' : ''} ontoggle="schedNext(this.open)"><summary><h2>Next week</h2><span>${two.say}</span></summary>${two.rows}</details>` : ''}</div>`;
 const _workouts = (n) => `${n} workout${n === 1 ? '' : 's'}`;
 export function renderSchedule() {
   const { profile, program, currentPhase, currentWeek } = state;

@@ -137,14 +137,16 @@ export function photoLayer(src, alt = '') {
 
 // ── A DAY AND A TIME, SAID ONE WAY ──
 // Every list uses these: "Today", "Yesterday", "Tue, Dec 22" (with the year once
-// it is another one), and the clock the phone itself uses. A date-only key is a
+// that is needed), and the clock the phone itself uses. A date-only key is a
 // local day, never midnight in London.
 const _day = (d) => (typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d) ? new Date(`${d}T12:00:00`) : new Date(d));
+/** Whether a day needs its year said: in January last December does not. */
+export const otherYear = (d) => { const x = _day(d), now = new Date(); return x.getFullYear() !== now.getFullYear() && Math.abs(now - x) > 183 * 864e5; };
 export function dayWord(d) {
   const x = _day(d); if (!Number.isFinite(x.getTime())) return '';
   const now = new Date(), mid = (t) => new Date(t.getFullYear(), t.getMonth(), t.getDate()).getTime(), ago = Math.round((mid(now) - mid(x)) / 864e5);
   if (ago === 0) return 'Today'; if (ago === 1) return 'Yesterday';
-  return x.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric', ...(x.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' }) });
+  return x.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric', ...(otherYear(x) ? { year: 'numeric' } : {}) });
 }
 // "23:10" or a moment → "11:10 PM", or "23:10" where that is how it is written.
 export function clockWord(t) {
