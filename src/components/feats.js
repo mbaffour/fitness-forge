@@ -218,11 +218,13 @@ function partyScore(v) {
   clearInterval(_iv); P.scores[P.i] = v; P.i++; if (P.i < P.names.length) { cue('finish'); partyTurn(); return; }
   const b = el(), l = F.ranking(P.f, P.scores).filter((x) => x.place === 1 && x.v), won = l.map((x) => esc(P.names[x.who])); R = { over: true, party: true }; NOW = null; cue(won.length ? 'pr' : 'finish');
   const head = !won.length ? 'Nobody, this time' : won.length > 1 ? 'A draw' : won[0] === 'You' ? 'You win' : `${won[0]} wins`;
-  b.innerHTML = `<div class="gp-main gp-over"><p class="dim">${P.f.name}</p><h2 class="ft-name" tabindex="-1">${head}</h2>${won.length > 1 ? `<p>${won.join(' and ')}</p>` : ''}${boardHTML()}</div><footer class="gp-foot"><button class="btn btn-secondary btn-lg" onclick="featRematch()">Again</button><button class="btn btn-fire btn-lg" onclick="featClose()">Done</button></footer>`; b.querySelector('h2').focus({ preventScroll: true });
+  b.innerHTML = `<div class="gp-main gp-over"><p class="dim">${P.f.name}</p><h2 class="ft-name" tabindex="-1">${head}</h2>${won.length > 1 ? `<p>${won.join(' and ')}</p>` : ''}${boardHTML()}${won.length ? `<button class="sec-link" onclick="shareOpen('turns')">Share the board</button>` : ''}</div><footer class="gp-foot"><button class="btn btn-secondary btn-lg" onclick="featRematch()">Again</button><button class="btn btn-fire btn-lg" onclick="featClose()">Done</button></footer>`; b.querySelector('h2').focus({ preventScroll: true });
 }
 window.featRematch = () => { if (!P || !R?.party) return; P.i = 0; P.scores = []; P.calls = P.f.kind === 'call' ? F.callsOf(P.f, Math.floor(Math.random() * 4294967296)) : null; partyTurn(); };
 const partyLeave = async () => { if (P.scores.length && !await sure('Stop here? The board is not kept.', 'Stop')) return; P = null; R = null; NOW = null; shut(); };
 
+/** The board on screen, for a picture: { title, level, rows: [{ place, name, score }] }. Null when there is none. */
+export const boardNow = () => (P && R?.party ? { title: P.f.name, level: F.hasLevels(P.f) ? F.LEVELS.find(([k]) => k === P.lv)[1] : '', rows: F.ranking(P.f, P.scores).map((x) => ({ place: x.v ? x.place : 0, name: P.names[x.who], score: x.v ? score(P.f, x.v) : 'No score' })) } : null);
 /** For the shared picture of one. */
 export const featCard = (g) => { const f = getFeat(g?.id); return f && { title: f.name, big: g.all ? (F.unitOf(f) === 'time' ? fmtTime(g.v) : String(g.v)) : String(g.reps), unit: g.all && F.unitOf(f) === 'time' ? (f.kind === 'time' ? 'start to finish' : 'without giving in') : `${g.all && F.unitOf(f) === 'minutes' ? 'minute' : 'rep'}${(g.all ? g.v : g.reps) === 1 ? '' : 's'}`, score: g.all ? score(f, g.v) : `${plural(g.reps, 'rep')}, not finished`, level: F.hasLevels(f) ? F.LEVELS.find(([k]) => k === g.lv)[1] : '' }; };
 
