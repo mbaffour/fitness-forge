@@ -7,7 +7,7 @@
 //   one of your own (state.myPlans), so it runs, edits and shares like any.
 // ═══════════════════════════════════════════
 
-import { state, everyCardio, save, savePlan, deletePlan, getOwnedItems, setGoals, setEasyWeek, easeLift, formatWeight, distUnitLabel } from '../store.js';
+import { state, babyNow, everyCardio, save, savePlan, deletePlan, getOwnedItems, setGoals, setEasyWeek, easeLift, formatWeight, distUnitLabel } from '../store.js';
 import { EXERCISES, LOCATION_PRESETS, EQUIP_ITEMS, goalsOf, regionOf } from '../data/exercises.js';
 import { COACH_GOALS, SOURCES, RUN_STEPS, PARQ, coachGoal } from '../data/coach-goals.js';
 import { isLong, raceWeek, raceReach, daysTo, buildPlan, whyOf, stageOf, nextMark, markers, loggedTest, loggedSets, planSets, weekReview, applyReview, runStart, runText, runGoal, runsSince, stepsOf, weekStart, weekTicks, fastText, metresOf, secsOf, farthest, weeksDue, isReview, stalled, swapFor, runsInARow, stepBack, RUN_BREAK, DAY_CHOICES } from '../engine/coach.js';
@@ -68,7 +68,7 @@ function now_() {
   const away = gp && (!done || g.run) && last && gap >= (g.run ? RUN_BREAK : 10) && (c.back || 0) < last;
   if (!ask && away && !isResting(state.when, keyOf(now))) ask = { type: 'back', gap, ...(g.run ? { to: stepBack(g.id, c.step, gap, longestLately()) } : {}) };
   // Pregnant, or just after a birth: no week is judged and no lift has stopped.
-  const baby = !!state.profile?.baby; if (baby && ask?.type === 'back') ask = null;
+  const baby = !!state.profile?.baby; if (baby && ['back', 'step', 'race'].includes(ask?.type)) ask = null;
   if (!ask && gp && !done && !g.run && !baby) ask = judge({ c, g, plan, planned, mine, now }, () => { dirty = true; });
   // A lift that has stopped, asked about once in five weeks, and not right
   // after sets were added for it.
@@ -322,6 +322,8 @@ function lastHTML({ c, g, mine, now }) {
 }
 const RUNS = [['easy', 'Easy run', (w) => `${w.easy} min, slow enough to talk`], ['fast', 'Faster run', (w) => `${fastText(w.fast)} hard but steady, ${w.fast[2]} min easy between`], ['long', 'Long run', (w) => `${w.long} min, as slow as you like`]];
 function runCardHTML({ c, g, runs, ask }) {
+  const baby = babyNow();
+  if (baby && !baby.pre) return '<section class="card" id="gc-norun"><div class="card-head"><h2>Runs</h2></div><p>Running waits until about three months after the birth, and until you say so. Walks count as training until then, and the step you were on is kept.</p><button class="btn btn-secondary btn-lg w100" onclick="logActivity(\'walk\')">Log a walk</button></section>';
   if (isLong(g.id)) {
     const w = weekOf(c), t = weekTicks(w, runs), d = daysTo(c.race, keyOf(Date.now())), off = w.kind === 'race'; if (off) t.long = false; const next = RUNS.find(([k]) => !t[k])?.[0];
     return `<section class="card"><div class="card-head"><h2>${off ? 'Race week' : w.kind ? 'An easier week' : 'Runs'}</h2><span>${Object.values(t).filter(Boolean).length} of 3</span></div>
@@ -517,7 +519,7 @@ export function coachTodayHTML() {
   }
   const { g, c, gp, p, prog, week, planned, ask, runs, plan } = s, did = plan.days.filter((_, i) => (gp?.done || []).includes(sessionKey(p?.week, i))).length; if (!gp) return '';
   const got = weekSets(week, 0), aim = planSets(plan.days), m = g.kind !== 'ability' && g.focus[0];
-  const say = ask ? { week: 'Your week is done. See what changes', back: 'Welcome back. Choose how to start', stuck: 'One lift has stopped. See what to do', stage: 'You are past this stage', race: 'How was the race?', step: 'Three runs done. What next?', ran: `You ran ${g.name.slice(4)}`, done: 'You finished it' }[ask.type]
+  const nb = babyNow(), say = g.run && nb && !nb.pre ? 'Runs wait for now. Walks are plenty' : ask ? { week: 'Your week is done. See what changes', back: 'Welcome back. Choose how to start', stuck: 'One lift has stopped. See what to do', stage: 'You are past this stage', race: 'How was the race?', step: 'Three runs done. What next?', ran: `You ran ${g.name.slice(4)}`, done: 'You finished it' }[ask.type]
     : isLong(g.id) ? `${c.race ? (daysTo(c.race, keyOf(s.now)) ? `${plural(daysTo(c.race, keyOf(s.now)), 'day')} to the race` : 'Race day') : stepSay(g, c.step || 0)} · ${Object.values(weekTicks(weekOf(c), runs)).filter(Boolean).length} of 3 runs` : g.run ? `${runText(RUN_STEPS[c.step || 0])} · ${Math.min(3, runs.length)} of 3 runs` : `Week ${p.week} of ${prog.weeks} · ${did} of ${planned} sessions${m ? ` · ${Math.floor(got[m] || 0)} of ${Math.round(aim[m] || 0)} sets` : ''}`;
   return `<button class="card gc-today${ask ? ' is-ask' : ''}" onclick="navigate('coach')"><span class="gc-fig">${g.kind === 'ability' ? picture(g) : figure(g)}</span><span class="ex-row-main"><span class="ex-row-name">${g.name}</span><span class="ex-row-sub">${say}</span></span>${icon('chevron-right')}</button>`;
 }
