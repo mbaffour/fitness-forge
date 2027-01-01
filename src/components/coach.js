@@ -7,7 +7,7 @@
 //   one of your own (state.myPlans), so it runs, edits and shares like any.
 // ═══════════════════════════════════════════
 
-import { state, everyCardio, save, savePlan, deletePlan, getOwnedItems, setGoals, setEasyWeek, easeLift, formatWeight, distUnitLabel } from '../store.js';
+import { state, babyNow, everyCardio, save, savePlan, deletePlan, getOwnedItems, setGoals, setEasyWeek, easeLift, formatWeight, distUnitLabel } from '../store.js';
 import { EXERCISES, LOCATION_PRESETS, EQUIP_ITEMS, goalsOf, regionOf } from '../data/exercises.js';
 import { COACH_GOALS, SOURCES, RUN_STEPS, PARQ, coachGoal } from '../data/coach-goals.js';
 import { isLong, raceWeek, raceReach, daysTo, buildPlan, whyOf, stageOf, nextMark, markers, loggedTest, loggedSets, planSets, weekReview, applyReview, runStart, runText, runGoal, runsSince, stepsOf, weekStart, weekTicks, fastText, metresOf, secsOf, farthest, weeksDue, isReview, stalled, swapFor, runsInARow, stepBack, RUN_BREAK, DAY_CHOICES } from '../engine/coach.js';
@@ -67,10 +67,12 @@ function now_() {
   }
   const away = gp && (!done || g.run) && last && gap >= (g.run ? RUN_BREAK : 10) && (c.back || 0) < last;
   if (!ask && away && !isResting(state.when, keyOf(now))) ask = { type: 'back', gap, ...(g.run ? { to: stepBack(g.id, c.step, gap, longestLately()) } : {}) };
-  if (!ask && gp && !done && !g.run) ask = judge({ c, g, plan, planned, mine, now }, () => { dirty = true; });
+  // Pregnant, or just after a birth: no week is judged and no lift has stopped.
+  const baby = !!state.profile?.baby; if (baby && ['back', 'step', 'race'].includes(ask?.type)) ask = null;
+  if (!ask && gp && !done && !g.run && !baby) ask = judge({ c, g, plan, planned, mine, now }, () => { dirty = true; });
   // A lift that has stopped, asked about once in five weeks, and not right
   // after sets were added for it.
-  if (!ask && gp && !done && now - Math.max(0, ...c.log.filter((x) => x.by > 0).map((x) => x.at), ...Object.values(c.stuck || {})) >= 14 * DAY) {
+  if (!ask && gp && !done && !baby && now - Math.max(0, ...c.log.filter((x) => x.by > 0).map((x) => x.at), ...Object.values(c.stuck || {})) >= 14 * DAY) {
     const t = stalled(g, plan.days, state.sessions, { now, skip: (id) => now - Math.max(c.stuck?.[id] || 0, state.eased?.[id] || 0) < 35 * DAY });
     if (t) ask = { type: 'stuck', t, to: swapFor(g, t.id, plan.days, itemsOf(c.kit), c.test) };
   }
@@ -226,7 +228,7 @@ function setupHTML(g) {
     : soon ? `<section class="card nudge"><div><h2>Start with ${first10 ? '10K' : '5K'}</h2><p>This one begins with a ${stepsOf(g.id)[0].long} minute run. The ${first10 ? '10K' : '5K'} plan takes you there, and leads on to this.</p></div><div class="nudge-acts"><button class="btn btn-fire" onclick="coachRunTo('${first10 ? 'run10k' : 'run5k'}', ${o.test})">See the ${first10 ? '10K' : '5K'} plan</button></div></section>`
     : previewHTML(g, plan, logged, time, o)}
   ${blocked || waiting ? '' : `${change ? '<p class="dim fs14 gc-safe">You stay in the week you are in. Exercises you swapped or added yourself are picked again.</p>' : ''}${foodHTML(g, o)}
-  <p class="dim fs14 gc-safe">New to this, a while since you trained, pregnant, or living with a health condition? Go through the <a href="${PARQ}" target="_blank" rel="noopener noreferrer">PAR-Q+ self-check ↗</a> first, and ask a doctor if it says so.</p>
+  <p class="dim fs14 gc-safe">New to this, a while since you trained, pregnant, or living with a health condition? ${state.profile?.baby || state.profile?.sex === 'male' ? '' : '<button class="sec-link" onclick="babyOpen()">Pregnant, or a new baby</button> makes your workouts fit. '}Go through the <a href="${PARQ}" target="_blank" rel="noopener noreferrer">PAR-Q+ self-check ↗</a> first, and ask a doctor if it says so.</p>
   ${running && (!change || state.goalProgram.id !== state.coach?.planId) && !_redo ? `<p class="dim fs14 gc-safe">You are on ${running.name}. Starting this takes its place on Today. It is kept, so you can go back to it.</p>` : ''}
   <button class="btn btn-fire btn-lg w100" onclick="coachStart()">${change ? 'Change my plan' : 'Start this plan'}</button>`}</div>`;
 }
@@ -253,6 +255,7 @@ function raceHTML(id, step, race) {
 function foodHTML(g, o) {
   if (!g.eat || goalsOf(state.profile).includes(g.eat)) return '';
   const no = g.eat === 'lose_fat' && whyNoDeficit(state.profile);
+  if (no === 'baby') return '<section class="card"><p>No calorie deficit with this for now: eat at what you burn.</p></section>';
   if (no) return `<section class="card"><p>${no === 'young' ? 'Eat normally with this. While you are still growing, eating less is not a plan this app gives.' : 'You are already light for your height, so this comes with no calorie deficit: eat at maintenance and let the training do it.'}</p></section>`;
   const say = { lose_fat: ['Set my food for this', 'A small calorie deficit with enough protein to keep muscle. Not for you if you are pregnant, breastfeeding, or have had an eating disorder.'], build_muscle: ['Set my food for this', 'A little over what you burn, with enough protein to build on.'], athletic: ['Set my food for this', 'Enough fuel for the harder sessions.'] }[g.eat];
   return `<section class="card"><div class="snd-row"><div><div class="snd-name">${say[0]}</div><div class="snd-note">${say[1]}</div></div><button class="switch" role="switch" aria-checked="${o.food}" aria-label="${say[0]}" onclick="coachSet('food', ${!o.food})"><i></i></button></div></section>`;
@@ -319,6 +322,8 @@ function lastHTML({ c, g, mine, now }) {
 }
 const RUNS = [['easy', 'Easy run', (w) => `${w.easy} min, slow enough to talk`], ['fast', 'Faster run', (w) => `${fastText(w.fast)} hard but steady, ${w.fast[2]} min easy between`], ['long', 'Long run', (w) => `${w.long} min, as slow as you like`]];
 function runCardHTML({ c, g, runs, ask }) {
+  const baby = babyNow();
+  if (baby && !baby.pre) return '<section class="card" id="gc-norun"><div class="card-head"><h2>Runs</h2></div><p>Running waits until about three months after the birth, and until you say so. Walks count as training until then, and the step you were on is kept.</p><button class="btn btn-secondary btn-lg w100" onclick="logActivity(\'walk\')">Log a walk</button></section>';
   if (isLong(g.id)) {
     const w = weekOf(c), t = weekTicks(w, runs), d = daysTo(c.race, keyOf(Date.now())), off = w.kind === 'race'; if (off) t.long = false; const next = RUNS.find(([k]) => !t[k])?.[0];
     return `<section class="card"><div class="card-head"><h2>${off ? 'Race week' : w.kind ? 'An easier week' : 'Runs'}</h2><span>${Object.values(t).filter(Boolean).length} of 3</span></div>
@@ -514,7 +519,7 @@ export function coachTodayHTML() {
   }
   const { g, c, gp, p, prog, week, planned, ask, runs, plan } = s, did = plan.days.filter((_, i) => (gp?.done || []).includes(sessionKey(p?.week, i))).length; if (!gp) return '';
   const got = weekSets(week, 0), aim = planSets(plan.days), m = g.kind !== 'ability' && g.focus[0];
-  const say = ask ? { week: 'Your week is done. See what changes', back: 'Welcome back. Choose how to start', stuck: 'One lift has stopped. See what to do', stage: 'You are past this stage', race: 'How was the race?', step: 'Three runs done. What next?', ran: `You ran ${g.name.slice(4)}`, done: 'You finished it' }[ask.type]
+  const nb = babyNow(), say = g.run && nb && !nb.pre ? 'Runs wait for now. Walks are plenty' : ask ? { week: 'Your week is done. See what changes', back: 'Welcome back. Choose how to start', stuck: 'One lift has stopped. See what to do', stage: 'You are past this stage', race: 'How was the race?', step: 'Three runs done. What next?', ran: `You ran ${g.name.slice(4)}`, done: 'You finished it' }[ask.type]
     : isLong(g.id) ? `${c.race ? (daysTo(c.race, keyOf(s.now)) ? `${plural(daysTo(c.race, keyOf(s.now)), 'day')} to the race` : 'Race day') : stepSay(g, c.step || 0)} · ${Object.values(weekTicks(weekOf(c), runs)).filter(Boolean).length} of 3 runs` : g.run ? `${runText(RUN_STEPS[c.step || 0])} · ${Math.min(3, runs.length)} of 3 runs` : `Week ${p.week} of ${prog.weeks} · ${did} of ${planned} sessions${m ? ` · ${Math.floor(got[m] || 0)} of ${Math.round(aim[m] || 0)} sets` : ''}`;
   return `<button class="card gc-today${ask ? ' is-ask' : ''}" onclick="navigate('coach')"><span class="gc-fig">${g.kind === 'ability' ? picture(g) : figure(g)}</span><span class="ex-row-main"><span class="ex-row-name">${g.name}</span><span class="ex-row-sub">${say}</span></span>${icon('chevron-right')}</button>`;
 }

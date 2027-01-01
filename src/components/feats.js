@@ -13,6 +13,7 @@ import { cleanPast } from '../engine/challenge.js';
 import { kindOf, climbOf } from '../engine/past.js';
 import { likeOf } from '../engine/graphs.js';
 import { hurtLabel } from '../engine/hurts.js';
+import { babyHardHTML } from './baby.js';
 import { _internals } from '../engine/gamify.js';
 import { fmtTime } from '../engine/project500.js';
 import { exRowHTML } from './session-view.js';
@@ -36,7 +37,7 @@ let _lv = null; const levelNow = () => _lv || (state.profile?.level === 'beginne
 // What stands in the way of one: kit that is not here, something sore, a move never wanted.
 function against(f, own = new Set(getOwnedItems())) {
   const ids = F.movesOf(f), kit = [...new Set(ids.flatMap((id) => EXERCISES[id]?.requires || []))].filter((i) => !own.has(i)); if (kit.length) return `Needs ${kit.map((i) => ITEM[i] || i).join(' and ')}`;
-  const sore = ids.map(hurtOf).find(Boolean); if (sore) return `Leans on your ${hurtLabel(sore).toLowerCase()}, which hurts`;
+  if (state.profile?.baby) return 'All out, so not for now'; const sore = ids.map(hurtOf).find(Boolean); if (sore) return `Leans on your ${hurtLabel(sore).toLowerCase()}, which hurts`;
   const no = ids.find((id) => ownPrefOf(id) === 'never'); return no ? `Has ${nameOf(no)}, which you never want` : '';
 }
 
@@ -50,7 +51,7 @@ const did = (f) => (F.hasLevels(f) ? F.LEVELS.map(([lv]) => best(f, lv)).find(Bo
 const row = (f, no) => { const b = best(f, levelNow()) || did(f); return `<button class="log-row" onclick="featOpen('${f.id}')">${pic(F.movesOf(f)[0])}<span class="ex-row-main"><span class="ex-row-name">${f.name}</span><span class="ex-row-sub">${no || F.sayFeat(f, nameOf, F.levelOf(f, levelNow()))}</span></span>${b ? `<span class="ex-row-n"><b>${score(f, b.v)}</b></span>` : icon('chevron-right')}</button>`; };
 export function featsHTML() {
   const own = new Set(getOwnedItems()), l = FEATS.map((f) => [f, against(f, own)]), free = l.filter(([, no]) => !no).map(([f]) => f), t = F.featOfDay(today(), calm(free.length ? free : FEATS)), n = FEATS.filter(did).length, g = going(), gf = g && getFeat(g.id);
-  return `${gf ? `<section class="card ft-day"><div><h2>${gf.name}</h2><p>Paused, ${plural(g.turn, 'step')} done</p></div><div class="today-two"><button class="btn btn-fire btn-lg" onclick="featOn()">Carry on</button><button class="btn btn-secondary btn-lg" onclick="featDrop()">Throw away</button></div></section>` : `<section class="card ft-day">${pic(F.movesOf(t)[0])}<div><span class="ft-of">Today’s pick</span><h2>${t.name}</h2><p>${t.blurb}</p></div><div class="today-two"><button class="btn btn-fire btn-lg" onclick="featOpen('${t.id}')">Take it on</button><button class="btn btn-secondary btn-lg" onclick="featPick()">${icon('shuffle')} Surprise me</button></div></section>`}
+  return `${gf ? `<section class="card ft-day"><div><h2>${gf.name}</h2><p>Paused, ${plural(g.turn, 'step')} done</p></div><div class="today-two"><button class="btn btn-fire btn-lg" onclick="featOn()">Carry on</button><button class="btn btn-secondary btn-lg" onclick="featDrop()">Throw away</button></div></section>` : state.profile?.baby ? babyHardHTML() : `<section class="card ft-day">${pic(F.movesOf(t)[0])}<div><span class="ft-of">Today’s pick</span><h2>${t.name}</h2><p>${t.blurb}</p></div><div class="today-two"><button class="btn btn-fire btn-lg" onclick="featOpen('${t.id}')">Take it on</button><button class="btn btn-secondary btn-lg" onclick="featPick()">${icon('shuffle')} Surprise me</button></div></section>`}
   <p class="dim ch-lead">${n ? `You have done ${n} of ${FEATS.length}.` : `${FEATS.length} of them, most with nothing but a floor. Your best is kept.`}</p>
   ${KINDS.map(([k, title, sub]) => `<h2 class="sec-head">${title}</h2><p class="dim fs14 ft-sub">${sub}</p><section class="card list-card">${l.filter(([f]) => groupOf(f) === k).sort((a, b) => !!a[1] - !!b[1]).map(([f, no]) => row(f, no)).join('')}</section>`).join('')}`;
 }

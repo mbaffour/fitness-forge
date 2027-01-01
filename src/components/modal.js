@@ -16,7 +16,7 @@ let disposeExerciseVideo = () => {};
 import { icon, leave, sheet, toast, pullable, dayWord } from './ui.js';
 import { cue } from './feedback.js';
 import { exHurtHTML } from './hurts.js';
-import { state, save, savePlan, saveWorkoutAs, deleteSavedWorkout, ownedToday, formatWeight } from '../store.js';
+import { state, schemeNow, save, savePlan, saveWorkoutAs, deleteSavedWorkout, ownedToday, formatWeight } from '../store.js';
 import { EXERCISES, isStretch, isStrengthExercise, isTimedMove, cuesMissing, cardioOf } from '../data/exercises.js';
 import { opensAt } from './active-workout.js';
 import { placeOf, repsAt, harder, easier } from '../engine/ladders.js';
@@ -322,7 +322,7 @@ function numsHTML(id) {
   const last = lastOf(id);
   if (last) out.push(cell('Last time', setsShort(id, last.sets), dayWord(last.date)));
   if (!last && cardioOf(id)) out.push(cell('To start', '10 min'));
-  const lift = isStrengthExercise(ex), scheme = state.settings?.progression || 'double';
+  const lift = isStrengthExercise(ex), scheme = schemeNow();
   if (lift && isTimedMove(id) && !(last && loadedHold(id))) { if (!last) out.push(cell('To start', '3 × 30–45 seconds')); }
   else if (lift && !(last && scheme === 'none')) {
     // One of today's is asked for as today asks for it, so the page and the list agree.

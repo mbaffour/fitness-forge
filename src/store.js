@@ -6,11 +6,12 @@
 
 import { EXERCISES, upsertExercise, removeExercise, EQUIP_ITEMS, goalsOf, setExercisePrefs, setHurtTest, setSoft, regionOf, helpedMove, bandMove } from './data/exercises.js';
 import { cleanHurts, hurtTest } from './engine/hurts.js';
+import { babyAt, babyWhy, cleanBaby, keyPlus } from './engine/baby.js';
 import { calcMacros, calcBMR, calcTDEE, whyNoDeficit, leastGoal } from './engine/bmr.js';
 import { learnBurn, stepBurn, useBurn, cleanBurn, BURN } from './engine/energy.js';
 import { sanitizeP500, syncLog } from './engine/project500.js';
 import { setOwnPlans } from './data/programs.js';
-import { startWeek, phaseOfWeek, firstWeekOf, mondayOf, advance, arrange, moveWorkouts, cleanWhen, offOn } from './engine/week-plan.js';
+import { startWeek, phaseOfWeek, firstWeekOf, mondayOf, advance, arrange, moveWorkouts, cleanWhen, offOn, addOff } from './engine/week-plan.js';
 import { setLoadUnit, setEased, setOwnRack, setBandsOwned, estimateOneRepMax } from './engine/overload.js';
 import { recordFrom, recordsIn, liftLog, splitOff } from './engine/lifts.js';
 import { newLifts } from './engine/csv-workouts.js';
@@ -194,7 +195,7 @@ function _weekGoals() {
 export function save() {
   try { _weekGoals(); } catch (e) { console.error('Weekly goal:', e); }
   try { _p500(); } catch (e) { console.error('Project 500:', e); }   // it must never stop a save
-  setLoadUnit(state.settings?.weightUnit); setSoft(state.profile?.level === 'beginner' && Number(state.profile?.age) >= 60);
+  setLoadUnit(state.settings?.weightUnit); setSoft(!!state.profile?.baby || (state.profile?.level === 'beginner' && Number(state.profile?.age) >= 60));
   try {
     const text = JSON.stringify(state); savedChars = text.length; localStorage.setItem(KEY, text);
     window.dispatchEvent?.(new CustomEvent('forge:saved'));
@@ -447,9 +448,11 @@ export function cleanSessions(list) {
 // they show up everywhere (library, generator, active workout) like built-ins.
 for (const [id, ex] of Object.entries(state.customExercises || {})) upsertExercise(id, ex);
 setExercisePrefs(state.exPrefs);
-state.hurts = cleanHurts(state.hurts); setHurtTest(hurtTest(state.hurts));
+state.hurts = cleanHurts(state.hurts);
+if (state.profile && 'baby' in state.profile) { const b = cleanBaby(state.profile.baby); if (b) state.profile.baby = b; else delete state.profile.baby; }
+_leaveOut();
 setOwnPlans(state.myPlans);
-setLoadUnit(state.settings?.weightUnit); setSoft(state.profile?.level === 'beginner' && Number(state.profile?.age) >= 60);
+setLoadUnit(state.settings?.weightUnit); setSoft(!!state.profile?.baby || (state.profile?.level === 'beginner' && Number(state.profile?.age) >= 60));
 setEased(() => state.eased);
 
 // ── WHAT THE PERSON WANTS SUGGESTED ──
@@ -466,7 +469,44 @@ export function setHurt(area, level, { ok = null } = {}) {
   if (!level && !ok) delete next[area]; else if (ok && h) next[area] = { ...h, ok: h.ok.includes(ok) ? h.ok.filter((x) => x !== ok) : [...h.ok, ok] }; else next[area] = { t: h?.t || Date.now(), level, ok: h?.ok || [] };
   return putHurts(next);
 }
-export function putHurts(v) { state.hurts = cleanHurts(v); setHurtTest(hurtTest(state.hurts)); return save(); }
+export function putHurts(v) { state.hurts = cleanHurts(v); _leaveOut(); return save(); }
+
+// ── PREGNANT, OR A NEW BABY ──
+// Kept in the profile, so whatever asks whyNoDeficit() about it knows.
+export const babyNow = () => babyAt(state.profile?.baby, localDateStr());
+/** How weights are suggested: theirs, or none of them going up. */
+export const schemeNow = () => { const b = babyNow(); return b ? (state.settings?.progression === 'none' ? 'none' : b.pre ? 'hold' : 'light') : state.settings?.progression || 'double'; };
+// What is left out of every session: for something sore first, then for a baby.
+function _leaveOut() {
+  const sore = hurtTest(state.hurts); let day = '', was = null, now = null, seen = new Map();
+  setHurtTest((id) => {
+    const s = sore(id), b = state.profile?.baby; if (s || !b) return s;
+    const k = localDateStr(); if (k !== day || b !== was) { day = k; was = b; now = babyAt(b, k); seen = new Map(); }
+    if (!seen.has(id)) seen.set(id, !b.keep.includes(id) && babyWhy(id, now) ? 'baby' : null);
+    return seen.get(id);
+  });
+}
+/**
+ * { on, due } while expecting, { born, ok } after, or null to end it. Until their
+ * check after the birth nothing is planned, in the way of time away. Returns the undo.
+ */
+export function setBaby(v) {
+  if (!state.profile) return () => {};
+  const had = state.profile.baby, when = state.when, judged = state.coach?.judged, today = localDateStr(), b = v ? cleanBaby({ since: had?.since || Date.now(), keep: had?.keep, ...v }) : null;
+  const off = (state.when?.off || []).filter((o) => o.place !== 'baby' || o.to < today).concat((state.when?.off || []).filter((o) => o.place === 'baby' && o.to >= today && o.from < today).map((o) => ({ ...o, to: keyPlus(today, -1) })));
+  if (b) state.profile.baby = b; else delete state.profile.baby;
+  if (b?.born && !b.ok) {
+    const end = keyPlus(b.born, 26 * 7);   // ended by their answer, half a year at most
+    if (end >= today) off.splice(0, off.length, ...addOff(off, { from: b.born > today ? b.born : today, to: end, items: null, place: 'baby' }));
+  }
+  if (when?.off?.length || off.length) setWhen({ off });
+  // The weeks it took are not weeks the coach asks about.
+  if (state.coach && !b) state.coach.judged = mondayOf(Date.now() - 7 * 864e5);
+  save();
+  return () => { if (had) state.profile.baby = had; else delete state.profile.baby; state.when = when; if (state.coach) { if (judged) state.coach.judged = judged; else delete state.coach.judged; } save(); };
+}
+/** One exercise that is fine after all, or not any more. */
+export function keepBaby(id) { const b = state.profile?.baby; if (!b || !EXERCISES[id]) return; state.profile.baby = { ...b, keep: b.keep.includes(id) ? b.keep.filter((x) => x !== id) : [...b.keep, id] }; return save(); }
 export function setExNote(id, text) {
   if (!isValidId(id)) return;
   const t = cleanText(text, 300);
@@ -811,7 +851,7 @@ export function weightInputStep() {
 // ── EXISTING FUNCTIONS ──
 
 export function setProfile(profile) {
-  if (profile && typeof profile === 'object') { profile.name = cleanText(profile.name, 60); profile.goals = goalsOf(profile); profile.goal = profile.goals[0]; }
+  if (profile && typeof profile === 'object') { profile.name = cleanText(profile.name, 60); profile.goals = goalsOf(profile); profile.goal = profile.goals[0]; if (state.profile?.baby && !('baby' in profile)) profile.baby = state.profile.baby; }
   state.profile = profile;
   save();
 }
@@ -1374,6 +1414,7 @@ export function burnRead() {
 }
 /** A new goal worth offering today, or null: { read, from, to, now, next }. `ask` ignores a recent no. */
 export function burnOffer({ ask = false } = {}) {
+  if (state.profile?.baby) return null;
   const read = burnRead(), from = burnNow(); if (read?.status !== 'ready') return null;
   // A step is given a week before the next one, however it is asked for.
   if (Date.now() - (state.burn?.at || 0) < BURN.wait * 864e5 || (!ask && (state.settings.foodGoal === false || Date.now() - (state.burn?.no || 0) < BURN.no * 864e5))) return null;

@@ -9,6 +9,7 @@ export function programProfile(profile = {}, bodyLog = []) {
     level: ['beginner','intermediate','advanced'].includes(profile?.level) ? profile.level : 'beginner' };
 }
 export function programSuggestion(exId, reps, sessions, profile, context = null, fallbackMode = 'double') {
+  if (fallbackMode === 'hold' || fallbackMode === 'light') return suggestNextSet(exId, reps, sessions || [], profile, fallbackMode);
   if (!context) return suggestNextSet(exId, reps, sessions || [], profile, fallbackMode);
   // 'lifts': the ones done for a fixed low number of reps go up in weight each
   // time, everything beside them in reps first.

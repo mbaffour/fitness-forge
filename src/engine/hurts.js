@@ -27,6 +27,8 @@ const AREAS = {
   ankle: { label: 'Ankle or foot', pat: ['calf', 'lunge'], re: /calf|heel raise|\bskip|\brun(ning)?\b|jog|pistol|tibialis|cossack|lateral shuffle/i, jump: true, more: ['squat', 'front_squat', 'goblet', 'carry', 'hinge'], reMore: /step-and-reach|sled|clean|snatch|mountain climber|step/i },
 };
 export const HURT_AREAS = Object.entries(AREAS).map(([id, a]) => ({ id, label: a.label }));
+/** Why something is left out, to go after its name: sore, or a baby (engine/baby.js). */
+export const forWhat = (area, pre = true) => (area === 'baby' ? (pre ? 'while you are pregnant' : 'this soon after the birth') : `for your ${hurtLabel(area).toLowerCase()}`);
 export const hurtLabel = (id) => (Object.hasOwn(AREAS, id) ? AREAS[id].label : '');
 
 /** Does this movement lean on that area? level 1 a bit, 2 a lot. */

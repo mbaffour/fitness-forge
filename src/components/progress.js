@@ -113,6 +113,8 @@ function helpHTML(list, s) {
   return x ? `<div class="ans-do">${x[0] ? `<p>${x[0]}</p>` : ''}<button class="btn btn-secondary" onclick="${x[2]}">${x[1]}</button></div>` : '';
 }
 function answerHTML(s, over, span) {
+  // Nothing is measured against a goal while someone is pregnant or just had a baby.
+  if (s.care === 'baby') return `<section class="card" id="pr-ans"><div class="card-head"><h2>Your training</h2><span>${span}</span></div>${careSay(s.W) ? `<p class="bs-care">${careSay(s.W)}</p>` : ''}<p>${s.days ? `You trained ${f1(s.days.avg)} day${f1(s.days.avg) === '1' ? '' : 's'} a week. ` : ''}Weights, pace and bodyweight are not judged for now. Keeping at it in a way that feels good is the whole of it.</p></section>`;
   const list = answers(s), l = s.lifts, w = s.weight, m = s.moves[0], u = weightUnitLabel(), aim = s.care ? 0 : s.goals.includes('lose_fat') ? -1 : 0, way = aim || (s.goals.includes('gain') ? 1 : 0), tile = (v, unit, say, good) => `<div class="rv-tile"><div class="big-n">${v}${unit ? `<small>${unit}</small>` : ''}</div><div class="big-sub">${good ? `<span class="up">${say}</span>` : say}</div></div>`;
   const waist = s.waist != null && Math.abs(s.waist) >= 0.1 ? s.waist * (u === 'kg' ? 2.54 : 1) : null, faster = m?.s.pace && Math.abs(m.s.pace.was - m.s.pace.now) * perOf(m.kind) >= 1;
   const cut = aim && w?.pct <= -1, lift = l && (cut && l.up / l.n < 0.5 ? tile(l.n - l.down, `of ${plural(l.n, 'lift')}`, 'held or up', !l.down) : tile(l.up, `of ${plural(l.n, 'lift')}`, 'going up', l.up > 0));
@@ -188,9 +190,9 @@ export function renderProgress() {
   const days = SPANS.find(([k]) => k === _span)[2], from = days ? lastDay() - days * D : 0, all = liftTrends(everySession(), { from });
   // Away, the lifts are judged from the last day trained, not from today.
   const br = breakNow(state.sessions), end = lastDay(), over = days && age > days ? ` over ${{ 91: 'three months', 182: 'six months', 365: 'a year' }[days]}` : ' since you started';
-  const live = all.filter((t) => end - t.last < 6 * WK), old = all.filter((t) => !live.includes(t)), up = live.filter((t) => moved(t) > 0), s = look(from, live, age), moving = s.moves.length + s.sports.length > 0, away = br?.away && !moving;
+  const live = all.filter((t) => end - t.last < 6 * WK), old = all.filter((t) => !live.includes(t)), up = live.filter((t) => moved(t) > 0), s = look(from, live, age), moving = s.moves.length + s.sports.length > 0, away = br?.away && !moving && s.care !== 'baby';
   // While weight comes off on purpose, a lift that holds is doing its job.
-  const cutting = !s.care && s.goals.includes('lose_fat') && s.weight?.pct <= -1, stuck = br?.away || cutting ? [] : live.filter((t) => t.stuck && !easedAt(t.id)).slice(0, 3), n = _all ? live.length : Math.min(8, live.length);
+  const cutting = !s.care && s.goals.includes('lose_fat') && s.weight?.pct <= -1, stuck = br?.away || cutting || s.care === 'baby' ? [] : live.filter((t) => t.stuck && !easedAt(t.id)).slice(0, 3), n = _all ? live.length : Math.min(8, live.length);
   setTimeout(() => { const g = document.querySelector('#page-progress .hm-wrap'); if (g) g.scrollLeft = g.scrollWidth; }, 0);
   const lifts = live.length ? `${stuck.length ? `<section class="card list-card"><div class="card-head rv-h"><h2>Not moving</h2></div>${stuck.map((t) => `<button class="ex-row" onclick="liftStuck('${t.id}')">${exThumbHTML({ ...EXERCISES[t.id], id: t.id })}<span class="ex-row-main"><span class="ex-row-name">${EXERCISES[t.id].name}</span><span class="ex-row-sub">No better for ${plural(t.stuck, 'week')}</span></span><span class="lt-do">What to do</span></button>`).join('')}</section>` : ''}
 <section class="card list-card"><div class="card-head rv-h"><h2>Your lifts</h2><span>${live.some((t) => t.by === 'load') ? wordHTML('max', 'Estimated max') : ''}</span></div>${totalHTML(live)}${live.slice(0, n).map(rowHTML).join('')}

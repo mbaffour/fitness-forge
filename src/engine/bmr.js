@@ -48,16 +48,19 @@ export function calorieAdjust(goals) {
 
 /**
  * Why this person should not be given fewer calories than they burn:
- * 'young' (under 18), 'light' (already near or under a healthy weight), or null.
+ * 'baby' (pregnant, or just had one), 'young' (under 18), 'light' (already near or
+ * under a healthy weight), or null.
  */
 // The least a goal weight can be, in lbs: for somebody under 18 what they weigh
 // (less 2%, the noise of a scale), for an adult whose height is known a BMI of
 // 18.5, where the World Health Organization draws the line for underweight.
 export function leastGoal(p) {
   if (whyNoDeficit(p) === 'young') return Number(p.weight) > 0 ? { lbs: Number(p.weight) * 0.98, why: 'young' } : null;
+  if (p?.baby) return null;   // no goal weight at all: goalLbs() in body-stats.js
   const m = Number(p?.height) / 100; return m > 1 && m < 2.6 ? { lbs: (18.5 * m * m) / 0.453592, why: 'light' } : null;
 }
 export function whyNoDeficit(p) {
+  if (p?.baby) return 'baby';
   if (Number(p?.age) > 0 && p.age < 18) return 'young';
   const m = Number(p?.height) / 100, kg = Number(p?.weight) * 0.453592;
   return m > 1 && kg > 20 && kg / (m * m) < 20 ? 'light' : null;

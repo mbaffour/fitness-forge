@@ -10,6 +10,7 @@ import { state, save, cleanText, localDateStr, getOwnedItems } from '../store.js
 import { EXERCISES, ownPrefOf, hurtOf } from '../data/exercises.js';
 import * as Q from '../engine/hiit.js';
 import { hurtLabel } from '../engine/hurts.js';
+import { babyHardHTML } from './baby.js';
 import { dayChipsHTML } from './pages.js';
 import { cue, ring, hush, queueCues, clearQueue, speak, acquireWakeLock, releaseWakeLock } from './feedback.js';
 import { exThumbHTML, exPhotoURL } from './modal.js';
@@ -89,14 +90,14 @@ const isOver = () => H().over || (H().currentWeek === 3 && weekNow().every((x) =
 const noOf = (id) => (ownPrefOf(id) === 'never' ? 'never' : hurtOf(id));
 const _rounds = {};      // rounds changed for one session, for as long as the app is open
 function sessionOf(w, d) {
-  const set = setNow(), s = Q.sessionAt(w, d, { lv: set.lv, low: set.low, no: noOf, known: isId }); if (!s) return null; const k = wk(w, d);
+  const set = setNow(), s = Q.sessionAt(w, d, { lv: set.lv, low: set.low || !!state.profile?.baby, no: noOf, known: isId }); if (!s) return null; const k = wk(w, d);
   return { key: k, name: s.name, lv: set.lv, moves: s.moves.map((m) => ({ ...m, name: m.name || EXERCISES[m.id].name })), out: s.out, gap: GAP, rounds: _rounds[k] || s.rounds };
 }
 // What is not as it was written, and why.
 function changedHTML(s) {
-  const l = s.moves.filter((m) => m.why && m.why !== 'jump' && m.why !== 'level'), hurt = [...new Set([...l.map((m) => m.why), ...s.out.map(noOf)].filter((x) => x && x !== 'never'))].map((x) => hurtLabel(x).toLowerCase()), never = l.some((m) => m.why === 'never') || s.out.some((id) => noOf(id) === 'never');
+  const l = s.moves.filter((m) => m.why && m.why !== 'jump' && m.why !== 'level'), baby = l.some((m) => m.why === 'baby') || s.out.some((id) => noOf(id) === 'baby'), hurt = [...new Set([...l.map((m) => m.why), ...s.out.map(noOf)].filter((x) => x && x !== 'never' && x !== 'baby'))].map((x) => hurtLabel(x).toLowerCase()), never = l.some((m) => m.why === 'never') || s.out.some((id) => noOf(id) === 'never');
   if (!l.length && !s.out.length) return '';
-  return `<p class="dim fs13 hiit-chg">${[l.length ? `${plural(l.length, 'move')} changed` : '', s.out.length ? `${s.out.length} left out` : ''].filter(Boolean).join(' and ')} ${[hurt.length ? `because your ${hurt.join(' and ')} hurt${hurt.length > 1 ? '' : 's'}` : '', never ? `${hurt.length ? '' : 'because '}you never want ${l.length + s.out.length > 1 ? 'some of them' : 'it'}` : ''].filter(Boolean).join(', and ')}.</p>`;
+  return `<p class="dim fs13 hiit-chg">${[l.length ? `${plural(l.length, 'move')} changed` : '', s.out.length ? `${s.out.length} left out` : ''].filter(Boolean).join(' and ')} ${[baby ? 'to suit you now' : '', hurt.length ? `because your ${hurt.join(' and ')} hurt${hurt.length > 1 ? '' : 's'}` : '', never ? `${hurt.length ? '' : 'because '}you never want ${l.length + s.out.length > 1 ? 'some of them' : 'it'}` : ''].filter(Boolean).join(', and ')}.</p>`;
 }
 const ownSession = (o) => ({ key: null, own: o.id, name: o.name, moves: o.moves.map((id) => ({ id, name: EXERCISES[id].name, work: o.work, rest: o.rest })), out: [], gap: o.rest, rounds: o.rounds });
 const phasesOf = (s) => {
@@ -124,7 +125,7 @@ const today = () => (new Date().getDay() + 6) % 7;
 function pageHTML() {
   const h = H(), w = h.currentWeek, t = today(), week = PROGRAM[w], set = setNow(), plan = new Map(weekNow().map((x) => [x.day, x.d]));
   const logs = h.logs.length, mine = h.mine, over = isOver();
-  return `${waitingHTML()}${over ? endHTML() : `${heroHTML(w, t)}${offerHTML(set)}
+  return `${babyHardHTML()}${waitingHTML()}${over ? endHTML() : `${heroHTML(w, t)}${offerHTML(set)}
   <section class="card list-card"><div class="card-head hiit-h"><h2>This week</h2><button class="sec-link hiit-wk" onclick="hiitWeeks()">Week ${w + 1} of ${PROGRAM.length}, ${week.theme}</button></div>
     ${DAYS.map((_, i) => dayRow(w, i, plan.get(i), i === t)).join('')}</section>`}
   <section class="card list-card"><button class="pl-from" onclick="hiitSet()"><span><b>How hard, and which days</b><small>${setText(set)}</small></span>${icon('chevron-right')}</button></section>
@@ -166,6 +167,7 @@ window.hiitSetSave = () => { if (!C) return; const b = snap(), s = Q.cleanSet(C)
 
 /** For Today: the session due now, or done, once someone has begun. */
 export function hiitRowHTML() {
+  if (state.profile?.baby) return '';
   const h = clean(); roll(); const lately = h.logs.some((l) => l.lv && Date.now() - l.ts < 14 * 864e5); if (!lately || isOver()) return '';
   const x = weekNow().find((y) => y.day === today()), s = x && sessionOf(h.currentWeek, x.d); if (!s?.moves.length || isDone(s.key)) return '';
   return `<button class="ex-row" onclick="hiitDay(${h.currentWeek}, ${x.d})">${exThumbHTML({ ...EXERCISES[s.moves[0].id], id: s.moves[0].id })}<span class="ex-row-main"><span class="ex-row-name">HIIT, ${s.name.toLowerCase()}</span><span class="ex-row-sub">${factsOf(s)}</span></span>${icon('chevron-right')}</button>`;

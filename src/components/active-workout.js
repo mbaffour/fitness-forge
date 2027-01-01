@@ -13,7 +13,7 @@ import { programSuggestion, programProfile } from './program-coach.js';
 //   Live set-by-set session overlay
 // ═══════════════════════════════════════════
 
-import { state, everySession, ownRest, savePlan, replaceWorkout, logSession, saveOk, recordPR, clampReps, clampSeconds, MAX_WEIGHT_LB, MAX_REPS, updateStreak, checkFirstSession, formatWeight, weightUnitLabel, toStoredWeight, toDisplayWeight, weightInputStep, toStoredDist, toDisplayDist, distUnitLabel, todayMods, ownedToday, setExPref, setExNote, setExRest, save, easyNow, setFeel, cleanText, localDateStr, weightsHere, weightsAt, elsewhere, setWeights } from '../store.js';
+import { state, schemeNow, everySession, ownRest, savePlan, replaceWorkout, logSession, saveOk, recordPR, clampReps, clampSeconds, MAX_WEIGHT_LB, MAX_REPS, updateStreak, checkFirstSession, formatWeight, weightUnitLabel, toStoredWeight, toDisplayWeight, weightInputStep, toStoredDist, toDisplayDist, distUnitLabel, todayMods, ownedToday, setExPref, setExNote, setExRest, save, easyNow, setFeel, cleanText, localDateStr, weightsHere, weightsAt, elsewhere, setWeights } from '../store.js';
 import { detectPR, implementOf, computeSessionVolume, estimateOneRepMax, suggestAdded, suggestHelp, suggestCarry, loadedHold, suggestBand, namedBand, nextBand, carriesOwnWeight, correctStart, nextOnRack, setLoad, howOf, howsFor, SET_HOW } from '../engine/overload.js';
 import { openPicker, closePicker } from './picker.js';
 import { placeOf, repsAt, moveFor, firstSetSays } from '../engine/ladders.js';
@@ -386,16 +386,16 @@ const _kgOf = (ex, x) => (helpedMove(ex.exId) ? x.help : x.weight) || 0;
 const _band = (ex) => (ex.timed ? 0 : namedBand(ex.exId));
 const _bandField = (id, n, label, more = '') => `<select class="set-input set-band" id="${id}" data-def="${n || ''}" aria-label="${label}"${more}><option value="">–</option>${BANDS.slice(1).map((b, i) => `<option value="${i + 1}"${i + 1 === n ? ' selected' : ''}>${b}</option>`).join('')}</select>`;
 const _suggest = (ex, ctx = sessionState) => {
-  if (_band(ex)) return suggestBand(ex.exId, ex.targetReps, state.sessions, state.settings?.progression, !!ctx?.programDeload);
-  if (!ex.timed && helpedMove(ex.exId)) return suggestHelp(ex.exId, ex.targetReps, state.sessions, state.settings?.progression, !!ctx?.programDeload);
-  if (ex.timed && loadedHold(ex.exId)) return suggestCarry(ex.exId, ex.targetReps, state.sessions, programProfile(state.profile || {}, state.bodyLog || []), state.settings?.progression, !!ctx?.programDeload);
+  if (_band(ex)) return suggestBand(ex.exId, ex.targetReps, state.sessions, schemeNow(), !!ctx?.programDeload);
+  if (!ex.timed && helpedMove(ex.exId)) return suggestHelp(ex.exId, ex.targetReps, state.sessions, schemeNow(), !!ctx?.programDeload);
+  if (ex.timed && loadedHold(ex.exId)) return suggestCarry(ex.exId, ex.targetReps, state.sessions, programProfile(state.profile || {}, state.bodyLog || []), schemeNow(), !!ctx?.programDeload);
   const base = _suggestPlain(ex, ctx); if (ex.timed || !carriesOwnWeight(ex.exId) || ex.loaded === false) return base;
-  return suggestAdded(ex.exId, ex.targetReps, state.sessions, state.settings?.progression, !!ctx?.programDeload) || (ex.loaded ? { ...base, weight: null, added: true, isBodyweight: false } : base);
+  return suggestAdded(ex.exId, ex.targetReps, state.sessions, schemeNow(), !!ctx?.programDeload) || (ex.loaded ? { ...base, weight: null, added: true, isBodyweight: false } : base);
 };
 const _suggestPlain = (ex, ctx) => programSuggestion(ex.exId, ex.targetReps, state.sessions,
   programProfile(state.profile || {}, state.bodyLog || []),
   ctx?.programProgression ? { ...ctx, targetSets: ex.targetSets } : null,
-  state.settings?.progression || 'double');
+  schemeNow());
 // The weight the first set will open with, for a list that has not been started:
 // the same sums as the logger's own, so a page never says another number.
 // ctx: a program's { programProgression, programDeload }.
@@ -1530,7 +1530,7 @@ window.addExerciseToSession = (exId) => {
 const _repsOn = (id, reps) => (placeOf(id) && !EXERCISES[id].requires?.length ? repsAt(id) : reps);
 function _rung(ex, lastSet) {
   const on = helpedMove(ex.exId); if (on && !lastSet && _owes(ex) && !sessionState.exercises.some((e) => e.exId === on)) { const s = _suggest(ex); if (s.better && !s.weight && exerciseAvailable(EXERCISES[on], ownedToday())) return { to: on, say: 'You hardly need the help any more.' }; }
-  if (ex.prescribed || state.settings?.progression === 'none' || !placeOf(ex.exId) || !_owes(ex)) return null;
+  if (ex.prescribed || ['none', 'hold', 'light'].includes(schemeNow()) || !placeOf(ex.exId) || !_owes(ex)) return null;
   const o = { owned: ownedToday(), skip: sessionState.exercises.map((e) => e.exId) }, u = ex.timed ? 's' : '';
   if (lastSet) { const m = firstSetSays(ex.exId, lastSet, o), n = ex.timed ? lastSet.seconds : lastSet.reps; return m && { to: m.to, say: m.dir > 0 ? `${n}${u} is more than this one asks for.` : `${n}${u} is few. An easier one lets you do enough.` }; }
   const m = moveFor(ex.exId, state.sessions, o); return m && { to: m.to, say: m.dir > 0 ? `Last time ${m.did.map((x) => x + u).join(', ')}. You are ready for the next one.` : `Last time ${m.did.map((x) => x + u).join(', ')}. An easier one builds up to it.` };
@@ -1984,7 +1984,7 @@ window.keepChange = () => {
 let _steps = null;
 function stepUpHTML(session) {
   const plan = planBehind(session); _steps = null;
-  if (!plan?.all || plan.coached || state.settings?.progression === 'none') return '';
+  if (!plan?.all || plan.coached || ['none', 'hold', 'light'].includes(schemeNow())) return '';
   const has = (id) => plan.all.some((l) => l.some((e) => e.id === id)), l = [];
   // Another day may have the next one already; the same day may not.
   const fits = (m) => plan.all.some((d) => d.some((e) => e.id === m.from) && !d.some((e) => e.id === m.to));
@@ -2013,7 +2013,7 @@ function liftsHTML(session) {
   const rec = new Set(session.prExIds || []), rank = (x) => (rec.has(x.id) ? 0 : x.how === 'more' ? 1 : 2), l = beside(session, everySession()).filter((x) => EXERCISES[x.id]).sort((a, b) => rank(a) - rank(b)); if (!l.length) return '';
   const ctx = session.programProgression ? { programProgression: session.programProgression } : null, light = session.easy || session.programDeload;
   const next = (x) => {
-    const e = session.exercises.find((y) => y.exId === x.id); if (session.past || light || e?.prescribed || x.how === 'cardio' || state.settings?.progression === 'none') return '';
+    const e = session.exercises.find((y) => y.exId === x.id); if (session.past || light || e?.prescribed || x.how === 'cardio' || ['none', 'hold', 'light'].includes(schemeNow())) return '';
     const s = opensAt({ id: x.id, sets: e.targetSets, reps: e.targetReps }, ctx); if (!s || (!s.w && !s.reps)) return '';
     return `<span class="ex-row-n sum-next">Next time<br><b class="ex-load">${s.help || s.band ? `${s.up ? '<i class="ex-up" aria-hidden="true">↑</i>' : ''}${kindSay(s)} × ${s.reps}` : s.w ? `${s.up ? '<i class="ex-up" aria-hidden="true">↑</i>' : ''}${s.added ? '+' : ''}${formatWeight(s.w)}${s.reps ? ` × ${s.reps}${s.hold ? 's' : ''}` : ''}` : `try ${s.reps}`}</b></span>`; };
   const row = (x) => { const name = EXERCISES[x.id].name; return `<div class="sum-lift"><div class="ex-row-main"><span class="ex-row-name">${name}${rec.has(x.id) ? `<button class="tag tag-rec" onclick="shareOpen('lift','${x.id}')" aria-label="Record in ${name}: share it">Record <span aria-hidden="true">↗</span></button>` : ''}</span><span class="ex-row-sub${x.how === 'more' ? ' is-up' : ''}">${x.how === 'more' ? '<i class="ex-up" aria-hidden="true">↑</i><span class="sr-only">Better: </span>' : ''}${setsShort(x.id, x.sets)}</span><span class="ex-row-sub">${x.was ? `Last time ${setsShort(x.id, x.was)}` : x.how === 'cardio' ? 'Cardio' : 'First time'}</span></div>${next(x)}</div>`; };

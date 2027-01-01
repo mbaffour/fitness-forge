@@ -70,6 +70,7 @@ const PLACES = [
   ['Log an activity', 'A match, a swim, a run you have done', 'sport soccer football tennis basketball climbing bouldering pilates volleyball badminton golf skiing skating martial arts karate judo class cardio add yoga dance swimming pool lengths laps rowing rower erg split', w('logActivity'), 'activity'],
   ['Log a workout you already did', '', 'past earlier yesterday forgot add', w('pastWorkout'), 'clipboard-list'],
   ['Start a run, walk or ride', '', 'go record track', () => window.rtOpen(true), 'person-running'],
+  ['Pregnant, or a new baby', 'Workouts that suit you now', 'pregnancy expecting postpartum postnatal birth caesarean c-section breastfeeding mum mom midwife pelvic floor', w('babyOpen'), 'bandage'],
   ['Something hurts', 'Work around a sore place', 'pain injury knee shoulder back wrist elbow hip ankle neck injured ache', w('hurtOpen'), 'bandage'],
   ['Time away', 'A holiday, a trip, being ill', 'vacation travel sick hotel pause break off', w('offOpen'), 'luggage'],
   ['Meet day', 'Three tries at squat, bench press and deadlift', 'powerlifting competition opener attempt attempts total', () => window.meetOpen(), 'trophy'],

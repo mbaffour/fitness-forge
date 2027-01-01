@@ -7,8 +7,8 @@
 // ═══════════════════════════════════════════
 
 import { coachGoal } from '../data/coach-goals.js';
-import { state, everySession, save, todayMods, setTodayMods, easyNow, setEasyWeek, setWeek, getOwnedItems, localDateStr, setExPref, setExNote, saveWorkoutAs, formatWeight, weightUnitLabel, toDisplayWeight, toDisplayDist, distUnitLabel } from '../store.js';
-import { hurtLabel } from '../engine/hurts.js';
+import { state, babyNow, everySession, save, todayMods, setTodayMods, easyNow, setEasyWeek, setWeek, getOwnedItems, localDateStr, setExPref, setExNote, saveWorkoutAs, formatWeight, weightUnitLabel, toDisplayWeight, toDisplayDist, distUnitLabel } from '../store.js';
+import { forWhat } from '../engine/hurts.js';
 import { waterFar } from '../engine/past.js';
 import { EXERCISES, EQUIP_ITEMS, LOCATION_PRESETS, ownPrefOf, equipTags, needsGym, regionOf, subOf, targetsOf, cardioOf, helpedMove, bandSay, BANDS, minSay } from '../data/exercises.js';
 import { recovery, readyText, lastText } from '../engine/recovery.js';
@@ -211,6 +211,8 @@ export function fitToday(list, { place = true, plan = false, grow = false, light
 export const feelChanges = () => {
   const e = state.easyWeek, ch = setChanges(state.sessions, { since: e && e.until <= Date.now() ? e.until : 0 }), c = state.coach;
   if (c && state.goalProgram?.id === c.planId) for (const g of coachGoal(c.goal)?.focus || []) delete ch[g];
+  // Pregnant, or just after: a set fewer is heard, a set more waits.
+  if (babyNow()) for (const g of Object.keys(ch)) if (ch[g] > 0) delete ch[g];
   return ch;
 };
 // How many more sets each muscle can take, after these, before the top of its
@@ -233,8 +235,8 @@ export function fitNoteHTML(fit) {
   const m = todayMods(), own = fit.swapped.some((x) => x.why === 'own'), head = [m.minutes ? `${m.minutes} minutes` : '', m.items ? m.place || 'different equipment' : '', own ? `${fit.swapped.filter((x) => x.why === 'own').length} swapped` : ''].filter(Boolean).join(', ');
   // A swap that was then left out for time is only "left out", by its own name.
   const out = new Set(fit.cut), was = Object.fromEntries(fit.swapped.map((x) => [x.to, x.from]));
-  const s = fit.swapped.filter((x) => !out.has(x.to)).map((x) => `<li><b>${nameOf(x.to)}</b> for ${nameOf(x.from)}${x.why === 'never' ? ', which you never want' : x.why === 'hurt' ? `, for your ${hurtLabel(x.area).toLowerCase()}` : ''}</li>`)
-    .concat(fit.dropped.map((x) => `<li>${nameOf(x.id)} left out${x.why === 'hurt' ? ` for your ${hurtLabel(x.area).toLowerCase()}` : ''}: nothing ${x.why === 'kit' ? 'here' : 'else'} does the same job</li>`))
+  const s = fit.swapped.filter((x) => !out.has(x.to)).map((x) => `<li><b>${nameOf(x.to)}</b> for ${nameOf(x.from)}${x.why === 'never' ? ', which you never want' : x.why === 'hurt' ? `, ${forWhat(x.area, babyNow()?.pre)}` : ''}</li>`)
+    .concat(fit.dropped.map((x) => `<li>${nameOf(x.id)} left out${x.why === 'hurt' ? ` ${forWhat(x.area, babyNow()?.pre)}` : ''}: nothing ${x.why === 'kit' ? 'here' : 'else'} does the same job</li>`))
     .concat(fit.cut.length ? [`<li>Left out for time: ${fit.cut.map((id) => nameOf(was[id] || id)).join(', ')}</li>`] : [])
     .concat((fit.sets || []).map((x) => `<li>${Math.abs(x.by)} ${x.by > 0 ? 'more' : 'fewer'} set${Math.abs(x.by) === 1 ? '' : 's'} for ${regionOf(x.id)?.label.toLowerCase()}, from how your last workouts felt</li>`))
     .concat(fit.added.length ? [`<li>Added: ${fit.added.map(nameOf).join(', ')}</li>`] : []);

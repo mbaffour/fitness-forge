@@ -17,6 +17,7 @@ import { amountText } from '../engine/foods.js';
 import { calcBMR, calcTDEE, calcMacros, ACTIVITY_MULTIPLIERS } from '../engine/bmr.js';
 import { setsText, helpSay } from './session-view.js';
 import { hurtWords } from './hurts.js';
+import { babyWords } from './baby.js';
 import { icon, pageHeader, toast, sheet, spanWord } from './ui.js';
 import { keepCardHTML } from './vault.js';
 import { requestNotifyPermission, setting, ALARMS, canRingSilent, applyAudioSettings, ring, hush, cue, speak } from './feedback.js';
@@ -92,6 +93,7 @@ ${group('Workouts', [
     row('rest', 'Rest between sets', restNow()),
     row('scheme', 'Suggested weights', (SCHEMES.find(([v]) => v === (S.progression || 'double')) || SCHEMES[0])[1]),
     row('hurts', 'Something hurts', hurtWords() || 'Nothing', 'hurtOpen()'),
+    p?.sex === 'male' && !p.baby ? '' : row('baby', 'Pregnant, or a new baby', babyWords(), 'babyOpen()'),
     row('picks', 'Exercise choices', picks ? String(picks) : 'None'),
     flip('Warm-up sets', 'Lighter sets before your first heavy lift for each muscle', S.autoWarmup !== false, `setAutoWarmup(${S.autoWarmup === false})`),
     flip('Check-ins change my sets', 'Say how a workout was, and your plan gets a set more or fewer', S.autoSets !== false, `setAutoSets(${S.autoSets === false})`),
