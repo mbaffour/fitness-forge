@@ -1,5 +1,5 @@
 // node tools/test-working.mjs — is it working? src/engine/working.js
-import { liftSignal, weightSignal, runSignal, daysSignal, answers, inTheWay } from '../src/engine/working.js';
+import { gradeSignal, liftSignal, weightSignal, runSignal, daysSignal, answers, inTheWay } from '../src/engine/working.js';
 let n = 0, bad = 0; const ok = (c, m) => { n++; if (!c) { bad++; console.log('FAIL', m); } }, is = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m}: ${JSON.stringify(a)}`);
 const D = 864e5, NOW = 1.8e12;
 is(liftSignal([]), null, 'no lifts'); is(liftSignal([{ by: 'load', pct: 4 }, { by: 'load', pct: 0 }, { by: 'reps', diff: -2 }]), { n: 3, up: 1, down: 1 }, 'up, level, down');
@@ -36,4 +36,8 @@ for (const [a, want] of [[[['build_muscle'], { lifts: up }], null], [[['build_mu
 const goals = ['build_muscle', 'lose_fat', 'get_stronger', 'general_fitness', 'athletic'];
 for (const weeks of [0, 2.9, 5, 60]) for (const lifts of [null, flat, up, { n: 1, up: 0, down: 1 }]) for (const weight of [null, W(-11), W(0), W(6)]) for (const waist of [null, -1, 1]) for (const run of [null, { better: [] }, { better: ['pace'] }]) for (const d of [null, days]) for (const care of [null, 'young', 'light']) for (const a of answers({ goals, weeks, lifts, weight, waist, run, days: d, care })) {
   ok(['yes', 'partly', 'no', 'early', 'ask'].includes(a.answer) && a.why, `${JSON.stringify(a)}`); if (care && a.goal === 'lose_fat') ok(['days', 'better', 'weeks', 'either'].includes(a.why), 'nothing about losing weight'); }
+{ const g = (l) => gradeSignal(l.map(([d, i, s = 'v']) => ({ t: NOW - d * D, s, i })), { now: NOW });
+  let x = g([[80, 3], [70, 4], [30, 4], [3, 6]]); ok(x.was === 4 && x.now === 6 && x.best === 6, `harder: ${JSON.stringify(x)}`); x = g([[80, 6], [70, 4], [20, 4], [3, 5]]); ok(x.was === 6 && x.now === 5 && x.best === 6, 'easier is said too');
+  x = g([[80, 3], [3, 6]]); ok(x.now === null && x.best === 6, 'two are too few to judge'); x = g([[80, 3], [70, 3], [60, 3], [50, 3], [2, 20, 'fr']]); ok(x.s === 'v' && x.best === 3 && x.now === null, 'one scale, never two'); is(g([]), null, 'none');
+  const S = (avg) => answers({ goals: ['athletic'], lifts: null, run: null, sport: true, days: { weeks: 8, avg, goal: 4 }, weight: null, waist: null })[0]; ok(S(4).answer === 'yes' && S(2).answer === 'partly' && S(1).answer === 'no' && S(4).why === 'doing', 'a sport goes by its days'); }
 console.log(`working: ${n - bad}/${n}`); process.exit(bad ? 1 : 0);

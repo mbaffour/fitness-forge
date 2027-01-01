@@ -67,7 +67,7 @@ const PLACES = [
   ['Log sleep', '', 'night bed add', w('sleepEdit'), 'moon'],
   ['Log a glass of water', '', 'drink hydration add', w('addWater'), 'droplet'],
   ['Log a fast you did', '', 'fasting past', () => window.fastPast(), 'timer'],
-  ['Log an activity', 'A match, a swim, a run you have done', 'sport soccer football tennis basketball cardio add yoga dance swimming pool lengths laps rowing rower erg split', w('logActivity'), 'activity'],
+  ['Log an activity', 'A match, a swim, a run you have done', 'sport soccer football tennis basketball climbing bouldering pilates volleyball badminton golf skiing skating martial arts karate judo class cardio add yoga dance swimming pool lengths laps rowing rower erg split', w('logActivity'), 'activity'],
   ['Log a workout you already did', '', 'past earlier yesterday forgot add', w('pastWorkout'), 'clipboard-list'],
   ['Start a run, walk or ride', '', 'go record track', () => window.rtOpen(true), 'person-running'],
   ['Something hurts', 'Work around a sore place', 'pain injury knee shoulder back wrist elbow hip ankle neck injured ache', w('hurtOpen'), 'bandage'],

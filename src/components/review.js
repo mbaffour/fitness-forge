@@ -15,12 +15,15 @@ import { cue } from './feedback.js';
 import { activityRowHTML } from './past.js';
 import { weightSummary, seriesFor } from './body-stats.js';
 import { spanWord } from './ui.js';
-import { isWater } from '../engine/past.js';
+import { isWater, gradeAt } from '../engine/past.js';
 import './story.js';
+const esc = (v) => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 const data = () => ({ sessions: everySession(), workoutLog: state.workoutLog, cardioLog: state.cardioLog, activityLog: state.activityLog, hiit: state.hiitState?.logs });
 // One period, with the runs, walks and rides in it, for the story of it.
-export const reviewOf = (id) => { const r = review(data(), id); if (r) { const at = (k) => Date.parse(`${k}T00:00`); r.moves = everyMove().filter((x) => (x.kind !== 'other' || isWater(x.key)) && x.t >= at(r.period.from) && x.t < at(r.end)).map(({ key, distM, sec, t }) => ({ kind: key, distM, sec, day: localDateStr(new Date(t)) })); } return r; };
+export const reviewOf = (id) => { const r = review(data(), id); if (r) { const at = (k) => Date.parse(`${k}T00:00`); r.moves = everyMove().filter((x) => (x.kind !== 'other' || isWater(x.key)) && x.t >= at(r.period.from) && x.t < at(r.end)).map(({ key, distM, sec, t }) => ({ kind: key, distM, sec, day: localDateStr(new Date(t)) }));
+  const by = new Map(); for (const x of everyMove()) if (x.log !== 'w' && x.t >= at(r.period.from) && x.t < at(r.end)) { const o = by.get(x.key) || { key: x.key, what: x.what, n: 0, sec: 0, grade: null }; o.n++; o.sec += x.sec; if (x.grade && (!o.grade || (x.grade.s === o.grade.s && gradeAt(x.grade) > gradeAt(o.grade)))) o.grade = x.grade; by.set(x.key, o); }
+  r.did = [...by.values()].sort((a, b) => b.n - a.n || b.sec - a.sec); } return r; };
 let _id = null;
 const day = (k) => new Date(`${k}T12:00:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 const hours = (m) => (m >= 120 ? [(m / 60).toFixed(m < 600 ? 1 : 0).replace(/\.0$/, ''), 'hours'] : [String(m), 'min']);
@@ -39,6 +42,11 @@ function alsoHTML(r) {
   const k = mean('calories', a, b, 7), k0 = mean('calories', c, d, 7); if (k) { const x = k0 && Math.round((k.v - k0.v) / 10) * 10; row('nutrition', 'Food', `${k.n} days logged`, `${(Math.round(k.v / 10) * 10).toLocaleString('en-US')} kcal`, k0 ? (x ? `${x > 0 ? '+' : '−'}${Math.abs(x)} a day` : 'level') : 'a day'); }
   return rows.length ? `<section class="card list-card" id="rv-also"><div class="card-head rv-h"><h2>Besides training</h2></div>${rows.join('')}</section>` : '';
 }
+// Everything that was not a workout here, by what it was.
+function didHTML(r) {
+  const l = r.did; if (l.length < 2 && !(l.length && l[0].n > 1 && !r.moves.length)) return '';
+  return `<section class="card list-card" id="rv-did"><div class="card-head rv-h"><h2>What you did</h2><span>${r.did.reduce((a, x) => a + x.n, 0)} times</span></div>${l.slice(0, 6).map((x) => `<button class="log-row" onclick="navigate('past')"><span class="ex-row-main"><span class="ex-row-name">${esc(x.what)}</span><span class="ex-row-sub">${x.n === 1 ? 'Once' : `${x.n} times`}${x.grade ? `, hardest ${x.grade.g}` : ''}</span></span><span class="ex-row-n">${spanWord(x.sec / 60)}</span></button>`).join('')}</section>`;
+}
 // The longest and the fastest of what was done most: runs, rides or walks.
 function movesHTML(r) {
   const at = (k) => Date.parse(`${k}T00:00`), l = everyMove().filter((x) => x.t >= at(r.period.from) && x.t < at(r.end) && (x.kind !== 'other' || isWater(x.key)) && x.distM > 0 && x.sec > 0), by = {}; for (const x of l) (by[x.key] ||= []).push(x);
@@ -51,7 +59,7 @@ export function renderReview() {
   const has = periodsWith(data()), head = pageHeader('In review', { sub: 'What a month or a year of training adds up to' });
   if (!has.months.length) return `${head}<section class="card"><p>Your first month will be here once you have logged a workout.</p><button class="btn btn-fire" style="margin-top:14px" onclick="navigate('workout')">Go to today’s workout</button></section>`;
   if (!_id || !(_id.length === 4 ? has.years : has.months).includes(_id)) _id = _id?.length === 4 ? has.years[0] : has.months[0];
-  const year = _id.length === 4, list = year ? has.years : has.months, at = list.indexOf(_id), r = review(data(), _id);
+  const year = _id.length === 4, list = year ? has.years : has.months, at = list.indexOf(_id), r = reviewOf(_id);
   const nav = `<div class="rv-nav"><div class="snd-chips" role="group" aria-label="Length"><button class="seg-btn${year ? '' : ' active'}" aria-pressed="${!year}" onclick="reviewShow('${(year ? has.months.find((m) => m.startsWith(_id)) : _id) || has.months[0]}')">Month</button><button class="seg-btn${year ? ' active' : ''}" aria-pressed="${year}" onclick="reviewShow('${_id.slice(0, 4)}')">Year</button></div>
     <div class="rv-when"><button aria-label="Earlier" onclick="reviewShow('${list[at + 1] || _id}')" ${list[at + 1] ? '' : 'disabled'}>${icon('chevron-left')}</button><h2>${periodOf(_id).name}</h2><button aria-label="Later" onclick="reviewShow('${list[at - 1] || _id}')" ${at > 0 ? '' : 'disabled'}>${icon('chevron-right')}</button></div></div>`;
   if (!r) return `${head}${nav}<section class="card"><p class="dim">Nothing was logged then.</p></section>`;
@@ -75,7 +83,7 @@ export function renderReview() {
   ${r.records.length ? `<section class="card list-card"><div class="card-head rv-h"><h2>Records</h2><span>${r.records.length}</span></div>${r.records.slice(0, 8).map((l) => exRowHTML(l, { extra: `${day(l.date)}, estimated max up ${l.gain < 1 ? 'under 1' : l.gain}%`, right: `<b class="rv-rec">${setOf(l)}</b>` })).join('')}</section>` : ''}
   ${top.length ? `<section class="card"><div class="card-head"><h2>Trained most</h2></div><div class="rv-mus">${top.map((m) => `<button class="mt" onclick="bodyMapTarget(['${m.id}'])" aria-label="${m.label}, ${m.sets} sets">${muscleFigure(m.id)}<span class="mt-name">${m.label}</span><span class="mt-note">${m.sets} sets</span></button>`).join('')}</div>
     ${r.muscles.length > 3 ? `<p class="dim fs14">Least: ${r.muscles.slice(-2).map((m) => `${m.label.toLowerCase()} (${m.sets})`).join(', ')}</p>` : ''}</section>` : ''}
-  ${movesHTML(r)}${alsoHTML(r)}
+  ${didHTML(r)}${movesHTML(r)}${alsoHTML(r)}
   ${rest.length ? `<section class="card list-card"><div class="card-head rv-h"><h2>${r.records.length ? 'Other lifts' : `Best of ${year ? _id : r.period.name.split(' ')[0]}`}</h2></div>${rest.slice(0, year ? 10 : 6).map((l) => exRowHTML(l, { extra: `${l.times} time${l.times === 1 ? '' : 's'}`, right: setOf(l), below: day(l.date) })).join('')}</section>` : ''}
   ${r.partial ? '<p class="dim fs13 rv-than">Some of these workouts have only their totals, so sets, muscles and lifts are missing a few.</p>' : ''}
   <button class="btn btn-fire btn-lg w100" onclick="reviewPicture()">Share a picture</button>`;

@@ -16,6 +16,7 @@ import { exThumbHTML } from './modal.js';
 import { setText } from './photo-share.js';
 import { icon, spanWord } from './ui.js';
 import { cue, countUp } from './feedback.js';
+const esc = (v) => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 let T = null;   // { id, l, at, back }
 const box = () => document.getElementById('story-on');
@@ -39,6 +40,7 @@ const PART = {
   muscles: (x) => ['What you trained most', `<div class="sty-fig" aria-hidden="true">${muscleFigure(x.top[0].id, 'var(--fire)', true)}</div><ol class="sty-list">${x.top.map((m) => `<li><b>${m.label}</b><span>${m.sets.toLocaleString('en-US')} sets</span></li>`).join('')}</ol>`, null, 'muscles'],
   climb: (x) => ['The lift that went up most', `<div class="sty-pic" aria-hidden="true">${exThumbHTML({ id: x.id, ...EXERCISES[x.id] }, 96)}</div><h3>${x.name}</h3><div class="sty-two"><div><span>${day(x.from.date)}</span><b>${setOf(x.id, x.from.set)}</b></div><div class="now"><span>${day(x.to.date)}</span><b>${setOf(x.id, x.to.set)}</b></div></div>${x.records ? `<p>${x.records === 1 ? 'One record' : `${x.records} records`} in all.</p>` : ''}`, `shareOpen('lift','${x.id}')`],
   often: (x) => ['What you did most often', `<div class="sty-pic" aria-hidden="true">${exThumbHTML({ id: x.id, ...EXERCISES[x.id] }, 96)}</div><h3>${x.name}</h3>${big(x.times, 'times')}${x.others.length ? `<p>Then ${x.others.map((l) => l.name).join(', ').replace(/, ([^,]*)$/, ' and $1')}.</p>` : ''}`, null, 'lifts'],
+  did: (x) => [x.lift ? 'Besides your workouts' : 'What you did', `<ol class="sty-list">${x.l.map((m) => `<li><b>${esc(m.what)}</b><span>${m.n === 1 ? 'once' : `${m.n} times`}${m.grade ? `, up to ${m.grade.g}` : ''}</span></li>`).join('')}</ol><p>${spanWord(x.l.reduce((a, m) => a + m.sec, 0) / 60)} in all${x.more ? `, and ${x.more} more thing${x.more === 1 ? '' : 's'}` : ''}.</p>`],
   moves: (x) => { const names = x.kinds.map((k) => `${k}s`), wet = x.kinds.length === 1 && isWater(x.kinds[0]) ? x.kinds[0] : '', [n, u] = wet ? waterSay(wet, x.distM).split(' ') : [far(x.distM), distUnitLabel()], lk = x.long.kind; return ['You covered', `${big(wet ? Number(n.replace(/,/g, '')) : n, u)}<p>In ${x.n} ${names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0]}.</p><p>The longest was ${isWater(lk) ? waterSay(lk, x.long.distM) : `${far(x.long.distM)} ${distUnitLabel()}`} on ${day(x.long.day)}, in ${spanWord(x.long.sec / 60)}.</p>${x.climbM >= 300 ? `<p>With ${climbSay(x.climbM)} of climbing.</p>` : ''}`]; },
   end: () => { const r = reviewOf(T.id), n = r.now, li = (v, l) => (v ? `<li><b>${v}</b><span>${l}</span></li>` : ''); return [`That was ${name()}`, `<ul class="sty-list">${li(n.days, 'active days')}${li(n.workouts, 'workouts')}${li(n.minutes >= 120 ? Math.round(n.minutes / 60) : 0, 'hours moving')}${li(r.records.length, r.records.length === 1 ? 'record' : 'records')}${li(n.miles >= 1 ? far(n.miles * 1609.344) : 0, `${distUnitLabel()} covered`)}</ul>`]; },
 };
@@ -61,7 +63,7 @@ function keys(e) {
   if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); window.storyShut(); }
   else if (e.key === 'ArrowRight') window.storyBy(1); else if (e.key === 'ArrowLeft') window.storyBy(-1);
 }
-export const storyParts = (id) => { const r = reviewOf(id); return r ? storyOf(r, r.moves) : []; };
+export const storyParts = (id) => { const r = reviewOf(id); return r ? storyOf(r, r.moves, r.did) : []; };
 window.storyOpen = (id) => {
   if (!periodOf(id) || box()) return; const l = storyParts(id); if (!l.length) return;
   T = { id: String(id), l, at: 0, back: document.activeElement };

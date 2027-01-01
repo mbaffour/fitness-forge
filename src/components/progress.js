@@ -8,7 +8,7 @@
 import { state, everyMove, everySession, easeLift, formatWeight, toDisplayWeight, weightUnitLabel, distUnitLabel, swimUnit, waterSay, waterRate, climbSay, localDateStr } from '../store.js';
 import { EXERCISES, goalsOf, bandSay } from '../data/exercises.js';
 import { liftTrends, liftLog } from '../engine/lifts.js';
-import { liftSignal, weightSignal, runSignal, daysSignal, answers, inTheWay } from '../engine/working.js';
+import { gradeSignal, liftSignal, weightSignal, runSignal, daysSignal, answers, inTheWay } from '../engine/working.js';
 import { M_PER_MI } from '../engine/run-tracker.js';
 import { whyNoDeficit } from '../engine/bmr.js';
 import { programProfile } from './program-coach.js';
@@ -27,8 +27,9 @@ import { setsText, helpSay, perHand } from './session-view.js';
 import { setText } from './photo-share.js';
 import { exThumbHTML } from './modal.js';
 import { pageHeader, sheet, toast, icon, spanWord } from './ui.js';
-import { isWater, waterPer } from '../engine/past.js';
+import { isWater, waterPer, GRADES, gradeAt } from '../engine/past.js';
 import { cue } from './feedback.js';
+const esc = (v) => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 const D = 864e5, WK = 7 * D, plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 const SPANS = [['3m', '3 months', 91], ['6m', '6 months', 182], ['1y', 'Year', 365], ['all', 'All', 0]];
@@ -69,15 +70,19 @@ const KIND = { run: ['runs', 'Your running'], ride: ['rides', 'Your riding'], wa
 function look(from, trends, age) {
   const now = Date.now(), prof = programProfile(state.profile || {}, state.bodyLog || []), W = weightSummary(), waist = (seriesFor('m:waist')?.points || []).filter((p) => p.x >= from), acts = everyMove(), br = breakNow(state.sessions);
   const moves = Object.keys(KIND).map((kind) => ({ kind, s: runSignal(acts.filter((x) => (isWater(kind) ? x.key : x.kind) === kind), { from, now, least: kind === 'swim' ? 180 : 400 }) })).filter((x) => x.s).sort((a, b) => b.s.n - a.s.n);
+  // Everything else: how often, how long, and how hard for what has grades.
+  const rest = new Map(); for (const x of acts) if (!Object.hasOwn(KIND, isWater(x.key) ? x.key : x.kind) && x.key !== 'Weightlifting') { if (!rest.has(x.key)) rest.set(x.key, { what: x.what, l: [] }); rest.get(x.key).l.push(x); }
+  const sports = [...rest.values()].map(({ what, l }) => ({ what, s: runSignal(l.map((x) => ({ t: x.t, sec: x.sec, distM: 0 })), { from, now }), g: gradeSignal(l.filter((x) => x.grade).map((x) => ({ t: x.t, s: x.grade.s, i: gradeAt(x.grade) })), { from, now }) })).filter((x) => x.s).sort((a, b) => b.s.n - a.s.n);
+  const climbs = sports.find((x) => x.g?.now != null)?.g || null;
   const since = Math.max(from, br?.since || 0), n = Math.min(53, Math.ceil(Math.min(age, (now - since) / D) / 7)), inches = weightUnitLabel() === 'kg' ? 2.54 : 1;
   const nights = seriesFor('sleep').points.filter((p) => p.x > now - 28 * D), sets = weekSets(state.sessions, now - 4 * WK), range = setTargets(prof, weeklyGoal());
   return { W, goals: goalsOf(prof), weeks: age / 7, lifts: liftSignal(trends), weight: weightSignal(W.trend, { from, now }), weighed: W.trend.length, waist: waist.length > 1 && waist.at(-1).x - waist[0].x >= 14 * D ? (waist.at(-1).y - waist[0].y) / inches : null, waistNow: waist.at(-1)?.y,
-    moves, run: moves[0]?.s || null, days: n >= 1 ? daysSignal(trainingWeeks(n + 1).slice(0, -1).filter((w) => w.days >= weeklyGoal() || restDays(state.when, keyOf(w.from), 7) < 3).map((w) => w.days), weeklyGoal()) : null, care: whyNoDeficit(prof), sleep: nights.length >= 7 ? nights.reduce((a, p) => a + p.y, 0) / nights.length : null,
+    moves, sports, climbs, sport: sports.length > 0, run: moves[0]?.s || (climbs && { better: climbs.now > climbs.was ? ['grade'] : [] }), days: n >= 1 ? daysSignal(trainingWeeks(n + 1).slice(0, -1).filter((w) => w.days >= weeklyGoal() || restDays(state.when, keyOf(w.from), 7) < 3).map((w) => w.days), weeklyGoal()) : null, care: whyNoDeficit(prof), sleep: nights.length >= 7 ? nights.reduce((a, p) => a + p.y, 0) / nights.length : null,
     short: [...new Set(trends.filter((t) => moved(t) <= 0).map((t) => EXERCISES[t.id].groups?.[0]))].filter((id) => range[id]).map((id) => [id, range[id]]).map(([id, [lo]]) => ({ id, lo, got: (sets[id] || 0) / 4 })).filter((x) => x.got < x.lo - 1).sort((a, b) => a.got / a.lo - b.got / b.lo).slice(0, 2) };
 }
 function sayAnswer(a, s, over) {
   const l = s.lifts, w = s.weight, u = weightUnitLabel(), lift = l && `${l.up === l.n && l.n > 1 ? `All ${l.n}` : l.up || 'None'} of your ${l.up === l.n && l.n > 1 ? '' : `${l.n} `}lifts went up`.replace(/^None of your 1 lifts/, 'The one lift you repeat has not gone up:').replace(/^1 of your 1 lifts went/, 'The one lift you repeat went').replace(/: went up$/, ''), by = w && `${f1(w.change)} ${u}`, m = s.moves[0];
-  const pow = m?.s.power, best = m?.s.better[0] === 'power' ? `your power on ${KIND[m.kind][0]} of about ${spanWord(pow.sec / 60)} is up ${Math.round(pow.now - pow.was)} watts` : m?.s.better[0] === 'time' ? `you spend more time on your ${KIND[m.kind][0]}` : m?.s.better[0] === 'pace' ? `your ${KIND[m.kind][0]} of about ${farIn(m.kind, m.s.pace.distM)} are ${paceBy(m.kind, m.s.pace.was, m.s.pace.now)}${m.kind === 'ride' || isWater(m.kind) ? '' : ` a ${distUnitLabel() === 'km' ? 'kilometre' : 'mile'}`} faster${isWater(m.kind) ? ` per ${m.kind === 'row' ? '500 m' : `100 ${swimUnit()}`}` : ''}` : m?.s.better.length ? `your ${KIND[m.kind][0]} got longer` : '';
+  const pow = m?.s.power, c = s.climbs, best = !m && c ? (c.now > c.was ? `your hardest climb went from ${GRADES[c.s][1][c.was]} to ${GRADES[c.s][1][c.now]}` : '') : m?.s.better[0] === 'power' ? `your power on ${KIND[m.kind][0]} of about ${spanWord(pow.sec / 60)} is up ${Math.round(pow.now - pow.was)} watts` : m?.s.better[0] === 'time' ? `you spend more time on your ${KIND[m.kind][0]}` : m?.s.better[0] === 'pace' ? `your ${KIND[m.kind][0]} of about ${farIn(m.kind, m.s.pace.distM)} are ${paceBy(m.kind, m.s.pace.was, m.s.pace.now)}${m.kind === 'ride' || isWater(m.kind) ? '' : ` a ${distUnitLabel() === 'km' ? 'kilometre' : 'mile'}`} faster${isWater(m.kind) ? ` per ${m.kind === 'row' ? '500 m' : `100 ${swimUnit()}`}` : ''}` : m?.s.better.length ? `your ${KIND[m.kind][0]} got longer` : '';
   const days = s.days && `You trained ${f1(s.days.avg)} day${f1(s.days.avg) === '1' ? '' : 's'} a week, and your goal is ${s.days.goal}`;
   const held = l ? (l.up / l.n >= 0.5 ? `, and ${l.up === l.n ? (l.n > 1 ? `all ${l.n}` : 'the one') : `${l.up} of ${l.n}`} lift${l.n > 1 ? 's' : ''} still went up` : ', and your lifts held') : '', eta = s.W.goal != null && s.W.toGo < 0 && s.W.eta instanceof Date ? ` At this pace you reach ${f1(s.W.goal)} ${u} around ${s.W.eta.toLocaleDateString('en-US', { month: 'long', day: 'numeric' })}.` : '';
   if (a.answer === 'early') return a.goal === 'lose_fat' && !s.care ? 'Weight moves up and down from day to day. After about four weeks it shows which way it is going.' : 'Three weeks is the least it takes to see a change. Keep logging and it will show here.';
@@ -85,7 +90,8 @@ function sayAnswer(a, s, over) {
     fast: `You are down ${by}${over}, but lately faster than 1% of your weight a week. Slower usually keeps more muscle.`, lifts: `You are down ${by}${over}, but ${l?.down} of your ${l?.n} lifts went down too.`, stalled: `You are down ${by}${over}, but level for the last three weeks.`,
     level: `Your weight is about where it was${over ? ` ${over.replace(/^ over/, '')} ago`.replace('  ', ' ') : ''}.`.replace(/ since you started ago/, ' when you started'), gaining: `Your weight is up ${by}${over}.` }[a.why];
   if (a.goal === 'build_muscle' || a.goal === 'get_stronger') return { lifts: a.answer === 'ask' ? 'Do the same lift in two workouts or more and it can be judged.' : `${lift}${over}.${a.goal === 'build_muscle' && a.answer === 'yes' ? ' That is the best sign of new muscle there is without a scan.' : ''}`, losing: `${lift}${over}, but you are ${by} lighter. Muscle is hard to add while losing weight.`, holding: `Your lifts held while ${by} came off. That is a good result while you eat less.` }[a.why];
-  if (a.goal === 'athletic' && a.why === 'both') return `${[l && `${lift}${over}`, m && (best || `your ${KIND[m.kind][0]} are about as fast and as long as before`)].filter(Boolean).join(', and ').replace(/^y/, 'Y')}.`;
+  if (a.why === 'doing') return `${days}. What you do has no number that goes up here, so this goes by your days.`;
+  if (a.goal === 'athletic' && a.why === 'both') return `${[l && `${lift}${over}`, !m && c && (best || `your hardest climb is ${GRADES[c.s][1][c.now]}, as it was`), m && (best || `your ${KIND[m.kind][0]} are about as fast and as long as before`)].filter(Boolean).join(', and ').replace(/^y/, 'Y')}.`;
   if (a.why === 'either') return 'Log a few workouts, runs or swims and it can be judged.';
   return `${a.goal === 'lose_fat' ? (s.care === 'young' ? 'Under 18 this looks at your training, not your weight. ' : 'You are already light for your height, so this looks at your training, not your weight. ') : ''}${days}${best || a.why === 'better' ? `. ${(best || lift).replace(/^y/, 'Y')}${over}` : ''}.`;
 }
@@ -121,6 +127,17 @@ function movesHTML(s) {
   }).join('');
 }
 
+// A sport, a class, a climb: how often, how long and, where it has one, the grade.
+function sportsHTML(s) {
+  return s.sports.slice(0, s.moves.length ? 1 : 3).map(({ what, s: r, g }) => {
+    const row = (name, sub, val, ch, up = false, spark = '') => `<button class="ex-row lt-row" onclick="navigate('past')"><span class="ex-row-main"><span class="ex-row-name">${name}</span><span class="ex-row-sub">${sub}</span></span>${spark}<span class="ex-row-n lt-n">${val}<span class="${up ? 'up' : ''}">${ch}</span></span></button>`;
+    const by = (a, b, least, say) => (Math.abs(a - b) < Math.max(least, b * 0.1) ? 'level' : `${a > b ? '+' : '−'}${say(Math.abs(a - b))}`), t = (x) => spanWord(x / 60), G = g && GRADES[g.s][1], name = /^[A-Z]{2}/.test(what) ? what : what.toLowerCase();
+    return `<section class="card list-card pr-sport"><div class="card-head rv-h"><h2>Your ${esc(name)}</h2><span>${plural(r.n, 'time')}</span></div>
+    ${g ? row('Hardest climb', g.now == null || g.best > g.now ? `Your best is ${G[g.best]}` : 'In the last four weeks', G[g.now ?? g.best], g.now == null ? '' : g.now === g.was ? 'level' : `${g.now > g.was ? 'was' : 'down from'} ${G[g.was]}`, g.now > g.was, sparkHTML([...g.points].reverse(), g.now > g.was)) : ''}
+    ${row('Times a week', 'The last four, on average', f1(r.times.now), by(r.times.now, r.times.was, 0.3, f1))}${row('Time in a week', 'The last four, on average', t(r.time.now), by(r.time.now, r.time.was, 300, t))}</section>`;
+  }).join('');
+}
+
 // Challenges done more than once: the best, and what it was the first time.
 function featsHTML(from) {
   const l = featRows(from).slice(0, 6); if (!l.length) return '';
@@ -139,7 +156,7 @@ export function renderProgress() {
   const days = SPANS.find(([k]) => k === _span)[2], from = days ? lastDay() - days * D : 0, all = liftTrends(everySession(), { from });
   // Away, the lifts are judged from the last day trained, not from today.
   const br = breakNow(state.sessions), end = lastDay(), over = days && age > days ? ` over ${{ 91: 'three months', 182: 'six months', 365: 'a year' }[days]}` : ' since you started';
-  const live = all.filter((t) => end - t.last < 6 * WK), old = all.filter((t) => !live.includes(t)), up = live.filter((t) => moved(t) > 0), s = look(from, live, age), moving = s.moves.length > 0, away = br?.away && !moving;
+  const live = all.filter((t) => end - t.last < 6 * WK), old = all.filter((t) => !live.includes(t)), up = live.filter((t) => moved(t) > 0), s = look(from, live, age), moving = s.moves.length + s.sports.length > 0, away = br?.away && !moving;
   // While weight comes off on purpose, a lift that holds is doing its job.
   const cutting = !s.care && s.goals.includes('lose_fat') && s.weight?.pct <= -1, stuck = br?.away || cutting ? [] : live.filter((t) => t.stuck && !easedAt(t.id)).slice(0, 3), n = _all ? live.length : Math.min(8, live.length);
   setTimeout(() => { const g = document.querySelector('#page-progress .hm-wrap'); if (g) g.scrollLeft = g.scrollWidth; }, 0);
@@ -147,7 +164,7 @@ export function renderProgress() {
 <section class="card list-card"><div class="card-head rv-h"><h2>Your lifts</h2><span>${live.some((t) => t.by === 'load') ? wordHTML('max', 'Estimated max') : ''}</span></div>${live.slice(0, n).map(rowHTML).join('')}
   ${live.length > n ? `<button class="btn btn-secondary w100 lt-more" onclick="progAll()">All ${live.length} lifts</button>` : ''}</section>`
     : (state.sessions || []).some((x) => !x?.game) ? `<section class="card"><p>${all.length ? 'Nothing you did twice in the last six weeks.' : 'Do the same lift twice and it shows here, with which way it is going.'}</p></section>` : '';
-  const feats = featsHTML(from), moves = movesHTML(s), runner = s.moves[0]?.s.n > (state.sessions || []).filter((x) => Date.parse(x?.date) >= from).length;
+  const feats = featsHTML(from), moves = movesHTML(s) + sportsHTML(s), runner = Math.max(s.moves[0]?.s.n || 0, s.sports[0]?.s.n || 0) > (state.sessions || []).filter((x) => Date.parse(x?.date) >= from).length;
   return `${pageHeader('Progress', { sub: SUB })}
 ${spans.length > 1 ? `<div class="seg pr-span" role="group" aria-label="Over how long">${spans.map(([k, l]) => `<button class="seg-btn${k === _span ? ' active' : ''}" aria-pressed="${k === _span}" onclick="progSpan('${k}')">${l}</button>`).join('')}</div>` : ''}
 ${away ? (live.length ? `<section class="card"><div class="big-n">${up.length}<small>of ${plural(live.length, 'lift')}</small></div><div class="big-sub">were going up when you last trained, ${sayGap(br.away)} ago</div></section>` : '') : answerHTML(s, over, days && age > days ? '' : age >= 14 ? plural(Math.floor(age / 7), 'week') : '')}

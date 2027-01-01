@@ -66,6 +66,20 @@ export function inWorkouts(sessions) {
   return out;
 }
 
+// ── CLIMBING GRADES ─────────────────────────────────────────────────────────
+// Four scales, easiest first. They are never turned into each other: a grade is
+// only held against others of its own scale.
+const abc = (from, to) => { const out = []; for (let n = from; n <= to; n++) for (const l of 'abc') for (const p of ['', '+']) out.push(`${n}${l}${p}`); return out; };
+export const GRADES = {
+  v: ['Boulder, V', ['VB', ...Array.from({ length: 18 }, (_, i) => `V${i}`)]],
+  font: ['Boulder, Font', ['3', '4', '4+', '5', '5+', ...abc(6, 9).slice(0, 19).map((g) => g.toUpperCase())]],
+  yds: ['Rope, 5.10', ['5.4', '5.5', '5.6', '5.7', '5.8', '5.9', ...[10, 11, 12, 13, 14, 15].flatMap((n) => [...'abcd'].map((l) => `5.${n}${l}`))]],
+  fr: ['Rope, 6a', ['3', '4a', '4b', '4c', '5a', '5b', '5c', ...abc(6, 9).slice(0, 23)]],
+};
+export const isClimb = (name) => /\b(climb|boulder)(ing)?\b/i.test(String(name || '')) && !/stair|hill|step|ladder/i.test(name);
+export function cleanGrade(g) { const s = g && typeof g === 'object' && Object.hasOwn(GRADES, g.s) ? g.s : null; return s && GRADES[s][1].includes(g.g) ? { s, g: g.g } : null; }
+export const gradeAt = (g) => GRADES[g.s][1].indexOf(g.g);
+
 // Metres climbed, and watts on average, when there is a number to believe.
 export const climbOf = (e) => { const m = pos(e?.climbM) || pos(e?.elevGainFt) / 3.28084; return m <= 20000 ? m : 0; };
 export const wattsOf = (e) => { const w = pos(e?.watts); return w <= 2000 ? Math.round(w) : 0; };
@@ -90,7 +104,7 @@ export function pastList({ cardioLog = [], activityLog = [], gym = [] } = {}) {
     const first = said(String(e.notes || '').split(' · ')[0]);
     const kind = own(KIND, e.type) || 'other', what = e.type === 'Custom' ? first || 'Activity' : own(NAME, e.type) || said(String(e.type || '')) || 'Activity';
     out.push({ log: 'a', id: Number(e.id) || 0, t, kind, key: keyOf(e.type, kind, what), what, name: said(e.title) || what,
-      sec: pos(e.sec) || pos(e.durationMin) * 60, distM: pos(e.distM) || pos(e.distance) * MI, tracked: false, exact: pos(e.sec) % 60 > 0, timed: pos(e.start) > 0, entry: e });
+      sec: pos(e.sec) || pos(e.durationMin) * 60, distM: pos(e.distM) || pos(e.distance) * MI, tracked: false, exact: pos(e.sec) % 60 > 0, timed: pos(e.start) > 0, grade: isClimb(what) ? cleanGrade(e.grade) : null, entry: e });
   }
   if (gym.length) for (const x of pastList({ cardioLog: gym })) out.push({ ...x, log: 'w', within: x.entry.within });
   return out.sort((a, b) => b.t - a.t);
@@ -117,7 +131,7 @@ export function bestsOf(list) {
   return mostDone(list).filter((g) => g.n > 1).map((g) => {
     const mine = list.filter((x) => x.key === g.key), top = (k) => mine.reduce((a, x) => (x[k] > (a?.[k] || 0) ? x : a), null);
     const least = g.key === 'swim' ? 380 : 1950, fast = g.key === 'ride' ? mine.filter((x) => x.distM >= 15000 && x.sec > 0 && !x.inside).reduce((a, x) => (!a || x.sec / x.distM < a.sec / a.distM ? x : a), null) : isWater(g.key) ? mine.filter((x) => x.distM >= least && x.sec > 0).reduce((a, x) => (!a || x.sec / x.distM < a.sec / a.distM ? x : a), null) : null;
-    return { ...g, far: top('distM'), long: top('sec'), fast, climb: mine.filter((x) => x.climbM >= 50).length > 1 ? top('climbM') : null, watts: mine.filter((x) => x.watts && x.sec >= 1200).reduce((a, x) => (!a || x.watts > a.watts ? x : a), null) };
+    return { ...g, far: top('distM'), long: top('sec'), grade: mine.filter((x) => x.grade).reduce((a, x) => (!a || (x.grade.s === a.grade.s && gradeAt(x.grade) > gradeAt(a.grade)) ? x : a), null), fast, climb: mine.filter((x) => x.climbM >= 50).length > 1 ? top('climbM') : null, watts: mine.filter((x) => x.watts && x.sec >= 1200).reduce((a, x) => (!a || x.watts > a.watts ? x : a), null) };
   }).filter((g) => g.far || g.long);
 }
 

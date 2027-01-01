@@ -38,9 +38,21 @@ export function runSignal(list, { from = 0, now = Date.now(), least = 400 } = {}
   // Power is held against rides of about the same time.
   let hard = []; const strong = l.filter((x) => x.watts > 0 && x.sec >= 600); for (const x of strong) { const s = strong.filter((y) => Math.abs(y.sec / x.sec - 1) <= 0.2); if (s.length > hard.length) hard = s; }
   const h = Math.min(3, hard.length >> 1), watts = (a) => mid(a.map((x) => x.watts)), power = h >= 2 ? { sec: mid(hard.map((x) => x.sec)), was: watts(hard.slice(0, h)), now: watts(hard.slice(-h)), points: hard.map((x) => ({ t: x.t, v: x.watts })) } : null;
-  const week = { was: sum(first), now: sum(last) }, long = { was: far(first), now: far(last) }, time = { was: add(first, 'sec'), now: add(last, 'sec') }, climb = { was: add(first, 'climbM'), now: add(last, 'climbM') };
+  const week = { was: sum(first), now: sum(last) }, long = { was: far(first), now: far(last) }, time = { was: add(first, 'sec'), now: add(last, 'sec') }, times = { was: first.length / half, now: last.length / half }, climb = { was: add(first, 'climbM'), now: add(last, 'climbM') };
   const better = [power && power.now >= power.was * 1.02 && 'power', !measured.length && time.now > time.was * 1.1 && 'time', pace && pace.now < pace.was * 0.985 && 'pace', week.now > week.was * 1.1 && 'week', long.now > long.was * 1.1 && 'long'].filter(Boolean);
-  return { n: l.length, far: measured.length, pace, power, week, long, time, climb, better };
+  return { n: l.length, far: measured.length, pace, power, week, long, time, times, climb, better };
+}
+
+/**
+ * The hardest climb then and now, [{ t, s: scale, i: place in it }], in the
+ * scale used most: the first four weeks (or half of it) beside the last four.
+ */
+export function gradeSignal(list, { from = 0, now = Date.now() } = {}) {
+  const all = list.filter((x) => x.t >= from && x.t <= now).sort((a, b) => a.t - b.t), n = {}; for (const x of all) n[x.s] = (n[x.s] || 0) + 1;
+  const s = Object.keys(n).sort((a, b) => n[b] - n[a])[0], l = all.filter((x) => x.s === s); if (!l.length) return null;
+  const top = (a) => Math.max(...a.map((x) => x.i)), weeks = (now - l[0].t) / WK, half = Math.min(4, weeks / 2), last = l.filter((x) => x.t > now - half * WK), points = l.map((x) => ({ t: x.t, v: x.i }));
+  if (l.length < 4 || weeks < 3 || !last.length) return { s, best: top(l), points, was: null, now: null };
+  return { s, best: top(l), points, was: top(l.filter((x) => x.t < l[0].t + half * WK)), now: top(last) };
 }
 
 /** Whole weeks behind us, oldest first, as days trained: how many reached the goal. */
@@ -61,7 +73,7 @@ const liftAnswer = (l) => (l.up / l.n >= 0.5 ? 'yes' : l.up / l.n >= 0.25 ? 'par
 export function answers(s) {
   return s.goals.map((goal) => ({ goal, ...one(goal, s) }));
 }
-function one(goal, { goals, weeks, lifts, weight: w, weighed = 0, waist, run, days, care }) {
+function one(goal, { goals, weeks, lifts, weight: w, weighed = 0, waist, run, sport = false, days, care }) {
   const down = w && w.pct <= -1, up = w && w.pct >= 1, thin = ok(waist) && waist <= -0.5;
   if (goal === 'lose_fat' && !care) {
     if (weeks < 3 && (w || weighed > 1)) return { answer: 'early', why: 'weeks' };   // the first weeks are mostly water
@@ -87,7 +99,8 @@ function one(goal, { goals, weeks, lifts, weight: w, weighed = 0, waist, run, da
   if (weeks < 3) return { answer: 'early', why: 'weeks' };
   const better = !!run?.better.length, strong = lifts && liftAnswer(lifts) === 'yes';
   if (goal === 'athletic') {
-    if (!lifts && !run) return { answer: 'ask', why: 'either' };
+    // A sport or a class has no number that goes up here, so it goes by the days.
+    if (!lifts && !run) return !days || !sport ? { answer: 'ask', why: 'either' } : enough(days) ? { answer: 'yes', why: 'doing' } : days.avg >= days.goal * 0.4 ? { answer: 'partly', why: 'doing' } : { answer: 'no', why: 'doing' };
     const got = [lifts && strong, run && better].filter((x) => x !== null && x !== undefined && x !== false).length, of = (lifts ? 1 : 0) + (run ? 1 : 0);
     return { answer: got === of ? 'yes' : got ? 'partly' : lifts && liftAnswer(lifts) === 'partly' ? 'partly' : 'no', why: 'both' };
   }
