@@ -68,6 +68,7 @@ function planReady(profile, onComplete) {
     <li>Tap any exercise to see how it is done.</li>
     <li>Everything stays on this device. There is no account.</li>
   </ul>
+  <button class="rdy-bring" onclick="readyGo('health')"><span><b>Living with a health condition?</b><small>High blood pressure, diabetes, asthma or osteoporosis: your workouts follow it</small></span>${icon('chevron-right')}</button>
   <button class="rdy-bring" onclick="readyGo('bring')"><span><b>Used another app before?</b><small>Bring your workouts from Strong, Hevy, FitNotes or Fitbod</small></span>${icon('chevron-right')}</button>
   <div class="quiz-nav rdy-nav">
     <button class="btn btn-ghost" onclick="readyGo()">${on ? 'Look around' : 'Not now'}</button>
@@ -83,7 +84,7 @@ function planReady(profile, onComplete) {
     document.querySelectorAll('.day-pick button').forEach((b) => b.classList.toggle('is-moving', b.getAttribute('aria-label') === moving));
     say(moving ? `Now tap the day to move ${moving}’s workout to.` : days.includes(d) ? 'Tap a day to move a workout. You can change this any time.' : 'Tap one of your days first, then the day to move it to.');
   };
-  window.readyGo = (start = false) => { state.settings.tourDone = true; onComplete(start === true); if (start === 'bring' || start === 'files') window.openImportDialog(); if (start === 'log') window.logActivity(); if (start === 'over60') window.coachPick('over60'); };
+  window.readyGo = (start = false) => { state.settings.tourDone = true; onComplete(start === true); if (start === 'bring' || start === 'files') window.openImportDialog(); if (start === 'health') window.healthOpen(); if (start === 'log') window.logActivity(); if (start === 'over60') window.coachPick('over60'); };
   draw(); window.scrollTo(0, 0);
 }
 

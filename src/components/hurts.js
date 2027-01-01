@@ -8,6 +8,7 @@
 import { state, save, setHurt, putHurts, addBodyCheckIn, logWater, localDateStr, toStoredWeight, toDisplayWeight, weightUnitLabel, updateBodyCheckIn } from '../store.js';
 import { EXERCISES, hurtOf } from '../data/exercises.js';
 import { babyExHTML } from './baby.js';
+import { healthExHTML } from './health.js';
 import { HURT_AREAS, hurtLabel, areasOf, loads } from '../engine/hurts.js';
 import { icon, sheet, toast } from './ui.js';
 import { cue } from './feedback.js';
@@ -30,6 +31,7 @@ function body() {
   <h3 class="brief-h">${on().length ? 'Something else' : 'Where?'}</h3>
   <div class="snd-chips" role="group" aria-label="Where it hurts">${open.map((a) => `<button class="seg-btn" onclick="hurtSet('${a.id}', 1)">${a.label}</button>`).join('')}</div>
   ${H.ex || state.profile?.sex === 'male' ? '' : '<button class="set-link" onclick="closeSheet(\'hurt\');babyOpen()">Pregnant, or a new baby</button>'}
+  ${H.ex ? '' : '<button class="set-link" onclick="closeSheet(\'hurt\');healthOpen()">A health condition</button>'}
   <p class="hu-note">Your workouts swap those movements for others until you say it is better. Your plan itself does not change. Runs, stretches and Project 500 stay as they are.</p>
   <p class="hu-note">This goes by what a movement usually loads. It is not medical advice. Have it looked at if it came from a fall or a sudden pop, is swollen, numb or weak, or is no better after two weeks. For pain in the chest, stop and call for help.</p>`;
 }
@@ -58,6 +60,7 @@ window.hurtFine = (id) => { const k = Object.keys(state.hurts).find((a) => state
 /** On the exercise page: why it is left out, and the way to have it back. */
 export function exHurtHTML(id) {
   if (hurtOf(id) === 'baby' || (!hurtOf(id) && state.profile?.baby?.keep.includes(id))) return babyExHTML(id);
+  if (hurtOf(id) === 'bones' || (!hurtOf(id) && state.profile?.health?.keep.includes(id))) return healthExHTML(id);
   const k = hurtOf(id), kept = on().find(([, h]) => h.ok.includes(id))?.[0];
   return k ? `<p class="hu-ex">Left out while your ${low(k)} is sore. <button class="sec-link" onclick="hurtFine('${id}')">This one is fine</button></p>`
     : kept ? `<p class="hu-ex">Kept in, although your ${low(kept)} is sore. <button class="sec-link" onclick="hurtFine('${id}')">Leave it out</button></p>` : '';

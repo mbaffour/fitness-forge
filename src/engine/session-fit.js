@@ -9,6 +9,7 @@
 
 import { standIns, repsFor } from './hurts.js';
 import { insteadOf } from './baby.js';
+import { lighter } from './health.js';
 import { EXERCISES, CARDIO_MOVES, EQUIP_ITEMS, getExercisesForItems, rankedForGroup, exerciseAvailable, subOf, prefOf, hurtOf, isSoft, tooWild, isStretch, isStrengthExercise, isTimedMove, cardioOf, secsOf } from '../data/exercises.js';
 import { movementPattern } from './overload.js';
 import { applySets, easySets } from './checkin.js';
@@ -89,7 +90,7 @@ function _ranked(id, { owned = ALL_KIT, level = 'intermediate', used = new Set()
   const region = subOf(ex), pattern = movementPattern(id, ex), still = STILL.test(ex.name), kit = new Set(owned), words = wordsOf(ex.name);
   const fits = (x) => x && x.id !== id && !used.has(x.id) && prefOf(x.id) !== 'never' && !x.timed && STILL.test(x.name) === still;
   // Something hurts: only what was chosen for that, never the nearest by name.
-  if (hurtOf(id)) return (hurtOf(id) === 'baby' ? insteadOf(id) : standIns(id)).map(exOf).filter((x) => x && x.id !== id && !used.has(x.id) && prefOf(x.id) !== 'never' && exerciseAvailable(x, kit, x.id) && !(level === 'beginner' && x.diff === 'adv')).sort((a, b) => tooWild(a) - tooWild(b));
+  if (hurtOf(id)) return (['baby', 'bones'].includes(hurtOf(id)) ? insteadOf(id) : standIns(id)).map(exOf).filter((x) => x && x.id !== id && !used.has(x.id) && prefOf(x.id) !== 'never' && exerciseAvailable(x, kit, x.id) && !(level === 'beginner' && x.diff === 'adv')).sort((a, b) => tooWild(a) - tooWild(b));
   const bare = region === g ? ((isSoft() ? BARE_SOFT : BARE)[g] || []).map(exOf).filter(fits) : [];
   if (!kit.size && bare.length) return bare;
   const loaded = (x) => (x.requires || []).some((r) => r !== 'bench' && r !== 'pull_up_bar' && r !== 'resistance_bands');
@@ -264,7 +265,7 @@ export const swapReps = (e, to) => {
   if (a) return { sets: '3', reps: isTimedMove(to) ? '30–45s' : '8–12' };
   return { reps: isTimedMove(to) === isTimedMove(e.id) ? e.reps : isTimedMove(to) ? '30–45s' : '8–12' };
 };
-export function fitSession(list, { owned = null, have = ALL_KIT, minutes = null, supersets = true, level = 'intermediate', changes = null, room = null, easy = false, swap = null } = {}) {
+export function fitSession(list, { owned = null, have = ALL_KIT, minutes = null, supersets = true, level = 'intermediate', changes = null, room = null, easy = false, swap = null, gentle = false } = {}) {
   const swapped = [], dropped = [], out = [];
   const used = new Set((list || []).map((e) => e.id)), kit = owned ? new Set(owned) : null;
   for (const e of (list || []).map(asCardio)) {
@@ -280,6 +281,8 @@ export function fitSession(list, { owned = null, have = ALL_KIT, minutes = null,
     swapped.push({ from: e.id, to: to.id, why, ...(area ? { area } : {}) });
     out.push({ ...e, id: to.id, name: to.name, muscle: to.muscle, note: '', ...(area ? { reps: repsFor(to.id, e.id, e.reps) } : {}) });
   }
+  // High blood pressure: no very heavy sets (engine/health.js).
+  let eased = 0; if (gentle) out.forEach((e, i) => { const x = lighter(e); if (x !== e) { out[i] = x; eased++; } });
   // More of what the session already trains, main muscles first.
   const groups = [...new Set(out.filter((e) => !cardioOf(e.id)).map((e) => EXERCISES[e.id]?.groups?.[0]).filter(Boolean))];
   let turn = 0;
@@ -293,7 +296,7 @@ export function fitSession(list, { owned = null, have = ALL_KIT, minutes = null,
   };
   const grown = easy ? { list: easySets(out), changed: [] } : changes ? applySets(out, changes, { room }) : { list: out, changed: [] };
   const fit = fitToTime(grown.list, minutes, { supersets, more: easy ? null : more });
-  return { ...fit, swapped, dropped, sets: grown.changed, easy };
+  return { ...fit, swapped, dropped, sets: grown.changed, easy, eased };
 }
 
 // ── WARM-UPS ────────────────────────────────────────────────────────────────

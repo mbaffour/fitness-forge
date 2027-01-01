@@ -24,6 +24,7 @@ import { routeOf, loadRoutes, shelveRoutes } from './vault.js';
 import { routeAt, hardWord, HARD, gearFor, pastList, isWater, cleanPool, lengthsOf, climbOf, wattsOf } from '../engine/past.js';
 import { openPicture, deliver, shade, heading, numbers } from './photo-share.js';
 import { initRouteChart } from './charts.js';
+import { healthOutHTML } from './health.js';
 import { cue, acquireWakeLock, releaseWakeLock, reducedMotion } from './feedback.js';
 
 const esc = (v) => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -330,7 +331,7 @@ function setupHTML() {
   const plan = c.source === 'track' && goal.kind === 'distance' ? T.trackPlan(goal.m, c.lapM) : null;
   const tracked = (state.cardioLog || []).filter((e) => e && ['gps', 'track', 'treadmill', 'indoor'].includes(e.source) && e.timeSec > 0);
   const recent = tracked.slice(0, 3);
-  return `
+  return `${healthOutHTML(c.source === 'treadmill' || c.source === 'indoor')}
 <div class="card rt-setup">
   ${segGroup(T.ACTIVITIES.map((a) => ({ id: a.id, label: a.label })), c.activity, "rtSet('activity','%')")}
   ${act.sources.length > 1 ? segGroup(SOURCES.filter((x) => act.sources.includes(x.id)), c.source, "rtSet('source','%')") : ''}

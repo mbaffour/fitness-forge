@@ -7,6 +7,7 @@
 import { EXERCISES, upsertExercise, removeExercise, EQUIP_ITEMS, goalsOf, setExercisePrefs, setHurtTest, setSoft, regionOf, helpedMove, bandMove } from './data/exercises.js';
 import { cleanHurts, hurtTest } from './engine/hurts.js';
 import { babyAt, babyWhy, cleanBaby, keyPlus } from './engine/baby.js';
+import { cleanHealth, bonesWhy } from './engine/health.js';
 import { calcMacros, calcBMR, calcTDEE, whyNoDeficit, leastGoal } from './engine/bmr.js';
 import { learnBurn, stepBurn, useBurn, cleanBurn, BURN } from './engine/energy.js';
 import { sanitizeP500, syncLog } from './engine/project500.js';
@@ -450,6 +451,7 @@ for (const [id, ex] of Object.entries(state.customExercises || {})) upsertExerci
 setExercisePrefs(state.exPrefs);
 state.hurts = cleanHurts(state.hurts);
 if (state.profile && 'baby' in state.profile) { const b = cleanBaby(state.profile.baby); if (b) state.profile.baby = b; else delete state.profile.baby; }
+if (state.profile && 'health' in state.profile) { const h = cleanHealth(state.profile.health); if (h) state.profile.health = h; else delete state.profile.health; }
 _leaveOut();
 setOwnPlans(state.myPlans);
 setLoadUnit(state.settings?.weightUnit); setSoft(!!state.profile?.baby || (state.profile?.level === 'beginner' && Number(state.profile?.age) >= 60));
@@ -480,12 +482,27 @@ export const schemeNow = () => { const b = babyNow(); return b ? (state.settings
 function _leaveOut() {
   const sore = hurtTest(state.hurts); let day = '', was = null, now = null, seen = new Map();
   setHurtTest((id) => {
-    const s = sore(id), b = state.profile?.baby; if (s || !b) return s;
+    const s = sore(id), b = state.profile?.baby, h = state.profile?.health; if (s) return s;
+    const bones = h?.bones && !h.keep.includes(id) && bonesWhy(id, h.bones) ? 'bones' : null; if (!b) return bones;
     const k = localDateStr(); if (k !== day || b !== was) { day = k; was = b; now = babyAt(b, k); seen = new Map(); }
     if (!seen.has(id)) seen.set(id, !b.keep.includes(id) && babyWhy(id, now) ? 'baby' : null);
-    return seen.get(id);
+    return seen.get(id) || bones;
   });
 }
+// ── HEALTH CONDITIONS ── kept in the profile (engine/health.js).
+export function healthNow() { return state.profile?.health || null; }
+/** { pressure, sugar, asthma, bones } or null. Returns the undo. */
+export function setHealth(v) {
+  if (!state.profile) return () => {};
+  const had = state.profile.health, h = v ? cleanHealth({ keep: had?.keep, ...v }) : null;
+  if (h) state.profile.health = h; else delete state.profile.health;
+  save();
+  return () => { if (had) state.profile.health = had; else delete state.profile.health; save(); };
+}
+/** One exercise that is fine after all, or not any more. */
+export function keepHealth(id) { const h = state.profile?.health; if (!h || !EXERCISES[id]) return; state.profile.health = { ...h, keep: h.keep.includes(id) ? h.keep.filter((x) => x !== id) : [...h.keep, id] }; return save(); }
+/** On medicine that can make blood sugar drop, and no word yet that a doctor agrees: no fasts, no low days. */
+export const fastWaits = () => state.profile?.health?.sugar === 2 && !state.profile.health.fast;
 /**
  * { on, due } while expecting, { born, ok } after, or null to end it. Until their
  * check after the birth nothing is planned, in the way of time away. Returns the undo.
@@ -851,7 +868,7 @@ export function weightInputStep() {
 // ── EXISTING FUNCTIONS ──
 
 export function setProfile(profile) {
-  if (profile && typeof profile === 'object') { profile.name = cleanText(profile.name, 60); profile.goals = goalsOf(profile); profile.goal = profile.goals[0]; if (state.profile?.baby && !('baby' in profile)) profile.baby = state.profile.baby; }
+  if (profile && typeof profile === 'object') { profile.name = cleanText(profile.name, 60); profile.goals = goalsOf(profile); profile.goal = profile.goals[0]; if (state.profile?.baby && !('baby' in profile)) profile.baby = state.profile.baby; if (state.profile?.health && !('health' in profile)) profile.health = state.profile.health; }
   state.profile = profile;
   save();
 }
@@ -1387,7 +1404,7 @@ export function getTodayNutrition() { return _foodDay(); }
 export const LOW_KCAL = 500;
 export const noLowDays = () => (state.profile ? whyNoDeficit(_foodProfile()) : null);
 export const goalFloor = () => (state.profile ? leastGoal(_foodProfile()) : null);
-export const isLowDay = (date = localDateStr()) => (state.settings?.fasting52Days || []).includes((new Date(`${date}T12:00`).getDay() + 6) % 7) && !noLowDays();
+export const isLowDay = (date = localDateStr()) => (state.settings?.fasting52Days || []).includes((new Date(`${date}T12:00`).getDay() + 6) % 7) && !noLowDays() && !fastWaits();
 const _goalOn = (date) => (isLowDay(date) ? { calories: LOW_KCAL, low: true } : _calcNutritionTarget());
 /** The usual goal, whatever kind of day it is. */
 export const foodGoal = () => _calcNutritionTarget();

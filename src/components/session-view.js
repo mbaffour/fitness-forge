@@ -204,7 +204,7 @@ export const exListHTML = (list, opt = () => ({})) => `${exHeadHTML(list, opt)}<
 export function fitToday(list, { place = true, plan = false, grow = false, light = false, have = null, own = false, there = null } = {}) {
   const m = todayMods(), auto = grow && !light && state.settings?.autoSets !== false;
   return fitSession(list, { changes: auto ? feelChanges() : null, room: auto ? roomNow(list) : null, easy: !plan && !light && !!easyNow(), owned: there || plan || !place ? there : m.items || (own ? getOwnedItems() : null), have: have || there || (m.items && place && !plan ? m.items : getOwnedItems()),
-    swap: plan ? null : m.swap, minutes: plan ? null : m.minutes, supersets: m.supersets, level: state.profile?.level || 'intermediate' });
+    swap: plan ? null : m.swap, minutes: plan ? null : m.minutes, supersets: m.supersets, gentle: !!state.profile?.health?.pressure, level: state.profile?.level || 'intermediate' });
 }
 // Sets to add or take from check-ins, starting again after an easier week.
 // What the coach is building up is left to its own weekly review.
@@ -239,6 +239,7 @@ export function fitNoteHTML(fit) {
     .concat(fit.dropped.map((x) => `<li>${nameOf(x.id)} left out${x.why === 'hurt' ? ` ${forWhat(x.area, babyNow()?.pre)}` : ''}: nothing ${x.why === 'kit' ? 'here' : 'else'} does the same job</li>`))
     .concat(fit.cut.length ? [`<li>Left out for time: ${fit.cut.map((id) => nameOf(was[id] || id)).join(', ')}</li>`] : [])
     .concat((fit.sets || []).map((x) => `<li>${Math.abs(x.by)} ${x.by > 0 ? 'more' : 'fewer'} set${Math.abs(x.by) === 1 ? '' : 's'} for ${regionOf(x.id)?.label.toLowerCase()}, from how your last workouts felt</li>`))
+    .concat(fit.eased ? ['<li>Eight reps or more and a lighter weight where it was heavy, for your blood pressure</li>'] : [])
     .concat(fit.added.length ? [`<li>Added: ${fit.added.map(nameOf).join(', ')}</li>`] : []);
   const br = fit.easy && breakNow(state.sessions), back = br && (br.away || Date.now() - br.since < 8 * 864e5);
   const easy = fit.easy ? `<p class="easy-note">${back ? `<b>Easing back in.</b> Fewer sets this week${br.days >= 21 ? ', and lighter weights' : ''}.` : '<b>Easier week.</b> Fewer sets, the same weights.'} Stop with 3 or 4 reps left. <button class="sec-link" onclick="easyWeek(false)">End it</button></p>` : '';
