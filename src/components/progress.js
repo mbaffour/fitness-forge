@@ -15,6 +15,7 @@ import { programProfile } from './program-coach.js';
 import { weightSummary, seriesFor } from './body-stats.js';
 import { trainingWeeks } from './analytics.js';
 import { rateText } from './run-tracker.js';
+import { featRows } from './feats.js';
 import { wordHTML } from './words.js';
 import { keyOf, restDays } from '../engine/week-plan.js';
 import { breakNow, sayGap } from '../engine/checkin.js';
@@ -115,6 +116,12 @@ function movesHTML(s) {
   }).join('');
 }
 
+// Challenges done more than once: the best, and what it was the first time.
+function featsHTML(from) {
+  const l = featRows(from).slice(0, 6); if (!l.length) return '';
+  return `<section class="card list-card" id="pr-feats"><div class="card-head rv-h"><h2>Your challenges</h2><span>Best</span></div>${l.map((x) => `<button class="ex-row lt-row" onclick="featOpen('${x.id}','${x.lv}')" aria-label="${x.name}: best ${x.best}, ${x.sub}${x.up ? `, ${x.by.replace('+', 'up ')}` : ''}">${exThumbHTML({ ...EXERCISES[x.pic], id: x.pic })}<span class="ex-row-main"><span class="ex-row-name">${x.name}</span><span class="ex-row-sub">${x.sub.charAt(0).toUpperCase()}${x.sub.slice(1)}</span></span>${sparkHTML(x.points, x.up)}<span class="ex-row-n lt-n">${x.best}<span class="${x.up ? 'up' : ''}">${x.by}</span></span></button>`).join('')}</section>`;
+}
+
 const lastDay = () => Date.now() - (breakNow(state.sessions)?.away || 0) * D;
 const SUB = 'What has changed, and what to do next';
 const MORE = [['analytics', 'chart-column', 'Analytics', 'How much you do each week, your shape, push and pull'], ['review', 'calendar', 'In review', 'A month or a year beside the one before'], ['body', 'scale', 'Body &amp; Metrics', 'Weight, measurements and photos'], ['share', 'upload', 'Share', 'A picture of any of it'], ['achievements', 'medal', 'Rank &amp; Awards', 'Your level, streaks and medals']];
@@ -134,12 +141,12 @@ export function renderProgress() {
   const lifts = live.length ? `${stuck.length ? `<section class="card list-card"><div class="card-head rv-h"><h2>Not moving</h2></div>${stuck.map((t) => `<button class="ex-row" onclick="liftStuck('${t.id}')">${exThumbHTML({ ...EXERCISES[t.id], id: t.id })}<span class="ex-row-main"><span class="ex-row-name">${EXERCISES[t.id].name}</span><span class="ex-row-sub">No better for ${plural(t.stuck, 'week')}</span></span><span class="lt-do">What to do</span></button>`).join('')}</section>` : ''}
 <section class="card list-card"><div class="card-head rv-h"><h2>Your lifts</h2><span>${live.some((t) => t.by === 'load') ? wordHTML('max', 'Estimated max') : ''}</span></div>${live.slice(0, n).map(rowHTML).join('')}
   ${live.length > n ? `<button class="btn btn-secondary w100 lt-more" onclick="progAll()">All ${live.length} lifts</button>` : ''}</section>`
-    : (state.sessions || []).length ? `<section class="card"><p>${all.length ? 'Nothing you did twice in the last six weeks.' : 'Do the same lift twice and it shows here, with which way it is going.'}</p></section>` : '';
-  const moves = movesHTML(s), runner = s.moves[0]?.s.n > (state.sessions || []).filter((x) => Date.parse(x?.date) >= from).length;
+    : (state.sessions || []).some((x) => !x?.game) ? `<section class="card"><p>${all.length ? 'Nothing you did twice in the last six weeks.' : 'Do the same lift twice and it shows here, with which way it is going.'}</p></section>` : '';
+  const feats = featsHTML(from), moves = movesHTML(s), runner = s.moves[0]?.s.n > (state.sessions || []).filter((x) => Date.parse(x?.date) >= from).length;
   return `${pageHeader('Progress', { sub: SUB })}
 ${spans.length > 1 ? `<div class="seg pr-span" role="group" aria-label="Over how long">${spans.map(([k, l]) => `<button class="seg-btn${k === _span ? ' active' : ''}" aria-pressed="${k === _span}" onclick="progSpan('${k}')">${l}</button>`).join('')}</div>` : ''}
 ${away ? (live.length ? `<section class="card"><div class="big-n">${up.length}<small>of ${plural(live.length, 'lift')}</small></div><div class="big-sub">were going up when you last trained, ${sayGap(br.away)} ago</div></section>` : '') : answerHTML(s, over, days && age > days ? '' : age >= 14 ? plural(Math.floor(age / 7), 'week') : '')}
-${runner ? moves + lifts : lifts + moves}
+${runner ? moves + lifts : lifts + moves}${feats}
 ${old.length ? `<details class="card list-card lt-old"><summary><h2>Not done lately</h2><span>${plural(old.length, 'lift')}</span></summary>${old.map(rowHTML).join('')}</details>` : ''}
 ${heatmapHTML(age)}${moreHTML()}`;
 }

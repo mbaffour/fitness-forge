@@ -99,6 +99,16 @@ export function bestFrom(sessions, f, lv) {
   return b;
 }
 
+/** How they have gone: [{ f, lv, tries: [{ t, v }] oldest first, first, best, better: by how much, last }], the latest first. One left halfway is not a try. */
+export function featTries(sessions, from = 0) {
+  const m = new Map();
+  for (const s of sessions || []) {
+    const g = s?.game, t = Date.parse(s?.date), f = g?.k === 'feat' && getFeat(g.id); if (!f || !g.all || !(g.v > 0) || !Number.isFinite(t) || t < from) continue;
+    const lv = levelOf(f, g.lv), k = `${f.id}.${lv}`; if (!m.has(k)) m.set(k, { f, lv, tries: [] }); m.get(k).tries.push({ t, v: g.v });
+  }
+  return [...m.values()].map((x) => { x.tries.sort((a, b) => a.t - b.t); const first = x.tries[0].v, best = x.tries.reduce((a, y) => (better(x.f, y.v, a) ? y.v : a), first); return { ...x, first, best, better: Math.abs(best - first), last: x.tries.at(-1).t }; }).sort((a, b) => b.last - a.last);
+}
+
 // ── IN TURNS ────────────────────────────────────────────────────────────────
 export const MOST_MATES = 7;            // and the one whose phone it is
 /** Who came where: [{ who, v, place }], best first. No score at all comes last, the same score shares its place. */
