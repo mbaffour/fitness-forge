@@ -50,6 +50,10 @@ for (let i = 0; i < 60; i++) {
 
 // every plan is one the person can do: nothing empty, nothing needing kit they lack
 const NEEDS = /sled|strap|suspended|assisted|sandbag|rope|chin-?up|pull-?up/i;
+// Held or carried is seconds, whatever the plan, and no name stands twice in a day
+{ const { LOCATION_PRESETS, isTimedMove } = await import('../src/data/exercises.js');
+  for (const k of LOCATION_PRESETS) for (const level of ['beginner', 'intermediate', 'advanced']) for (const daysPerWeek of [2, 3, 4, 5, 6]) for (let i = 0; i < 6; i++) for (const ph of Object.values(make([['build_muscle'], ['lose_fat'], ['athletic']][i % 3], { level, equipment: k.items, daysPerWeek }).phaseWorkouts)) for (const d of Object.values(ph)) {
+    const names = d.exercises.map((e) => e.name); ok(new Set(names).size === names.length, 'twice', `${k.id} ${names}`); ok(d.exercises.every((e) => !isTimedMove(e.id) || /s$/.test(e.reps)), 'seconds', `${k.id} ${d.exercises.map((e) => `${e.id} ${e.reps}`)}`); } }
 for (let i = 0; i < 20; i++) for (const equipment of ['full_gym', 'dumbbells', 'home_basic', 'bodyweight']) for (const level of ['beginner', 'intermediate', 'advanced']) for (const daysPerWeek of [2, 3, 4, 5, 6]) {
   const p = make([GOAL_OPTIONS[i % 5].id, GOAL_OPTIONS[(i * 2 + 1) % 5].id], { equipment, level, daysPerWeek }), owned = toItemSet(equipment), at = `${equipment} ${level} ${daysPerWeek}`;
   for (const ph of Object.values(p.phaseWorkouts)) for (const d of Object.values(ph)) {

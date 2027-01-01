@@ -27,7 +27,7 @@ const exOf = (id) => (EXERCISES[id] ? { id, ...EXERCISES[id] } : null);
 // Dumbbell and kettlebell loads are per implement, except where one is held in
 // both hands or worked one side at a time.
 export const perHand = (ex) => (ex?.requires || []).some((r) => r === 'dumbbells' || r === 'kettlebell')
-  && !/goblet|single[- ]?arm|one[- ]?arm|suitcase|swing|halo/i.test(ex?.name || '');
+  && !/goblet|single[- ]?arm|one[- ]?arm|suitcase|swing|halo|kettlebell (romanian|sumo)/i.test(ex?.name || '');
 export const attr = (x) => String(x ?? '').replace(/[<>"&]/g, '');
 
 // ── EQUIPMENT ───────────────────────────────────────────────────────────────

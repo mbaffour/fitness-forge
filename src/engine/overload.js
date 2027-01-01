@@ -350,7 +350,7 @@ const ISOLATION_PATTERNS = new Set(['curl', 'tri_ext', 'lat_raise', 'rear_delt',
 // One implement held in both hands (goblet, swings, single-arm work) takes the
 // whole load; a matched pair splits it, and the number the user types is the
 // weight of ONE dumbbell.
-const SINGLE_IMPLEMENT = /goblet|single[- ]?arm|one[- ]?arm|single[- ]?leg|suitcase|swing|halo|windmill|turkish|landmine|around the world/i;
+const SINGLE_IMPLEMENT = /goblet|single[- ]?arm|one[- ]?arm|single[- ]?leg|suitcase|swing|halo|windmill|turkish|landmine|around the world|kettlebell (romanian|sumo)/i;
 
 // Strength scales with bodyweight but not linearly — a 250 lb lifter is not
 // 1.6x as strong as a 155 lb one at the same level. Allometric-style damping.
@@ -394,7 +394,8 @@ function _oneRm(pattern, impl, profile, levelFactor) {
   // A vertical pull already moves bodyweight; the stack only makes up the rest.
   if (pattern === 'vert_pull') oneRm *= 0.9;
   // Only discount when the implement differs from the one the standard assumes.
-  if (impl !== (NATIVE_IMPLEMENT[pattern] || 'barbell')) oneRm *= SUBSTITUTION[impl] ?? 0.8;
+  // A goblet squat is one weight held at the chest, whichever kind it is.
+  if (impl !== (NATIVE_IMPLEMENT[pattern] || 'barbell') && !(pattern === 'goblet' && impl === 'kettlebell')) oneRm *= SUBSTITUTION[impl] ?? 0.8;
   return oneRm;
 }
 const isPair = (impl, ex) => (impl === 'dumbbell' || impl === 'kettlebell') && !SINGLE_IMPLEMENT.test(ex?.name || '');
