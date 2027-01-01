@@ -6,6 +6,7 @@
 // ═══════════════════════════════════════════
 import { recordsIn } from './lifts.js';
 import { joinCycles } from './cycle.js';
+import { joinHabits } from './habits.js';
 
 const arr = (v) => (Array.isArray(v) ? v.filter((x) => x && typeof x === 'object' && !Array.isArray(x)) : []);
 const map = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
@@ -96,6 +97,7 @@ export function together(base, more) {
   const st = [map(base.streak), map(more.streak)].sort((a, b) => str(b.lastSessionDate).localeCompare(str(a.lastSessionDate)));
   out.streak = { ...st[0], longest: Math.max(Number(st[0].longest) || 0, Number(st[1].longest) || 0) };
   const cy = joinCycles(base.cycle, more.cycle, '9999-12-31'); if (cy) out.cycle = cy;
+  if (base.habits || more.habits) out.habits = joinHabits(base.habits, more.habits, '9999-12-31');
   if (!out.activeFast) out.activeFast = more.activeFast || null;
   return out;
 }

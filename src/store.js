@@ -26,6 +26,7 @@ import { settlePairs } from './engine/session-fit.js';
 import { cleanFeel } from './engine/checkin.js';
 import { cleanMeet } from './engine/meet.js';
 import { cleanCycle } from './engine/cycle.js';
+import { cleanHabits } from './engine/habits.js';
 import { cleanQuick } from './engine/arcade.js';
 import { bestFrom, cleanBests, cleanDone, cleanTotals } from './engine/feats.js';
 import { cleanPlates, cleanSizes, cleanWeights } from './engine/plates.js';
@@ -96,6 +97,7 @@ const defaultState = {
   exPrefs:     {},    // { exId: 'more'|'less'|'never' }, what the person wants suggested
   exRest:      {},    // { exId: seconds to rest after it }, when not the usual
   exNotes:     {},    // { exId: text }, shown every time that exercise comes up
+  habits: [],         // [{ id, name, since, days: [ISO, newest first] }], 12 at most (engine/habits.js)
   cycle: null,        // periods: { log: [{ from, to? }], guess, told? } (engine/cycle.js)
   meet: null,         // a powerlifting meet being planned or under way (engine/meet.js)
   mates: [],          // [{ name, at, last: { exId: { w, r } | { s } } }], who they train with (mate.js)
@@ -417,6 +419,7 @@ export function cleanSessions(list) {
     // The Body Map kept one unnamed session waiting; it is a saved workout now.
     if (state.bodyMapTray.length) { state.savedWorkouts.unshift({ id: _uid(), name: 'Body map session', exercises: state.bodyMapTray }); state.bodyMapTray = []; }
     state.meet = cleanMeet(state.meet); state.cycle = cleanCycle(state.cycle, localDateStr(new Date(Date.now() + 864e5)));
+    state.habits = cleanHabits(state.habits, localDateStr(new Date(Date.now() + 864e5)));
     state.mates = state.mates.filter((m) => typeof m?.name === 'string' && cleanText(m.name, 24).trim()).slice(0, 5).map((m) => ({ name: cleanText(m.name, 24).trim(), at: Number(m.at) || 0, last: Object.fromEntries(Object.entries(pruneIdMap(m.last)).slice(0, 150).map(([k, v]) => [k, cleanMateSet(v)]).filter(([, v]) => v)) }));
     for (const s of state.sessions) if (s && 'with' in s) { if (typeof s.with === 'string') s.with = cleanText(s.with, 130); else delete s.with; }
     state.savedWorkouts = state.savedWorkouts.map(_cleanSaved).filter(Boolean).slice(0, 50);
@@ -498,6 +501,8 @@ function _leaveOut() {
 /** { on, chair, move, legs } or null. The plan itself is for the caller. */
 export function putSeated(v) { if (!state.profile) return; const s = v ? cleanSeated({ keep: state.profile.seated?.keep, ...v }) : null; if (s) state.profile.seated = s; else delete state.profile.seated; setSeat(s); return save(); }
 export function keepSeated(id) { const s = state.profile?.seated; if (!s || !EXERCISES[id]) return; state.profile.seated = { ...s, keep: s.keep.includes(id) ? s.keep.filter((x) => x !== id) : [...s.keep, id] }; setSeat(state.profile.seated); return save(); }
+// ── HABITS ── (engine/habits.js)
+export function putHabits(v) { state.habits = cleanHabits(v, localDateStr()); return save(); }
 // ── PERIODS ── (engine/cycle.js). Returns the undo.
 export function putCycle(v) { const was = state.cycle || null; state.cycle = cleanCycle(v, localDateStr()); save(); return () => { state.cycle = was; save(); }; }
 // ── HEALTH CONDITIONS ── kept in the profile (engine/health.js).

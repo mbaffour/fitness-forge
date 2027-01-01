@@ -10,6 +10,7 @@ import { M_PER_MI } from '../engine/run-tracker.js';
 import { weightSummary, seriesFor } from './body-stats.js';
 import { fastLine, fastOn } from './fasting.js';
 import { pageHeader, icon, sheet, toast, dayWord, clockWord, spanWord } from './ui.js';
+import { habitsHTML } from './habits.js';
 import { cycleLine, cycleNoteHTML } from './cycle.js';
 import { cue } from './feedback.js';
 
@@ -89,7 +90,7 @@ export function renderLog() {
 <div class="nu-day"><button class="nu-step" aria-label="The day before" onclick="logDay('${shift(d, -1)}')">${icon('chevron-left')}</button>
   <label><b>${dayWord(d)}</b><input type="date" id="lg-date" aria-label="Pick a day" max="${today()}" value="${d}" onclick="this.showPicker?.()" onchange="logDay(this.value)"></label>
   <button class="nu-step" aria-label="The day after" onclick="logDay('${shift(d, 1)}')" ${d >= today() ? 'disabled' : ''}>${icon('chevron-right')}</button></div>
-<div class="train"><div>${dayHTML()}${missedHTML()}${_day ? '' : cycleNoteHTML()}</div><div>${allHTML()}</div></div>`;
+<div class="train"><div>${dayHTML()}${missedHTML()}${_day ? '' : cycleNoteHTML()}${habitsHTML(d)}</div><div>${allHTML()}</div></div>`;
 }
 
 window.logDay = (d) => { if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || d < '1990-01-01') return refresh(); _day = d >= today() ? null : d; cue('select'); refresh(); };

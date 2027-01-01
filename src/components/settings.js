@@ -145,7 +145,7 @@ const SHEETS = {
   export: () => open({ row: 'export', id: 'set-export', title: 'Export', body: `
     <h3 class="set-h">As text, to paste to a coach or an assistant</h3><div class="snd-chips">${[4, 8, 12].map((n) => `<button class="seg-btn" onclick="exportText(${n})">Last ${n} weeks</button>`).join('')}</div>
     <p class="dim fs13" style="margin-top:10px">Workouts and their sets, runs and rides. No bodyweight and no notes.</p>
-    <h3 class="set-h">As a spreadsheet (CSV)</h3>${[['workouts', 'Workouts, every set'], ['runs', 'Runs and rides'], ['activity', 'Sports and other activity'], ['body', 'Weight and measurements'], ['food', 'Food'], ['sleep', 'Sleep'], ['metrics', 'Your own metrics']].map(([k, l]) => `<button class="set-go" onclick="exportCSV('${k}')"><span>${l}</span>${icon('chevron-right')}</button>`).join('')}` }),
+    <h3 class="set-h">As a spreadsheet (CSV)</h3>${[['workouts', 'Workouts, every set'], ['runs', 'Runs and rides'], ['activity', 'Sports and other activity'], ['body', 'Weight and measurements'], ['food', 'Food'], ['sleep', 'Sleep'], ['metrics', 'Your own metrics'], ['habits', 'Habits']].map(([k, l]) => `<button class="set-go" onclick="exportCSV('${k}')"><span>${l}</span>${icon('chevron-right')}</button>`).join('')}` }),
 };
 window.setOpen = (id) => { if (Object.prototype.hasOwnProperty.call(SHEETS, id)) SHEETS[id](); };
 window.setDemos = (on) => { state.settings.demos = on; save(); cue('select'); again(); if (on) window.keepAhead?.(); };
@@ -383,6 +383,7 @@ window.exportCSV = (type) => {
       });
       return rows;
     },
+    habits: () => [['Date', 'Habit'], ...state.habits.flatMap((h) => h.days.map((d) => [d, h.name])).sort((a, b) => b[0].localeCompare(a[0]))],
     activity: () => {
       const rows = [['Date','Type','Duration(min)','Intensity','Calories','Distance','HR','Notes']];
       state.activityLog.forEach(e => {
