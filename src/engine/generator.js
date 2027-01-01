@@ -6,6 +6,7 @@
 import { EXERCISES, CARDIO_STRUCTURES, getExercisesForGroup, rankedForGroup, stapleRank, prefOf, calmly, goalsOf, exerciseAvailable, isTimedMove, toItemSet } from '../data/exercises.js';
 import { calorieAdjust } from './bmr.js';
 export { goalNotes } from './bmr.js';
+import { fitWeek, fitPhases, cleanMinutes } from './session-fit.js';
 import { LADDERS, placeOf, repsAt, harder, easier } from './ladders.js';
 
 // ── PROGRESSIVE-OVERLOAD FULL-BODY VARIANTS ──
@@ -474,7 +475,8 @@ function build6DaySplit() {
 
 // ── PHASE WORKOUT TABLES ──
 
-export function buildPhaseWorkouts(equip, level, goal, splitDays) {
+export const buildPhaseWorkouts = (equip, level, goal, splitDays, minutes = null) => fitPhases(_phases(equip, level, goal, splitDays), minutes);
+function _phases(equip, level, goal, splitDays) {
   const phases = {}, keeps = {}, seed = Math.random(), bare = !!lightKit(equip);
   for (let p = 1; p <= 4; p++) {
     const sessions = {};
@@ -515,16 +517,17 @@ export function buildPhaseWorkouts(equip, level, goal, splitDays) {
 // ── MAIN GENERATOR ──
 
 // One session of a kind (Full body, Upper body, Push, Legs…), for a plan someone builds.
-export const buildDays = (labels, items, level, goals) => calmly(() => {
+export const buildDays = (labels, items, level, goals, minutes = null) => calmly(() => {
   const have = toItemSet(items), equip = ['barbell', 'machine', 'cable', 'dumbbells', 'bench'].every((x) => have.has(x)) ? 'full_gym' : [...have];
   const kinds = labels.map((label, i) => ({ day: String(i), type: 'strength', label }));
-  return Object.values(buildPhaseWorkouts(equip, level, goals, kinds).phase1).map((d, n) => {
+  const days = Object.values(buildPhaseWorkouts(equip, level, goals, kinds).phase1).map((d, n) => {
     // The lists above are for the usual places; one kettlebell or a cable needs more looking.
     const out = d.exercises.filter(Boolean), used = new Set(out.map((e) => e.id)), kind = /push|pull|lower|leg|upper/i.exec(d.label)?.[0].toLowerCase() || 'full';
     const groups = { push: ['chest', 'shoulders', 'triceps', 'chest', 'shoulders'], pull: ['back', 'biceps', 'back', 'traps', 'biceps'], upper: ['chest', 'back', 'shoulders', 'biceps', 'triceps'], full: ['quads', 'back', 'chest', 'hamstrings', 'core'] }[kind] || ['quads', 'hamstrings', 'glutes', 'calves', 'core'];
     if (have.size && out.length < 4) for (const [lv, need] of [[level, 5], ['intermediate', 4]]) for (const g of groups) { const e = out.length < need && pickForGroup(g, equip, lv, used, n); if (!e || used.has(e.id)) continue; used.add(e.id); out.push(exRow(e.id, '3', isTimedMove(e.id) ? '30s' : e.type === 'compound' ? '8–12' : '10–15', '60s', '')); }
     return out;
   });
+  return cleanMinutes(minutes) ? fitWeek(days, minutes) : days;
 });
 export const generateProgram = (profile) => calmly(() => _program(profile));
 function _program(profile) {
@@ -538,7 +541,7 @@ function _program(profile) {
   const splitDays = (splitBuilders[daysPerWeek] || build4DaySplit)().map((d) => (cardioLevel === 'none' && d.type === 'cardio' ? { ...d, type: 'rest', label: 'Rest' } : d));
 
   // Build workouts for each phase
-  const phaseWorkouts = buildPhaseWorkouts(equipment, level, goal, splitDays);
+  const phaseWorkouts = buildPhaseWorkouts(equipment, level, goal, splitDays, profile.minutes);
 
   // Cardio prescriptions
   const cardioPrescriptions = buildCardioPrescriptions(level, cardioLevel);

@@ -12,7 +12,7 @@ import { hurtLabel } from '../engine/hurts.js';
 import { waterFar } from '../engine/past.js';
 import { EXERCISES, EQUIP_ITEMS, LOCATION_PRESETS, ownPrefOf, equipTags, needsGym, regionOf, subOf, targetsOf, cardioOf, helpedMove, bandSay, BANDS, minSay } from '../data/exercises.js';
 import { recovery, readyText, lastText } from '../engine/recovery.js';
-import { fitSession, estMinutes, setsOf, asCardio, blocksOf, turnWord } from '../engine/session-fit.js';
+import { PLAN_MINUTES, cleanMinutes, fitSession, estMinutes, setsOf, asCardio, blocksOf, turnWord } from '../engine/session-fit.js';
 import { isResting } from '../engine/week-plan.js';
 import { weekProgress } from '../engine/muscle-progress.js';
 import { setChanges, wantsEasyWeek, breakNow, sayGap } from '../engine/checkin.js';
@@ -253,6 +253,7 @@ function adjustBody() {
   return `
   <h2 class="brief-h">Time</h3>
   <div class="snd-chips" role="group" aria-label="Time">${chip(!m.minutes, 'As planned', 'adjustToday({ minutes: null })')}${TIMES.map((t) => chip(m.minutes === t, `${t} min`, `adjustToday({ minutes: ${t} })`)).join('')}</div>
+  ${PLAN_MINUTES.includes(m.minutes) && m.minutes !== cleanMinutes(state.profile?.minutes) && state.program && !state.goalProgram?.main && !state.when?.none ? `<button class="set-link" onclick="planTime(${m.minutes})">Always ${m.minutes} minutes</button>` : ''}
   <h2 class="brief-h">Where</h3>
   <div class="snd-chips" role="group" aria-label="Where">${chip(!m.items, 'My usual gym', 'adjustToday({ items: null })')}${spots.filter(([l, id]) => itemsFor(id)?.slice().sort().join() !== mine).map(([l, id]) => chip(!!m.items && m.place === l, l, `adjustToday({ at: ${typeof id === 'number' ? id : `'${id}'`} })`)).join('')}</div>
   <div class="snd-row adj-ss"><div><div class="snd-name">Supersets to save time</div><div class="snd-note">Pairs small exercises that use different muscles</div></div><button class="switch" role="switch" aria-checked="${m.supersets}" aria-label="Supersets to save time" onclick="adjustToday({ supersets: ${!m.supersets} })"><i></i></button></div>

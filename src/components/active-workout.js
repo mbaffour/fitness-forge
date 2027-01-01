@@ -17,7 +17,7 @@ import { state, everySession, ownRest, savePlan, replaceWorkout, logSession, sav
 import { detectPR, implementOf, computeSessionVolume, estimateOneRepMax, suggestAdded, suggestHelp, suggestCarry, loadedHold, suggestBand, namedBand, nextBand, carriesOwnWeight, correctStart, nextOnRack, setLoad, howOf, howsFor, SET_HOW } from '../engine/overload.js';
 import { openPicker, closePicker } from './picker.js';
 import { placeOf, repsAt, moveFor, firstSetSays } from '../engine/ladders.js';
-import { plannedRest, setRestRule, warmupSets, estMinutes, altFor, altsFor, setsOf, asCardio, swapReps, blocksOf, turnWord } from '../engine/session-fit.js';
+import { plannedRest, setRestRule, cleanMinutes, warmupSets, estMinutes, altFor, altsFor, setsOf, asCardio, swapReps, blocksOf, turnWord } from '../engine/session-fit.js';
 import { EXERCISES, exerciseAvailable, isTimedMove, isStretch, subOf, regionOf, hurtOf, cardioOf, helpedMove, bandMove, BANDS, bandSay, secsOf, minSay } from '../data/exercises.js';
 import { cue, ring, hush, queueCues, clearQueue, speak, setting, acquireWakeLock, releaseWakeLock, notify, countUp, reducedMotion } from './feedback.js';
 import { toast, hideToast, icon, leave, sheet, sure, announce } from './ui.js';
@@ -361,7 +361,7 @@ function _warmFor(ex) {
   const d = EXERCISES[ex.exId];
   if (state.settings?.autoWarmup === false || sessionState.workoutType === 'mobility' || d?.type !== 'compound' || ex.timed || helpedMove(ex.exId) || namedBand(ex.exId)) return [];
   const w = ex.prescribed?.weight || _suggest(ex).weight;
-  const m = todayMods().minutes;
+  const m = todayMods().minutes || cleanMinutes(state.profile?.minutes);
   return warmupSets(w, { impl: implementOf(ex.exId, d), kg: weightUnitLabel() === 'kg', short: !!m && m <= 30, load: _warmLoad(implementOf(ex.exId, d)) });
 }
 // Only what there is: their plates on a bar, their own dumbbells.

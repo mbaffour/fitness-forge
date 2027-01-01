@@ -1,7 +1,7 @@
 // The last question and the first plan: a weight in the wrong unit is noticed, and the plan says what to load.
 import { ok, open, wait, S, txt, go, clean, end, st, W } from './lib.mjs';
 const shot = process.env.SHOT, pic = (p, n) => shot && p.screenshot({ path: `${shot}/${W}-${n}.png` }), num = '#num-input', say = (p) => txt(p, '#quiz-say'), btn = (p, t) => p.locator('button', { hasText: t }).first().click();
-const last = async (p, kit = 'Full gym') => { await btn(p, 'Skip this question'); await wait(p, 200); await btn(p, 'Build muscle'); await btn(p, 'Continue'); for (const t of ['Beginner', kit, '3 days', 'None']) { await wait(p, 420); await btn(p, t); } await p.waitForSelector(num); await wait(p, 200); };
+const last = async (p, kit = 'Full gym') => { await btn(p, 'Skip this question'); await wait(p, 200); await btn(p, 'Build muscle'); await btn(p, 'Continue'); for (const t of ['Beginner', kit, '3 days', 'As long as', 'None']) { await wait(p, 420); await btn(p, t); } await p.waitForSelector(num); await wait(p, 200); };
 const fresh = async (kit) => { const p = await open(null); await last(p, kit); const u = await p.locator('.seg-btn.active').innerText(); if (u !== 'lbs') await p.locator('.seg-btn', { hasText: 'lbs' }).click(); return p; };
 const A = async () => { // the wrong unit
   const p = await fresh(); await p.fill(num, '70'); ok(/That is 32 kg/.test(await txt(p, '#quiz-other')), 'seen while typing'); await btn(p, 'Build my plan'); await wait(p, 200); ok(/70 lbs is 32 kg. Did you mean 70 kg\?/.test(await say(p)) && await p.locator(num).count() === 1, `asked: ${await say(p)}`); await pic(p, 'unit');

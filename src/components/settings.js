@@ -9,7 +9,9 @@ import { gymName } from './equipment.js';
 import { state, everySession, save, updateProfile, formatWeight, toDisplayWeight, toStoredWeight, weightUnitLabel, displayName, localDateStr, setGoals, setExPref, cleanText, ownRest, toDisplayDist, distUnitLabel, swimUnit } from '../store.js';
 import { deliver, saveCSV } from './photo-share.js';
 import { weeklyGoal } from '../engine/gamify.js';
+import { cleanMinutes } from '../engine/session-fit.js';
 import { buildPhaseWorkouts, buildTargets, goalNotes, fewReps } from '../engine/generator.js';
+import { TIME_OPTIONS } from '../data/options.js';
 import { bandSay, GOAL_OPTIONS, LEVEL_OPTIONS, EXERCISES, goalsOf, goalNames, exerciseAvailable, toItemSet } from '../data/exercises.js';
 import { amountText } from '../engine/foods.js';
 import { calcBMR, calcTDEE, calcMacros, ACTIVITY_MULTIPLIERS } from '../engine/bmr.js';
@@ -82,6 +84,7 @@ ${group('You', [
     row('about', p?.name ? displayName() : 'About you', about(p)),
     row('goals', 'Goals', p ? goalNames(p) : ''),
     row('days', 'Training days', state.when?.none ? 'No weights plan' : p?.daysPerWeek ? `${p.daysPerWeek} a week` : '', 'daysSheet()'),
+    p ? row('time', 'Time for a workout', cleanMinutes(p.minutes) ? `${p.minutes} minutes` : 'As long as it takes') : '',
     row('kit', 'Equipment', gymName() || equipLabel(p?.equipment), 'equipEdit()'),
     row('plan', 'Start a new plan'),
   ].join(''))}
@@ -122,6 +125,7 @@ const SHEETS = {
   text: () => open({ row: 'text', id: 'set-text', title: 'Text and contrast', body: textHTML() }),
   about: () => open({ row: 'about', id: 'set-about', title: 'About you', body: aboutHTML(), foot: '<button class="btn btn-fire btn-lg w100" onclick="saveBMR()">Save</button>' }),
   goals: () => state.profile && open({ row: 'goals', id: 'set-goals', title: 'Goals', body: `<p class="dim fs14" style="margin-bottom:14px">Pick as many as you like.</p>${_goalsHTML(state.profile)}` }),
+  time: () => open({ row: 'time', id: 'set-time', title: 'Time for a workout', body: `<p class="dim fs14" style="margin-bottom:8px">The workouts the app writes for you are made to fit, over the whole week. Programs, goals of the coach and plans you built keep their own length.</p>${choice(TIME_OPTIONS.map((o) => [String(o.id), o.label, o.desc]), String(cleanMinutes(state.profile?.minutes) || 'any'), 'planTime')}` }),
   plan: () => open({ row: 'plan', id: 'set-plan', title: 'Start a new plan', body: `<p class="dim fs14" style="margin-bottom:8px">It takes the place of the plan on Today. Your history stays.</p>${[['coach', 'Let the coach build one', 'For a muscle, a look or an ability'], ['onboard', 'Answer the questions again', 'Goals, days and equipment, from the start'], ['programs', 'Pick a program', 'Written plans with an end'], ['builder', 'Set it up by hand', 'Choose the split yourself']].map(([go, l, n]) => `<button class="set-go is-two" onclick="closeSheet('set-plan');navigate('${go}')"><span>${l}<small>${n}</small></span>${icon('chevron-right')}</button>`).join('')}` }),
   rest: () => open({ row: 'rest', id: 'set-rest', title: 'Rest between sets', body: `<p class="dim fs14" style="margin-bottom:8px">Starts by itself after each set. An exercise can have its own, from its ⋯ menu.</p>${choice([['0', 'As the plan says', 'Longer after heavy lifts, shorter after small ones. 90 seconds where a plan does not say.'], ...REST.map(([v, l]) => [String(v), `Always ${l}`]), ...(ownRest() && !REST.some(([v]) => v === ownRest()) ? [[String(ownRest()), `Always ${restNow()}`]] : [])], String(ownRest()), 'saveRestSetting')}<p class="dim fs13" style="margin-top:12px">A program from Programs, or one you built, keeps the rest it was made with.</p>` }),
   scheme: () => open({ row: 'scheme', id: 'set-scheme', title: 'Suggested weights', body: choice(SCHEMES, state.settings?.progression || 'double', 'setProgression') }),
@@ -220,7 +224,7 @@ window.toggleGoal = (id) => {
 window.rebuildForGoals = () => {
   const p = state.program, pr = state.profile, goals = goalsOf(pr);
   const before = { phaseWorkouts: p.phaseWorkouts, targets: p.targets, profile: p.profile };
-  p.phaseWorkouts = buildPhaseWorkouts(pr.equipment || 'full_gym', pr.level || 'intermediate', goals, p.splitDays);
+  p.phaseWorkouts = buildPhaseWorkouts(pr.equipment || 'full_gym', pr.level || 'intermediate', goals, p.splitDays, pr.minutes);
   p.targets = buildTargets(goals);
   p.profile = { ...p.profile, goals, goal: goals[0] };
   save(); _refreshGoals();

@@ -12,7 +12,7 @@ import { EXERCISES, LOCATION_PRESETS, EQUIP_ITEMS, goalsOf, regionOf } from '../
 import { COACH_GOALS, SOURCES, RUN_STEPS, RUN_WEEKS, PARQ, coachGoal } from '../data/coach-goals.js';
 import { buildPlan, whyOf, stageOf, nextMark, markers, loggedTest, loggedSets, planSets, weekReview, applyReview, runStart, runText, runGoal, runsSince, stepsOf, weekStart, weekTicks, fastText, metresOf, secsOf, farthest, weeksDue, isReview, stalled, swapFor, runsInARow, stepBack, RUN_BREAK, DAY_CHOICES } from '../engine/coach.js';
 import { weekSets } from '../engine/muscle-progress.js';
-import { estMinutes } from '../engine/session-fit.js';
+import { estMinutes, cleanMinutes } from '../engine/session-fit.js';
 import { isResting, keyOf, mondayOf } from '../engine/week-plan.js';
 import { recordsIn } from '../engine/lifts.js';
 import { whyNoDeficit } from '../engine/bmr.js';
@@ -120,7 +120,7 @@ function begin(id) {
   const want = c?.days || (g.stretch ? 5 : g.run ? 2 : g.gentle ? state.profile?.daysPerWeek || 3 : Math.max(3, state.profile?.daysPerWeek || 3));
   const was = pastOf(id), test = c?.test ?? (g.lift ? null : loggedTest(g, state.sessions, Date.now() - 90 * DAY)) ?? (was && Date.now() - was.endedAt < 90 * DAY ? was.coach.test : null);
   _pick = id; _redo = false;
-  _set = { days: choices.reduce((a, d) => (Math.abs(d - want) < Math.abs(a - want) ? d : a)), minutes: c?.minutes || 45, kit: c?.kit || 'mine', test, food: true };
+  _set = { days: choices.reduce((a, d) => (Math.abs(d - want) < Math.abs(a - want) ? d : a)), minutes: c?.minutes || cleanMinutes(state.profile?.minutes) || 45, kit: c?.kit || 'mine', test, food: true };
 }
 
 // ── PICKING ─────────────────────────────────────────────────────────────────

@@ -157,6 +157,49 @@ function mains(list) {
 }
 const clash = (a, b) => { const x = exOf(a.id), y = exOf(b.id); return !x || !y || (x.groups || []).some((g) => (y.groups || []).includes(g)); };
 
+// ── A WEEK IN THE TIME THERE IS ─────────────────────────────────────────────
+// For someone who always has 30 minutes. Cutting each day by itself from the end
+// takes the same small muscles every time, and in heavy weeks the whole back; so
+// the days are made shorter together. Rests first, then small exercises in turn,
+// then whatever the week misses least for the seconds it gives back. Six sets a
+// muscle is what it tries to keep; the costs are a judgement.
+export const PLAN_MINUTES = [30, 45, 60];
+export const cleanMinutes = (n) => (PLAN_MINUTES.includes(Number(n)) ? Number(n) : null);
+const _weekSets = (days) => { const v = {}; for (const l of days) for (const e of l) if (!cardioOf(e.id)) (exOf(e.id)?.groups || []).forEach((g, i) => { v[g] = (v[g] || 0) + setsOf(e) * (i ? 0.5 : 1); }); return v; };
+export function fitWeek(input, minutes) {
+  const days = input.map((l) => l.map((e) => ({ ...e }))), limit = minutes * 60 + 149; if (!cleanMinutes(minutes)) return days;
+  const BIG = ['quads', 'hamstrings', 'glutes', 'chest', 'back', 'shoulders'];
+  const need = Object.fromEntries(Object.entries(_weekSets(days)).map(([g, n]) => [g, Math.min(6, n)])), miss = () => { const v = _weekSets(days); return Object.entries(need).reduce((a, [g, n]) => a + (n > 0 ? (Math.max(0, n - (v[g] || 0)) ** 2 / n) * (BIG.includes(g) ? 3 : 1) : 0), 0); };
+  const keep = days.map((l) => new Set([l[0], ...mains(l)].filter(Boolean).map((e) => e.id))), over = (i) => seconds(days[i]) - limit;
+  days.forEach((l, i) => {
+    for (const e of l) if (over(i) > 0 && plannedRest(e) > (keep[i].has(e.id) ? 120 : 60)) e.rest = keep[i].has(e.id) ? '2 min' : '60s';
+    let n = Math.max(0, ...l.map((e) => e.pair || 0)); const small = l.filter((e) => !keep[i].has(e.id) && !e.pair && !cardioOf(e.id));
+    while (small.length > 1 && over(i) > 0) { const a = small.shift(), j = small.findIndex((b) => !clash(a, b)); if (j < 0) continue; const [b] = small.splice(j, 1); a.pair = b.pair = ++n; l.splice(l.indexOf(b), 1); l.splice(l.indexOf(a) + 1, 0, b); }
+  });
+  // The only exercise of the week for a big muscle is the last to go.
+  const alone = (e) => { const g = exOf(e.id)?.groups?.[0]; return BIG.includes(g) && days.flat().filter((x) => exOf(x.id)?.groups?.[0] === g).length < 2; };
+  for (let guard = 300; guard--;) {
+    const i = days.reduce((a, _, k) => (over(k) > over(a) ? k : a), 0); if (!(over(i) > 0)) break;
+    const was = days[i], from = seconds(was), base = miss(); let best = null;
+    was.forEach((e, k) => {
+      const main = keep[i].has(e.id), n = setsOf(e), tries = [];
+      if (n > 2) tries.push([was.map((x, q) => (q === k ? { ...x, sets: String(n - 1) } : x)), main ? (n > 3 ? 0.15 : 12) : 0.2]);
+      // Of two in turn, one set less of one saves nothing: both, then.
+      const both = e.pair ? was.filter((x) => x.pair === e.pair) : []; if (both.length > 1 && both.every((x) => setsOf(x) > 2)) tries.push([was.map((x) => (both.includes(x) ? { ...x, sets: String(setsOf(x) - 1) } : x)), 0.3]);
+      if (!main && was.length > 3) tries.push([settlePairs(was.filter((_, q) => q !== k).map((x) => ({ ...x }))), 0.5 + (alone(e) ? 6 : 0)]);
+      for (const [l, price] of tries) { days[i] = l; const back = from - seconds(l), cost = (miss() - base + price) / Math.max(1, back); if (back > 0 && (!best || cost < best.cost)) best = { l, cost }; }
+    });
+    days[i] = best ? best.l : was; if (!best) break;
+  }
+  return days;
+}
+
+/** The same for every phase of a program: { phase1: { Monday: { label, exercises } } }. */
+export const fitPhases = (phases, minutes) => (!cleanMinutes(minutes) ? phases : Object.fromEntries(Object.entries(phases || {}).map(([k, ph]) => {
+  const on = Object.keys(ph || {}).filter((d) => ph[d]?.exercises?.length), lists = fitWeek(on.map((d) => ph[d].exercises.filter(Boolean)), minutes);
+  return [k, { ...ph, ...Object.fromEntries(on.map((d, i) => [d, { ...ph[d], exercises: lists[i] }])) }];
+})));
+
 export function fitToTime(input, minutes, { supersets = true, more = null } = {}) {
   let list = input.map((e) => ({ ...e }));
   if (!(minutes > 0) || !list.length) return { list, cut: [], added: [] };
