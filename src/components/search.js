@@ -88,6 +88,7 @@ const PLACES = [
   ['Paste a workout', 'A link, or text from anywhere', 'import coach message share receive', () => { nav('myplans'); window.linkPaste(); }, 'link'],
   // ── Settings ──
   ['About you', 'Name, age, height, weight', 'profile sex birthday calories bmr', set('about'), 'settings'],
+  ['Goal weight', 'What you want to weigh, more or less', 'gain weight bulk bulking skinny lose weight target', () => { nav('body'); setTimeout(() => window.weightGoal(), 80); }, 'target'],
   ['Goals', 'What you train for', 'muscle fat loss strength lose bulk cut', set('goals'), 'target'],
   ['Start a new plan', '', 'again restart quiz reset program', set('plan'), 'refresh-cw'],
   ['Rest between sets', '', 'timer seconds minutes how long between sets', set('rest'), 'timer'],

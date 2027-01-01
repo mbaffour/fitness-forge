@@ -67,6 +67,9 @@ const enough = (d) => !!d && (d.avg >= d.goal * 0.8 || d.hit / d.weeks >= 0.7);
 const liftAnswer = (l) => (l.up / l.n >= 0.5 ? 'yes' : l.up / l.n >= 0.25 ? 'partly' : 'no');
 
 /**
+ * 'gain' is not one of the goals in a profile: it is asked for somebody whose
+ * goal weight is above what they weigh. Faster than 0.7% a week is called fast,
+ * though never to someone young or light.
  * s: { goals, weeks (since the first thing logged), lifts, weight, weighed (how many times), waist (inches), run, days, care: 'young'|'light'|null }
  * → [{ goal, answer: 'yes'|'partly'|'no'|'early'|'ask', why }]
  */
@@ -86,6 +89,12 @@ function one(goal, { goals, weeks, lifts, weight: w, weighed = 0, waist, run, sp
     }
     if (weeks < 4) return { answer: 'early', why: 'weeks' };
     return { answer: 'no', why: up ? 'gaining' : 'level' };
+  }
+  if (goal === 'gain') {
+    if (weeks < 3 && (w || weighed > 1)) return { answer: 'early', why: 'weeks' };
+    if (!w) return { answer: 'ask', why: 'weigh' };
+    if (up) return w.weekly > 0.7 && !care ? { answer: 'partly', why: 'quick' } : w.days >= 42 && w.weekly < 0.05 ? { answer: 'partly', why: 'stopped' } : { answer: 'yes', why: 'heavier' };
+    return weeks < 4 ? { answer: 'early', why: 'weeks' } : { answer: 'no', why: down ? 'lighter' : 'same' };
   }
   if (goal === 'build_muscle' || goal === 'get_stronger') {
     if (!lifts) return weeks < 3 ? { answer: 'early', why: 'weeks' } : { answer: 'ask', why: 'lifts' };
@@ -118,6 +127,8 @@ export function inTheWay(list, { days, sleep = null, short = [], stuck = null } 
   const bad = list.filter((a) => ['no', 'partly', 'ask'].includes(a.answer) && a.why !== 'holding'), has = (...w) => bad.find((a) => w.includes(a.why)); if (!bad.length) return null;
   if (has('weigh')) return 'weigh';
   if (has('fast')) return 'fast';
+  if (has('quick')) return 'less';
+  if (has('same', 'lighter', 'stopped')) return 'more';
   if (has('losing')) return 'eat';
   if (days && days.avg < days.goal * 0.75) return 'days';
   if (has('level', 'gaining', 'stalled')) return 'food';
