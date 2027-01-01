@@ -4,6 +4,7 @@
 //   and can be put right, renamed, done again, saved, shared or deleted.
 // ═══════════════════════════════════════════
 
+import { featCard } from './feats.js';
 import { state, everySession, bringBack, deleteWorkout, renameWorkout, formatWeight, localDateStr } from '../store.js';
 import { EXERCISES } from '../data/exercises.js';
 import { findWorkouts, beside } from '../engine/lifts.js';
@@ -78,6 +79,7 @@ function bodyHTML({ l, s }) {
   const d = new Date(l.date), did = (s?.exercises || []).filter((e) => (e.sets || []).some((x) => x?.completed)), best = new Set(s?.prExIds || []), by = s && !s.game && s.workoutType !== 'mobility' ? beside(s, everySession()) : [], up = new Set(by.filter((x) => x.how === 'more').map((x) => x.id)), say = s?.easy || s?.programDeload ? '' : betterText(by).replace('last time', 'the time before'), left = (s?.exercises || []).length - did.length;
   return `${W.naming ? `<form class="wk-name" onsubmit="event.preventDefault();workoutName(this.elements.n.value)"><input class="input" name="n" value="${attr(l.label)}" maxlength="60" aria-label="Name" enterkeyhint="done"><button class="btn btn-secondary">Save</button></form>` : ''}
   <p class="wk-when">${isNaN(d) ? 'No date' : d.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}<span>${factsOf(l, s)}${s?.with ? `${factsOf(l, s) ? ' · ' : ''}with ${attr(s.with)}` : ''}</span></p>
+  ${s?.game?.k === 'feat' && featCard(s.game) ? `<p class="wk-feat"><b>${featCard(s.game).score}</b>${featCard(s.game).level ? `<span>${featCard(s.game).level}</span>` : ''}</p>` : ''}
   ${l.notes ? `<p class="wk-note">${l.notes}</p>` : ''}
   ${say ? `<p class="wk-up"><i class="ex-up" aria-hidden="true">↑</i>${say}</p>` : ''}
   ${did.length ? `<div class="wk-list">${did.map((e) => { const ex = EXERCISES[e.exId], name = ex?.name || attr(e.exName) || 'An exercise', said = e.sets.filter((x) => x?.completed && x.note);
@@ -89,7 +91,7 @@ window.workoutOpen = (t) => {
   const l = (state.workoutLog || []).find((x) => time(x) === t) || everySession().find((x) => time(x) === t); if (!l) return;
   W = { date: l.date }; const x = here(), can = x.s && !x.s.game && x.s.exercises?.some((e) => EXERCISES[e?.exId]);
   sheet({ id: 'workout', title: x.l.label || 'Workout', width: 560, body: bodyHTML(x), onClose: () => { W = null; },
-    foot: can && !document.body.classList.contains('session-on') && Number.isFinite(x.s.id) ? `<div class="sure-acts"><button class="btn btn-secondary btn-lg" onclick="workoutEdit()">Edit</button><button class="btn btn-fire btn-lg" onclick="workoutAgain(${x.s.id})">Do it again</button></div>` : '' });
+    foot: can && !document.body.classList.contains('session-on') && Number.isFinite(x.s.id) ? `<div class="sure-acts"><button class="btn btn-secondary btn-lg" onclick="workoutEdit()">Edit</button><button class="btn btn-fire btn-lg" onclick="workoutAgain(${x.s.id})">Do it again</button></div>` : x.s?.game?.k === 'feat' && !document.body.classList.contains('session-on') ? `<button class="btn btn-fire btn-lg w100" onclick="closeSheet('workout');featOpen('${x.s.game.id}')">Do it again</button>` : '' });
 };
 window.workoutName = (n = null) => {
   if (!W) return;

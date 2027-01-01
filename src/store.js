@@ -16,12 +16,13 @@ import { recordFrom, recordsIn, liftLog, splitOff } from './engine/lifts.js';
 import { newLifts } from './engine/csv-workouts.js';
 import { cleanGear, gearFor, inWorkouts, kindOf, pastList } from './engine/past.js';
 import { cleanCoach, cleanPast } from './engine/coach.js';
+import { getFeat } from './data/challenges.js';
 import { cleanPlay, cleanPlayed } from './engine/games.js';
 import { TRAILS } from './data/trails.js';
 import { settlePairs } from './engine/session-fit.js';
 import { cleanFeel } from './engine/checkin.js';
 import { cleanQuick } from './engine/arcade.js';
-import { cleanBests, cleanDone, cleanTotals } from './engine/feats.js';
+import { bestFrom, cleanBests, cleanDone, cleanTotals } from './engine/feats.js';
 import { cleanPlates, cleanSizes, cleanWeights } from './engine/plates.js';
 
 const KEY = 'fitness_forge_v1';
@@ -418,7 +419,7 @@ export function cleanSessions(list) {
     state.burn = cleanBurn(state.burn);
     state.coach = cleanCoach(state.coach);
     state.coachPast = cleanPast(state.coachPast, _cleanPlan);
-    { const { quick, feats, totals } = state.play || {}; state.play = cleanPlay(state.play, TRAILS, state.profile?.level); if (quick) state.play.quick = cleanQuick(quick); state.play.feats = cleanBests(feats); state.play.totals = cleanTotals(totals, localDateStr()); }
+    { const { quick, feats, totals, crew } = state.play || {}; state.play = cleanPlay(state.play, TRAILS, state.profile?.level); if (quick) state.play.quick = cleanQuick(quick); state.play.feats = cleanBests(feats); state.play.totals = cleanTotals(totals, localDateStr()); state.play.crew = (Array.isArray(crew) ? crew : []).filter((x) => typeof x === 'string').map((x) => cleanText(x, 24).trim()).filter(Boolean).slice(0, 7); }
     for (const s of state.sessions) if (s?.game) { const g = cleanDone(s.game) || cleanPlayed(s.game); if (g) s.game = g; else delete s.game; }
     const ew = state.easyWeek;
     state.easyWeek = Number.isFinite(ew?.from) && Number.isFinite(ew?.until) && ew.until > ew.from && ew.until - ew.from < 15 * 864e5 ? { from: ew.from, until: ew.until } : null;
@@ -941,7 +942,10 @@ export function deleteWorkout(date) {
     state.p500.log = (state.p500.log || []).filter((x) => x.ref !== s.id);
     const lift = state.p500.lifts?.trap_dl, h = lift?.hist?.at(-1); if (h && s.p500.tpl === 'lower' && h.date === s.p500.date) { lift.hist.pop(); lift.work = h.from; }
   }
-  save(); return _undoTo(was, date);
+  // The best of a challenge goes with the workout it was set in.
+  const g = s?.game?.k === 'feat' && getFeat(s.game.id), feats = g && { ...(state.play?.feats || {}) };
+  if (g && state.play) { const b = bestFrom(everySession(), g, s.game.lv); state.play.feats = { ...feats }; if (b) state.play.feats[`${g.id}.${s.game.lv}`] = b; else delete state.play.feats[`${g.id}.${s.game.lv}`]; }
+  save(); const undo = _undoTo(was, date); return !g ? undo : () => { if (state.play) state.play.feats = feats; return undo(); };
 }
 /** Put a changed workout in place of the one logged on `date`. Returns the way back, or null. */
 export function replaceWorkout(date, next) {
