@@ -91,7 +91,7 @@ function _ranked(id, { owned = ALL_KIT, level = 'intermediate', used = new Set()
   const region = subOf(ex), pattern = movementPattern(id, ex), still = STILL.test(ex.name), kit = new Set(owned), words = wordsOf(ex.name);
   const fits = (x) => x && x.id !== id && !used.has(x.id) && prefOf(x.id) !== 'never' && !x.timed && STILL.test(x.name) === still;
   // Something hurts: only what was chosen for that, never the nearest by name.
-  if (hurtOf(id)) return (seatNow() ? sitInstead(id) : ['baby', 'bones'].includes(hurtOf(id)) ? insteadOf(id) : standIns(id)).map(exOf).filter((x) => x && x.id !== id && !used.has(x.id) && prefOf(x.id) !== 'never' && exerciseAvailable(x, kit, x.id) && !(level === 'beginner' && x.diff === 'adv')).sort((a, b) => tooWild(a) - tooWild(b));
+  if (hurtOf(id)) return (seatNow() ? sitInstead(id) : ['baby', 'bones'].includes(hurtOf(id)) ? insteadOf(id) : standIns(id, hurtOf(id))).map(exOf).filter((x) => x && x.id !== id && !used.has(x.id) && prefOf(x.id) !== 'never' && exerciseAvailable(x, kit, x.id) && !(level === 'beginner' && x.diff === 'adv')).sort((a, b) => tooWild(a) - tooWild(b));
   const bare = region === g ? ((isSoft() ? BARE_SOFT : BARE)[g] || []).map(exOf).filter(fits) : [];
   if (!kit.size && bare.length) return bare;
   const loaded = (x) => (x.requires || []).some((r) => r !== 'bench' && r !== 'pull_up_bar' && r !== 'resistance_bands');

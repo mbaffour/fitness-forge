@@ -26,13 +26,39 @@ const AREAS = {
   knee: { label: 'Knee', pat: ['squat', 'front_squat', 'lunge', 'leg_ext'], re: /sissy|pistol|wall sit|cossack|nordic|duck walk|thruster/i, jump: true, more: ['goblet', 'leg_press', 'leg_curl', 'hinge', 'carry'], reMore: /step-and-reach|mountain climber|sled|calf|kneel/i },
   ankle: { label: 'Ankle or foot', pat: ['calf', 'lunge'], re: /calf|heel raise|\bskip|\brun(ning)?\b|jog|pistol|tibialis|cossack|lateral shuffle/i, jump: true, more: ['squat', 'front_squat', 'goblet', 'carry', 'hinge'], reMore: /step-and-reach|sled|clean|snatch|mountain climber|step/i },
 };
+// One arm or one leg that is not to be used at all: after an operation, in a cast
+// or a sling. Here the list says what is left, by hand: the legs on a seat or the
+// floor and the good arm, or everything done sitting or lying and the good leg.
+// For each muscle the best first; it is also what stands in. A judgement, and the
+// sheet says to ask whoever treats it.
+const OUT = {
+  arm: { label: 'One arm', why: 'to rest one arm', good: 'arm', can: {
+    quads: ['legpress', 'leg_ext', 'squat_bw'], hamstrings: ['legcurl', 'wg_seated_leg_curl', 'fx_Single_Leg_Glute_Bridge', 'hipthrust_bw'], glutes: ['hip_abduction', 'hipthrust_bw', 'wg_side_lying_hip_abduction', 'wg_banded_seated_hip_abduction', 'wg_hip_abduction_machine', 'hip_adduction', 'wg_hip_adduction_machine', 'ff_bridge_squeeze'], calves: ['seated_calf', 'wg_leg_press_calf_raise', 'calfr_bw'],
+    chest: ['fx_Single_Arm_Cable_Crossover', 'fx_One_Arm_Dumbbell_Bench_Press', 'fx_One_Arm_Kettlebell_Floor_Press', 'band_press'], back: ['wg_single_arm_cable_row', 'fx_One_Arm_Lat_Pulldown', 'fx_Seated_One_arm_Cable_Pulley_Rows', 'band_row'], shoulders: ['fx_Dumbbell_One_Arm_Shoulder_Press', 'fx_One_Arm_Side_Laterals', 'band_lat_raise'],
+    traps: [], triceps: ['fx_Cable_One_Arm_Tricep_Extension', 'fx_Dumbbell_One_Arm_Triceps_Extension'], biceps: ['curl_hammer', 'concentration_curl', 'fx_Standing_One_Arm_Cable_Curl', 'fx_One_Arm_Dumbbell_Preacher_Curl', 'band_curl'], forearms: ['fx_Seated_One_Arm_Dumbbell_Palms_Up_Wrist_Curl', 'fx_Seated_One_Arm_Dumbbell_Palms_Down_Wrist_Curl', 'ff_suitcase_march'], core: ['deadbug', 'crunch'], cardio: ['fx_Bicycling_Stationary', 'fx_Walking_Treadmill'] } },
+  leg: { label: 'One leg', why: 'to rest one leg', good: 'leg', can: {
+    quads: ['leg_ext', 'fx_Single_Leg_Leg_Extension'], hamstrings: ['wg_seated_leg_curl', 'legcurl'], glutes: [], calves: [],
+    chest: ['machine_press', 'bench_db', 'wg_pec_deck', 'incline_db', 'db_fly', 'band_press'], back: ['lat_pull', 'wg_machine_row', 'band_row', 'wg_banded_lat_pulldown', 'wg_close_grip_lat_pulldown', 'wg_wide_grip_lat_pulldown', 'fx_One_Arm_Lat_Pulldown'], shoulders: ['ohp_db', 'wg_machine_shoulder_press', 'fx_Seated_Side_Lateral_Raise', 'wg_reverse_pec_deck', 'fx_Seated_Bent_Over_Rear_Delt_Raise', 'wg_machine_lateral_raise', 'fx_Cable_Seated_Lateral_Raise', 'fx_Kettlebell_Seated_Press', 'wg_seated_dumbbell_press', 'fx_Seated_Dumbbell_Press', 'band_pull_apart', 'fx_Shoulder_Press___With_Bands', 'band_lat_raise'],
+    traps: ['band_pull_apart'], triceps: ['tri_oh', 'fx_Machine_Triceps_Extension', 'band_tri'], biceps: ['fx_Seated_Dumbbell_Curl', 'concentration_curl', 'preacher_curl', 'fx_Machine_Bicep_Curl', 'band_curl'], forearms: ['fx_Seated_Dumbbell_Palms_Up_Wrist_Curl', 'fx_Seated_Dumbbell_Palms_Down_Wrist_Curl'], core: ['crunch'], cardio: [] } },
+};
+for (const o of Object.values(OUT)) o.only = new Set(Object.values(o.can).flat());
+export const OUT_AREAS = Object.entries(OUT).map(([id, a]) => ({ id, label: a.label }));
+export const isOut = (area) => Object.hasOwn(OUT, area);
+/** Left out, and not because it hurts: no sentence with *your … hurts* for these. */
+export const notSore = (area) => ['baby', 'bones', 'seated'].includes(area) || isOut(area);
+const LEGS_OF = new Set(['quads', 'hamstrings', 'glutes', 'calves', 'adductors']);
+/** Done with the good side alone just now? 'arm' | 'leg' | ''. */
+export function goodSide(id, hurts) { const leg = LEGS_OF.has(EXERCISES[id]?.groups?.[0]); return hurts?.arm && !leg && OUT.arm.only.has(id) && !OUT.arm.can.core.includes(id) && !OUT.arm.can.cardio.includes(id) ? 'arm' : hurts?.leg && leg && OUT.leg.only.has(id) ? 'leg' : ''; }
+/** The page that was read for what the sheet says, each opened. */
+export const OUT_SOURCES = [['NHS: broken arm or wrist', 'https://www.nhs.uk/conditions/broken-arm-or-wrist/'], ['NHS: broken leg', 'https://www.nhs.uk/conditions/broken-leg/'], ['Training the other side, a review', 'https://pmc.ncbi.nlm.nih.gov/articles/PMC9987463']];
 export const HURT_AREAS = Object.entries(AREAS).map(([id, a]) => ({ id, label: a.label }));
 /** Why something is left out, to go after its name: sore, or a baby (engine/baby.js). */
-export const forWhat = (area, pre = true) => (area === 'baby' ? (pre ? 'while you are pregnant' : 'this soon after the birth') : area === 'bones' ? 'to go easy on your bones' : area === 'seated' ? 'to do it sitting down' : `for your ${hurtLabel(area).toLowerCase()}`);
-export const hurtLabel = (id) => (Object.hasOwn(AREAS, id) ? AREAS[id].label : '');
+export const forWhat = (area, pre = true) => (area === 'baby' ? (pre ? 'while you are pregnant' : 'this soon after the birth') : area === 'bones' ? 'to go easy on your bones' : area === 'seated' ? 'to do it sitting down' : isOut(area) ? OUT[area].why : `for your ${hurtLabel(area).toLowerCase()}`);
+export const hurtLabel = (id) => (Object.hasOwn(AREAS, id) ? AREAS[id].label : isOut(id) ? OUT[id].label : '');
 
 /** Does this movement lean on that area? level 1 a bit, 2 a lot. */
 export function loads(area, id, level = 1, ex = EXERCISES[id]) {
+  if (isOut(area) && ex) return !isStretch({ id, ...ex }) && !OUT[area].only.has(id);
   const a = Object.hasOwn(AREAS, area) ? AREAS[area] : null; if (!a || !ex || (isStretch({ id, ...ex }) && !/step-and-reach/i.test(ex.name))) return false;   // that one is a lunge on one leg, not a stretch
   const p = movementPattern(id, ex), n = ex.name || '', no = a.not?.includes(p) || a.fine?.includes(id);
   if (no) return false;
@@ -52,7 +78,7 @@ const STAND_IN = {
   chest: ['machine_press', 'bench_db', 'cable_fly', 'db_fly', 'band_press', 'pushup'], back: ['row_chest', 'row_cable', 'lat_pull', 'row_db', 'band_row', 'str_pull', 'wg_superman_hold'], shoulders: ['ohp_db', 'lat_raise', 'band_lat_raise', 'face_pull', 'rear_delt_fly'],
   traps: ['face_pull', 'wg_banded_face_pull', 'wg_prone_y_raise'], triceps: ['tri_push', 'cgbench'], biceps: ['curl_hammer', 'cable_curl', 'curl_db'], forearms: [], core: ['deadbug', 'pallof', 'wg_bird_dog', 'plank', 'hollow'],
 };
-export const standIns = (id) => STAND_IN[EXERCISES[id]?.groups?.[0]] || [];
+export const standIns = (id, area = '') => (isOut(area) ? OUT[area].can : STAND_IN)[EXERCISES[id]?.groups?.[0]] || [];
 /** Reps that suit the stand-in: nobody does leg curls in fives. */
 export function repsFor(id, from, reps) {
   if (cardioOf(id)) return /min/.test(String(reps)) ? reps : '10 min';
@@ -67,7 +93,7 @@ export const areasOf = (id) => HURT_AREAS.map((a) => [a.id, loads(a.id, id, 1) ?
 /** From a save or a backup, which can hold anything: { knee: { t, level, ok:[id] } } */
 export function cleanHurts(v, now = Date.now()) {
   const out = {}; if (!v || typeof v !== 'object' || Array.isArray(v)) return out;
-  for (const { id } of HURT_AREAS) {
+  for (const { id } of [...HURT_AREAS, ...OUT_AREAS]) {
     const h = Object.hasOwn(v, id) ? v[id] : null; if (!h || typeof h !== 'object') continue;
     const t = Number(h.t); if (!Number.isFinite(t) || t <= 0) continue;
     out[id] = { t: Math.min(t, now), level: h.level === 2 ? 2 : 1, ok: [...new Set((Array.isArray(h.ok) ? h.ok : []).filter((x) => typeof x === 'string' && Object.hasOwn(EXERCISES, x)))].slice(0, 200) };

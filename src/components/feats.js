@@ -12,7 +12,7 @@ import { asSets } from '../engine/games.js';
 import { cleanPast } from '../engine/challenge.js';
 import { kindOf, climbOf } from '../engine/past.js';
 import { likeOf } from '../engine/graphs.js';
-import { hurtLabel } from '../engine/hurts.js';
+import { hurtLabel, isOut } from '../engine/hurts.js';
 import { babyHardHTML } from './baby.js';
 import { healthHardHTML } from './health.js';
 import { _internals } from '../engine/gamify.js';
@@ -38,7 +38,7 @@ let _lv = null; const levelNow = () => _lv || (state.profile?.level === 'beginne
 // What stands in the way of one: kit that is not here, something sore, a move never wanted.
 function against(f, own = new Set(getOwnedItems())) {
   const ids = F.movesOf(f), kit = [...new Set(ids.flatMap((id) => EXERCISES[id]?.requires || []))].filter((i) => !own.has(i)); if (kit.length) return `Needs ${kit.map((i) => ITEM[i] || i).join(' and ')}`;
-  if (state.profile?.baby) return 'All out, so not for now'; const sore = ids.map(hurtOf).find(Boolean); if (sore === 'seated') return 'Not one for a chair'; if (sore === 'bones') return 'Has a move your bones are better without'; if (sore) return `Leans on your ${hurtLabel(sore).toLowerCase()}, which hurts`;
+  if (state.profile?.baby) return 'All out, so not for now'; const sore = ids.map(hurtOf).find(Boolean); if (sore === 'seated') return 'Not one for a chair'; if (sore === 'bones') return 'Has a move your bones are better without'; if (isOut(sore)) return `Not one with ${sore === 'arm' ? 'an arm' : 'a leg'} out of action`; if (sore) return `Leans on your ${hurtLabel(sore).toLowerCase()}, which hurts`;
   const no = ids.find((id) => ownPrefOf(id) === 'never'); return no ? `Has ${nameOf(no)}, which you never want` : '';
 }
 
