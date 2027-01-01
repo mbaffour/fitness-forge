@@ -10,6 +10,7 @@ import { M_PER_MI } from '../engine/run-tracker.js';
 import { weightSummary, seriesFor } from './body-stats.js';
 import { fastLine, fastOn } from './fasting.js';
 import { pageHeader, icon, sheet, toast, dayWord, clockWord, spanWord } from './ui.js';
+import { cycleLine, cycleNoteHTML } from './cycle.js';
 import { cue } from './feedback.js';
 
 const esc = (v) => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -43,13 +44,14 @@ const row = (id, ic, name, sub, val, call) => `<button class="ex-row" id="lg-${i
 function dayHTML() {
   const d = day(), now = d === today(), f = nutritionDay(d), goal = state.profile?.tdee && Number(f.target?.calories) > 0 ? f.target.calories : 0, foods = f.entries?.length || 0;
   const night = nightOf(d), nap = napsOf(d), w = weighOf(d), last = !w && weighBefore(d), did = trainedOn(d), fast = fastLine(d);
-  const left = goal ? Math.round(goal) - Math.round(f.calories) : 0;
+  const cy = cycleLine(d), left = goal ? Math.round(goal) - Math.round(f.calories) : 0;
   const rows = [
     row('food', 'salad', 'Food', f.calories > 0 ? [foods && many(foods, 'food'), goal && (left >= 0 ? `${n0(left)} left` : `${n0(-left)} over`)].filter(Boolean).join(' · ') : goal ? `${now && isLowDay(d) ? 'A low day, ' : 'Goal '}${n0(goal)} kcal` : '', f.calories > 0 ? `${n0(f.calories)} kcal` : '', `logFood('${d}')`),
     `<div class="ex-row lg-water" id="lg-water">${mark('droplet')}<span class="ex-row-main"><span class="ex-row-name">Water</span><span class="ex-row-sub">${n0(f.water)} of 8 glasses</span></span><div class="pl-step"><button aria-label="One glass less" onclick="logGlass(-1)" ${f.water > 0 ? '' : 'disabled'}>−</button><button aria-label="Add a glass" onclick="logGlass(1)" ${f.water < 30 ? '' : 'disabled'}>+</button></div></div>`,
     row('sleep', 'moon', 'Sleep', night ? [night.bedtime && night.wakeTime ? `${clockWord(night.bedtime)} to ${clockWord(night.wakeTime)}` : '', nap ? `${spanWord(nap)} nap` : ''].filter(Boolean).join(' · ') : nap ? `A nap of ${spanWord(nap)}` : now ? 'Last night' : 'The night before', night ? spanWord(night.durationHours * 60) : '', night ? `sleepEdit(${Number(night.id)})` : `sleepEdit(null, { day: '${d}' })`),
     row('weight', 'scale', 'Weight', w ? '' : last ? `${n1(toDisplayWeight(last.weight))} ${weightUnitLabel()}, ${dayWord(keyOf(last.date)).replace(/^(Today|Yesterday)$/, (x) => x.toLowerCase())}` : '', w ? `${n1(toDisplayWeight(w.weight))} ${weightUnitLabel()}` : '', w ? `checkIn(${Number(w.id)})` : `checkIn(null, false, '${d}')`),
     ...kept().map((id) => { const e = state.metricLog.find((x) => x.metric === id && keyOf(x.date) === d), s = state.metricDefs[id], u = String(s.unit || ''); return row(`m-${id}`, 'trending-up', esc(s.name), '', e ? `${n1(e.value, s.decimals ?? 1)}${u ? `${u[0] === '/' || u === '%' ? '' : ' '}${esc(u)}` : ''}` : '', e ? `metricValue('${id}', ${Number(e.id)})` : `metricValue('${id}', null, '${d}')`); }),
+    cy && row('cycle', 'calendar', 'Period', cy.sub, cy.val, `cycleOpen('${d}')`),
     fast && row('fast', 'timer', fast.name, fast.sub, fast.val, fast.call),
     row('train', 'dumbbell', 'Training', did.length ? did.map((x) => esc(x.name)).join(', ') : now ? 'Nothing done yet' : 'Nothing logged', did.length ? (did.reduce((a, x) => a + x.min, 0) >= 1 ? spanWord(did.reduce((a, x) => a + x.min, 0)) : '✓') : '', did.length === 1 ? did[0].open : `logTrain('${d}')`),
   ].filter(Boolean);
@@ -87,7 +89,7 @@ export function renderLog() {
 <div class="nu-day"><button class="nu-step" aria-label="The day before" onclick="logDay('${shift(d, -1)}')">${icon('chevron-left')}</button>
   <label><b>${dayWord(d)}</b><input type="date" id="lg-date" aria-label="Pick a day" max="${today()}" value="${d}" onclick="this.showPicker?.()" onchange="logDay(this.value)"></label>
   <button class="nu-step" aria-label="The day after" onclick="logDay('${shift(d, 1)}')" ${d >= today() ? 'disabled' : ''}>${icon('chevron-right')}</button></div>
-<div class="train"><div>${dayHTML()}${missedHTML()}</div><div>${allHTML()}</div></div>`;
+<div class="train"><div>${dayHTML()}${missedHTML()}${_day ? '' : cycleNoteHTML()}</div><div>${allHTML()}</div></div>`;
 }
 
 window.logDay = (d) => { if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || d < '1990-01-01') return refresh(); _day = d >= today() ? null : d; cue('select'); refresh(); };
