@@ -6,6 +6,7 @@ import { couldBeSore, trainedIn, breakNow, sayGap } from '../engine/checkin.js';
 import { summary as gamifySummary, enabled as gamifyEnabled, levelFor } from '../engine/gamify.js';
 import { getProgram } from '../data/programs.js';
 import { runSayHTML } from './programs.js';
+import { healthStartHTML, healthAfterHTML } from './health.js';
 import { completedProgramKey } from './program-tools.js';
 import { programSuggestion, programProfile } from './program-coach.js';
 // ═══════════════════════════════════════════
@@ -583,6 +584,7 @@ function buildOverlayHTML() {
 </div>
 
 ${!(state.sessions || []).length && !state.settings?.firstTip && s.workoutType !== 'mobility' ? `<div class="card sx-first" id="sx-first"><h2>Your first workout</h2><ul><li>Do a set, then tap ✓. The rest timer starts by itself.</li><li>It then asks how many <b>reps you had left</b>. Two or three is right, and the next weight follows your answer.</li><li>Tap a picture to see how it is done.</li></ul><button class="btn btn-secondary" onclick="firstTipDone()">Got it</button></div>` : ''}
+${s.healthRead || s.past || s.workoutType === 'mobility' || s.exercises.some((e) => _doneSets(e)) ? '' : healthStartHTML()}
 <div id="session-exercises">
   ${s.exercises.map((ex, exIdx) => renderExerciseBlock(ex, exIdx)).join('')}
 </div>
@@ -700,6 +702,7 @@ function _pastHTML() {
 }
 // Enter goes from the weight to the reps, and logs from there.
 window.toReps = (i) => { const r = document.getElementById(`ri-${i}`); if (r) { r.focus(); r.select?.(); } else window.logSet(i); };
+window.healthRead = () => { if (!sessionState) return; sessionState.healthRead = true; _saveDraft(); document.getElementById('hc-start')?.remove(); document.querySelector('#session-exercises button')?.focus({ preventScroll: true }); };
 window.firstTipDone = () => { state.settings.firstTip = true; save(); document.getElementById('sx-first')?.remove(); };
 window.sessionPast = (day, min) => {
   if (!sessionState) return;
@@ -2052,7 +2055,7 @@ function showSessionSummary(session, persisted = true, xpBefore = null, lastMin 
   ${vol > 0 ? `<div><b>${formatWeight(vol, false)}</b><span>${weightUnitLabel()}</span></div>` : ''}
 </div>
 ${persisted && lastMin ? `<div class="sum-time"><span>Your last set was ${lastMin} min in.</span><button class="set-link" onclick="sumTime('${session.date}', ${lastMin}, ${dur}, this)">Count ${lastMin} min</button></div>` : ''}
-${persisted ? liftsHTML(session) : ''}
+${persisted && !session.past && session.workoutType !== 'mobility' ? healthAfterHTML() : ''}${persisted ? liftsHTML(session) : ''}
 ${persisted && xpBefore != null ? (() => {
   const G = gamifySummary();
   const gain = Math.max(0, G.xp - xpBefore);

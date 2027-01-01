@@ -71,6 +71,7 @@ const PLACES = [
   ['Log a workout you already did', '', 'past earlier yesterday forgot add', w('pastWorkout'), 'clipboard-list'],
   ['Start a run, walk or ride', '', 'go record track', () => window.rtOpen(true), 'person-running'],
   ['Pregnant, or a new baby', 'Workouts that suit you now', 'pregnancy expecting postpartum postnatal birth caesarean c-section breastfeeding mum mom midwife pelvic floor', w('babyOpen'), 'bandage'],
+  ['Health conditions', 'High blood pressure, diabetes, asthma or osteoporosis', 'hypertension bp insulin type 1 type 2 blood sugar glucose hypo inhaler wheeze brittle weak bones osteopenia illness medical heart disease doctor', w('healthOpen'), 'heart-pulse'],
   ['Something hurts', 'Work around a sore place', 'pain injury knee shoulder back wrist elbow hip ankle neck injured ache', w('hurtOpen'), 'bandage'],
   ['Time away', 'A holiday, a trip, being ill', 'vacation travel sick hotel pause break off', w('offOpen'), 'luggage'],
   ['Meet day', 'Three tries at squat, bench press and deadlift', 'powerlifting competition opener attempt attempts total', () => window.meetOpen(), 'trophy'],

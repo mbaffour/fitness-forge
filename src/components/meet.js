@@ -9,6 +9,7 @@ import * as E from '../engine/meet.js';
 import { sheet, toast, announce, icon } from './ui.js';
 import { cue } from './feedback.js';
 import { wordHTML } from './words.js';
+import { healthHardHTML } from './health.js';
 
 const SHORT = { squat_bb: 'Squat', bench_bb: 'Bench press', deadlift: 'Deadlift' }, NTH = ['Opener', 'Second', 'Third'];
 const m_ = () => state.meet, say = (w) => `${Number(w).toLocaleString('en-US')} ${m_().u}`;
@@ -28,7 +29,7 @@ function triesHTML(m, id, now) {
 function bodyHTML() {
   const m = m_(), now = up(m), r = E.resultOf(m), none = !r.any;
   const warm = now && !now.n && now.w ? warmupSets(E.toLbs(now.w, m.u), { kg: m.u === 'kg' }).map((x) => `${Math.round(E.inUnit(x.w, m.u) * 2) / 2} × ${x.r}`) : [];
-  const head = none ? `<p class="pg-lead">Three tries at each lift. The heaviest good one counts, and a try is never lighter than the one before.</p>
+  const head = none ? `${healthHardHTML()}<p class="pg-lead">Three tries at each lift. The heaviest good one counts, and a try is never lighter than the one before.</p>
     <div class="snd-chips" role="group" aria-label="Lifts">${E.LIFTS.map((id) => `<button class="seg-btn${m.lifts.includes(id) ? ' active' : ''}" aria-pressed="${m.lifts.includes(id)}" onclick="meetLift('${id}')">${SHORT[id]}</button>`).join('')}</div>
     <div class="snd-row meet-unit"><div><div class="snd-name">The bar is loaded in</div><div class="snd-note">Many meets use kilos everywhere</div></div><div class="seg" role="group" aria-label="The bar is loaded in">${['kg', 'lbs'].map((u) => `<button class="seg-btn${m.u === u ? ' active' : ''}" aria-pressed="${m.u === u}" onclick="meetUnit('${u}')">${u}</button>`).join('')}</div></div>` : '';
   const score = `<div class="meet-sum"><div class="big-n">${r.out ? '–' : r.total ? r.total.toLocaleString('en-US') : m.lifts.every((id) => m.open[id]) ? m.lifts.reduce((a, id) => a + E.from(m.open[id], m.u)[2], 0).toLocaleString('en-US') : '–'}<small>${m.u}</small></div><div class="big-sub">${r.out ? 'No total: one lift has no good try. The others still count for you' : r.done ? 'Your total' : r.total ? 'Total so far' : m.lifts.every((id) => m.open[id]) ? 'If every third one goes up' : 'Your total will stand here'}</div></div>`;

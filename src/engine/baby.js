@@ -52,16 +52,16 @@ export function babyAt(b, today) {
   return { pre: true, week, late: week == null || week >= LATE, over: left != null && left < 0 };
 }
 
-const HARD = /\bjump|plyo|\bhops?\b|\bskater|bound|depth drop|box (skip|jump)|burpee|skipping|sprint|high knees|double under|rocket|star jump|\bskip\b|tuck\b.*jump|slam|scissors jump|sprawl|explosive|plank jack|seal jack|squat thrust|speed (box )?squat|leap|drop push|fast feet|butt kick|devil|push-off|start technique|acceleration|multiple response|run release|quick step|throw/i;
+export const HARD = /\bjump|plyo|\bhops?\b|\bskater|bound|depth drop|box (skip|jump)|burpee|skipping|sprint|high knees|double under|rocket|star jump|\bskip\b|tuck\b.*jump|slam|scissors jump|sprawl|explosive|plank jack|seal jack|squat thrust|speed (box )?squat|leap|drop push|fast feet|butt kick|devil|push-off|start technique|acceleration|multiple response|run release|quick step|throw/i;
 // A fall, a knock, or hanging upside down.
-const FALL = /handstand|headstand|muscle[- ]?up|kipping|pistol|snatch|\bclean\b|\bjerk\b|flag|rope climb|get.?up|backflip|wall walk|(single|one)[- ]leg (squat|deadlift|hop)|bosu|stability ball.*(push|pike)|balance board|tire flip|log lift|keg|atlas|yoke|pike|planche|circus|conan|car d|sledgehammer|feet on an exercise ball|skating|balance$/i;
-const ABS = /crunch|sit[- ]?ups?\b|v-up|leg raise|knee raise|toes to bar|flutter|scissor|jackknife|hollow|russian twist|bicycle|dragon|ab wheel|rollout|l-sit|windshield|air bike|cocoon|leg pull|janda|roll[- ]?up|plate twist|otis|tuck crunch|heel (tap|touch)|elbow to knee|leg tuck|butt-up|bottoms up$|knee tuck|pull-in/i;
+export const FALL = /handstand|headstand|muscle[- ]?up|kipping|pistol|snatch|\bclean\b|\bjerk\b|flag|rope climb|get.?up|backflip|wall walk|(single|one)[- ]leg (squat|deadlift|hop)|bosu|stability ball.*(push|pike)|balance board|tire flip|log lift|keg|atlas|yoke|pike|planche|circus|conan|car d|sledgehammer|feet on an exercise ball|skating|balance$/i;
+export const ABS = /crunch|sit[- ]?ups?\b|v-up|leg raise|knee raise|toes to bar|flutter|scissor|jackknife|hollow|russian twist|bicycle|dragon|ab wheel|rollout|l-sit|windshield|air bike|cocoon|leg pull|janda|roll[- ]?up|plate twist|otis|tuck crunch|heel (tap|touch)|elbow to knee|leg tuck|butt-up|bottoms up$|knee tuck|pull-in/i;
 const FLAT = /bench press|floor press|board press|pin press|skull|lying|supine|dead ?bug|glute bridge|hip thrust|butt lift|hip lift|pullover|\bfl(y|ye|yes|ies)\b|bridge|decline|guillotine|neck press|dumbbell press\b|press.*floor|close[- ]grip.*(bench|press)|hip raise|svend|jm press|tate press|hamstring walkout|floor wiper|around the world|frog pump|(ball|towel).*(hamstring|leg) curl|hamstring slide|tricep extension -pronated|chain press|hammer grip bench/i;
 const UPRIGHT = /standing|seated|incline|(?<!smith )machine|leverage chest|pec deck|cable (chest|cross)|overhead|shoulder|low[- ]to[- ]high|high[- ]to[- ]low|side[- ]lying|svend|reverse (fl|machine|cable|barbell)|rear|bent[- ]over|band (chest|press)/i;
 const PRONE = /superman|prone|lying leg curl|lying.*(row|t-bar)|swimmer|cobra|back extension|hyperextension|lying face down|chest[- ]supported|incline.*row|lying rear|reverse hyper|snow angel|anti-gravity|incline bench (pull|reverse)|spider curl|bench mid row|curls lying|copenhagen/i;
 // Squats and hinges with a bar.
 const HEAVY = ['hinge', 'hinge_light', 'squat', 'front_squat'];
-const RUN = /\brun(ning)?\b|jog/i;
+export const RUN = /\brun(ning)?\b|jog/i;
 
 /** Why this exercise is left out now: 'jump', 'fall', 'flat', 'belly', 'abs', or null. */
 export function babyWhy(id, now, ex = EXERCISES[id]) {

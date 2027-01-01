@@ -3566,7 +3566,10 @@ button.meet-try { cursor: pointer; } .meet-step { margin: 14px 0 8px; } .meet-st
 .bs-w > .bs-care, #pr-ans > .bs-care { margin: 0 0 14px; padding: 12px 14px; border-radius: var(--r-md); background: var(--bg-3); color: var(--text); font-size: .9375rem; }
 
 /* ── PREGNANT, OR A NEW BABY ── */
-.bb-date { margin: 16px 0 4px; } #baby .gc-list { margin-bottom: 4px; } #baby .gc-list li { padding-left: 16px; position: relative; } #baby .gc-list li::before { content: ''; position: absolute; left: 2px; top: .6em; width: 5px; height: 5px; border-radius: 50%; background: var(--text-3); }
+.bb-date { margin: 16px 0 4px; } :is(#baby, #health) .gc-list { margin-bottom: 4px; } :is(#baby, #health) .gc-list li { padding-left: 16px; position: relative; } :is(#baby, #health) .gc-list li::before { content: ''; position: absolute; left: 2px; top: .6em; width: 5px; height: 5px; border-radius: 50%; background: var(--text-3); }
 .bb-stop { margin: 16px 0; padding: 14px 16px; border-radius: var(--r-md); background: var(--bg-3); font-size: .9375rem; line-height: 1.45; }
 .bb-src summary { display: flex; align-items: center; justify-content: space-between; min-height: 44px; cursor: pointer; list-style: none; } .bb-src summary::-webkit-details-marker { display: none; }
 #baby-ask .nudge-acts { flex-wrap: wrap; }
+.hc-ask { margin: 0 0 8px; font-size: .9375rem; line-height: 1.45; } .hc-one .gc-list { margin-top: 12px; }
+.hc-start ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 10px; font-size: .9375rem; line-height: 1.45; color: var(--text-2); } .hc-start li, .hc-after { display: flex; gap: 10px; } .hc-start li > :first-child, .hc-after > :first-child { flex: none; margin-top: .2em; color: var(--text); } .hc-start h2 { font-size: 1.05rem; font-weight: 650; margin-bottom: 10px; } .hc-start .btn { margin-top: 14px; } #hc-start { margin-bottom: 12px; }
+.hc-after { margin: 12px 0 16px; font-size: .9375rem; line-height: 1.45; color: var(--text-2); }
