@@ -18,7 +18,7 @@ import { putRoutes, dropRoute } from './vault.js';
 // ── UI ──
 // One Import for everything: the file says what it is.
 const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-const plural = (n, w) => `${n.toLocaleString()} ${w}${n === 1 ? '' : 's'}`;
+const plural = (n, w) => `${n.toLocaleString()} ${w}${n === 1 ? '' : w.endsWith('sh') ? 'es' : 's'}`;
 let _sets = null, _found = null, _run = 0, _undo = null, _busy = false, _prevFocus = null;
 
 window.closeImportDialog = () => {
@@ -186,7 +186,7 @@ function _foundView() {
   const lost = F.groups.maps = F.text ? dupes.filter((w) => w.hit && mapped(w)) : [];
   if (F.one) return fresh[0] || !lost.length ? _oneView(fresh[0]) : _body(`<div class="imp-from">Already in your log</div><p>You have this activity, but without its map. This file has it.</p><button class="btn btn-fire btn-lg w100" id="imp-go" onclick="importAdd()">Add the map</button><button class="btn btn-ghost w100" onclick="importCancel()">Choose another file</button>`);
   const row = (id, label, list, all, when) => (all ? `<label class="imp-row ${list.length ? '' : 'is-off'}"><input type="checkbox" data-g="${id}" ${list.length ? 'checked' : 'disabled'} onchange="importCount()"><span><b>${label}</b><small>${list.length ? when : 'All already here'}</small></span><em>${list.length.toLocaleString()}</em></label>` : '');
-  const kinds = (l) => { const c = {}; for (const w of l) { const k = w.label || w.type; c[k] = (c[k] || 0) + 1; } const N = { run: 'run', bike: 'ride', swim: 'swim', hike: 'hike', row: 'row' }, M = { jumprope: 'jump rope', other: 'stairs and mixed', Weightlifting: 'lifting', Custom: 'other' }; return Object.entries(c).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, n]) => (N[k] ? plural(n, N[k]) : `${n.toLocaleString()} ${M[k] || k.toLowerCase()}`)).join(', '); };
+  const kinds = (l) => { const c = {}; for (const w of l) { const k = w.label || w.type; c[k] = (c[k] || 0) + 1; } const N = { run: 'run', bike: 'ride', push: 'wheelchair push', hand: 'hand cycle ride', swim: 'swim', hike: 'hike', row: 'row' }, M = { jumprope: 'jump rope', other: 'stairs and mixed', Weightlifting: 'lifting', Custom: 'other' }; return Object.entries(c).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, n]) => (N[k] ? plural(n, N[k]) : `${n.toLocaleString()} ${M[k] || k.toLowerCase()}`)).join(', '); };
   const any = (f) => F.workouts.some(f);
   const rows = [
     row('moves', 'Runs, rides and cardio', moves, any((w) => w.log === 'cardio' && w.type !== 'walk'), kinds(moves)),

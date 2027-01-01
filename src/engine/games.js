@@ -134,7 +134,7 @@ export const SQUARES = [
   ['stretch', 'Stretch', 'A routine from the Stretch page.', (f) => f.stretch],
   ['new', 'Try a new exercise', 'One you have never logged before.', (f) => f.fresh],
   ['record', 'Set a record', 'Beat your best on any lift.', (f) => f.records],
-  ['walk', 'Walk a mile or more', 'A walk or a hike, in one go.', (f) => f.walkM >= 1600],
+  ['walk', 'Walk a mile or more', 'A walk, a hike or a wheelchair push, in one go.', (f) => f.walkM >= 1600],
   ['far', 'Go 5 km', 'On foot or on wheels, in one go.', (f) => f.farM >= 5000],
   ['three', 'Train on 3 days', 'Three different days this week.', (f) => f.days >= 3],
   ['inarow', 'Two days in a row', 'Training or a walk on both.', (f) => f.run >= 2],

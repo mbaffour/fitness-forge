@@ -46,9 +46,12 @@ export const ACTIVITIES = [
   { id: 'walk', label: 'Walk', icon: '🚶', type: 'walk', maxMps: 11, accel: 0.8, sources: ['gps', 'track', 'treadmill'], show: 'pace',  gpx: 'walking', tcx: 'Other' },
   { id: 'hike', label: 'Hike', icon: '🥾', type: 'hike', maxMps: 11, accel: 0.8, sources: ['gps'],                       show: 'pace',  gpx: 'hiking',  tcx: 'Other' },
   { id: 'ride', label: 'Ride', icon: '🚴', type: 'bike', maxMps: 25, accel: 1.5, sources: ['gps', 'indoor'],                     show: 'speed', gpx: 'cycling', tcx: 'Biking' },
+  // By the arms. `wheels`: shown to whoever said they use a wheelchair, or has done one.
+  { id: 'push', label: 'Wheelchair push', short: 'Push', icon: '🦽', type: 'push', maxMps: 16, accel: 0.8, sources: ['gps', 'track', 'indoor'], show: 'pace', gpx: 'wheelchair', tcx: 'Other', wheels: true },
+  { id: 'hand', label: 'Hand cycle ride', short: 'Hand cycle', icon: '🚴', type: 'hand', maxMps: 22, accel: 1.2, sources: ['gps', 'indoor'], show: 'speed', gpx: 'handcycling', tcx: 'Other', wheels: true },
 ];
 export const activityOf = (id) => ACTIVITIES.find((a) => a.id === id) || ACTIVITIES[0];
-export const distancesFor = (act) => (act === 'ride' ? RIDE_DISTANCES : DISTANCES);
+export const distancesFor = (act) => (act === 'ride' || act === 'hand' ? RIDE_DISTANCES : DISTANCES);
 export const ALL_DISTANCES = [...DISTANCES, ...RIDE_DISTANCES];
 
 // ── GEOMETRY ─────────────────────────────────────────────────────────────────
@@ -179,7 +182,7 @@ export function stepLeft(run, now) {
 // Standing still is no counted distance for a while with fixes still arriving
 // (no fixes is a tunnel, not a stop). The clock goes back to when it began, and
 // on setting off again the first metres are counted from where it stopped.
-const STILL = { run: 16, ride: 8, walk: 20, hike: 25 };
+const STILL = { run: 16, ride: 8, walk: 20, hike: 25, push: 18, hand: 10 };
 const lately = (run) => { const h = run.hist; return h.length > 1 && h.at(-1).e > h[0].e ? Math.max(0.6, (h.at(-1).d - h[0].d) / (h.at(-1).e - h[0].e)) : 1.4; };
 export function checkStop(run, now) {
   if (!run.auto || run.source !== 'gps' || run.steps || run.finish || run.pausedAt != null || !run.last || run.fixes.used < 3) return [];
@@ -272,7 +275,7 @@ function routePoint(lat, lon, e, d, alt) {
 }
 
 // One GPS fix: { lat, lon, acc (m), t (epoch ms), alt? (m) }. Returns events.
-const BRIDGE = { run: 6.5, walk: 2.6, hike: 2.6, ride: 16 };      // m/s, a fast hour of each
+const BRIDGE = { run: 6.5, walk: 2.6, hike: 2.6, ride: 16, push: 7, hand: 12 };      // m/s, a fast hour of each
 export function addFix(run, fix, now = fix.t) {
   if (run.finish || run.source !== 'gps') return [];
   if (!Number.isFinite(fix?.lat) || !Number.isFinite(fix?.lon) || Math.abs(fix.lat) > 90 || Math.abs(fix.lon) > 180) return [];
@@ -641,7 +644,7 @@ export function bests(entries) {
 
 // Split length that reads naturally for the goal and the person's units.
 export function splitFor(goal, imperial, activity = 'run') {
-  if (activity === 'ride') return imperial ? M_PER_MI : 1000;
+  if (activity === 'ride' || activity === 'hand') return imperial ? M_PER_MI : 1000;
   const m = goal.kind === 'distance' ? goal.m : null;
   if (m && m <= 1000) return m / 4;
   if (imperial) return m && m <= 2 * M_PER_MI + 1 ? M_PER_MI / 4 : M_PER_MI;

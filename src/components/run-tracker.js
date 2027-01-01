@@ -21,7 +21,7 @@ import * as T from '../engine/run-tracker.js';
 import { fmtTime, parseTime } from '../engine/project500.js';
 import { pageHeader, segGroup, sectionHead, toast, tickMask, icon, spanWord, sure } from './ui.js';
 import { routeOf, loadRoutes, shelveRoutes } from './vault.js';
-import { routeAt, hardWord, HARD, gearFor, pastList, isWater, cleanPool, lengthsOf, climbOf, wattsOf } from '../engine/past.js';
+import { routeAt, hardWord, HARD, gearFor, pastList, isWater, cleanPool, lengthsOf, climbOf, wattsOf, isPedal } from '../engine/past.js';
 import { openPicture, deliver, shade, heading, numbers } from './photo-share.js';
 import { initRouteChart } from './charts.js';
 import { healthOutHTML } from './health.js';
@@ -48,19 +48,22 @@ const IV_SETS = {
   walk: [['6 × 2 min brisk', IV(6, min(2), min(1))], ['10 × 1 min brisk', IV(10, min(1), min(1))]],
   ride: [['5 × 3 min', IV(5, min(3), min(2), 600)], ['8 × 30 sec', IV(8, { sec: 30 }, { sec: 90 }, 600)], ['4 × 8 min', IV(4, min(8), min(3), 600)]],
 };
-const ivSets = (act) => IV_SETS[act] || IV_SETS.walk;
+const ivSets = (act) => IV_SETS[act] || (act === 'push' ? IV_SETS.walk.map(([l, v]) => [l.replace('brisk', 'hard'), v]) : act === 'hand' ? IV_SETS.ride : IV_SETS.walk);
+// A wheelchair push and a hand cycle come first for whoever uses a wheelchair,
+// are there for whoever has done one, and are left out for everybody else.
+const acts = () => { const ch = state.profile?.seated?.chair, now = state.settings.run?.activity, l = T.ACTIVITIES.filter((a) => !a.wheels || ch || a.id === now || (state.cardioLog || []).some((e) => e?.type === a.type)); return ch ? [...l.filter((a) => a.wheels), ...l.filter((a) => !a.wheels)] : l; };
 const timeTxt = (sec) => (sec % 60 ? (sec < 120 ? `${sec} sec` : fmtTime(sec)) : `${sec / 60} min`);
 const sizeTxt = (x) => (x.m ? (x.m === 1609 ? '1 mile' : x.m >= 1000 && x.m % 500 === 0 ? `${x.m / 1000} km` : `${x.m} m`) : timeTxt(x.sec));
 const ivText = (g) => `${g.warm ? `${timeTxt(g.warm)} warm-up, ` : ''}${g.reps} × ${sizeTxt(g.work)} with ${sizeTxt(g.rest)} easy between${g.cool ? `, ${timeTxt(g.cool)} cool-down` : ''}`;
 const sameIv = (a, b) => JSON.stringify(T.cleanIntervals(a)) === JSON.stringify(T.cleanIntervals(b));
-const farthest = (act) => (act === 'ride' ? 400000 : 100000);
+const farthest = (act) => (isPedal(act) ? 400000 : 100000);
 function cfg() {
   const c = state.settings.run && typeof state.settings.run === 'object' ? state.settings.run : {};
-  if (!T.ACTIVITIES.some((a) => a.id === c.activity)) c.activity = 'run';
+  if (!T.ACTIVITIES.some((a) => a.id === c.activity)) c.activity = state.profile?.seated?.chair ? 'push' : 'run';
   const act = T.activityOf(c.activity);
   if (!act.sources.includes(c.source)) c.source = 'gps';
   if (!GOALS.some((g) => g.id === c.goal)) c.goal = 'distance';
-  if (!T.distancesFor(c.activity).some((d) => d.id === c.dist) && c.dist !== 'custom') c.dist = c.activity === 'ride' ? 'r10mi' : '1mi';
+  if (!T.distancesFor(c.activity).some((d) => d.id === c.dist) && c.dist !== 'custom') c.dist = c.activity === 'ride' ? 'r10mi' : c.activity === 'hand' ? 'r5mi' : '1mi';
   if (!(c.customM > 50 && c.customM <= farthest(c.activity))) c.customM = 3000;
   if (!(c.timeSec >= 60 && c.timeSec <= 6 * 3600)) c.timeSec = 1200;
   if (!(c.lapM >= 100 && c.lapM <= 2000)) c.lapM = 400;
@@ -333,7 +336,7 @@ function setupHTML() {
   const recent = tracked.slice(0, 3);
   return `${healthOutHTML(c.source === 'treadmill' || c.source === 'indoor')}
 <div class="card rt-setup">
-  ${segGroup(T.ACTIVITIES.map((a) => ({ id: a.id, label: a.label })), c.activity, "rtSet('activity','%')")}
+  ${segGroup(acts().map((a) => ({ id: a.id, label: a.short || a.label })), c.activity, "rtSet('activity','%')")}
   ${act.sources.length > 1 ? segGroup(SOURCES.filter((x) => act.sources.includes(x.id)), c.source, "rtSet('source','%')") : ''}
   <div class="rt-goals">${segGroup(GOALS.filter((g) => (c.source === 'indoor' ? !['distance', 'chase'].includes(g.id) : g.id !== 'chase' || c.source !== 'track')).map((g) => (g.id === 'open' ? { ...g, label: 'No goal' } : g)), c.goal, "rtSet('goal','%')")}</div>
   ${c.goal === 'distance' ? `<div class="rt-chips is-row">${T.distancesFor(c.activity).map((d) => { const b = B[T.bestKey(d.id, c.source, c.activity)]; return `<button class="rt-chip ${c.dist === d.id ? 'is-on' : ''}" onclick="rtSet('dist','${d.id}')"><b>${esc(d.label)}</b>${b ? `<span class="mono fs10">best ${fmtTime(b.sec)}</span>` : ''}</button>`; }).join('')}
@@ -348,7 +351,7 @@ function setupHTML() {
     ${plan ? `<p class="muted fs12">${plan.extra ? `${esc(goalLabel(goal))} = ${plan.laps} lap${plan.laps === 1 ? '' : 's'} + <b>${plan.extra} m</b> past the start line. Tap <b>Lap</b> each time you pass the line and <b>Finish</b> at the mark.` : `${esc(goalLabel(goal))} = exactly ${plan.laps} lap${plan.laps === 1 ? '' : 's'} — the last Lap tap finishes it.`}</p>` : c.goal === 'intervals' ? '<p class="muted fs12">Tap <b>Next</b> at the end of each rep. Rests in minutes end by themselves.</p>' : '<p class="muted fs12">Tap <b>Lap</b> each time you pass the line.</p>'}` : ''}
   ${c.source === 'treadmill' ? `<div class="rt-two"><label class="rt-field">Speed (${speedUnit()})<input class="p5-in" id="rt-s-speed" type="number" inputmode="decimal" min="0.5" max="30" step="0.1" value="${fromMps(c.speed)}" onchange="rtSpeedSet(this.value)"></label><label class="rt-field">Incline (%)<input class="p5-in" id="rt-s-incl" type="number" inputmode="decimal" min="-3" max="40" step="0.5" value="${c.incline}" onchange="rtInclineSet(this.value)"></label></div>` : ''}
   <button class="btn btn-fire btn-lg rt-start" onclick="rtStart()">Start ${esc(goal.kind === 'open' ? act.label.toLowerCase() : `${goalLabel(goal)} ${act.label.toLowerCase()}`)}</button>
-  <p class="dim fs13 rt-note">${c.source === 'gps' ? 'Keep the screen on while you are out: a locked phone stops measuring.' : c.source === 'treadmill' ? 'Change the speed here when you change it on the machine. At the end you can enter what it showed.' : c.source === 'indoor' ? 'It goes by the clock. At the end you can enter the distance and the power the bike showed.' : 'Tap once each time you pass the line.'}</p>
+  <p class="dim fs13 rt-note">${c.source === 'gps' ? 'Keep the screen on while you are out: a locked phone stops measuring.' : c.source === 'treadmill' ? 'Change the speed here when you change it on the machine. At the end you can enter what it showed.' : c.source === 'indoor' ? 'It goes by the clock. At the end you can enter the distance, and the power if the machine shows it.' : 'Tap once each time you pass the line.'}</p>
   ${(() => {
     const o = [['voice', c.goal === 'intervals' || c.goal === 'chase' ? 'Say each change' : 'Speak splits', c.source !== 'indoor' || c.goal === 'intervals'], ['autoFinish', 'Stop at the goal', c.goal === 'distance' || c.goal === 'time'], ['autoPause', 'Pause when I stop', c.source === 'gps' && c.goal !== 'intervals' && c.goal !== 'chase'], ['mapTiles', 'Show routes on a map', c.source === 'gps', 'From OpenStreetMap, which then sees the area you were in']].filter((x) => x[2]), on = o.filter(([k]) => c[k]).map(([, l]) => l.toLowerCase());
     return `<details class="rt-more"${_opts ? ' open' : ''} ontoggle="rtOpts(this.open)"><summary><span>Options</span><em>${c.goal === 'distance' && act.show === 'pace' && c.pacing === 'pace' && c.paceSec ? `${fmtTime(c.paceSec)}/${u()}, ` : ''}${on.length ? on.join(', ') : 'all off'}</em>${icon('chevron-right')}</summary>
@@ -389,7 +392,7 @@ export function startCardHTML() {
   }
   const c = cfg(), goal = goalOf(c), act = T.activityOf(c.activity), how = { gps: 'GPS', indoor: 'Indoors, by the clock', track: `Laps of ${c.lapM} m`, treadmill: `Treadmill at ${fromMps(c.speed)} ${speedUnit()}` }[c.source];
   return `<section class="card pa-start"><div class="card-head"><h2>Start one now</h2><button class="sec-link" onclick="navigate('run')">Change goal</button></div>
-  <div class="snd-chips" role="group" aria-label="Activity">${T.ACTIVITIES.map((a) => `<button class="seg-btn${a.id === c.activity ? ' active' : ''}" aria-pressed="${a.id === c.activity}" onclick="rtSet('activity','${a.id}')">${a.label}</button>`).join('')}</div>
+  <div class="snd-chips" role="group" aria-label="Activity">${acts().map((a) => `<button class="seg-btn${a.id === c.activity ? ' active' : ''}" aria-pressed="${a.id === c.activity}" onclick="rtSet('activity','${a.id}')">${a.short || a.label}</button>`).join('')}</div>
   <p class="dim fs13">${how}${c.source === 'gps' ? '. Keep the screen on while you are out' : ''}</p>
   <div class="pa-two"><button class="btn btn-fire btn-lg" onclick="rtQuick()">Start ${esc(goal.kind === 'open' ? act.label.toLowerCase() : `${goalLabel(goal)} ${act.label.toLowerCase()}`)}</button><button class="btn btn-secondary btn-lg" onclick="logActivity()">Log an activity</button></div></section>`;
 }
@@ -398,7 +401,7 @@ const srcLabel = (s) => (s === 'gps' ? 'GPS' : s === 'indoor' ? 'indoors' : s ==
 const runName = (goal, source, act = 'run') => `${goal && goal.kind !== 'open' ? `${goalLabel(goal)} ` : ''}${T.activityOf(act).label.toLowerCase()}${source === 'treadmill' ? ' (treadmill)' : source === 'track' ? ' (track)' : source === 'indoor' ? ' (indoors)' : ''}`;
 const climbTxt = climbSay;
 
-const DOING = { run: 'Running', walk: 'Walking', hike: 'Hiking', ride: 'Riding' };
+const DOING = { run: 'Running', walk: 'Walking', hike: 'Hiking', ride: 'Riding', push: 'Pushing', hand: 'Hand cycling' };
 function runHTML() {
   const g = META?.goal || { kind: 'open' }, act = T.activityOf(META?.activity), live = PHASE === 'running', C = (2 * Math.PI * 108).toFixed(1);
   const track = META?.source === 'track', tread = META?.source === 'treadmill', inn = META?.source === 'indoor', steps = live && !!RUN?.steps && !g.chase;
@@ -527,7 +530,7 @@ function doneHTML() {
   ${line}${RUN.source === 'gps' && r.distM < 30 ? `<p class="dim fs14">GPS measured no distance. Once it is saved you can type it in with Edit.</p>` : ''}
   <div class="ro-stats">${inn ? '' : stat(rateOf(act.id, r.paceSecPerM), act.show === 'speed' ? 'Average speed' : 'Average pace')}${climb ? stat(climbTxt(climb), 'Climbed') : ''}${r.stopSec ? stat(fmtTime(r.stopSec), 'Standing still') : ''}</div>
   ${tread ? `<label class="rt-field rt-wide">What the treadmill showed (${u()})<input id="rt-cal" class="p5-in" type="number" inputmode="decimal" step="0.01" min="0.01" value="${fmtDist(r.distM)}" onchange="rtCalibrate()"></label>` : ''}
-  ${inn ? `<h3 class="brief-h">What the bike showed, if you like</h3><div class="rt-two"><label class="rt-field">Distance (${u()})<input id="rt-far" class="p5-in" type="number" inputmode="decimal" step="0.01" min="0" placeholder="Not needed" value="${Number(META.farM) > 0 ? fmtDist(META.farM) : ''}" oninput="rtNote('farM', this.value)"></label><label class="rt-field">Average power (watts)<input id="rt-watts" class="p5-in" type="number" inputmode="numeric" min="0" placeholder="Not needed" value="${Number(META.watts) > 0 ? Number(META.watts) : ''}" oninput="rtNote('watts', this.value)"></label></div>` : ''}
+  ${inn ? `<h3 class="brief-h">${act.id === 'push' ? 'How far it was, if you know' : act.id === 'hand' ? 'What the machine showed, if you like' : 'What the bike showed, if you like'}</h3><div class="rt-two"><label class="rt-field">Distance (${u()})<input id="rt-far" class="p5-in" type="number" inputmode="decimal" step="0.01" min="0" placeholder="Not needed" value="${Number(META.farM) > 0 ? fmtDist(META.farM) : ''}" oninput="rtNote('farM', this.value)"></label>${act.id === 'push' ? '' : `<label class="rt-field">Average power (watts)<input id="rt-watts" class="p5-in" type="number" inputmode="numeric" min="0" placeholder="Not needed" value="${Number(META.watts) > 0 ? Number(META.watts) : ''}" oninput="rtNote('watts', this.value)"></label>`}</div>` : ''}
   <h3 class="brief-h">How hard was it?</h3><div class="snd-chips" role="group" aria-label="How hard was it?">${HARD.map(([k, l]) => `<button class="seg-btn${META.hard === k ? ' active' : ''}" aria-pressed="${META.hard === k}" onclick="rtHard('${k}')">${l}</button>`).join('')}</div>
   ${shoes.length ? `<label class="rt-field rt-wide">${act.id === 'ride' ? 'Bike' : 'Shoes'}<select class="input" id="rt-gear" onchange="rtNote('gear', this.value)">${shoes.map((g) => `<option value="${Number(g.id)}"${g.id === worn ? ' selected' : ''}>${esc(g.name)}</option>`).join('')}<option value=""${worn ? '' : ' selected'}>None</option></select></label>` : ''}
   <label class="rt-field rt-wide">Notes<input id="rt-notes" class="p5-in" maxlength="300" placeholder="Route, weather, how it felt" value="${esc(META.notes || '')}" oninput="rtNote('notes', this.value)"></label>
@@ -843,7 +846,7 @@ function photoData(mode, kind = 'all', entry = null) {
     const oldest = list.reduce((a, e) => (Date.parse(e.date) < a ? Date.parse(e.date) : a), Date.now());
     return { mode, kind, kindsAll, routes: list.map(routeOf), title: kinds.length === 1 ? `My ${T.activityOf(kinds[0]).label.toLowerCase()} heatmap` : 'My heatmap',
              sub: `${list.length} route${list.length === 1 ? '' : 's'} · since ${new Date(oldest).toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' })}`,
-             stats: [[kind === 'all' ? 'Activities' : `${T.activityOf(kind).label}s`, String(list.length)], ['Distance', `${fmtDist(totalM, totalM / unitM() >= 100 ? 0 : 1)} ${unitWord}`], ['Time', fmtTime(sec)]] };
+             stats: [[kind === 'all' ? 'Activities' : `${T.activityOf(kind).label}${kind === 'push' ? 'es' : 's'}`, String(list.length)], ['Distance', `${fmtDist(totalM, totalM / unitM() >= 100 ? 0 : 1)} ${unitWord}`], ['Time', fmtTime(sec)]] };
   }
   let act, goal, sec, distM, route, when, src;
   const e = entry || viewEntry();

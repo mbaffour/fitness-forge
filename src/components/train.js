@@ -35,7 +35,7 @@ export function renderTrain() {
   ${card('Something else', [
     row(mark(muscleFigure('chest'), 'is-mus'), 'Body map', 'Pick muscles, or see which are fresh', to('bodymap')),
     row(photo('squat_bb'), 'Full body', `Next: ${fullBodyNext()}${place ? ` · ${place}` : ''}`, to('overload')),
-    row(photo('fx_Running_Treadmill'), 'Activity Tracker', 'Run, walk, hike or ride', to('run')),
+    row(photo('fx_Running_Treadmill'), 'Activity Tracker', state.profile?.seated?.chair ? 'Push, hand cycle and more, with GPS' : 'Run, walk, hike or ride', to('run')),
     row(photo('mtn_climber'), 'HIIT', 'Short and hard, with a clock', to('hiit')),
     row(photo('pullup'), 'Calisthenics', 'Circuits and skills with your bodyweight', to('calisthenics')),
     row(photo('lat_pull'), 'Stations', 'Everything one piece of kit can do', to('stations')),

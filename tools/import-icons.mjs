@@ -31,7 +31,7 @@ if (!DIR || !fs.existsSync(DIR)) { console.error('usage: node tools/import-icons
 // (arms spread), 🏟 marks track laps (repeat).
 const MAP = {
   '🔥': 'flame', '⚡': 'zap', '💥': 'zap', '💪': 'biceps-flexed', '🏋': 'dumbbell',
-  '🏃': 'person-running', '🚶': 'person-walking', '🚴': 'person-cycling', '🏊': 'person-swimming',
+  '🏃': 'person-running', '🚶': 'person-walking', '🦽': 'person-wheelchair', '🚴': 'person-cycling', '🏊': 'person-swimming',
   '🧘': 'person-arms-spread', '🤸': 'person-arms-spread', '🙆': 'person-arms-spread', '🍑': 'person-standing', '🦸': 'shield',
   '🦵': 'footprints', '🦶': 'footprints', '🦒': 'footprints', '🦿': 'bone', '🚣': 'sailboat', '🧗': 'mountain-snow', '🎿': 'mountain-snow',
   '🥾': 'mountain', '⛰': 'mountain', '🪨': 'mountain', '🗿': 'brick-wall', '🧱': 'brick-wall',

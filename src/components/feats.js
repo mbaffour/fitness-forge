@@ -259,7 +259,7 @@ function countFor(t, x) {
     case 'holds': return sum(sess().flatMap((s) => (s.exercises || []).filter((e) => isTimedMove(e?.exId) && !isStretch(e.exId) && !cardioOf(e.exId) && e.exId !== ROPE).flatMap((e) => sets(e).map((v) => Math.min(3600, Number(v.seconds) || 0))))) + daily((d) => /^seconds/.test(d.unit) && d.exId !== ROPE);
     case 'volume': return sum(days().map(([, d]) => d.volume));
     case 'sets': return sum(days().map(([, d]) => d.sets));
-    case 'run': case 'walk': case 'ride': return sum(everyCardio().filter((e) => on(e?.date) && (t.of === 'walk' ? ['walk', 'hike'] : [t.of]).includes(kindOf(e))).map((e) => Number(e.distM) || (Number(e.distanceMiles) || 0) * 1609.344));
+    case 'run': case 'walk': case 'ride': return sum(everyCardio().filter((e) => on(e?.date) && (t.of === 'walk' ? ['walk', 'hike', 'push'] : t.of === 'ride' ? ['ride', 'hand'] : [t.of]).includes(kindOf(e))).map((e) => Number(e.distM) || (Number(e.distanceMiles) || 0) * 1609.344));
     case 'climb': return sum(everyCardio().filter((e) => on(e?.date)).map(climbOf));
     case 'swim': case 'row': return sum(everyMove().filter((e) => e.key === t.of && on(new Date(e.t).toISOString())).map((e) => e.distM));
     case 'minutes': return sum(days().map(([, d]) => Math.min(1440, d.moveMin)));

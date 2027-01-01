@@ -28,7 +28,7 @@ import { setsText, helpSay, perHand } from './session-view.js';
 import { setText } from './photo-share.js';
 import { exThumbHTML } from './modal.js';
 import { pageHeader, sheet, toast, icon, spanWord } from './ui.js';
-import { isWater, waterPer, GRADES, gradeAt } from '../engine/past.js';
+import { isWater, isPedal, waterPer, GRADES, gradeAt } from '../engine/past.js';
 import { cue } from './feedback.js';
 const esc = (v) => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
@@ -65,8 +65,8 @@ const DOING = { gain: 'Gaining weight', build_muscle: 'Building muscle', lose_fa
 const WORD = { yes: 'Yes', partly: 'Partly', no: 'Not yet', early: 'Too early', ask: 'Can’t tell' };
 const f1 = (v) => (+Math.abs(v).toFixed(1)).toLocaleString('en-US'), unitM = () => (distUnitLabel() === 'km' ? 1000 : M_PER_MI), far = (m, d = 1) => `${+(m / unitM()).toFixed(d)} ${distUnitLabel()}`;
 const perOf = (kind) => (isWater(kind) ? waterPer(kind, swimUnit()) : unitM()), farIn = (kind, m) => (isWater(kind) ? waterSay(kind, m, {}) : far(m)), rateIn = (kind, r) => (isWater(kind) ? waterRate(kind, r) : rateText(kind, r));
-const paceBy = (kind, was, now) => { const s = Math.round((was - now) * perOf(kind)); return kind === 'ride' ? `${f1((1 / now - 1 / was) * 3600 / unitM())} ${distUnitLabel() === 'km' ? 'km/h' : 'mph'}` : `${Math.floor(Math.abs(s) / 60)}:${String(Math.abs(s) % 60).padStart(2, '0')}`; };
-const KIND = { run: ['runs', 'Your running'], ride: ['rides', 'Your riding'], walk: ['walks', 'Your walking'], hike: ['hikes', 'Your hiking'], swim: ['swims', 'Your swimming'], row: ['rows', 'Your rowing'] };
+const paceBy = (kind, was, now) => { const s = Math.round((was - now) * perOf(kind)); return isPedal(kind) ? `${f1((1 / now - 1 / was) * 3600 / unitM())} ${distUnitLabel() === 'km' ? 'km/h' : 'mph'}` : `${Math.floor(Math.abs(s) / 60)}:${String(Math.abs(s) % 60).padStart(2, '0')}`; };
+const KIND = { run: ['runs', 'Your running'], ride: ['rides', 'Your riding'], walk: ['walks', 'Your walking'], hike: ['hikes', 'Your hiking'], push: ['wheelchair pushes', 'Your pushing'], hand: ['hand cycle rides', 'Your hand cycling'], swim: ['swims', 'Your swimming'], row: ['rows', 'Your rowing'] };
 
 function look(from, trends, age) {
   const now = Date.now(), prof = programProfile(state.profile || {}, state.bodyLog || []), W = weightSummary(), waist = (seriesFor('m:waist')?.points || []).filter((p) => p.x >= from), acts = everyMove(), br = breakNow(state.sessions);
@@ -130,10 +130,10 @@ const wattsBy = (p) => { const d = Math.round(p.now - p.was); return d ? `${d > 
 function movesHTML(s) {
   return s.moves.slice(0, 2).map(({ kind, s: r }) => {
     const row = (name, sub, val, ch, up, spark = '') => `<button class="ex-row lt-row" onclick="navigate('past')"><span class="ex-row-main"><span class="ex-row-name">${name}</span><span class="ex-row-sub">${sub}</span></span>${spark}<span class="ex-row-n lt-n">${val}<span class="${up ? 'up' : ''}">${ch}</span></span></button>`, d = (a, b) => (Math.abs(a - b) < Math.max(perOf(kind) * 0.05, b * 0.1) ? 'level' : `${a > b ? '+' : '−'}${farIn(kind, Math.abs(a - b))}`), p = r.pace, w = r.power, up = (k, min) => r[k].was > 0 && Math.abs(r[k].now - r[k].was) >= Math.max(min, r[k].was * 0.1), t = (s) => spanWord(s / 60), same = p && Math.abs(p.was - p.now) * perOf(kind) < 1;
-    return `<section class="card list-card pr-moves"><div class="card-head rv-h"><h2>${KIND[kind][1]}</h2><span>${plural(r.n, KIND[kind][0].slice(0, -1))}</span></div>
-    ${p ? row(kind === 'ride' ? 'Speed' : 'Pace', `On about ${farIn(kind, p.distM)}`, rateIn(kind, p.now), same ? 'level' : `${paceBy(kind, p.was, p.now)} ${p.now < p.was ? 'faster' : 'slower'}`, r.better.includes('pace'), sparkHTML([...p.points].reverse(), r.better.includes('pace'))) : ''}
+    return `<section class="card list-card pr-moves"><div class="card-head rv-h"><h2>${KIND[kind][1]}</h2><span>${r.n === 1 ? `1 ${KIND[kind][0].replace(/shes$/, 'shs').slice(0, -1)}` : `${r.n} ${KIND[kind][0]}`}</span></div>
+    ${p ? row(isPedal(kind) ? 'Speed' : 'Pace', `On about ${farIn(kind, p.distM)}`, rateIn(kind, p.now), same ? 'level' : `${paceBy(kind, p.was, p.now)} ${p.now < p.was ? 'faster' : 'slower'}`, r.better.includes('pace'), sparkHTML([...p.points].reverse(), r.better.includes('pace'))) : ''}
     ${w ? row('Power', `On average, over about ${t(w.sec)}`, `${Math.round(w.now)} W`, wattsBy(w).replace(/ .*/, '').replace('same', 'level'), r.better.includes('power'), sparkHTML([...w.points].reverse(), r.better.includes('power'))) : ''}
-    ${r.far ? row('In a week', 'The last four, on average', farIn(kind, r.week.now), d(r.week.now, r.week.was), r.better.includes('week')) : ''}${!r.far || kind === 'ride' ? row('Time in a week', 'The last four, on average', t(r.time.now), up('time', 300) ? `${r.time.now > r.time.was ? '+' : '−'}${t(Math.abs(r.time.now - r.time.was))}` : 'level', r.better.includes('time')) : ''}${r.climb.now >= 30 ? row('Climb in a week', 'The last four, on average', climbSay(r.climb.now), up('climb', 15) ? `${r.climb.now > r.climb.was ? '+' : '−'}${climbSay(Math.abs(r.climb.now - r.climb.was))}` : 'level', false) : ''}${r.far ? row('Longest', 'In the last four weeks', farIn(kind, r.long.now), d(r.long.now, r.long.was), r.better.includes('long')) : ''}</section>`;
+    ${r.far ? row('In a week', 'The last four, on average', farIn(kind, r.week.now), d(r.week.now, r.week.was), r.better.includes('week')) : ''}${!r.far || isPedal(kind) ? row('Time in a week', 'The last four, on average', t(r.time.now), up('time', 300) ? `${r.time.now > r.time.was ? '+' : '−'}${t(Math.abs(r.time.now - r.time.was))}` : 'level', r.better.includes('time')) : ''}${r.climb.now >= 30 ? row('Climb in a week', 'The last four, on average', climbSay(r.climb.now), up('climb', 15) ? `${r.climb.now > r.climb.was ? '+' : '−'}${climbSay(Math.abs(r.climb.now - r.climb.was))}` : 'level', false) : ''}${r.far ? row('Longest', 'In the last four weeks', farIn(kind, r.long.now), d(r.long.now, r.long.was), r.better.includes('long')) : ''}</section>`;
   }).join('');
 }
 

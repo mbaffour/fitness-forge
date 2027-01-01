@@ -7,7 +7,7 @@
 // ═══════════════════════════════════════════
 
 import { state, save, addActivityEntry, addCardioEntry, localDateStr, distUnitLabel, swimUnit, waterSay, waterRate, cleanText } from '../store.js';
-import { pastList, mostDone, gearFor, HARD, isInside, wattsOf, isClimb, GRADES, cleanGrade, cleanPool, lengthsOf, isWater, waterUnit } from '../engine/past.js';
+import { pastList, mostDone, gearFor, HARD, isInside, wattsOf, isClimb, GRADES, cleanGrade, cleanPool, lengthsOf, isWater, waterUnit, isPedal } from '../engine/past.js';
 import { M_PER_MI } from '../engine/run-tracker.js';
 import { parseTime, fmtTime } from '../engine/project500.js';
 import { rateText } from './run-tracker.js';
@@ -22,23 +22,23 @@ export const field = (label, inner, cls = '') => `<label class="pa-f${cls}"><spa
 // key → which log, the type kept there, what it is called, whether distance is asked for
 const T = [['run', 'c', 'run', 'Run', 1], ['walk', 'c', 'walk', 'Walk', 1], ['ride', 'c', 'bike', 'Ride', 1], ['hike', 'c', 'hike', 'Hike', 1], ['swim', 'a', 'Swimming', 'Swim', 1],
   ['Soccer', 'a', 'Soccer', 'Soccer'], ['Yoga', 'a', 'Yoga', 'Yoga'], ['Tennis', 'a', 'Tennis', 'Tennis'], ['Basketball', 'a', 'Basketball', 'Basketball'], ['Boxing', 'a', 'Boxing', 'Boxing'], ['Dancing', 'a', 'Dancing', 'Dancing'],
-  ['row', 'a', 'Rowing', 'Row', 1], ['elliptical', 'c', 'elliptical', 'Elliptical', 1], ['jumprope', 'c', 'jumprope', 'Jump rope'], ['HIIT', 'a', 'HIIT', 'HIIT'], ['Weightlifting', 'a', 'Weightlifting', 'Weightlifting'], ['cardio', 'c', 'other', 'Other cardio', 1]]
+  ['row', 'a', 'Rowing', 'Row', 1], ['elliptical', 'c', 'elliptical', 'Elliptical', 1], ['jumprope', 'c', 'jumprope', 'Jump rope'], ['HIIT', 'a', 'HIIT', 'HIIT'], ['Weightlifting', 'a', 'Weightlifting', 'Weightlifting'], ['cardio', 'c', 'other', 'Other cardio', 1], ['push', 'c', 'push', 'Wheelchair push', 1], ['hand', 'c', 'hand', 'Hand cycle ride', 1]]
   .map(([key, log, type, label, dist]) => ({ key, log, type, label, dist: !!dist }));
 // Things without a log of their own, kept by their name as if someone had typed it.
-const NAMED = ['Climbing', 'Pilates', 'Martial arts', 'Volleyball', 'Badminton', 'Golf', 'Skiing', 'Skating', 'Gym class', 'Wheelchair push', 'Hand cycling'].map((label) => ({ key: `~${label.toLowerCase()}`, log: 'a', type: 'Custom', label, own: true }));
+const NAMED = ['Climbing', 'Pilates', 'Martial arts', 'Volleyball', 'Badminton', 'Golf', 'Skiing', 'Skating', 'Gym class'].map((label) => ({ key: `~${label.toLowerCase()}`, log: 'a', type: 'Custom', label, own: true }));
 // The pool, as the chips say it. Without one it was open water.
 const POOLS = [['m25', '25 m', { len: 25, unit: 'm' }], ['yd25', '25 yd', { len: 25, unit: 'yd' }], ['m50', '50 m', { len: 50, unit: 'm' }], ['own', 'Another length'], ['open', 'Open water']];
 const poolKey = (p) => (p ? POOLS.find(([, , q]) => q && q.len === p.len && q.unit === p.unit)?.[0] || 'own' : 'open');
 const poolOf = (v) => (v.pool === 'own' ? cleanPool({ len: v.plen, unit: v.punit }) : POOLS.find(([k]) => k === v.pool)?.[2] || null);
 // Metres in one of what the distance is asked in, and what that is called.
 const unitOf = (t, v) => { const u = t.key === 'swim' ? (v.pool === 'own' ? v.punit : poolOf(v)?.unit) || swimUnit() : 'm'; return isWater(t.key) ? [waterUnit(t.key, u), u] : [unitM(), distUnitLabel()]; };
-const FOOT = ['run', 'walk', 'hike', 'ride'];
+const FOOT = ['run', 'walk', 'hike', 'ride', 'push', 'hand'];
 
 // What this person does most comes first, their own named ones among them.
 function choices(list) {
   const mine = mostDone(list).map((g) => ({ ...(T.find((t) => t.key === g.key) || (g.what === 'Activity' ? null : { key: g.key, log: 'a', type: 'Custom', label: g.what, own: true })), last: g.last })).filter((t) => t.key);
-  const wheel = state.profile?.seated?.chair ? NAMED.filter((t) => /wheel|hand/i.test(t.label)) : [];
-  return [...mine.slice(0, 24), ...[...wheel, ...T, ...NAMED.filter((t) => !wheel.includes(t))].filter((t) => !mine.some((m) => m.key === t.key)), { key: '', log: 'a', type: 'Custom', label: 'Something else', own: true, ask: true }];
+  const wheel = state.profile?.seated?.chair ? T.filter((t) => t.key === 'push' || t.key === 'hand') : [];
+  return [...mine.slice(0, 24), ...[...wheel, ...T.filter((t) => !wheel.includes(t)), ...NAMED].filter((t) => !mine.some((m) => m.key === t.key)), { key: '', log: 'a', type: 'Custom', label: 'Something else', own: true, ask: true }];
 }
 
 // ── EVERYTHING THAT IS NOT ASKED FIRST ──────────────────────────────────────
@@ -49,12 +49,12 @@ const NUMS = {
 };
 const keyFor = (id, log) => (id === 'hr' ? (log === 'c' ? 'avgHR' : 'hr') : NUMS[id][1]);
 const feet = () => (distUnitLabel() === 'km' ? 3.28084 : 1);
-const shows = ({ log, kind }) => (log === 'c' ? ['hr', 'mhr', ...(FOOT.includes(kind) ? ['cad', 'elev'] : []), ...(kind === 'ride' ? ['watts'] : []), 'rpe'] : ['hr', 'rpe', 'cal']);
+const shows = ({ log, kind }) => (log === 'c' ? ['hr', 'mhr', ...(FOOT.includes(kind) ? ['cad', 'elev'] : []), ...(isPedal(kind) ? ['watts'] : []), 'rpe'] : ['hr', 'rpe', 'cal']);
 export function moreHTML(p, w, e = {}) {
   const put = (id) => { if (id === 'watts') return wattsOf(e) || ''; const v = Number(e[keyFor(id, w.log)]); return v > 0 ? Math.round(id === 'elev' ? v / feet() : v) : ''; };
-  const name = (id) => (id === 'elev' ? `Climb (${distUnitLabel() === 'km' ? 'm' : 'ft'})` : id === 'cad' && w.kind === 'ride' ? 'Turns a minute' : NUMS[id][0]);
-  const gear = FOOT.includes(w.kind) && w.log === 'c' ? (state.gear || []).filter((g) => (!g.done || g.id === e.gear) && (g.kind === 'bike') === (w.kind === 'ride')) : [];
-  const places = [['Outdoor', 'Outside'], ...(w.kind === 'ride' ? [] : [['Treadmill', 'Treadmill'], ['Track', 'Track']]), ['Indoor', 'Indoors']];
+  const name = (id) => (id === 'elev' ? `Climb (${distUnitLabel() === 'km' ? 'm' : 'ft'})` : id === 'cad' && isPedal(w.kind) ? 'Turns a minute' : id === 'cad' && w.kind === 'push' ? 'Pushes a minute' : NUMS[id][0]);
+  const gear = FOOT.slice(0, 4).includes(w.kind) && w.log === 'c' ? (state.gear || []).filter((g) => (!g.done || g.id === e.gear) && (g.kind === 'bike') === (w.kind === 'ride')) : [];
+  const places = [['Outdoor', 'Outside'], ...(isPedal(w.kind) ? [] : w.kind === 'push' ? [['Track', 'Track']] : [['Treadmill', 'Treadmill'], ['Track', 'Track']]), ['Indoor', 'Indoors']];
   const gr = cleanGrade(e.grade), sc = gr?.s || gradeScale();
   return `${w.climb && !w.main ? gradeHTML(p, sc, gr?.g || '') : ''}${w.log === 'c' && FOOT.includes(w.kind) && !w.tracked && !w.main ? field('Where', `<select class="input" id="${p}-where">${opt([['', 'Not said'], ...places], places.some(([k]) => k === e.surface) ? e.surface : '')}</select>`) : ''}
     ${shows(w).filter((id) => !w.main?.includes(id)).map((id) => field(name(id), `<input class="input" id="${p}-${id}" type="number" inputmode="numeric" min="0" value="${put(id)}"${id === 'cal' && !put(id) ? ' placeholder="Worked out"' : ''}>`)).join('')}

@@ -38,6 +38,8 @@ function effortOf(set) {
 
 // Endurance work, as hard sets per ten minutes. Walking is left out: it helps.
 const CARDIO = [
+  // First, or a hand cycle would be taken for a bike.
+  [/wheelchair|hand ?cycl|^(push|hand)? ?(push|hand)$/i, { shoulders: 1, triceps: 0.8, chest: 0.6, back: 0.4, biceps: 0.3 }],
   [/run|jog|sprint|treadmill|tempo/i, { quads: 0.8, calves: 1, hamstrings: 0.7, glutes: 0.5 }],
   [/hik|ruck|stair/i,                 { quads: 0.6, calves: 0.6, glutes: 0.6 }],
   [/bike|cycl|ride|spin/i,            { quads: 0.7, glutes: 0.4, hamstrings: 0.3 }],
@@ -48,7 +50,6 @@ const CARDIO = [
   [/basketball|volleyball|handball|netball/i, { quads: 0.7, calves: 0.8, glutes: 0.4, hamstrings: 0.4 }],
   [/tennis|badminton|squash|padel|pickleball/i, { quads: 0.5, calves: 0.6, glutes: 0.4, shoulders: 0.3, forearms: 0.4 }],
   [/box|martial|judo|karate|wrestl/i, { shoulders: 0.7, core: 0.4, calves: 0.4 }],
-  [/wheelchair|hand ?cycl/i,             { shoulders: 1, triceps: 0.8, chest: 0.6, back: 0.4, biceps: 0.3 }],
   [/\b(climb|boulder)(ing)?\b/i,     { forearms: 1, back: 0.7, biceps: 0.5, core: 0.3 }],
   [/\bski|snowboard|skat/i,           { quads: 0.7, glutes: 0.5, hamstrings: 0.3, adductors: 0.4 }],
   [/danc/i,                           { calves: 0.5, quads: 0.4 }],
