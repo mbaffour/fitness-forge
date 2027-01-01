@@ -2,7 +2,7 @@ import { state, everySession, save, logWorkout, updateStreak, deleteWorkout, set
 import { rankWidgetHTML } from './achievements.js';
 import { p5Today, p5DayHTML, p5FeelHTML, p5RowHTML, p5Week, leads as p5Leads } from './project500.js';
 import { trainingWeek } from '../engine/gamify.js';
-import { lightKit, generateProgram, buildPhaseWorkouts, fewReps, planGaps, plainNote } from '../engine/generator.js';
+import { lightKit, generateProgram, buildPhaseWorkouts, fewReps, planGaps, plainNote, isGentle, askedTooMuch } from '../engine/generator.js';
 import { PHASE_NAMES, PHASE_DESCS, EXERCISES, goalsOf, toItemSet } from '../data/exercises.js';
 import { logRowHTML } from './history.js';
 import { exPhotoURL, exThumbHTML } from './modal.js';
@@ -80,12 +80,13 @@ const _bare = () => !toItemSet(state.profile?.equipment || 'full_gym').size;
 // A plan with no equipment made before moves had a next one up.
 function oldPlanHTML() {
   if (state.when?.none) return '';
+  if (!state.settings.softAsked && isGentle(state.profile?.level, state.profile?.age) && !state.program.ended && !state.goalProgram?.main && !p5Leads() && askedTooMuch(state.program)) return `<section class="card nudge" id="old-plan"><div><h2>Workouts with your age in mind</h2><p>Your plan asks for lunges, a barbell or side planks. A new version has steadier moves for the same muscles, for eight reps or more. Your days, week and history stay.</p></div><div class="nudge-acts"><button class="btn btn-secondary" onclick="oldPlanNew()">Update my workouts</button><button class="sec-link" onclick="oldPlanNo('softAsked')">Keep mine</button></div></section>`;
   const gaps = state.settings.gapAsked || state.program.ended || state.goalProgram?.main || p5Leads() || _bare() ? [] : planGaps(state.program, state.currentPhase);
   if (gaps.length) return `<section class="card nudge" id="old-plan"><div><h2>Your plan leaves something out</h2><p>In this phase nothing trains ${gaps.join(', ').replace(/, ([^,]*)$/, ' or $1')} directly. A new version has work for every muscle each week, and keeps the same main lifts from start to end. Your days, week and history stay.</p></div><div class="nudge-acts"><button class="btn btn-secondary" onclick="oldPlanNew()">Update my workouts</button><button class="sec-link" onclick="oldPlanNo('gapAsked')">Keep mine</button></div></section>`;
   if (!_bare() || state.settings.bareAsked || state.program.ended || !fewReps(state.program)) return '';
   return `<section class="card nudge" id="old-plan"><div><h2>Workouts that get harder</h2><p>With no equipment, your plan only asked for fewer reps of the same moves. A new version goes from one move to a harder one when you are ready. Your days, week and history stay.</p></div><div class="nudge-acts"><button class="btn btn-secondary" onclick="oldPlanNew()">Update my workouts</button><button class="sec-link" onclick="oldPlanNo()">Keep mine</button></div></section>`;
 }
-window.oldPlanNo = (what = 'bareAsked') => { if (what === 'gapAsked') state.settings.gapAsked = true; else state.settings.bareAsked = true; save(); window.refreshCurrentPage?.(); };
+window.oldPlanNo = (what = 'bareAsked') => { if (['gapAsked', 'softAsked', 'bareAsked'].includes(what)) state.settings[what] = true; save(); window.refreshCurrentPage?.(); };
 window.oldPlanNew = () => {
   const p = state.program, pr = state.profile, before = p.phaseWorkouts;
   p.phaseWorkouts = buildPhaseWorkouts(pr.equipment, pr.level || 'beginner', goalsOf(pr), p.splitDays || [], pr.minutes, pr.age); save(); cue('select'); window.refreshCurrentPage?.();

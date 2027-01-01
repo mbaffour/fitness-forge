@@ -1,7 +1,8 @@
 // Ladders: what comes after a move, and when.
 // Usage: node tools/test-ladders.mjs
-import { EXERCISES, exerciseAvailable, isTimedMove } from '../src/data/exercises.js';
-import { LADDERS, placeOf, stepFrom, harder, easier, repsAt, moveFor, firstSetSays } from '../src/engine/ladders.js';
+import { altsFor } from '../src/engine/session-fit.js';
+import { EXERCISES, exerciseAvailable, isTimedMove, setSoft, rankedForGroup } from '../src/data/exercises.js';
+import { LADDERS, SOFT, placeOf, stepFrom, harder, easier, repsAt, moveFor, firstSetSays } from '../src/engine/ladders.js';
 import { generateProgram, buildFullBodyOverload, fewReps } from '../src/engine/generator.js';
 import { suggestNextSet } from '../src/engine/overload.js';
 
@@ -57,4 +58,10 @@ ok(fewReps({ phaseWorkouts: { phase4: { Monday: { exercises: [{ id: 'pushup', re
 
 const s = suggestNextSet('pushup', '8–15', [day('pushup', [15, 15, 15])], { weight: 180 }); ok(s.reps === 15 && /Decline Push-Up/.test(s.rationale), 'the next one by name', JSON.stringify(s));
 const q = suggestNextSet('fx_Single_Arm_Push_Up', '4–8', [day('fx_Single_Arm_Push_Up', [8, 8])], { weight: 180 }); ok(q.reps === 8 && !/Ready/.test(q.rationale), 'the top', JSON.stringify(q));
+// Sixty or more, and new to it: nothing that wobbles, hangs or jumps comes next, or stands in while there is anything else.
+setSoft(true); const WILD = /lunge|split squat|pistol|jump|handstand|nordic|archer|single[- ]leg|l-sit|v-up|dragon|pike|side plank|pull-up|chin-up/i, ALL = ['pull_up_bar', 'dumbbells', 'bench', 'barbell', 'cable_machine', 'weight_machine', 'resistance_bands', 'kettlebell'];
+for (const [k, l] of Object.entries(LADDERS)) for (const [id] of l) for (const owned of [[], ALL]) { let at = id; for (let i = 0; i < 9 && at; i++) { at = harder(at, { owned }); ok(!at || (!WILD.test(EXERCISES[at].name) && SOFT[k].includes(at)), `gentle, up from ${id}`, at); } const d = easier(id, { owned }); ok(!d || !WILD.test(EXERCISES[d].name), `gentle, down from ${id}`, d); }
+ok(harder('squat_bw', { owned: [] }) === 'stepup' && harder('stepup', { owned: ALL }) === null && easier('bss', { owned: [] }) === 'stepup' && easier('pushup', { owned: [] }) === 'wg_knee_push_up', 'a step, and no lunges after it', [harder('squat_bw', { owned: [] }), harder('stepup', { owned: ALL }), easier('bss', { owned: [] })].join());
+for (const id of ['legpress', 'squat_db', 'rdl_db', 'machine_press', 'bench_db', 'row_db', 'ohp_db', 'hipthrust_bw', 'stepup', 'curl_db', 'squat_bw', 'fx_Incline_Push_Up', 'wg_bird_dog', 'deadbug']) for (const owned of [[], ['dumbbells'], ['dumbbells', 'bench'], ALL]) { const a = altsFor(id, { owned, level: 'beginner' }, 3); ok(!a[0] || !WILD.test(EXERCISES[a[0].id].name), `instead of ${id} with ${owned.length} kinds of kit`, a.map((x) => x.id).join()); }
+ok(rankedForGroup(Object.entries(EXERCISES).filter(([, x]) => x.groups?.[0] === 'quads').map(([id, x]) => ({ id, ...x })), 'quads').slice(0, 15).every((x) => !WILD.test(x.name)), 'nor first for the legs'); setSoft(false); ok(harder('squat_bw', { owned: [] }) === 'lunge_bw', 'everybody else as before');
 console.log(`${fail} failed, ${pass} passed`); process.exit(fail ? 1 : 0);

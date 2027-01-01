@@ -8,7 +8,7 @@
 // ═══════════════════════════════════════════
 
 import { standIns, repsFor } from './hurts.js';
-import { EXERCISES, CARDIO_MOVES, EQUIP_ITEMS, getExercisesForItems, rankedForGroup, exerciseAvailable, subOf, prefOf, hurtOf, isStretch, isStrengthExercise, isTimedMove, cardioOf, secsOf } from '../data/exercises.js';
+import { EXERCISES, CARDIO_MOVES, EQUIP_ITEMS, getExercisesForItems, rankedForGroup, exerciseAvailable, subOf, prefOf, hurtOf, isSoft, tooWild, isStretch, isStrengthExercise, isTimedMove, cardioOf, secsOf } from '../data/exercises.js';
 import { movementPattern } from './overload.js';
 import { applySets, easySets } from './checkin.js';
 
@@ -74,6 +74,8 @@ const BARE = {
   chest: ['pushup', 'fx_Push_Up_Wide'], back: ['wg_doorway_row', 'wg_superman_hold'], shoulders: ['wg_feet_elevated_pike_push_up', 'fx_Handstand_Push_Ups'], triceps: ['fx_Push_Ups___Close_Triceps_Position'], biceps: ['wg_towel_row'],
   traps: ['wg_prone_y_raise', 'wg_prone_t_raise'], forearms: ['wg_towel_row'], quads: ['squat_bw', 'lunge_bw', 'bss'], hamstrings: ['wg_towel_hamstring_curl', 'wg_lying_hamstring_walkout'], glutes: ['hipthrust_bw'], calves: ['calfr_bw'],
 };
+// The same for somebody of 60 or more who is new to it.
+const BARE_SOFT = { ...BARE, chest: ['fx_Incline_Push_Up', 'wg_wall_push_up'], shoulders: ['ff_wall_slide'], triceps: ['fx_Incline_Push_Up_Close_Grip'], quads: ['squat_bw', 'stepup'], hamstrings: ['hipthrust_bw'] };
 // The closest exercise the person can do: same muscle, then the same movement,
 // loaded if the original was, and nearest by name (a flat press for a flat
 // press, not a decline one). Ties go to the order every generator uses.
@@ -86,15 +88,15 @@ function _ranked(id, { owned = ALL_KIT, level = 'intermediate', used = new Set()
   const region = subOf(ex), pattern = movementPattern(id, ex), still = STILL.test(ex.name), kit = new Set(owned), words = wordsOf(ex.name);
   const fits = (x) => x && x.id !== id && !used.has(x.id) && prefOf(x.id) !== 'never' && !x.timed && STILL.test(x.name) === still;
   // Something hurts: only what was chosen for that, never the nearest by name.
-  if (hurtOf(id)) return standIns(id).map(exOf).filter((x) => x && x.id !== id && !used.has(x.id) && prefOf(x.id) !== 'never' && exerciseAvailable(x, kit, x.id) && !(level === 'beginner' && x.diff === 'adv'));
-  const bare = region === g ? (BARE[g] || []).map(exOf).filter(fits) : [];
+  if (hurtOf(id)) return standIns(id).map(exOf).filter((x) => x && x.id !== id && !used.has(x.id) && prefOf(x.id) !== 'never' && exerciseAvailable(x, kit, x.id) && !(level === 'beginner' && x.diff === 'adv')).sort((a, b) => tooWild(a) - tooWild(b));
+  const bare = region === g ? ((isSoft() ? BARE_SOFT : BARE)[g] || []).map(exOf).filter(fits) : [];
   if (!kit.size && bare.length) return bare;
   const loaded = (x) => (x.requires || []).some((r) => r !== 'bench' && r !== 'pull_up_bar' && r !== 'resistance_bands');
   const score = (x) => {
     const p = movementPattern(x.id, x), w = wordsOf(x.name);
     return (p === pattern ? 0 : kin(p, pattern) ? 8 : 20) + (x.type === ex.type ? 0 : 6) + (loaded(ex) && !loaded(x) ? 7 : 0)
       + (/weighted|one[- ]arm|single|kipping|speed|jump|sprint|plyo|alternat|behind|split|pistol/i.test(x.name) && !/weighted|one[- ]arm|single|jump|plyo|split|pistol/i.test(ex.name) ? 4 : 0)
-      + (/^fx_/.test(x.id) ? 1.5 : 0) + w.filter((k) => !words.includes(k)).length - 1.5 * w.filter((k) => words.includes(k)).length;
+      + (tooWild(x) ? 40 : 0) + (/^fx_/.test(x.id) ? 1.5 : 0) + w.filter((k) => !words.includes(k)).length - 1.5 * w.filter((k) => words.includes(k)).length;
   };
   const list = rankedForGroup(getExercisesForItems(g, owned, 'advanced'), g).filter((x) => fits(x) && x.groups[0] === g && subOf(x) === region);
   // Someone new is kept off the hard versions while there is anything else.
@@ -136,7 +138,7 @@ export function altsFor(id, opts = {}, n = 6) {
   if (cardioOf(id)) { /* the other cardio */ }
   else if (cond(ex)) list = Object.keys(EXERCISES).map(exOf).filter((x) => x.id !== id && !used.has(x.id) && cond(x) && !/smr|roll/i.test(x.name) && prefOf(x.id) !== 'never' && !hurtOf(x.id) && exerciseAvailable(x, kit, x.id));
   else if (isStretch(ex)) list = Object.keys(EXERCISES).map(exOf).filter((x) => x.id !== id && !used.has(x.id) && isStretch(x) && !/smr|foam|roll/i.test(x.name) && subOf(x) === region && prefOf(x.id) !== 'never' && !hurtOf(x.id) && exerciseAvailable(x, kit, x.id));
-  else if (!hurtOf(id) && list.length) { const bare = (BARE[ex.groups[0]] || []).map(exOf).find((x) => x && x.id !== id && !used.has(x.id) && subOf(x) === region && !hurtOf(x.id) && prefOf(x.id) !== 'never' && !STILL.test(ex.name)); if (bare) { list = list.filter((x) => x.id !== bare.id); list.splice(Math.min(n - 1, list.length), 0, bare); } }
+  else if (!hurtOf(id) && list.length) { const bare = ((isSoft() ? BARE_SOFT : BARE)[ex.groups[0]] || []).map(exOf).find((x) => x && x.id !== id && !used.has(x.id) && subOf(x) === region && !hurtOf(x.id) && prefOf(x.id) !== 'never' && !STILL.test(ex.name)); if (bare) { list = list.filter((x) => x.id !== bare.id); list.splice(Math.min(n - 1, list.length), 0, bare); } }
   const by = {}, key = (x) => (x.requires || []).filter((r) => r !== 'bench').sort().join() || 'none', out = [], rest = [];
   // The libraries name some lifts twice. The same words with the same kit is the same lift.
   const said = (x) => new Set(wordsOf(x.name.replace(/ies\b/g, 'y').replace(/\bbanded\b/gi, 'band'))), mine = said(ex), twin = (x, of, w) => { const a = said(x); return key(x) === key(of) && a.size > 0 && [...a].every((y) => w.has(y)) && (of === ex || a.size === w.size); };

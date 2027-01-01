@@ -487,6 +487,8 @@ export const STEADY = {
   squat_bb: ['legpress', 'squat_db'], deadlift: ['rdl_db'], rdl_bb: ['rdl_db'], bench_bb: ['machine_press', 'bench_db'], ohp_bb: ['ohp_db'], row_bb: ['row_db', 'row_cable'],
 };
 const STEADY_SAY = { stepup: 'Hold a rail if you want to', calfr_bw: 'Hold on to something steady. Both feet if one is too much' };
+// A plan from before that, or from before the age was known, asks for some of it.
+export const askedTooMuch = (program) => Object.values(program?.phaseWorkouts || {}).some((w) => Object.values(w || {}).some((d) => (d?.exercises || []).some((e) => e && e.id !== 'calfr_bw' && Object.hasOwn(STEADY, e.id))));
 export function gentled(list, equip) {
   const have = toItemSet(equip), used = new Set((list || []).filter((e) => e && !STEADY[e.id]).map((e) => e.id));
   return (list || []).map((e) => {
