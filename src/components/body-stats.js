@@ -9,6 +9,7 @@ import { photosCardHTML } from './photos.js';
 import {
   state, save, addBodyCheckIn, updateBodyCheckIn, deleteBodyCheckIn, setGoalWeight,
   addMetricDef, deleteMetricDef, addMetricEntry, deleteMetricEntry, weightUnitLabel, cleanText,
+  goalFloor, noLowDays,
 } from '../store.js';
 import { initMetricChart } from './charts.js';
 import { pageHeader, sheet, toast, sure, dayWord } from './ui.js';
@@ -89,7 +90,8 @@ function daily(items, agg = 'avg') {
 }
 
 // ── SERIES ───────────────────────────────────────────────────────────────────
-const goalLbs = () => (Number.isFinite(state.settings?.goalWeight) && state.settings.goalWeight > 0 ? state.settings.goalWeight : null);
+// One below what is healthy, from before this was looked at, is no goal.
+const goalLbs = () => { const g = state.settings?.goalWeight; return Number.isFinite(g) && g > 0 && !(g < (goalFloor()?.lbs || 0) - 0.5) ? g : null; };
 
 // Which way is "better" for bodyweight: towards the goal. Judged from the
 // TREND (what the goal card reports), not the last noisy scale reading — that
@@ -306,9 +308,14 @@ function weightHTML(W) {
   const facts = old ? [] : [[W.d7, '7 days', 1], [W.d30, '30 days', 1], [W.rate, 'Average a week', dec]].filter(([v]) => v != null).map(([v, t, d]) => [signed(v, d), t, toneOf(v, W.s.dir, d)]);
   return `<section class="card bs-w"><div class="card-head"><h2>Weight</h2>${goal}</div>
   <div class="big-n">${fmt(W.now, 1)}<small>${u}</small></div><p>${old ? `From ${sayGap((Date.now() - W.lastAt) / DAY)} ago, so it may have moved. The scale said ${fmt(W.scale, 1)} ${when(W.lastAt)}.` : `The trend. The scale said ${fmt(W.scale, 1)} ${when(W.lastAt)}.`}</p>
-  ${goalHTML(W)}${log}
+  ${goalHTML(W)}${careSay(W) ? `<p class="bs-care">${careSay(W)}</p>` : ''}${log}
   ${W.s.points.length > 1 ? `${rangeHTML('bodyRange')}${pts.length ? '<div class="chart-wrap"><canvas id="bs-chart" role="img" aria-label="Weight and its trend"></canvas></div>' : '<p class="dim fs14">No weigh-ins this far back. Try a longer time.</p>'}` : ''}
   ${facts.length ? factsHTML(facts) : ''}</section>`;
+}
+// Somebody the app never tells to lose, and who is losing: said once, calmly.
+export function careSay(W) {
+  const why = noLowDays(); if (!why || !(W?.now > 0) || Date.now() - W.lastAt >= 14 * DAY || !(W.d30 <= -0.02 * W.now)) return '';
+  return why === 'young' ? 'Your weight is going down while you may still be growing. Talk it over with a doctor, or an adult you trust.' : 'You are light for your height and still losing. If you do not mean to, or if eating is hard at the moment, talk to a doctor.';
 }
 function goalHTML(W) {
   if (W.goal == null) return '';
@@ -459,6 +466,8 @@ window.weightGoal = () => {
 window.weightGoalSave = (off = false) => {
   const was = goalLbs(), v = numIn('wg'), lbs = off ? null : storeW(v);
   if (!off && !(v != null && lbs >= 50 && lbs <= 1000)) return bad('wg', `Enter a weight in ${wUnit()}.`);
+  const least = off ? null : goalFloor();
+  if (least && lbs < least.lbs - 0.5) return bad('wg', least.why === 'young' ? 'Under 18 the app sets no goal below what you weigh. If your weight worries you, a doctor is the one to ask.' : `That is underweight for your height. The lowest the app will set is ${fmt(Math.ceil(dispW(least.lbs)), 0)} ${wUnit()}.`);
   setGoalWeight(lbs); window.closeSheet('weight-goal'); cue('select'); refresh();
   toast(off ? 'Goal removed' : 'Goal set', { type: off ? undefined : 'green', action: { label: 'Undo', fn: () => { setGoalWeight(was); refresh(); } } });
 };

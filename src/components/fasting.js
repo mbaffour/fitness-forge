@@ -19,10 +19,13 @@ const PROTOCOLS = [
 ];
 const R = 108, C = 2 * Math.PI * R, H = 36e5, HOLD = 'fastEndNow';
 let _sel = null, _n = 20;
+// For somebody light for their height only the shorter ones; under 18 none is started.
+const young = () => noLowDays() === 'young', mine = () => (noLowDays() ? PROTOCOLS.filter((p) => p.fastHours && p.fastHours <= 16) : PROTOCOLS);
 const byId = (id) => PROTOCOLS.find((p) => p.id === id);
 const nameOf = (id) => byId(id)?.name || id;
 // The one used last, until another is picked.
-const picked = () => byId(_sel) || (!state.fastingLog.length && state.settings.fasting52Days?.length ? byId('5:2') : byId(state.fastingLog[0]?.protocol)) || byId('16:8');
+const picked = () => { const p = _picked(), l = mine(); return l.includes(p) && (_sel || state.fastingLog.length || !noLowDays()) ? p : l[0]; };
+const _picked = () => byId(_sel) || (!state.fastingLog.length && state.settings.fasting52Days?.length ? byId('5:2') : byId(state.fastingLog[0]?.protocol)) || byId('16:8');
 const refresh = () => window.refreshCurrentPage?.();
 const small = (w) => w.replace(/^(Today|Yesterday)$/, (x) => x.toLowerCase());
 // "today at 11:00 AM", "tomorrow at …", "Tue, Dec 22 at …"
@@ -31,7 +34,7 @@ const hours = (f) => (Number(f.actualHours) || 0) * 60;
 
 // ── THE PAGE ────────────────────────────────────────────────────────────────
 export function renderFasting() {
-  return `${pageHeader('Fasting')}<div class="dy-cols"><div class="dy-col">${state.activeFast ? ateHTML() + runningHTML() : idleHTML()}${factsHTML()}</div><div class="dy-col">${chartHTML()}${historyHTML()}</div></div>
+  return `${pageHeader('Fasting')}<div class="dy-cols"><div class="dy-col">${state.activeFast ? ateHTML() + runningHTML() : young() ? youngHTML() : idleHTML()}${factsHTML()}</div><div class="dy-col">${chartHTML()}${historyHTML()}</div></div>
 <p class="dim fs13 fa-care">Fasting is not for everyone. Under 18, pregnant, on medicine for diabetes, or if eating has ever been a struggle: ask a doctor first.</p>`;
 }
 // ── A FAST AND THE FOOD LOG ─────────────────────────────────────────────────
@@ -72,19 +75,20 @@ function factsHTML() {
   return `<section class="card dy-facts"><div><b>${spanWord(near[Math.floor((near.length - 1) / 2)] * 60)}</b><span>Usual length</span></div><div><b>${week}</b><span>This week</span></div><div><b>${spanWord(Math.max(...l.map((f) => f.actualHours)) * 60)}</b><span>Longest</span></div></section>`;
 }
 const chartHTML = () => (fortnight().filter((d) => d.v).length < 3 ? '' : '<section class="card dy-chart"><div class="card-head"><h2>Fourteen days</h2></div><div class="chart-wrap"><canvas id="fast-chart" role="img" aria-label="Hours fasted, last fourteen days"></canvas></div></section>');
+const youngHTML = () => '<section class="card fa-idle"><h2 class="ex-row-name">Not before 18</h2><p class="fa-last">Growing and training both take food through the whole day, so the app starts no fasts for you.</p><button class="btn btn-secondary btn-lg w100" onclick="foodOpen()">Log food</button></section>';
 function idleHTML() {
   const p = picked(), last = state.fastingLog[0];
   return `<section class="card fa-idle">${last ? `<p class="fa-last">Your last fast was <b>${spanWord(hours(last))}</b>${last.endTime ? `, ending ${at(last.endTime)}` : ''}.${eatUntil() ? ` Eat until ${clockWord(eatUntil())}.` : ''}</p>` : '<p class="fa-last">Start a fast and this counts down to its end, then keeps how long each one was.</p>'}
-  <div class="snd-chips" role="group" aria-label="Protocol">${PROTOCOLS.map((x) => `<button class="seg-btn${x === p ? ' active' : ''}" aria-pressed="${x === p}" onclick="setFastProtocol('${x.id}')">${nameOf(x.id)}</button>`).join('')}</div>
-  ${p.weekly ? weekHTML() : `<p class="fa-about">Fast for ${p.fastHours} hours, eat within ${24 - p.fastHours === 1 ? 'one' : 24 - p.fastHours}. Started now, it ends ${at(Date.now() + p.fastHours * H)}.</p><button class="btn btn-fire btn-lg w100" onclick="toggleFast()">Start fast</button><button class="sec-link dy-other" onclick="fastPast()">Log one you already did</button>`}</section>`;
+  <div class="snd-chips" role="group" aria-label="Protocol">${mine().map((x) => `<button class="seg-btn${x === p ? ' active' : ''}" aria-pressed="${x === p}" onclick="setFastProtocol('${x.id}')">${nameOf(x.id)}</button>`).join('')}</div>
+  ${noLowDays() ? '<p class="fa-about">You are light for your height, so only the shorter fasts are here.</p>' : ''}${p.weekly ? weekHTML() : `<p class="fa-about">Fast for ${p.fastHours} hours, eat within ${24 - p.fastHours === 1 ? 'one' : 24 - p.fastHours}. Started now, it ends ${at(Date.now() + p.fastHours * H)}.</p><button class="btn btn-fire btn-lg w100" onclick="toggleFast()">Start fast</button><button class="sec-link dy-other" onclick="fastPast()">Log one you already did</button>`}</section>`;
 }
 // 5:2 is a week, not a clock: two days with little food, the rest as usual.
 function weekHTML() {
-  const on = state.settings.fasting52Days || [], D = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'], now = (new Date().getDay() + 6) % 7, ate = Math.round(nutritionDay().calories), no = noLowDays();
+  const on = state.settings.fasting52Days || [], D = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'], now = (new Date().getDay() + 6) % 7, ate = Math.round(nutritionDay().calories);
   const went = on.filter((i) => i < now).map((i) => [D[i], Math.round(nutritionDay(dayBack(now - i)).calories)]).filter(([, k]) => k > 0);
   return `<p class="fa-about">Two days a week of about ${LOW_KCAL} kcal, the others as usual. Tap your low days.</p>
   <div class="fa-week" role="group" aria-label="Low days">${D.map((d, i) => `<button class="${on.includes(i) ? 'is-on' : ''}" aria-pressed="${on.includes(i)}" aria-label="${d}" onclick="toggle52Day(${i})">${d.slice(0, 3)}</button>`).join('')}</div>
-  <p class="fa-today">${on.length ? (on.includes(now) ? `Today is a low day${ate ? `, with ${ate.toLocaleString()} kcal logged so far` : ''}.` : `Your next low day is ${D[[1, 2, 3, 4, 5, 6, 7].map((k) => (now + k) % 7).find((k) => on.includes(k))]}.`) : 'No low days picked yet.'}${went.length ? ` This week: ${went.map(([d, k]) => `${d} ${k.toLocaleString()} kcal`).join(', ')}.` : ''}</p>${on.length ? `<p class="fa-about">${no ? `Your food goal stays as it is on these days, because ${no === 'young' ? 'you are under 18' : 'you are already light for your height'}. Low days are not a good idea for you without a doctor.` : `On a low day your food goal is ${LOW_KCAL} kcal.`}</p>` : ''}`;
+  <p class="fa-today">${on.length ? (on.includes(now) ? `Today is a low day${ate ? `, with ${ate.toLocaleString()} kcal logged so far` : ''}.` : `Your next low day is ${D[[1, 2, 3, 4, 5, 6, 7].map((k) => (now + k) % 7).find((k) => on.includes(k))]}.`) : 'No low days picked yet.'}${went.length ? ` This week: ${went.map(([d, k]) => `${d} ${k.toLocaleString()} kcal`).join(', ')}.` : ''}</p>${on.length ? `<p class="fa-about">On a low day your food goal is ${LOW_KCAL} kcal.</p>` : ''}`;
 }
 function now() {
   const f = state.activeFast, t0 = Date.parse(f.startTime), plan = f.plannedHours * H, gone = Math.max(0, Date.now() - t0), done = gone >= plan;
@@ -134,7 +138,7 @@ window.fastEndNow = (t) => {
 };
 window.toggleFast = () => {
   if (state.activeFast) return window.fastEndNow();
-  const p = picked(); if (p.weekly) return;
+  const p = picked(); if (p.weekly || young()) return;
   startFast(p.id, p.fastHours); cue('start'); refresh();
 };
 window.cancelActiveFast = async () => {
@@ -170,6 +174,7 @@ window.fastEdit = (id) => {
 };
 // One nobody timed: the clock times of the last one, or eight to noon, on the latest day they fit.
 window.fastPast = (d = localDateStr()) => {
+  if (young()) return window.navigate('fasting');
   const l = state.fastingLog[0], p = picked().fastHours ? picked() : byId('16:8'), end = new Date(`${d}T12:00`);
   if (l?.endTime) { const e = new Date(l.endTime); end.setHours(e.getHours(), e.getMinutes()); }
   if (end > Date.now()) end.setDate(end.getDate() - 1);
