@@ -303,6 +303,10 @@ window.programQuit = () => {
   toast('Program stopped', { action: { label: 'Undo', fn: back } });
 };
 window.programMain = () => { const gp = active(); if (!gp) return; gp.main = !gp.main; save(); cue('select'); redrawSheet(); };
+// The last three days before a race (`coach.race`), and the day itself, are for
+// resting: the strength days beside the runs wait, and owe nothing.
+const _race = (gp) => { const c = state.coach, d = c?.race && c.planId === gp.id ? Math.round((Date.parse(`${c.race}T12:00Z`) - Date.parse(`${localDateStr()}T12:00Z`)) / 864e5) : -1; return d >= 0 ? d : null; };
+const _whenOf = (gp) => { const d = _race(gp); if (d == null) return state.when; const a = new Date(`${state.coach.race}T12:00:00`); a.setDate(a.getDate() - 3); return { ...(state.when || {}), off: [...(state.when?.off || []), { from: localDateStr(a), to: state.coach.race, items: null }] }; };
 // The next session to do, for Today.
 export function nextSession() {
   const gp = active(), prog = gp?.main && getProgram(gp.id); if (!prog) return null;
@@ -310,7 +314,8 @@ export function nextSession() {
   const i = prog.sessions.findIndex((_, k) => !isDone(gp, p.week, k)); if (i < 0) return null;
   const s = prescribedSession(prog, i, p.week, trainingProfile());
   const on = daysOf(gp, prog), since = Math.max(startOf(gp), Number(gp.back) || 0, breakNow(state.sessions)?.since || 0);
-  return { ...runDay({ on, since, when: state.when, done: runSessions(gp).map((x) => localDateStr(new Date(x.date))) }), on, prog, week: p.week, index: i, of: prog.sessions.length, session: s, fit: fitToday(s.exercises, { grow: true, light: s.deload }) };
+  const day = runDay({ on, since, when: _whenOf(gp), done: runSessions(gp).map((x) => localDateStr(new Date(x.date))) }), d = _race(gp); if (!offOn(state.when, localDateStr())) { delete day.off; delete day.away; }
+  return { ...day, ...(d != null && d <= 3 ? { race: d } : {}), on, prog, week: p.week, index: i, of: prog.sessions.length, session: s, fit: fitToday(s.exercises, { grow: true, light: s.deload }) };
 }
 
 // Its days for the sheet that moves one.
@@ -323,8 +328,8 @@ export function runWeeks() {
   const key = (m, i) => { const d = new Date(`${m}T12:00:00`); d.setDate(d.getDate() + i); return localDateStr(d); }, m2 = key(mon, 7);
   const item = (k) => { const q = queue.shift(); if (!q) return null; const s = prescribedSession(prog, q.i, q.w, trainingProfile()), there = k ? offOn(when, k)?.items || null : null, list = fitToday(s.exercises, { plan: true, there }).list; return { ...q, label: s.label, facts: `${plural(list.length, 'exercise')}, ${estMinutes(list)} min` }; };
   if (nx.loose) return { nx, loose: true, weeks: [[...[...by].filter(([k]) => k >= mon).map(([k, s]) => ({ key: k, done: s })), ...Array.from({ length: nx.left }, () => ({ item: item() })).filter((x) => x.item)], Array.from({ length: nx.on.length }, () => ({ item: item() })).filter((x) => x.item)] };
-  const on2 = when?.weeks?.[m2]?.on || nx.on, week = (m, days) => WEEK.map((_, i) => { const k = key(m, i), done = by.get(k); return { key: k, done, off: offOn(when, k), item: !done && days(k, i) ? item(k) : null }; });
-  return { nx, weeks: [week(mon, (k) => nx.days.includes(k)), week(m2, (k, i) => on2.includes(i) && !(offOn(when, k) && !offOn(when, k).items))] };
+  const far = _whenOf(gp), on2 = when?.weeks?.[m2]?.on || nx.on, week = (m, days) => WEEK.map((_, i) => { const k = key(m, i), done = by.get(k); return { key: k, done, off: offOn(when, k), item: !done && days(k, i) ? item(k) : null }; });
+  return { nx, weeks: [week(mon, (k) => nx.days.includes(k)), week(m2, (k, i) => on2.includes(i) && !(offOn(far, k) && !offOn(far, k).items))] };
 }
 
 window.programStartSession = (idx, week = null) => {

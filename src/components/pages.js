@@ -253,7 +253,7 @@ function _todayCardHTML(day) {
   // Once trained, the photo is from what was actually done, not what was planned.
   const doneIds = done ? (state.sessions || []).find((x) => x.date === done.date)?.exercises?.map((e) => e.exId) : null;
   const photoEx = (doneIds || (has && !did ? w.exercises.map((e) => e.id) : [])).map((id) => EXERCISES[id]).find((e) => e?.imgKey) || null;
-  const title = done ? done.label : act ? esc(act.name) : hiit ? esc(hiit.type || 'HIIT') : gone ? 'Time off' : free ? free.title : sched?.label === 'Rest' ? 'Rest day' : sched?.label || 'Rest day';
+  const title = done ? done.label : act ? esc(act.name) : hiit ? esc(hiit.type || 'HIIT') : gone ? 'Time off' : free ? free.title : next?.race === 0 && !next.due ? 'Race day' : sched?.label === 'Rest' ? 'Rest day' : sched?.label || 'Rest day';
   const when = free ? now.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' }) : gone ? `Away until ${untilText(t.off.to)}` : t.loose && !next ? `${now.toLocaleDateString('en-US', { weekday: 'long' })} · ${_leftWords(t)}` : day.rest ? `${now.toLocaleDateString('en-US', { weekday: 'long' })} · ${next.prog.name}, week ${next.week} of ${next.prog.weeks}` : next ? `${next.prog.name} · Week ${next.week} of ${next.prog.weeks}, session ${next.index + 1} of ${next.of}` : `${now.toLocaleDateString('en-US', { weekday: 'long' })} · Week ${currentWeek} of ${program.totalWeeks}`;
   const stat = (v, l) => `<div><b>${v}</b><span>${l}</span></div>`;
   let stats = '', list = '', cta = '';
@@ -317,6 +317,7 @@ function _runLineHTML({ next, did, rest }) {
   const at = new Date(`${next.next}T12:00:00`), tm = new Date(); tm.setDate(tm.getDate() + 1);
   const on = next.next === localDateStr(tm) ? 'tomorrow' : `on ${at.toLocaleDateString('en-US', { weekday: 'long' })}`, name = next.session.label;
   const row = (say, btn, call) => `<div class="today-alt"><p>${say}</p>${btn ? `<button class="sec-link" onclick="${call}">${btn}</button>` : ''}</div>`;
+  if (next.race != null && !next.due) return row(did ? `Next is ${name} ${on}.` : next.race ? `${next.race === 1 ? 'Your race is tomorrow' : `Your race is in ${next.race} days`}. No strength until it is over.` : 'Start slower than you want to, and walk when you need to.');
   if (next.loose) return did ? row(`Next is ${name}, whenever you train next.`) : rest ? row(`That was this week’s ${next.on.length}. Next is ${name}.`, 'Do it today', 'runToday(true)') : '';
   if (did) return row(next.due ? `${name} was planned for today. It waits until you are ready.` : `Next is ${name} ${on}.`);
   if (rest) return row(next.late ? `${name} is still to do this week.` : `Next is ${name} ${on}.`, 'Do it today', 'runToday(true)');
@@ -375,7 +376,7 @@ export function upNextHTML() {
   const { next, t, did } = day, gone = day.away && !did, free = day.none && !did && !gone ? _noneDay() : null, { sched, fit, w, has, start } = _upNow(day), live = document.body.classList.contains('session-on');
   const ex = !did && has ? EXERCISES[(w.exercises.find((e) => EXERCISES[e.id]?.imgKey) || w.exercises[0]).id] : null, id = ex && w.exercises.find((e) => EXERCISES[e.id] === ex).id;
   const none = !did && !has && fit?.dropped.some((x) => x.why === 'hurt');
-  const title = did ? did.log?.label || esc(did.act?.name || did.hiit?.type || 'HIIT') : gone ? 'Time off' : free ? free.title : sched?.label === 'Rest' ? 'Rest day' : sched?.label || 'Rest day', sets = has ? w.exercises.reduce((a, e) => a + setsOf(e), 0) : 0;
+  const title = did ? did.log?.label || esc(did.act?.name || did.hiit?.type || 'HIIT') : gone ? 'Time off' : free ? free.title : next?.race === 0 && !next.due ? 'Race day' : sched?.label === 'Rest' ? 'Rest day' : sched?.label || 'Rest day', sets = has ? w.exercises.reduce((a, e) => a + setsOf(e), 0) : 0;
   const sub = did ? '✓ Done today' : free ? free.note : has ? `${w.exercises.length} exercises, ${sets} sets, ${estMinutes(w.exercises)} min` : none ? `Everything in it leans on your ${hurtWords()}.` : sched?.type === 'cardio' ? 'Easy to moderate effort' : gone ? `Until ${untilText(t.off.to)}. Your plan waits.` : 'Nothing planned today';
   const see = `<button class="btn btn-secondary btn-lg" onclick="navigate('${next ? 'programs' : 'workout'}')">See it</button>`;
   return `<section class="card tr-up"><div class="tr-top">${id ? exThumbHTML({ ...ex, id }) : ''}<div><div class="tr-when">${next && !did ? next.prog.name : t.picked && !did && !t.loose ? `From ${t.on}` : 'Today'}</div><h2>${title}</h2><p>${sub}</p></div></div>
