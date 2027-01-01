@@ -1657,7 +1657,7 @@ window.finishActiveWorkout = (opts) => {
   // Programs that track their own history (Project 500) pick the session up here.
   if (persisted) window.dispatchEvent(new CustomEvent('forge:session-saved', { detail: { session: { ...sessionState } } }));
   if (!persisted && key) gp.done = previousDone;
-  if (!sessionState.past) updateStreak();
+  if (!sessionState.past) updateStreak(localDateStr(new Date(sessionState.date)));
   checkFirstSession();
 
   showSessionSummary(sessionState, persisted, xpBefore, lastMin);

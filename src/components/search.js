@@ -85,6 +85,7 @@ const PLACES = [
   ['The dumbbells you have', '', 'weights sizes own adjustable', () => window.weightsOpen('dumbbells'), 'dumbbell'],
   ['The plates you have', '', 'weights own barbell', w('platesOpen'), 'disc'],
   ['Add to calendar', 'Your workouts, with reminders', 'ics google apple reminder notify', w('calOpen'), 'calendar'],
+  ['Print your plan', 'A PDF with room to write down your sets', 'paper pdf printer print out sheet log book workout card', w('paperOpen'), 'clipboard-list'],
   ['Shoes and bikes', 'And the distance on them', 'gear mileage trainers', () => { nav('past'); window.gearOpen(); }, 'footprints'],
   ['Progress photos', 'Kept on this device only', 'before after picture body', at('body', 'ph-card'), 'camera'],
   ['Saved workouts', '', 'templates routines', at('train', 'saved-workouts'), 'save'],
