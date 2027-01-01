@@ -1,0 +1,258 @@
+// ═══════════════════════════════════════════
+//   FITNESS FORGE — Challenges for right now, and big totals
+//   Train → Challenges: the lists, the sheet one is started from, the full
+//   screen that runs it (#feat-on), and the totals that fill from the log. The
+//   rules are engine/feats.js; one that is done is kept as an ordinary workout.
+// ═══════════════════════════════════════════
+import { state, everyCardio, everyMove, everySession, save, saveOk, logSession, updateStreak, localDateStr, distUnitLabel, weightUnitLabel, formatWeight, getOwnedItems } from '../store.js';
+import { EXERCISES, EQUIP_ITEMS, cardioOf, hurtOf, ownPrefOf, isStretch, isTimedMove, targetsOf, parentOf } from '../data/exercises.js';
+import { FEATS, TOTALS, getChallenge, getFeat, getTotal } from '../data/challenges.js';
+import * as F from '../engine/feats.js';
+import { asSets } from '../engine/games.js';
+import { cleanPast } from '../engine/challenge.js';
+import { kindOf } from '../engine/past.js';
+import { likeOf } from '../engine/graphs.js';
+import { hurtLabel } from '../engine/hurts.js';
+import { _internals } from '../engine/gamify.js';
+import { fmtTime } from '../engine/project500.js';
+import { exRowHTML } from './session-view.js';
+import { exThumbHTML } from './modal.js';
+import { loopHTML } from './games.js';
+import { sheet, sure, toast, icon, announce } from './ui.js';
+import { cue, speak, acquireWakeLock, releaseWakeLock } from './feedback.js';
+
+const KEY = 'fitness_forge_active_feat', today = () => localDateStr(), { collectDays, isActive } = _internals;
+const ROPE = 'fx_Rope_Jumping';      // timed, and the opposite of holding still
+const nameOf = (id) => EXERCISES[id]?.name || id, plural = (n, w) => `${n.toLocaleString()} ${w}${n === 1 ? '' : 's'}`;
+const ITEM = Object.fromEntries(EQUIP_ITEMS.map((i) => [i.id, i.label.toLowerCase()]));
+const play = () => (state.play ||= {});
+const bests = () => (play().feats ||= {}), best = (f, lv) => bests()[F.keyOf(f, lv)] || null;
+const redraw = () => window.refreshCurrentPage?.();
+const score = (f, v) => (F.unitOf(f) === 'time' ? fmtTime(v) : plural(v, F.unitOf(f) === 'minutes' ? 'minute' : 'rep'));
+const pic = (id) => exThumbHTML({ ...EXERCISES[id], id });
+let _lv = null; const levelNow = () => _lv || (state.profile?.level === 'beginner' ? 'easy' : 'std');
+
+// What stands in the way of one: kit that is not here, something sore, a move never wanted.
+function against(f, own = new Set(getOwnedItems())) {
+  const ids = F.movesOf(f), kit = [...new Set(ids.flatMap((id) => EXERCISES[id]?.requires || []))].filter((i) => !own.has(i)); if (kit.length) return `Needs ${kit.map((i) => ITEM[i] || i).join(' and ')}`;
+  const sore = ids.map(hurtOf).find(Boolean); if (sore) return `Leans on your ${hurtLabel(sore).toLowerCase()}, which hurts`;
+  const no = ids.find((id) => ownPrefOf(id) === 'never'); return no ? `Has ${nameOf(no)}, which you never want` : '';
+}
+
+// ── THE LIST ────────────────────────────────────────────────────────────────
+const KINDS = [['time', 'Against the clock', 'Get through it, then beat your time'], ['amrap', 'As much as you can', 'The clock is fixed, the reps are up to you'], ['hold', 'How long can you last?', 'Until you cannot, or until the phone wins']];
+const groupOf = (f) => (f.kind === 'time' ? 'time' : f.kind === 'amrap' || f.kind === 'max' ? 'amrap' : 'hold');
+const did = (f) => (F.hasLevels(f) ? F.LEVELS.map(([lv]) => best(f, lv)).find(Boolean) : best(f)) || null;
+const row = (f, no) => { const b = best(f, levelNow()) || did(f); return `<button class="log-row" onclick="featOpen('${f.id}')">${pic(F.movesOf(f)[0])}<span class="ex-row-main"><span class="ex-row-name">${f.name}</span><span class="ex-row-sub">${no || F.sayFeat(f, nameOf, F.levelOf(f, levelNow()))}</span></span>${b ? `<span class="ex-row-n"><b>${score(f, b.v)}</b></span>` : icon('chevron-right')}</button>`; };
+export function featsHTML() {
+  const own = new Set(getOwnedItems()), l = FEATS.map((f) => [f, against(f, own)]), free = l.filter(([, no]) => !no).map(([f]) => f), t = F.featOfDay(today(), free.length ? free : FEATS), n = FEATS.filter(did).length, g = going(), gf = g && getFeat(g.id);
+  return `${gf ? `<section class="card ft-day"><div><h2>${gf.name}</h2><p>Paused, ${plural(g.turn, 'step')} done</p></div><div class="today-two"><button class="btn btn-fire btn-lg" onclick="featOn()">Carry on</button><button class="btn btn-secondary btn-lg" onclick="featDrop()">Throw away</button></div></section>` : `<section class="card ft-day">${pic(F.movesOf(t)[0])}<div><span class="ft-of">Today’s pick</span><h2>${t.name}</h2><p>${t.blurb}</p></div><div class="today-two"><button class="btn btn-fire btn-lg" onclick="featOpen('${t.id}')">Take it on</button><button class="btn btn-secondary btn-lg" onclick="featPick()">${icon('shuffle')} Surprise me</button></div></section>`}
+  <p class="dim ch-lead">${n ? `You have done ${n} of ${FEATS.length}.` : `${FEATS.length} of them, most with nothing but a floor. Your best is kept.`}</p>
+  ${KINDS.map(([k, title, sub]) => `<h2 class="sec-head">${title}</h2><p class="dim fs14 ft-sub">${sub}</p><section class="card list-card">${l.filter(([f]) => groupOf(f) === k).sort((a, b) => !!a[1] - !!b[1]).map(([f, no]) => row(f, no)).join('')}</section>`).join('')}`;
+}
+window.featPick = () => { const own = new Set(getOwnedItems()), l = FEATS.filter((f) => !against(f, own)), fresh = l.filter((f) => !did(f)), from = (fresh.length ? fresh : l.length ? l : FEATS).filter((f) => f.id !== _last); const f = from[Math.floor(Math.random() * from.length)] || l[0]; _last = f.id; cue('roll'); window.featOpen(f.id); };
+let _last = '', _dare = null;
+
+const HOW = { time: 'The clock runs until the last rep. Rest whenever you need to.', amrap: 'Go round until the time is up. The reps of the round you are in count too.', max: 'Tap the screen for every rep, or just do them and put the number in at the end.', hold: 'Three seconds to get into it, then hold. Press Stop when you come down.', climb: 'Do them, press Done, and rest for what is left of the minute. It is over when a minute is too short.', call: 'Go down and come up when the phone says so, and stay where you are in between. Turn the sound up.' };
+function openBody(f) {
+  const lv = F.levelOf(f, levelNow()), b = best(f, lv), no = against(f), t = f.kind === 'time' ? F.tallyOf(f, 999, lv) : null;
+  const right = (id, i) => (t ? `${t[i].reps}` : f.kind === 'amrap' ? `${f.moves[i][1]}` : 'How to');
+  return `<p class="pg-lead">${f.blurb}</p>${_dare?.id === f.id ? `<p class="pg-say">Someone did it in ${score(f, _dare.dare)}. Your turn.</p>` : ''}${no ? `<p class="pg-say pg-other">${no}.</p>` : ''}
+    ${F.hasLevels(f) ? `<div class="snd-chips" role="group" aria-label="How much">${F.LEVELS.map(([k, l]) => `<button class="seg-btn${k === lv ? ' active' : ''}" aria-pressed="${k === lv}" onclick="featLevel('${f.id}','${k}')">${l}</button>`).join('')}</div>` : ''}
+    <div class="ex-list">${F.movesOf(f).map((id, i) => exRowHTML({ id, name: nameOf(id) }, { right: right(id, i) })).join('')}</div>
+    ${f.steps ? `<p class="dim fs14">In rounds of ${f.steps.map((n) => F.stepsOf({ ...f, steps: [n] }, lv)[0].reps).join(', ')}.</p>` : f.pile ? `<p class="dim fs14">Six rounds. Each one goes one move further down the list.</p>` : f.kind === 'time' && f.rounds > 1 ? `<p class="dim fs14">${f.rounds} rounds of ${f.moves.map(([id], i) => `${F.stepsOf(f, lv)[i].reps} ${nameOf(id)}`).join(', ')}.</p>` : ''}
+    <p class="dim fs14">${HOW[f.kind]}</p>${b ? `<p class="ft-best">Your best: <b>${score(f, b.v)}</b><span>${b.n > 1 ? `done ${b.n} times` : 'done once'}</span></p>` : ''}`;
+}
+window.featOpen = (id) => { const f = getFeat(id); if (!f) return; if (_dare && _dare.id !== id) _dare = null; sheet({ id: 'feat', title: f.name, width: 520, body: openBody(f), foot: `<button class="btn btn-fire btn-lg w100" onclick="featStart('${id}')">Start</button>` }); };
+window.featLevel = (id, lv) => { if (!F.LEVELS.some(([k]) => k === lv)) return; _lv = lv; if (_dare && _dare.lv !== lv) _dare = null; cue('select'); const b = document.querySelector('#feat .modal-body'), f = getFeat(id); if (b && f) { b.innerHTML = openBody(f); b.querySelector('.seg-btn.active')?.focus({ preventScroll: true }); } };
+export function takeFeat(code) { const d = F.readDare(code); if (!d) return false; _dare = d; if (F.hasLevels(getFeat(d.id))) _lv = d.lv; window.challengeGo('now'); window.featOpen(d.id); return true; }
+
+// ── ONE GOING ON ────────────────────────────────────────────────────────────
+// NOW { id, lv, turn, spent, from, dare } and for the ones without steps
+// { t0, n } : when it began, taps. R: { ask } when the last number is asked,
+// { over } once it is kept.
+let NOW = null, R = null, _iv = 0, _calls = [], _said = -1, _tap = 0, _n = 0;
+const step = (f) => ['time', 'amrap', 'climb'].includes(f.kind), F_ = () => getFeat(NOW?.id);
+function going() { if (NOW) return step(F_()) ? NOW : null; try { return F.cleanGoing(JSON.parse(localStorage.getItem(KEY) || 'null')); } catch { return null; } }
+const keep = () => { try { if (NOW && step(F_())) localStorage.setItem(KEY, JSON.stringify({ ...NOW, spent: spent(), from: null })); else localStorage.removeItem(KEY); } catch { /* it goes on */ } };
+const spent = () => (NOW.spent || 0) + (NOW.from ? Math.max(0, Date.now() - NOW.from) : 0), sec = () => Math.floor(spent() / 1000), ready = () => Math.ceil((NOW.from - Date.now()) / 1000);
+const el = () => document.getElementById('feat-on');
+const begin = (f) => { NOW = { id: f.id, lv: F.levelOf(f, levelNow()), turn: 0, n: 0, spent: 0, from: null, ...(_dare?.id === f.id ? { dare: _dare.dare } : {}) }; _dare = null; R = null; _said = -1; _calls = f.kind === 'call' ? F.callsOf(f, Math.floor(Math.random() * 4294967296)) : []; };
+window.featStart = async (id) => {
+  const f = getFeat(id); if (!f) return; if (document.body.classList.contains('session-on')) { toast('Finish your workout first'); return; }
+  const g = going(); if (g?.turn && !await sure(`Throw away ${getFeat(g.id).name}? You paused it ${plural(g.turn, 'step')} in.`, 'Throw away')) return;
+  window.closeSheet('feat'); begin(f); show();
+};
+window.featOn = () => { const g = going(); if (!g) return; if (document.body.classList.contains('session-on')) { toast('Finish your workout first'); return; } NOW = { n: 0, ...g }; R = null; _said = -1; show(); };
+window.featDrop = async () => { const g = going(); if (g?.turn && !await sure('Throw this one away? Nothing from it is kept.', 'Throw away')) return; NOW = null; keep(); redraw(); };
+function show() {
+  if (el()) return; const f = F_(), box = document.createElement('div'); box.id = 'feat-on'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', f.name); box._back = document.activeElement;
+  // Three seconds to get into it; one that was paused goes straight on.
+  NOW.from = Date.now() + (NOW.spent ? 0 : 3000); keep(); document.body.append(box); document.body.style.overflow = 'hidden'; acquireWakeLock(); draw(); clearInterval(_iv); _iv = setInterval(tick, 100); document.addEventListener('keydown', keys, true); cue('start');
+}
+function shut() { const b = el(); if (!b) return; clearInterval(_iv); document.removeEventListener('keydown', keys, true); releaseWakeLock(); document.body.style.overflow = ''; b.remove(); redraw(); if (b._back?.isConnected) b._back.focus?.({ preventScroll: true }); }
+window.featPause = () => {
+  if (!NOW) { shut(); return; } const f = F_(); if (R?.ask) { window.featKeep(); return; } if (step(f)) { NOW.spent = spent(); NOW.from = null; keep(); } else NOW = null; R = null; shut();
+};
+function keys(e) {
+  if (document.querySelector('.modal-overlay:not(.is-leaving)')) return; const b = el(); if (!b) return;
+  if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); if (R?.over) window.featClose(); else window.featPause(); }
+  if (e.key !== 'Tab') return; const l = [...b.querySelectorAll('button')].filter((x) => !x.disabled && x.offsetParent), at = l.indexOf(document.activeElement); if (!l.length) return;
+  if (at < 0 || (e.shiftKey ? at === 0 : at === l.length - 1)) { e.preventDefault(); l.at(e.shiftKey ? -1 : 0).focus(); }
+}
+const clockText = (f) => { const s = Math.max(0, spent() / 1000); return f.kind === 'amrap' ? fmtTime(Math.max(0, Math.ceil(f.mins * 60 - s))) : f.kind === 'max' && f.sec ? fmtTime(Math.max(0, Math.ceil(f.sec - s))) : f.kind === 'climb' ? fmtTime(Math.ceil(60 - (s % 60)) || 60) : fmtTime(Math.floor(s)); };
+const resting = () => NOW.turn > Math.floor(sec() / 60), yet = () => NOW.from > Date.now();
+function tick() {
+  if (!NOW || R) return; const f = F_(), c = document.getElementById('ft-clock'), put = (t) => { if (c && c.textContent !== t) c.textContent = t; };
+  if (yet()) { const k = ready(); if (_said !== -10 - k) { _said = -10 - k; cue('tick'); put(`Ready ${k}`); } return; }
+  if (_said <= -10) { _said = -1; cue('go'); draw(); } put(clockText(f)); const s = sec();
+  if (Date.now() - (tick._at || 0) > 5000) { tick._at = Date.now(); keep(); }
+  if (f.kind === 'amrap' && s >= f.mins * 60) { cue('alarm'); const t = F.stepAt(f, NOW.turn); ask(0, t.reps - 1, `How many ${nameOf(t.id)} of these ${t.reps} did you get?`); }
+  else if (f.kind === 'max' && f.sec && s >= f.sec) { cue('alarm'); ask(NOW.n, 999, 'How many did you get?'); }
+  else if (f.kind === 'climb') { const m = Math.floor(s / 60); if (m > NOW.turn) { cue('alarm'); end(NOW.turn); } else if (_said !== m) { _said = m; if (m) { cue('go'); draw(); } } }
+  else if (f.kind === 'hold') { const b = best(f); if (b && s === b.v + 1 && _said !== s) { _said = s; cue('milestone'); speak('That is your best.'); const n = document.getElementById('ft-note'); if (n) n.textContent = 'A new best. Keep going.'; } }
+  else if (f.kind === 'call') { if (s >= f.sec) { cue('finish'); end(f.sec); return; } const i = _calls.findLastIndex((x) => x.t <= spent() / 1000); if (i !== _said && i >= 0) { _said = i; const d = _calls[i].down, w = callWord(f, d), b = document.getElementById('ft-call'); cue(d ? 'rest' : 'go'); speak(w); announce(w); if (b) { b.textContent = w; b.classList.toggle('is-down', d); } } }
+}
+const callWord = (f, hold) => (f.rest === 'down' ? (hold ? 'Up' : 'Down') : hold ? 'Down' : 'Up');
+function draw() {
+  const b = el(); if (!b || !NOW) return; const f = F_(), wait = yet(), s = F.stepAt(f, NOW.turn, NOW.lv), stepsN = f.kind === 'time' ? F.stepsOf(f, NOW.lv).length : 0, rest = f.kind === 'climb' && !wait && resting();
+  const bar = f.kind === 'time' ? NOW.turn / stepsN : null, beat = NOW.dare || best(f, NOW.lv)?.v;
+  const top = `<header class="gp-top"><button class="btn btn-ghost" onclick="featPause()">${step(f) ? 'Pause' : 'Leave'}</button><b id="ft-clock">${wait ? `Ready ${ready()}` : clockText(f)}</b>${step(f) ? '<button class="btn btn-ghost" onclick="featEnd()">Finish</button>' : '<span class="ft-gap"></span>'}</header>${bar == null ? '' : `<div class="gp-bar" role="progressbar" aria-label="Done" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(bar * 100)}"><i style="width:${(bar * 100).toFixed(1)}%"></i></div>`}`;
+  const goal = beat ? `${score(f, beat)} to beat` : '';
+  const note = f.kind === 'time' ? [s.of > 1 ? `Round ${s.round} of ${s.of}` : `${NOW.turn + 1} of ${stepsN}`, goal] : f.kind === 'amrap' ? [`Round ${s.round}`, `${reps(f)} reps so far`, goal] : f.kind === 'climb' ? [rest ? `${NOW.turn} done, rest` : `Minute ${NOW.turn + 1}`, goal] : [goal || 'Your first at this one'];
+  const card = (n, sub, extra = '') => `<div class="gcard gp-card"><div class="gp-pic">${loopHTML(s.id)}</div><div class="gp-do" aria-live="polite">${n}<span>${sub}</span>${extra}</div></div>`;
+  let mid, foot; const how = `<button class="btn btn-secondary btn-lg" onclick="openExDetail('${s.id}')">How to</button>`, main = (t, fn, off = false) => `<button class="btn btn-fire btn-lg" id="ft-next" onclick="${fn}" ${off ? 'disabled' : ''}>${t}</button>`;
+  if (step(f)) { mid = card(`<b>${rest ? F.stepAt(f, NOW.turn).reps : s.reps}</b>`, rest ? `${nameOf(s.id)}, next minute` : nameOf(s.id)); foot = how + main(rest ? 'Rest' : f.kind === 'time' && NOW.turn === stepsN - 1 ? 'Done, that is all' : 'Done', 'featNext()', wait || rest); }
+  else if (f.kind === 'max') { mid = `<button class="ft-pad" id="ft-pad" onclick="featTap()" aria-label="Count one ${nameOf(f.id1)}" ${wait ? 'disabled' : ''}><b>${NOW.n}</b><span>${wait ? HOWTAP(f) : 'Tap anywhere here for each one'}</span></button>`; foot = `<button class="btn btn-secondary btn-lg" onclick="featTap(-1)" ${NOW.n ? '' : 'disabled'} id="ft-less">One less</button>${main(f.sec ? 'Stop here' : 'Done', 'featStop()', wait)}`; }
+  else if (f.kind === 'hold') { mid = card('', nameOf(s.id)); foot = how + main('Stop', 'featStop()', wait); }
+  else { mid = `${card('', nameOf(s.id))}<p class="ft-call" id="ft-call" aria-hidden="true">${wait ? 'Listen' : 'Ready'}</p>`; foot = how + main('That is it', 'featStop()', wait); }
+  b.innerHTML = `${top}<div class="gp-main">${mid}<p class="dim" id="ft-note">${note.filter(Boolean).join(' · ')}</p></div><footer class="gp-foot">${foot}</footer>`;
+  (b.querySelector(f.kind === 'max' ? '#ft-pad' : '#ft-next:not(:disabled)') || b.querySelector('button')).focus({ preventScroll: true });
+}
+const HOWTAP = (f) => (f.id === 'nose_pushups' ? 'Put the phone on the floor, under your face' : 'Put the phone where you can reach it');
+const reps = (f, extra = 0) => F.tallyOf(f, NOW.turn, NOW.lv, extra).reduce((a, x) => a + x.reps, 0);
+window.featNext = () => {
+  const f = F_(); if (!NOW || R || yet() || Date.now() - _tap < 350 || (f.kind === 'climb' && resting())) return; _tap = Date.now(); NOW.turn++; keep();
+  if (f.kind === 'time' && !F.stepAt(f, NOW.turn, NOW.lv)) { end(Math.max(1, Math.round(spent() / 1000))); return; }
+  cue('setDone'); draw(); const s = F.stepAt(f, NOW.turn, NOW.lv); if (f.kind !== 'climb') speak(`${s.reps} ${nameOf(s.id)}`);
+};
+// A nose lands heavier than a finger: two touches within a quarter of a second are one.
+window.featTap = (by = 1) => { if (!NOW || R || yet()) return; if (by > 0 && Date.now() - _tap < 250) return; _tap = Date.now(); NOW.n = Math.max(0, Math.min(999, NOW.n + by)); cue(by > 0 ? 'setDone' : 'select'); const n = document.querySelector('#ft-pad b'), l = document.getElementById('ft-less'); if (n) n.textContent = NOW.n; if (l) l.disabled = !NOW.n; if (NOW.n && NOW.n % 10 === 0) speak(String(NOW.n)); };
+window.featStop = () => { const f = F_(); if (!NOW || R || yet()) return; if (f.kind === 'max') { ask(NOW.n, 999, 'How many did you get?'); return; } const s = sec(); if (s < 1) return; end(s); };
+window.featEnd = async () => {
+  const f = F_(); if (!NOW || R) return; if (!NOW.turn) { NOW = null; keep(); shut(); return; }
+  if (await sure(f.kind === 'climb' ? 'Finish here? The minutes you made count.' : f.kind === 'time' ? 'Finish here? What you did is kept as a workout, without a time.' : 'Finish here? The reps so far count.', 'Finish') && NOW && !R) end(f.kind === 'climb' ? NOW.turn : f.kind === 'amrap' ? reps(f) : 0, f.kind !== 'time');
+};
+// The number only they know: reps nobody tapped, or how far into the last round.
+function ask(v, top, q) {
+  _n = v; R = { ask: true, top, q }; NOW.spent = spent(); NOW.from = null; const b = el(); if (!b) return;
+  b.innerHTML = `<div class="gp-main gp-over"><h2 class="ft-q" tabindex="-1">${q}</h2><div class="fd-step ch-step" id="ft-ask">${askHTML()}</div></div><footer class="gp-foot"><button class="btn btn-fire btn-lg" onclick="featKeep()">Save it</button></footer>`; b.querySelector('h2').focus({ preventScroll: true });
+}
+const askHTML = () => `<button aria-label="Fewer" onclick="featBy(-1)" ${_n <= 0 ? 'disabled' : ''}>−</button><b>${_n}<small>reps</small></b><button aria-label="More" onclick="featBy(1)" ${_n >= R.top ? 'disabled' : ''}>+</button>`;
+window.featBy = (by) => { if (!R?.ask) return; _n = Math.max(0, Math.min(R.top, _n + by)); cue('select'); const b = document.getElementById('ft-ask'); b.innerHTML = askHTML(); (b.querySelector(`button:${by < 0 ? 'first' : 'last'}-child:not(:disabled)`) || b.querySelector('button:not(:disabled)'))?.focus({ preventScroll: true }); };
+window.featKeep = () => { const f = F_(); if (!R?.ask) return; if (f.kind === 'max') NOW.n = _n; else NOW.extra = _n; const v = f.kind === 'max' ? _n : reps(f, _n); if (!v) { R = null; NOW = null; keep(); shut(); return; } end(v); };
+
+function end(v, all = true) {
+  const f = F_(), s = Math.max(1, Math.round(spent() / 1000)); if (!v && all) { NOW = null; R = null; keep(); shut(); return; }
+  const tally = f.kind === 'hold' ? [] : f.kind === 'max' ? [{ id: f.id1, reps: v }] : f.kind === 'call' ? [{ id: f.id1, reps: Math.max(1, _calls.filter((x) => !x.down && x.t <= v).length) }] : F.tallyOf(f, NOW.turn, NOW.lv, NOW.extra || 0);
+  const game = F.cleanDone({ k: 'feat', id: f.id, lv: NOW.lv, v, sec: f.kind === 'max' && f.sec ? Math.min(s, f.sec) : s, reps: tally.reduce((a, x) => a + x.reps, 0), all }), key = F.keyOf(f, NOW.lv), was = bests()[key] ? { ...bests()[key] } : null, won = all && was && F.better(f, v, was.v), streak = { ...state.streak };
+  const session = { workoutId: `feat-${f.id}`, workoutLabel: f.name, workoutType: 'strength', date: new Date().toISOString(), durationMinutes: Math.max(1, Math.round(game.sec / 60)), totalVolume: 0, prExIds: [], notes: '', game,
+    exercises: f.kind === 'hold' ? [{ exId: f.id1, exName: nameOf(f.id1), muscle: EXERCISES[f.id1].muscle || '', targetSets: 1, targetReps: `${v}s`, timed: true, sets: [{ weight: 0, reps: 0, seconds: v, timed: true, completed: true }] }] : tally.map(({ id, reps: n }) => { const sets = asSets(n, id); return { exId: id, exName: nameOf(id), muscle: EXERCISES[id].muscle || '', targetSets: sets.length, targetReps: String(sets[0]), timed: false, sets: sets.map((r) => ({ weight: 0, reps: r, completed: true })) }; }) };
+  if (all) bests()[key] = was ? { ...(won ? { v, at: Date.now() } : was), n: was.n + 1 } : { v, at: Date.now(), n: 1 };
+  logSession(session); updateStreak(); const kept = saveOk(); R = { over: true, f, g: game, was, dare: NOW.dare || 0, tally, date: session.date, streak, key, kept }; NOW = null; keep(); clearInterval(_iv); cue(won ? 'pr' : 'finish'); overHTML(won);
+}
+function overHTML(won) {
+  const b = el(); if (!b) return; const { f, g, was, dare, tally, kept } = R, gap = (a, c) => (F.unitOf(f) === 'time' ? fmtTime(Math.abs(a - c)) : score(f, Math.abs(a - c)));
+  const line = !g.all ? `In ${fmtTime(g.sec)}. Finish it for a time.` : dare ? (F.better(f, g.v, dare) ? `You beat them by ${gap(g.v, dare)}` : g.v === dare ? 'Exactly the same as them' : `${gap(g.v, dare)} short of them. Again any time.`) : won ? `Your best yet. Before: ${score(f, was.v)}` : was ? (g.v === was.v ? 'The same as your best' : `Your best is ${score(f, was.v)}`) : f.kind === 'call' && g.v >= f.sec ? 'All the way to the end.' : 'Your first. Now there is one to beat.';
+  b.innerHTML = `<div class="gp-main gp-over"><p class="dim">${f.name}</p><h2 tabindex="-1">${g.all ? score(f, g.v) : plural(g.reps, 'rep')}</h2><p>${line}</p>
+    ${tally.length > 1 || f.kind === 'call' ? `<div class="gp-tally">${tally.map((x) => `<div class="ex-row">${pic(x.id)}<span class="ex-row-main"><span class="ex-row-name">${nameOf(x.id)}</span></span><span class="ex-row-n"><b>${x.reps}</b></span></div>`).join('')}</div>` : ''}
+    <p class="dim fs13" role="status">${kept ? 'Saved to your workouts.' : 'Not saved: storage is full. Back up in Settings.'}</p>
+    ${kept ? `<div class="gp-links">${g.all ? '<button class="sec-link" onclick="featSend()">Send this to a friend</button>' : ''}<button class="sec-link" onclick="featShare()">Share a picture</button><button class="sec-link" onclick="featUnsave()">Do not keep it</button></div>` : ''}</div>
+    <footer class="gp-foot"><button class="btn btn-secondary btn-lg" onclick="featAgain()">Again</button><button class="btn btn-fire btn-lg" onclick="featClose()">Done</button></footer>`;
+  b.querySelector('h2').focus({ preventScroll: true });
+}
+window.featClose = () => { R = null; shut(); };
+window.featAgain = () => { const o = R; if (!o?.over) return; window.featClose(); _lv = F.hasLevels(o.f) ? o.g.lv : _lv; begin(o.f); show(); };
+window.featUnsave = () => {
+  const o = R; if (!o?.over) return; const was = [state.sessions, state.workoutLog, state.streak, { ...bests() }];
+  state.sessions = state.sessions.filter((x) => x.date !== o.date); state.workoutLog = state.workoutLog.filter((x) => x.date !== o.date); state.streak = o.streak; if (o.g.all) { if (o.was) bests()[o.key] = o.was; else delete bests()[o.key]; } save(); window.featClose();
+  toast('Not kept', { action: { label: 'Undo', fn: () => { [state.sessions, state.workoutLog, state.streak, state.play.feats] = was; save(); redraw(); } } });
+};
+window.featSend = async () => {
+  const o = R; if (!o?.over) return; const url = `${location.origin}${location.pathname}${F.dareOf(o.g)}`, text = `${o.f.name}: ${score(o.f, o.g.v)}. Your turn.`;
+  try { if (matchMedia('(pointer: coarse)').matches && navigator.share) { await navigator.share({ title: 'Fitness Forge', text, url }); return; } } catch (e) { if (e?.name === 'AbortError') return; }
+  try { await navigator.clipboard.writeText(`${text} ${url}`); toast('Link copied'); } catch { sheet({ id: 'link-copy', title: 'Copy this link', body: `<textarea class="input" rows="4" readonly aria-label="Link" onfocus="this.select()">${text} ${url}</textarea>` }); }
+};
+window.featShare = () => { const s = R?.over && state.sessions.find((x) => x.date === R.date); if (s) window.shareOpen?.('game', s.id); };
+/** For the shared picture of one. */
+export const featCard = (g) => { const f = getFeat(g?.id); return f && { title: f.name, big: g.all ? (F.unitOf(f) === 'time' ? fmtTime(g.v) : String(g.v)) : String(g.reps), unit: g.all ? { time: f.kind === 'time' ? 'start to finish' : 'without giving in', minutes: 'minutes' }[F.unitOf(f)] || 'reps' : 'reps', level: F.hasLevels(f) ? F.LEVELS.find(([k]) => k === g.lv)[1] : '' }; };
+
+// ── BIG TOTALS ──────────────────────────────────────────────────────────────
+const units = () => ({ km: distUnitLabel() === 'km', kg: weightUnitLabel() === 'kg' });
+const totals = () => (play().totals = F.cleanTotals(play().totals, today()));
+const amount = (t, n) => (t.unit === 'dist' ? `${(n / (units().km ? 1000 : 1609.344)).toFixed(n < 160934 ? 1 : 0).replace(/\.0$/, '')} ${distUnitLabel()}` : t.unit === 'weight' ? formatWeight(Math.round(n)) : t.of === 'holds' ? plural(Math.floor(n / 60), 'minute') : `${Math.round(n).toLocaleString()} ${Math.round(n) === 1 ? t.unit.replace(/s$/, '') : t.unit}`);
+const nameFor = (t, goal) => { const i = F.goalsOf(t, units()).indexOf(goal); return t.names ? t.names[i] || t.names[1] : t.name; };
+// What the log has for it, in its days.
+function countFor(t, x) {
+  const from = x.startedAt, to = F.lastDay(x), on = (d) => { const k = d && (/^\d{4}-\d\d-\d\d$/.test(d) ? d : localDateStr(new Date(d))); return k >= from && k <= to; };
+  const sess = () => everySession().filter((s) => on(s?.date) && s.workoutType !== 'mobility'), sets = (e) => (e?.sets || []).filter((s) => s?.completed && !s.warmup), sum = (l) => l.reduce((a, v) => a + (Number(v) || 0), 0), days = () => [...collectDays()].filter(([k]) => k >= from && k <= to);
+  // The days of a daily challenge are not workouts, and are added beside them.
+  const daily = (fits) => sum([state.challenge, ...(state.challengesPast || [])].flatMap((c) => { const d = getChallenge(c?.id); return d?.exId && fits(d) ? [...(c.log || []).filter((l) => on(l?.d)).map((l) => l.n), ...(c.part && on(c.part.d) ? c.part.s : [])] : []; }));
+  switch (t.of) {
+    case 'pushups': case 'squats': case 'pulls': case 'lunges': case 'swings': { const fits = (id, name) => F.isOfKind(t.of, EXERCISES[id]?.name || name || ''); return sum(sess().flatMap((s) => (s.exercises || []).filter((e) => fits(e?.exId, e?.exName)).flatMap((e) => sets(e).map((v) => v.reps)))) + daily((d) => d.unit === 'reps' && fits(d.exId)); }
+    case 'holds': return sum(sess().flatMap((s) => (s.exercises || []).filter((e) => isTimedMove(e?.exId) && !isStretch(e.exId) && !cardioOf(e.exId) && e.exId !== ROPE).flatMap((e) => sets(e).map((v) => Math.min(3600, Number(v.seconds) || 0))))) + daily((d) => /^seconds/.test(d.unit) && d.exId !== ROPE);
+    case 'volume': return sum(days().map(([, d]) => d.volume));
+    case 'sets': return sum(days().map(([, d]) => d.sets));
+    case 'run': case 'walk': case 'ride': return sum(everyCardio().filter((e) => on(e?.date) && (t.of === 'walk' ? ['walk', 'hike'] : [t.of]).includes(kindOf(e))).map((e) => Number(e.distM) || (Number(e.distanceMiles) || 0) * 1609.344));
+    case 'minutes': return sum(days().map(([, d]) => Math.min(1440, d.moveMin)));
+    case 'days': return days().filter(([, d]) => isActive(d)).length;
+    case 'weekends': return new Set(days().filter(([, d]) => isActive(d)).map(([k]) => { const d = new Date(`${k}T12:00`), w = d.getDay(); if (w !== 0 && w !== 6) return null; d.setDate(d.getDate() - (w === 0 ? 1 : 0)); return localDateStr(d); }).filter(Boolean)).size;
+    case 'muscles': { const m = new Set(); for (const s of sess()) for (const e of s.exercises || []) if (sets(e).length && EXERCISES[e.exId] && !isStretch(e.exId)) for (const g of targetsOf({ id: e.exId, ...EXERCISES[e.exId] })) m.add(g === 'obliques' ? 'core' : parentOf(g)); return m.size; }
+    case 'fresh': { const old = new Set(), now = new Set(); for (const s of everySession()) for (const e of s?.exercises || []) if (sets(e).length) { const k = localDateStr(new Date(s.date)); if (k < from) old.add(e.exId); else if (k <= to) now.add(e.exId); } return [...now].filter((id) => !old.has(id)).length; }
+    case 'early': return (state.workoutLog || []).filter((w) => on(w?.date) && w.type !== 'mobility' && w.type !== 'rest' && new Date(w.date).getHours() < 8 && new Date(w.date).getHours() >= 3).length;
+    case 'kinds': { const k = new Set(everyMove().filter((e) => on(new Date(e.t).toISOString())).map((e) => e.key || e.kind)); for (const [, d] of days()) { if (d.strength) k.add('lifting'); if (d.mobility) k.add('stretch'); if (d.hiit) k.add('hiit'); } return k.size; }
+    case 'stretch': return sum(days().map(([, d]) => d.mobility));
+    case 'nights': { const by = new Map(); for (const s of state.sleepLog || []) if (on(s?.date)) by.set(s.date, (by.get(s.date) || 0) + (Number(s.durationHours) || 0)); return [...by.values()].filter((h) => h >= 7).length; }
+    default: return 0;
+  }
+}
+const all = () => totals().map((x) => { const t = getTotal(x.id), n = countFor(t, x); return { x, t, n, s: F.standing(x, n, today()), name: nameFor(t, x.goal) }; });
+const say = { ahead: 'ahead of an even pace', on: 'on pace', behind: 'a little behind an even pace' };
+const leftText = (s) => (s.left === 1 ? 'last day today' : `${s.left} days left`), pic2 = (t) => (t.ex ? pic(t.ex) : `<span class="ex-thumb log-ic">${icon(t.icon)}</span>`);
+const bar = (s, name) => `<div class="pg-bar" role="progressbar" aria-label="${name}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${s.pct}"><i style="width:${s.pct}%"></i></div>`;
+function runningHTML({ x, t, n, s, name }) {
+  const pace = F.paceOf(x, n, today()), like = t.of === 'volume' ? likeOf(n) : '';
+  return `<section class="card pg-now"><div class="pg-now-top"><div><h2>${name}</h2><p>${s.done ? 'You made it' : s.over ? 'The days are over' : leftText(s)}</p></div>${s.done || s.over ? '' : `<button class="btn btn-secondary btn-sm" onclick="totalOpen('${t.id}')">Details</button>`}</div>
+    <p class="ch-target ft-sum"><b>${amount(t, n)}</b><span>of ${amount(t, x.goal)}${pace && !s.done && !s.over ? `, ${say[pace]}` : ''}${like ? `, ${like}` : ''}</span></p>${bar(s, name)}
+    ${s.done ? `<p class="pg-say">The title “${t.reward}” is yours to keep.</p><button class="btn btn-fire btn-lg w100" onclick="totalTake('${t.id}')">Take the title</button>` : s.over ? `<div class="today-two"><button class="btn btn-fire btn-lg" onclick="totalMore('${t.id}')">One more week</button><button class="btn btn-secondary btn-lg" onclick="totalStop('${t.id}')">Leave it there</button></div>` : ''}</section>`;
+}
+export function totalsHTML() {
+  const on = all(), ids = new Set(on.map((o) => o.t.id)), past = cleanPast(state.challengesPast).filter((p) => getTotal(p.id));
+  return `${on.map(runningHTML).join('')}<p class="dim ch-lead">${on.length ? `Up to ${F.MOST} at a time.` : 'A big number and some weeks to get there. Just log what you do: it adds itself up.'}</p>
+  <section class="card list-card">${TOTALS.filter((t) => !ids.has(t.id)).map((t) => { const g = F.goalsOf(t, units()); return `<button class="log-row" onclick="totalOpen('${t.id}')">${pic2(t)}<span class="ex-row-main"><span class="ex-row-name">${t.name}</span><span class="ex-row-sub">${amount(t, g[0]).replace(/ .*/, '')} to ${amount(t, g[2])}, ${t.days} days</span></span>${past.some((p) => p.id === t.id && p.over) ? '<span class="tag">✓ Done</span>' : icon('chevron-right')}</button>`; }).join('')}</section>
+  ${past.length ? `<h2 class="sec-head">Behind you</h2><section class="card list-card">${past.map((p) => { const t = getTotal(p.id); return `<div class="log-row">${pic2(t)}<span class="ex-row-main"><span class="ex-row-name">${t.name}</span><span class="ex-row-sub">${p.over ? 'Made it' : 'Left there'} · ${new Date(p.at).toLocaleDateString([], { month: 'short', day: 'numeric' })}</span></span></div>`; }).join('')}</section>` : ''}`;
+}
+let _size = 1;
+function totalBody(t) {
+  const run = all().find((o) => o.t.id === t.id), g = F.goalsOf(t, units());
+  if (run) { const per = Math.ceil(Math.max(0, run.x.goal - run.n) / Math.max(1, run.s.left)); return `<p class="pg-lead">${t.blurb}</p><p class="ch-target ft-sum"><b>${amount(t, run.n)}</b><span>of ${amount(t, run.x.goal)}, ${leftText(run.s)}</span></p>${bar(run.s, run.name)}<p class="pg-say">${run.s.done ? 'You made it.' : ['days', 'muscles', 'fresh', 'kinds', 'early', 'weekends', 'stretch', 'nights'].includes(t.of) ? `${amount(t, run.x.goal - run.n)} to go.` : `About ${amount(t, per)} a day from here.`}</p><button class="quiet-danger" onclick="totalStop('${t.id}')">Stop this one</button>`; }
+  return `<p class="pg-lead">${t.blurb}</p><h3 class="brief-h">In ${t.days} days</h3><div class="snd-chips" role="group" aria-label="How much">${g.map((n, i) => `<button class="seg-btn${i === _size ? ' active' : ''}" aria-pressed="${i === _size}" onclick="totalSize('${t.id}',${i})">${amount(t, n)}</button>`).join('')}</div>
+    <p class="dim fs14">It starts today, and what you log counts by itself. If the days run out there is another week to be had. Making it earns the title “${t.reward}”.</p>`;
+}
+window.totalOpen = (id) => { const t = getTotal(id); if (!t) return; const on = all(), run = on.some((o) => o.t.id === id), full = on.length >= F.MOST; if (!run) _size = state.profile?.level === 'beginner' ? 0 : 1; sheet({ id: 'total', title: run ? nameFor(t, on.find((o) => o.t.id === id).x.goal) : t.name, width: 520, body: totalBody(t), foot: run ? '' : full ? `<p class="dim fs14 ft-full">You have ${F.MOST} going. Finish or stop one first.</p>` : `<button class="btn btn-fire btn-lg w100" onclick="totalStart('${id}')">Start today</button>` }); };
+window.totalSize = (id, i) => { _size = i; cue('select'); const b = document.querySelector('#total .modal-body'), t = getTotal(id); if (b && t) { b.innerHTML = totalBody(t); b.querySelector('.seg-btn.active').focus({ preventScroll: true }); } };
+const snap = () => JSON.parse(JSON.stringify({ t: totals(), p: cleanPast(state.challengesPast) })), undo = (b) => ({ label: 'Undo', fn: () => { play().totals = b.t; state.challengesPast = b.p; save(); redraw(); } });
+window.totalStart = (id) => { const t = getTotal(id), b = snap(), l = play().totals; if (!t || l.length >= F.MOST || l.some((x) => x.id === id)) return; const goal = F.goalsOf(t, units())[_size]; l.push({ id, goal, days: t.days, startedAt: today() }); save(); cue('start'); window.closeSheet('total'); window.challengeGo('totals'); window.scrollTo(0, 0); toast(`${nameFor(t, goal)} started`, { action: undo(b) }); };
+function shelve(id, over) { const b = snap(), o = all().find((v) => v.t.id === id); if (!o) return null; state.challengesPast = [{ id, at: Date.now(), over, best: null, after: null, log: [{ d: today(), n: Math.min(2000, Math.round(o.n)) }] }, ...b.p].slice(0, 60); play().totals = totals().filter((x) => x.id !== id); save(); window.closeSheet('total'); redraw(); return b; }
+window.totalStop = (id) => { const b = shelve(id, false); if (b) toast('Put behind you', { action: undo(b) }); };
+window.totalTake = (id) => { const o = all().find((v) => v.t.id === id); if (!o?.s.done) return; const b = shelve(id, true); cue('achievement'); toast(`“${o.t.reward}” is yours, under Rank & Awards`, { action: undo(b) }); };
+window.totalMore = (id) => { const b = snap(), x = play().totals.find((v) => v.id === id); if (!x) return; x.days = Math.min(120, x.days - F.daysLeft(x, today()) + 1 + 6); save(); cue('start'); redraw(); toast('Seven more days', { action: undo(b) }); };
+
+/** One row on Today: what is reached first, then the one that ends soonest. */
+export function totalRowHTML() {
+  const l = all().filter((o) => !(o.s.over && F.daysLeft(o.x, today()) < -14)); if (!l.length) return ''; const o = l.find((v) => v.s.done) || l.slice().sort((a, b) => a.s.left - b.s.left)[0];
+  return `<button class="ex-row" onclick="challengeGo('totals')">${pic2(o.t)}<span class="ex-row-main"><span class="ex-row-name">${o.name}</span><span class="ex-row-sub">${o.s.done ? 'You made it. Take the title' : o.s.over ? `${amount(o.t, o.n)}. The days are over` : `${amount(o.t, o.n)} of ${amount(o.t, o.x.goal)}, ${leftText(o.s)}`}</span></span>${icon('chevron-right')}</button>`;
+}
+/** What there is at the top of Train's row. */
+export const challengeWords = () => { const n = totals().length + (state.challenge ? 1 : 0); return n ? `${n} going` : `${FEATS.length} for right now, and more for a month`; };
+window.addEventListener('pagehide', () => { if (NOW) keep(); });

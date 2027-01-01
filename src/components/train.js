@@ -8,6 +8,7 @@
 import { state, localDateStr } from '../store.js';
 import { EXERCISES } from '../data/exercises.js';
 import { getProgram } from '../data/programs.js';
+import { challengeWords } from './feats.js';
 import { coachGoal } from '../data/coach-goals.js';
 import { upNextHTML, planWords, savedHTML } from './pages.js';
 import { fullBodyNext } from './overload-mode.js';
@@ -39,6 +40,7 @@ export function renderTrain() {
     row(photo('pullup'), 'Calisthenics', 'Circuits and skills with your bodyweight', to('calisthenics')),
     row(photo('lat_pull'), 'Stations', 'Everything one piece of kit can do', to('stations')),
     row(photo('fx_Runners_Stretch'), 'Stretch', 'Routines that tell you when to change sides', to('stretch')),
+    row(mark(icon('trophy')), 'Challenges', challengeWords(), to('challenges')),
     row(mark('A♠'), 'Games', 'Cards, dice, sealed workouts, and quick games for a rest', to('games')),
   ])}
   ${savedHTML()}
@@ -47,7 +49,7 @@ export function renderTrain() {
   ${card('Your plan', [
     row(mark(icon('calendar')), 'Schedule', planWords(), to('schedule')),
     row(mark(icon('target')), 'Coach', goal ? `Working on: ${goal.name}` : 'Pick a muscle, a look or an ability', to('coach')),
-    row(mark(icon('map')), 'Programs', prog && !goal ? `On ${prog.name}` : 'Ready-made plans and challenges', to('programs')),
+    row(mark(icon('map')), 'Programs', prog && !goal ? `On ${prog.name}` : 'Ready-made plans, from first pull-up to powerlifting', to('programs')),
     row(mark(icon('clipboard-list')), 'My plans', own ? `${own} of your own` : 'Build your own, or paste one', to('myplans')),
     row(mark(icon('medal')), 'Project 500', p5 ? p5Words() : 'A year towards the Army Fitness Test', to('project500')),
   ])}

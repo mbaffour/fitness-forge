@@ -29,7 +29,10 @@
 import { state, localDateStr } from '../store.js';
 import { isResting, restDays } from './week-plan.js';
 import { sumOf, prCounts } from './lifts.js';
-import { CHALLENGES } from '../data/programs.js';
+import { CHALLENGES as DAILY, TOTALS } from '../data/challenges.js';
+
+// Both end in a title; a total has no icon of its own.
+const CHALLENGES = [...DAILY, ...TOTALS.map((t) => ({ ...t, icon: '🏆' }))];
 import { objectivesMet, objectiveDates, missionWeeks } from './project500.js';
 
 

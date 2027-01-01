@@ -1,6 +1,6 @@
 // node tools/test-challenge.mjs — the amounts of a daily challenge, and its days.
 globalThis.localStorage = { getItem: () => null, setItem() {}, removeItem() {} };
-const { CHALLENGES } = await import('../src/data/programs.js'); const { EXERCISES } = await import('../src/data/exercises.js'); const X = await import('../src/engine/challenge.js');
+const { CHALLENGES } = await import('../src/data/challenges.js'); const { EXERCISES } = await import('../src/data/exercises.js'); const X = await import('../src/engine/challenge.js');
 let n = 0, bad = 0; const ok = (c, m) => { n++; if (!c) { bad++; console.log('FAIL', m); } }, eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m}: ${JSON.stringify(a)} not ${JSON.stringify(b)}`);
 const T = '2026-12-24', by = (id) => CHALLENGES.find((c) => c.id === id), P = by('pushup_30');
 for (const c of CHALLENGES) {

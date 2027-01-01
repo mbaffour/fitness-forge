@@ -21,6 +21,7 @@ import { TRAILS } from './data/trails.js';
 import { settlePairs } from './engine/session-fit.js';
 import { cleanFeel } from './engine/checkin.js';
 import { cleanQuick } from './engine/arcade.js';
+import { cleanBests, cleanDone, cleanTotals } from './engine/feats.js';
 import { cleanPlates, cleanSizes, cleanWeights } from './engine/plates.js';
 
 const KEY = 'fitness_forge_v1';
@@ -251,7 +252,7 @@ export function cleanSessions(list) {
   return (Array.isArray(list) ? list : []).slice(0, 5000).filter((s) => s && typeof s === 'object' && Array.isArray(s.exercises) && typeof s.date === 'string' && Number.isFinite(Date.parse(s.date))).map((s) => {
     _deepClean(s, 0); _cleanSets(s); if ('with' in s) s.with = cleanText(String(s.with), 130); if (!Number.isFinite(s.id)) s.id = Date.parse(s.date);
     for (const k of ['notes', 'workoutLabel', 'workoutType']) if (s[k] != null) s[k] = cleanText(String(s[k]), k === 'notes' ? 2000 : 120);
-    if (s.game) { const g = cleanPlayed(s.game); if (g) s.game = g; else delete s.game; }
+    if (s.game) { const g = cleanDone(s.game) || cleanPlayed(s.game); if (g) s.game = g; else delete s.game; }
     return s;
   });
 }
@@ -417,8 +418,8 @@ export function cleanSessions(list) {
     state.burn = cleanBurn(state.burn);
     state.coach = cleanCoach(state.coach);
     state.coachPast = cleanPast(state.coachPast, _cleanPlan);
-    { const quick = state.play?.quick; state.play = cleanPlay(state.play, TRAILS, state.profile?.level); if (quick) state.play.quick = cleanQuick(quick); }
-    for (const s of state.sessions) if (s?.game) { const g = cleanPlayed(s.game); if (g) s.game = g; else delete s.game; }
+    { const { quick, feats, totals } = state.play || {}; state.play = cleanPlay(state.play, TRAILS, state.profile?.level); if (quick) state.play.quick = cleanQuick(quick); state.play.feats = cleanBests(feats); state.play.totals = cleanTotals(totals, localDateStr()); }
+    for (const s of state.sessions) if (s?.game) { const g = cleanDone(s.game) || cleanPlayed(s.game); if (g) s.game = g; else delete s.game; }
     const ew = state.easyWeek;
     state.easyWeek = Number.isFinite(ew?.from) && Number.isFinite(ew?.until) && ew.until > ew.from && ew.until - ew.from < 15 * 864e5 ? { from: ew.from, until: ew.until } : null;
     for (const g of state.gymProfiles) { const w = cleanWeights(g.weights); if (w) g.weights = w; else delete g.weights; }
