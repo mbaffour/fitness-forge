@@ -383,10 +383,10 @@ const _band = (ex) => (ex.timed ? 0 : namedBand(ex.exId));
 const _bandField = (id, n, label, more = '') => `<select class="set-input set-band" id="${id}" data-def="${n || ''}" aria-label="${label}"${more}><option value="">–</option>${BANDS.slice(1).map((b, i) => `<option value="${i + 1}"${i + 1 === n ? ' selected' : ''}>${b}</option>`).join('')}</select>`;
 const _suggest = (ex, ctx = sessionState) => {
   if (_band(ex)) return suggestBand(ex.exId, ex.targetReps, state.sessions, state.settings?.progression, !!ctx?.programDeload);
-  if (!ex.timed && helpedMove(ex.exId)) return suggestHelp(ex.exId, ex.targetReps, state.sessions, state.settings?.progression);
+  if (!ex.timed && helpedMove(ex.exId)) return suggestHelp(ex.exId, ex.targetReps, state.sessions, state.settings?.progression, !!ctx?.programDeload);
   if (ex.timed && loadedHold(ex.exId)) return suggestCarry(ex.exId, ex.targetReps, state.sessions, programProfile(state.profile || {}, state.bodyLog || []), state.settings?.progression, !!ctx?.programDeload);
   const base = _suggestPlain(ex, ctx); if (ex.timed || !carriesOwnWeight(ex.exId) || ex.loaded === false) return base;
-  return suggestAdded(ex.exId, ex.targetReps, state.sessions, state.settings?.progression) || (ex.loaded ? { ...base, weight: null, added: true, isBodyweight: false } : base);
+  return suggestAdded(ex.exId, ex.targetReps, state.sessions, state.settings?.progression, !!ctx?.programDeload) || (ex.loaded ? { ...base, weight: null, added: true, isBodyweight: false } : base);
 };
 const _suggestPlain = (ex, ctx) => programSuggestion(ex.exId, ex.targetReps, state.sessions,
   programProfile(state.profile || {}, state.bodyLog || []),

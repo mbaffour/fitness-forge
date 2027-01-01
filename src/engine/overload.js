@@ -681,21 +681,23 @@ function classifySignal(avgReps, avgRIR, targetMin, targetMax) {
 // Weight hung on a pull-up, a dip or a push-up: only what was added is written
 // down. All sets at the top of the range earn the smallest plate; otherwise the
 // same again. Null until some has been added once.
-export function suggestAdded(exId, targetRepsStr, sessions, scheme = 'double') {
-  const { max } = parseRepRange(targetRepsStr), last = (sessions || []).filter((s) => !s.game).map((s) => (s.exercises || []).filter((e) => e.exId === exId).flatMap((e) => (e.sets || []).filter((x) => x?.completed && !x.warmup && !x.drop && !x.timed))).find((l) => l.length);
+export function suggestAdded(exId, targetRepsStr, sessions, scheme = 'double', easy = false) {
+  const { min, max } = parseRepRange(targetRepsStr), last = (sessions || []).filter((s) => !s.game).map((s) => (s.exercises || []).filter((e) => e.exId === exId).flatMap((e) => (e.sets || []).filter((x) => x?.completed && !x.warmup && !x.drop && !x.timed))).find((l) => l.length);
   const w = Math.max(0, ...(last || []).map((x) => x.weight || 0)); if (!w) return null;
+  if (easy && scheme !== 'none') return { weight: w, reps: min, rationale: 'An easier week: the same weight, and stop early.', added: true, isBodyweight: false };
   const top = last.filter((x) => x.weight === w), least = Math.min(...top.map((x) => x.reps || 0)), up = scheme !== 'none' && least >= max;
   return { weight: up ? w + (_kg ? 2.5 * LB_PER_KG : 5) : w, reps: up ? Math.max(1, parseRepRange(targetRepsStr).min) : scheme === 'none' ? least : Math.min(least + 1, max), rationale: scheme === 'none' ? '' : up ? 'Every set at the top. A little more on the belt.' : 'Same weight, one more rep.', added: true, isBodyweight: false };
 }
 // The machine that takes weight off (`help` on a set): every set at the top of
 // the range earns a little less of it, none within it a little more. The steps,
 // 10 lbs or 5 kg, are a judgement: about one plate of the stack.
-export function suggestHelp(exId, targetRepsStr, sessions, scheme = 'double') {
+export function suggestHelp(exId, targetRepsStr, sessions, scheme = 'double', easy = false) {
   const { min, max } = parseRepRange(targetRepsStr), base = { help: true, isBodyweight: false };
   const last = (sessions || []).filter((s) => !s.game).map((s) => (s.exercises || []).filter((e) => e.exId === exId).flatMap((e) => (e.sets || []).filter((x) => x?.completed && !x.warmup && !x.drop && !x.timed && Number.isFinite(x.help)))).find((l) => l.length);
   if (!last) return { ...base, weight: null, reps: min, rationale: '', isColdStart: true };
   const h = Math.min(...last.map((x) => x.help)), at = last.filter((x) => x.help <= h + 0.01).map((x) => x.reps || 0), least = Math.min(...at), step = _kg ? 5 * LB_PER_KG : 10;
   if (scheme === 'none') return { ...base, weight: h, reps: least, rationale: '', quiet: true };
+  if (easy) return { ...base, weight: h, reps: min, rationale: h ? 'An easier week: the same help, and stop early.' : 'An easier week, so stop early.' };
   if (least >= max && h > 0) { const to = h - step > 0.5 ? h - step : 0; return { ...base, weight: to, reps: min, better: true, rationale: to ? 'Every set at the top, so a little less help.' : 'Every set at the top. Try it without help.' }; }
   if (least >= max) return { ...base, weight: 0, reps: max, better: true, rationale: 'All of it without help.' };
   if (h > 0 && Math.max(...at) < min) return { ...base, weight: h + step, reps: min, rationale: 'Short of the reps, so a little more help.' };

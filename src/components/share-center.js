@@ -23,7 +23,7 @@ import { reviewSpec } from './review.js';
 import { routeSpec } from './run-tracker.js';
 import { routeOf } from './vault.js';
 import { walkNow } from './games.js';
-import { featCard } from './feats.js';
+import { boardNow, featCard } from './feats.js';
 import { fmtTime } from '../engine/project500.js';
 import { exRowHTML } from './session-view.js';
 import { kitUse } from './stations.js';
@@ -298,6 +298,15 @@ function featSpec(s) {
       for (const [n, v] of l) { if (y > r.y + r.h) break; p.text(String(v), r.x, y, { px: 46, w: 700, color: p.fire }); p.text(n, r.x + 150, y, { px: 42, w: 600, max: r.w - 150 }); y += 74; }
     }) };
 }
+function turnsSpec() {
+  const b = boardNow(); if (!b) return null; const mark = (x) => (x.place ? String(x.place) : '–');
+  return { name: 'turns', title: 'Share the board', opts: {}, sticker: () => 440 + b.rows.length * 132, text: () => `${b.title}\n${b.rows.map((x) => `${mark(x)}. ${x.name}, ${x.score}`).join('\n')}`,
+    draw: (p) => card(p, { title: b.title, sub: short(new Date().toISOString()), stats: [['People', String(b.rows.length)], ...(b.level ? [['Level', b.level]] : [])] }, (r) => {
+      const h = Math.min(132, r.h / b.rows.length), px = Math.min(64, h * 0.52); let y = r.y + h * 0.7;
+      for (const x of b.rows) { const first = x.place === 1, w = (p.ctx.font = p.font(700, px), p.ctx.measureText(x.score).width);
+        p.text(mark(x), r.x, y, { px, w: 700, color: first ? p.fire : p.ink }); p.text(x.name, r.x + 90, y, { px, w: first ? 700 : 600, max: r.w - 120 - w }); p.text(x.score, r.x + r.w - w, y, { px, w: 700, color: first ? p.fire : p.ink }); y += h; }
+    }) };
+}
 function journeySpec() {
   const w = walkNow(); if (!w) return null;
   const km = distUnitLabel() === 'km' ? 1000 : 1609.344, far = (m, d = 0) => (m / km).toFixed(d), last = w.stops[w.at], done = !!w.doneAt;
@@ -359,6 +368,7 @@ export async function scheduleShare() {
 }
 window.shareOpen = async (id, arg) => {
   cue('select');
+  if (id === 'turns') { const s = turnsSpec(); return s ? open(s) : undefined; }
   if (id === 'lift') return arg ? open(liftSpec(arg)) : pickLift();
   if (id === 'medal') return open(await medalSpec(summary().badges.find((b) => b.id === arg)));
   if (id === 'streak') return open(streakSpec(arg));
