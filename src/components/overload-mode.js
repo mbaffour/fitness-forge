@@ -7,7 +7,7 @@
 
 import { state, save, getOverloadVariant, advanceOverloadVariant } from '../store.js';
 import { EXERCISES, MUSCLE_GROUPS, getExercisesForItems, isStrengthExercise, goalsOf } from '../data/exercises.js';
-import { OVERLOAD_VARIANTS, buildFullBodyOverload } from '../engine/generator.js';
+import { OVERLOAD_VARIANTS, buildFullBodyOverload, gentled, isGentle } from '../engine/generator.js';
 import { fitWeek, cleanMinutes } from '../engine/session-fit.js';
 import { exListHTML, sessionBriefHTML, sessionStatsHTML, fitNoteHTML, fitToday, forLogger, load } from './session-view.js';
 import { kitNow, kitBarHTML, andList } from './equipment.js';
@@ -30,10 +30,10 @@ const cardHTML = (fit) => `<section class="card wo-card">
 let _plan = null;
 function buildPlan(force = false) {
   const p = state.profile || {}, equip = kitNow(), level = p.level || 'intermediate', goal = goalsOf(p), phase = state.currentPhase || 1, variant = getOverloadVariant(), min = cleanMinutes(p.minutes);
-  const key = `${min}|${[...equip].sort()}|${level}|${goal}|${phase}|${variant}`;
+  const key = `${min}|${isGentle(level, p.age)}|${[...equip].sort()}|${level}|${goal}|${phase}|${variant}`;
   if (!force && _plan?.key === key) return _plan;
   // In less time the three are made shorter together, so that none of them always misses the same.
-  const seed = Math.random(), make = (v) => buildFullBodyOverload(equip, level, goal, phase, v, seed).filter(Boolean);
+  const seed = Math.random(), soft = isGentle(level, p.age), make = (v) => { const l = buildFullBodyOverload(equip, level, goal, phase, v, seed).filter(Boolean); return soft ? gentled(l, equip) : l; };
   return (_plan = { key, variant, label: OVERLOAD_VARIANTS[variant].label, exercises: min ? fitWeek([0, 1, 2].map(make), min)[variant] : make(variant) });
 }
 const lastOf = (v) => Math.max(0, ...(state.sessions || []).filter((s) => s?.workoutId === `overload-${v}` || s?.workoutId === `equipment-${v}`).map((s) => Date.parse(s.date) || 0));

@@ -53,7 +53,7 @@ function planReady(profile, onComplete) {
     document.getElementById('root').innerHTML = `
 <div class="onboard-wrap"><div class="onboard-card rdy"><div class="onboard-body">
   <h1 class="quiz-q">Your plan is ready</h1>
-  <p class="quiz-sub">${n} workouts a week ${kit}, about ${estMinutes(list)} minutes each. It gets harder in steps over 16 weeks.</p>
+  <p class="quiz-sub">${n} workouts a week ${kit}, about ${estMinutes(list)} minutes each. It gets harder in steps over 16 weeks.${profile.level === 'beginner' && profile.age >= 60 ? ' With your age in mind: no lunges, no barbell, and never fewer than eight reps.' : ''}</p>
   ${profile.age >= 60 ? `<button class="rdy-bring is-top" onclick="readyGo('over60')"><span><b>Or one made for after 60</b><small>Two sets of each: out of a chair, steps, balance and bags. Two or three days a week</small></span>${icon('chevron-right')}</button>` : ''}
   <h2 class="rdy-h">Your days</h2>
   ${dayChipsHTML(days, 'readyDay')}
