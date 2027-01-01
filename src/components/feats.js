@@ -55,6 +55,16 @@ window.featPick = () => { const own = new Set(getOwnedItems()), l = FEATS.filter
 let _last = '', _dare = null;
 
 const HOW = { time: 'The clock runs until the last rep. Rest whenever you need to.', amrap: 'Go round until the time is up. The reps of the round you are in count too.', max: 'Tap the screen for every rep, or just do them and put the number in at the end.', hold: 'Three seconds to get into it, then hold. Press Stop when you come down.', climb: 'Do them, press Done, and rest for what is left of the minute. It is over when a minute is too short.', call: 'Go down and come up when the phone says so, and stay where you are in between. Turn the sound up.' };
+// The last five times, newest first, with the first best of them marked.
+const dayOf = (t) => new Date(t).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+function triesHTML(f, lv) {
+  const x = F.featTries(everySession()).find((y) => y.f.id === f.id && y.lv === lv); if (!x || x.tries.length < 2) return '';
+  const top = x.tries.find((y) => y.v === x.best); return `<ol class="ft-tries">${x.tries.slice(-5).reverse().map((y) => `<li><span>${dayOf(y.t)}</span><b>${score(f, y.v)}</b>${y === top ? '<span class="tag tag-rec">Best</span>' : ''}</li>`).join('')}</ol>`;
+}
+/** For Progress: every one done twice or more since a day, with what it was and is. */
+export const featRows = (from) => F.featTries(everySession(), from).filter((x) => x.tries.length > 1).map((x) => { const u = F.unitOf(x.f), by = u === 'time' ? fmtTime(x.better) : x.better.toLocaleString(), level = F.hasLevels(x.f) && x.lv !== 'std' ? F.LEVELS.find(([k]) => k === x.lv)[1] : ''; return {
+  id: x.f.id, lv: x.lv, name: x.f.name, pic: F.movesOf(x.f)[0], best: score(x.f, x.best), up: x.better > 0, sub: `${level ? `${level}, ` : ''}${x.better ? `from ${score(x.f, x.first)}, ` : ''}${plural(x.tries.length, 'time')}`, by: !x.better ? 'level' : F.lessIsMore(x.f) ? `${by} faster` : `+${by}`,
+  points: x.tries.map((y) => ({ t: y.t, v: F.lessIsMore(x.f) ? -y.v : y.v })).reverse() }; });
 function openBody(f) {
   const lv = F.levelOf(f, levelNow()), b = best(f, lv), no = against(f), t = f.kind === 'time' ? F.tallyOf(f, 999, lv) : null;
   const right = (id, i) => (t ? `${t[i].reps}` : f.kind === 'amrap' ? `${f.moves[i][1]}` : 'How to');
@@ -62,9 +72,9 @@ function openBody(f) {
     ${F.hasLevels(f) ? `<div class="snd-chips" role="group" aria-label="How much">${F.LEVELS.map(([k, l]) => `<button class="seg-btn${k === lv ? ' active' : ''}" aria-pressed="${k === lv}" onclick="featLevel('${f.id}','${k}')">${l}</button>`).join('')}</div>` : ''}
     <div class="ex-list">${F.movesOf(f).map((id, i) => exRowHTML({ id, name: nameOf(id) }, { right: right(id, i) })).join('')}</div>
     ${f.steps ? `<p class="dim fs14">In rounds of ${f.steps.map((n) => F.stepsOf({ ...f, steps: [n] }, lv)[0].reps).join(', ')}.</p>` : f.pile ? `<p class="dim fs14">Six rounds. Each one goes one move further down the list.</p>` : f.kind === 'time' && f.rounds > 1 ? `<p class="dim fs14">${f.rounds} rounds of ${f.moves.map(([id], i) => `${F.stepsOf(f, lv)[i].reps} ${nameOf(id)}`).join(', ')}.</p>` : ''}
-    <p class="dim fs14">${HOW[f.kind]}</p>${b ? `<p class="ft-best">Your best: <b>${score(f, b.v)}</b><span>${b.n > 1 ? `done ${b.n} times` : 'done once'}</span></p>` : ''}`;
+    <p class="dim fs14">${HOW[f.kind]}</p>${b ? `<p class="ft-best">Your best: <b>${score(f, b.v)}</b><span>${b.n > 1 ? `done ${b.n} times` : 'done once'}</span></p>${triesHTML(f, lv)}` : ''}`;
 }
-window.featOpen = (id) => { const f = getFeat(id); if (!f) return; if (_dare && _dare.id !== id) _dare = null; sheet({ id: 'feat', title: f.name, width: 520, body: openBody(f), foot: `<div class="sure-acts"><button class="btn btn-secondary btn-lg" onclick="featMates('${id}')">With others</button><button class="btn btn-fire btn-lg" onclick="featStart('${id}')">Start</button></div>` }); };
+window.featOpen = (id, lv) => { const f = getFeat(id); if (!f) return; if (lv && F.hasLevels(f) && F.LEVELS.some(([k]) => k === lv)) _lv = lv; if (_dare && _dare.id !== id) _dare = null; sheet({ id: 'feat', title: f.name, width: 520, body: openBody(f), foot: `<div class="sure-acts"><button class="btn btn-secondary btn-lg" onclick="featMates('${id}')">With others</button><button class="btn btn-fire btn-lg" onclick="featStart('${id}')">Start</button></div>` }); };
 window.featLevel = (id, lv) => { if (!F.LEVELS.some(([k]) => k === lv)) return; _lv = lv; if (_dare && _dare.lv !== lv) _dare = null; cue('select'); const b = document.querySelector('#feat .modal-body'), f = getFeat(id); if (b && f) { b.innerHTML = openBody(f); b.querySelector('.seg-btn.active')?.focus({ preventScroll: true }); } };
 export function takeFeat(code) { const d = F.readDare(code); if (!d) return false; _dare = d; if (F.hasLevels(getFeat(d.id))) _lv = d.lv; window.challengeGo('now'); window.featOpen(d.id); return true; }
 
