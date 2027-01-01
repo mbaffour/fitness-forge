@@ -15,7 +15,7 @@
 // ═══════════════════════════════════════════
 
 import { EXERCISES, exerciseAvailable, prefOf, calmly, isTimedMove } from '../data/exercises.js';
-import { SLOTS, SOFT, BASE, coachGoal, RUN_STEPS, RUN_WEEKS } from '../data/coach-goals.js';
+import { SLOTS, SOFT, BASE, coachGoal, RUN_STEPS, RUN_WEEKS, HALF_WEEKS } from '../data/coach-goals.js';
 import { estMinutes } from './session-fit.js';
 import { estimateOneRepMax } from './overload.js';
 import { weekSets, TRACKED } from './muscle-progress.js';
@@ -331,6 +331,7 @@ export function swapFor(goal, id, days, owned, test = null) {
   return ((soft(goal, key) || SLOTS[key])?.ids || []).find((x) => EXERCISES[x] && !has.has(x) && prefOf(x) !== 'never' && exerciseAvailable(EXERCISES[x], own, x) && isTimedMove(x) === isTimedMove(id) && bare(x) === bare(id)) || null;
 }
 
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
 // ── 5K ──────────────────────────────────────────────────────────────────────
 export function runStart(min) { const n = Number(min) || 0; let i = 0; RUN_STEPS.forEach(([r], k) => { if (r <= Math.max(1, n * 0.6)) i = k; }); return i; }
 export const runText = ([run, walk, n]) => (n === 1 ? `Jog ${run} min` : `${n} × ${run} min jog, ${walk} min walk`);
@@ -348,17 +349,34 @@ export function runsInARow(runs) {
 // first, three at most. For 10K the long run must also fit what was run lately.
 export function stepBack(id, step, gap, longest = 0) {
   const by = clamp(Math.floor(gap / 7) - 1, 1, 3), to = Math.max(0, (step || 0) - by);
-  return id === 'run10k' ? Math.min(to, weekStart(longest)) : to;
+  return isLong(id) ? Math.min(to, weekStart(longest, id)) : to;
 }
 
-// ── 10K ─────────────────────────────────────────────────────────────────────
-export const stepsOf = (id) => (id === 'run10k' ? RUN_WEEKS : RUN_STEPS);
+// ── 10K AND THE HALF ────────────────────────────────────────────────────────
+// Weeks of an easy run, a faster one and a long one.
+export const isLong = (id) => id === 'run10k' || id === 'runhalf';
+export const stepsOf = (id) => (id === 'runhalf' ? HALF_WEEKS : id === 'run10k' ? RUN_WEEKS : RUN_STEPS);
 // The first week whose long run is no big jump from the longest one lately.
-export function weekStart(min) { const n = Number(min) || 0; let i = 0; RUN_WEEKS.forEach((w, k) => { if (w.long <= n * 1.1) i = k; }); return i; }
+export function weekStart(min, id = 'run10k') { const n = Number(min) || 0; let i = 0; stepsOf(id).forEach((w, k) => { if (w.long <= n * 1.1) i = k; }); return i; }
 export const fastText = ([n, on]) => `${n} × ${on} min`;
 export const metresOf = (e) => (Number(e?.distM) > 0 ? Number(e.distM) : (Number(e?.distanceMiles) || 0) * 1609.344);
 export const secsOf = (e) => Number(e?.timeSec) || Number(e?.durationSeconds) || (Number(e?.durationMinutes) || 0) * 60;
 export const farthest = (runs) => (runs || []).reduce((a, e) => (metresOf(e) > (a ? metresOf(a) : 0) ? e : a), null);
+// ── A RACE ON A DAY ──
+// The last week but one is shorter, and in the week of it there are two short
+// runs. Two weeks of easing off, and how much, are judgements.
+export const daysTo = (day, today) => (DATE.test(day || '') ? Math.round((Date.parse(`${day}T12:00Z`) - Date.parse(`${today}T12:00Z`)) / DAY) : null);
+export function raceWeek(id, step, race, today) {
+  const w = stepsOf(id)[step || 0], d = isLong(id) ? daysTo(race, today) : null; if (d == null || d < 0 || d > 13) return { ...w, kind: '' };
+  return d < 7 ? { easy: 20, fast: [4, 1, 2], long: w.long, kind: 'race' } : { easy: Math.min(w.easy, 30), fast: [3, 3, 2], long: Math.round(w.long * 0.6), kind: 'ease' };
+}
+// How far the long run gets before the easing off, if every week goes well, and
+// whether that is enough to run all of it.
+export function raceReach(id, step, race, today) {
+  const d = daysTo(race, today); if (d == null || d < 0) return null;
+  const l = stepsOf(id), more = Math.max(0, Math.floor((d - 13) / 7)), at = Math.min(l.length - 1, (step || 0) + Math.max(0, more - 1));
+  return { days: d, weeks: Math.floor(d / 7), long: l[at].long, short: l[at].long < (id === 'runhalf' ? 100 : 50), spare: Math.max(0, (step || 0) + more - l.length) };
+}
 // Which of a week's three runs are done. The long one has to be long; the
 // others are taken as they come, so a run nobody planned still counts.
 export function weekTicks(week, runs) {
@@ -370,7 +388,6 @@ export function weekTicks(week, runs) {
   return out;
 }
 
-const DATE = /^\d{4}-\d{2}-\d{2}$/;
 // ── WHAT IS STORED ──────────────────────────────────────────────────────────
 export function cleanCoach(c) {
   if (!c || typeof c !== 'object' || !coachGoal(c.goal) || !/^my_\d{1,20}$/.test(c.planId) || !Number.isFinite(c.startedAt)) return null;
@@ -379,7 +396,7 @@ export function cleanCoach(c) {
     tests: (Array.isArray(c.tests) ? c.tests : []).filter((x) => Number.isFinite(x?.v) && Number.isFinite(x?.at)).slice(-60).map((x) => ({ v: clamp(x.v, 0, 1000), at: x.at })),
     log: (Array.isArray(c.log) ? c.log : []).filter((x) => x && Number.isFinite(x.week)).slice(-60).map((x) => ({ week: num(x.week, 1, 60, 1), by: x.by === 'all' ? 'all' : num(x.by, -4, 4, 0), text: text(x.text), at: num(x.at, 0, 1e14, 0), ...(x.missed ? { missed: true } : {}), ...(x.kept ? { kept: true } : {}), ...(DATE.test(x.of) ? { of: x.of } : {}) })),
     want: Object.fromEntries(Object.entries(c.want && typeof c.want === 'object' ? c.want : {}).filter(([g, w]) => /^[a-z_]{1,24}$/.test(g) && Number.isFinite(w?.lo) && Number.isFinite(w?.hi)).slice(0, 12).map(([g, w]) => [g, { lo: clamp(w.lo, 0, 40), hi: clamp(w.hi, 0, 40) }])),
-    ...(Number.isFinite(c.step) ? { step: clamp(Math.round(c.step), 0, stepsOf(c.goal).length - 1), stepAt: num(c.stepAt, 0, 1e14, c.startedAt) } : {}), done: (Array.isArray(c.done) ? c.done : []).filter((x) => /^w\d{1,2}d\d$/.test(x)).slice(0, 400), ...(Number.isFinite(c.back) ? { back: c.back } : {}), ...(DATE.test(c.judged) ? { judged: c.judged } : {}), ...(Number.isInteger(c.at) ? { at: clamp(c.at, 1, 52) } : {}),
+    ...(Number.isFinite(c.step) ? { step: clamp(Math.round(c.step), 0, stepsOf(c.goal).length - 1), stepAt: num(c.stepAt, 0, 1e14, c.startedAt) } : {}), done: (Array.isArray(c.done) ? c.done : []).filter((x) => /^w\d{1,2}d\d$/.test(x)).slice(0, 400), ...(Number.isFinite(c.back) ? { back: c.back } : {}), ...(DATE.test(c.race) && isLong(c.goal) ? { race: c.race } : {}), ...(DATE.test(c.judged) ? { judged: c.judged } : {}), ...(Number.isInteger(c.at) ? { at: clamp(c.at, 1, 52) } : {}),
     ...(c.stuck && typeof c.stuck === 'object' ? { stuck: Object.fromEntries(Object.entries(c.stuck).filter(([id, t]) => Object.hasOwn(EXERCISES, id) && Number.isFinite(t)).slice(-40)) } : {}) };
 }
 // Goals put aside. `plan` is cleaned by the store, which knows what a plan is.

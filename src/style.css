@@ -2963,7 +2963,7 @@ body:has(#rt-lock) .forge-toast { z-index: 10060; }
 .gc-hero { flex: 0 0 auto; height: 104px; min-width: 60px; display: flex; align-items: center; justify-content: center; } .gc-hero .mus-fig { height: 104px; } .gc-hero .ex-thumb { width: 84px; height: 84px; flex: none; border-radius: 12px; }
 .gc-hope, .gc-say { font-size: .9375rem; line-height: 1.5; color: var(--text-2); } .gc-say b { color: var(--text); font-weight: 600; }
 .gc-ask .brief-h:first-child { margin-top: 0; } .gc-note { margin-top: 10px; }
-.gc-test { display: flex; flex-direction: column; gap: 6px; font-size: .9375rem; } .gc-test b { font-weight: 600; } .gc-test .dim { font-size: .875rem; } .gc-in { display: flex; align-items: center; gap: 10px; margin-top: 4px; color: var(--text-2); } .gc-in .input { width: 110px; font-size: 1.125rem; }
+.gc-test { display: flex; flex-direction: column; gap: 6px; font-size: .9375rem; } .gc-test b { font-weight: 600; } .gc-test .dim { font-size: .875rem; } .gc-in { display: flex; align-items: center; gap: 10px; margin-top: 4px; color: var(--text-2); } .gc-in .input { width: 110px; font-size: 1.125rem; } .gc-in .input[type="date"] { width: auto; min-width: 180px; } .gc-test + .gc-test { margin-top: 18px; }
 .gc-plan > * + * { margin-top: 14px; } .gc-plan .card-head { margin-bottom: 0; }
 .gc-list, .gc-log { display: flex; flex-direction: column; gap: 10px; margin: 0; padding: 0; list-style: none; font-size: .9375rem; line-height: 1.45; color: var(--text-2); } .gc-list b, .gc-log b { color: var(--text); font-weight: 600; } .gc-log b { margin-right: 6px; } .gc-src { font-size: .875rem; }
 .gc-src a, .gc-safe a { color: var(--text); text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; }

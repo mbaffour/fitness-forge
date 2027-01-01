@@ -118,7 +118,7 @@ let _fixed = null;
 const e = (kind, title, sub, alias, go, ic) => ({ kind, title, sub, alias, go, ic });
 const fixed = () => (_fixed ||= [
   ...PLACES.map(([t, s, a, go, ic]) => e('go', t, s, a, go, ic)),
-  ...COACH_GOALS.map((g) => e('plan', g.name, `Coach · ${g.line}`, `coach goal ${g.id}`, () => window.coachPick(g.id), 'target')),
+  ...COACH_GOALS.map((g) => e('plan', g.name, `Coach · ${g.line}`, `coach goal ${g.id}${g.id === 'runhalf' ? ' 21k 13.1 race day training' : g.id === 'run10k' ? ' race day training' : ''}`, () => window.coachPick(g.id), 'target')),
   ...PROGRAMS.map((p) => e('plan', p.name, `Program · ${p.weeks} weeks`, `program ${p.cat} ${p.goal || ''}`, () => { nav('programs'); window.programOpen(p.id); }, 'map')),
   ...FEATS.map((f) => e('plan', f.name, 'Challenge for right now', `challenge feat dare quick ${[f.id1, ...(f.moves || []).map(([id]) => id)].map((id) => EXERCISES[id]?.name || '').join(' ')}`, () => { window.challengeGo('now'); window.featOpen(f.id); }, 'trophy')),
   ...TOTALS.map((t) => e('plan', t.name, `Challenge · ${t.days} days`, `challenge total month ${t.unit}`, () => { window.challengeGo('totals'); window.totalOpen(t.id); }, 'trophy')),
