@@ -72,6 +72,7 @@ const PLACES = [
   ['Start a run, walk or ride', '', 'go record track', () => window.rtOpen(true), 'person-running'],
   ['Something hurts', 'Work around a sore place', 'pain injury knee shoulder back wrist elbow hip ankle neck injured ache', w('hurtOpen'), 'bandage'],
   ['Time away', 'A holiday, a trip, being ill', 'vacation travel sick hotel pause break off', w('offOpen'), 'luggage'],
+  ['Meet day', 'Three tries at squat, bench press and deadlift', 'powerlifting competition opener attempt attempts total', () => window.meetOpen(), 'trophy'],
   ['What could I lift?', 'Your max, and weights for other reps', 'one rep max 1rm orm calculator percent percentage estimate how much can i', () => window.maxOpen(), 'chart-column'],
   ['No weights plan', 'For weeks of sport, classes or runs', 'turn off workouts plan hide only sport i do not lift stop plan', w('daysSheet'), 'calendar'],
   ['Time for a workout', 'How long your workouts may take', 'short shorter quick 30 minutes 45 hour busy length duration too long', set('time'), 'timer'],

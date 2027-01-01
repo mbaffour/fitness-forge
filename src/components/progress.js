@@ -160,7 +160,7 @@ const MEET = ['squat_bb', 'bench_bb', 'deadlift'];
 function totalHTML(live) {
   const l = MEET.map((id) => live.find((t) => t.id === id && t.by === 'load')); if (l.some((t) => !t)) return '';
   const now = l.reduce((a, t) => a + t.now, 0), was = l.reduce((a, t) => a + t.was, 0), d = Math.round(toDisplayWeight(now)) - Math.round(toDisplayWeight(was));
-  return `<div class="ex-row lt-row lt-total"><span class="ex-row-main"><span class="ex-row-name">The three together</span><span class="ex-row-sub">Squat, bench press and deadlift</span></span><span class="ex-row-n lt-n">${formatWeight(now)}<span class="${d > 0 ? 'up' : ''}">${d ? `${d > 0 ? '+' : '−'}${Math.abs(d)} ${weightUnitLabel()}` : 'level'}</span></span></div>`;
+  return `<button class="ex-row lt-row lt-total" onclick="meetOpen()"><span class="ex-row-main"><span class="ex-row-name">The three together</span><span class="ex-row-sub">Squat, bench press and deadlift. Plan a meet</span></span><span class="ex-row-n lt-n">${formatWeight(now)}<span class="${d > 0 ? 'up' : ''}">${d ? `${d > 0 ? '+' : '−'}${Math.abs(d)} ${weightUnitLabel()}` : 'level'}</span></span></button>`;
 }
 
 // Challenges done more than once: the best, and what it was the first time.

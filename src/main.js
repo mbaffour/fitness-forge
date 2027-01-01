@@ -52,6 +52,7 @@ import { renderMyPlans, openShared } from './components/my-plans.js';
 import { renderSettings } from './components/settings.js';
 import './components/calendar.js';
 import './components/words.js';
+import './components/meet.js';
 import './components/search.js';
 import { renderReview } from './components/review.js';
 import { codeIn } from './engine/share-link.js';
