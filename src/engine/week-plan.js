@@ -129,7 +129,9 @@ export function runDay({ on, done = [], since = 0, now = Date.now(), when = null
   const coming = () => { for (let w = 7; w < 420; w += 7) for (const d of onOf(plus(monday, w)).length ? onOf(plus(monday, w)) : l) { const k = plus(monday, w + d); if (free(k)) return k; } return plus(monday, 7 + (l[0] ?? 0)); };
   if (when?.loose) {
     const spent = done.includes(today), more = n < l.length, due = more && !spent && !away; let k = due ? today : plus(today, 1); while (!free(k) && k < plus(today, 420)) k = plus(k, 1);
-    return { due, late: false, next: more || k >= end ? k : [end, coming()].find(free), days: [], loose: true, left: Math.max(0, l.length - n), off, away };
+    // Days off before a race, or away, hold none of what is left.
+    const rest = Array.from({ length: 7 }, (_, i) => plus(monday, i)).filter((d) => d > today || (d === today && !spent)), open = rest.filter(free).length, left = Math.max(0, l.length - n);
+    return { due, late: false, next: more || k >= end ? k : [end, coming()].find(free), days: [], loose: true, left: open < rest.length ? Math.min(left, open) : left, off, away };
   }
   if (first === today && !done.includes(today) && !away && !when?.weeks?.[monday]?.on) return { due: true, late: false, next: today, days: [today, ...slots.slice(1)] };
   const left = slots.slice(n), late = !!left[0] && left[0] < today, isOn = onOf(monday).includes(dayIndex(now)) && !away, doneToday = done.includes(today);
