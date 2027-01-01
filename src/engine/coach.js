@@ -15,7 +15,7 @@
 // ═══════════════════════════════════════════
 
 import { EXERCISES, exerciseAvailable, prefOf, calmly, isTimedMove } from '../data/exercises.js';
-import { SLOTS, BASE, coachGoal, RUN_STEPS, RUN_WEEKS } from '../data/coach-goals.js';
+import { SLOTS, SOFT, BASE, coachGoal, RUN_STEPS, RUN_WEEKS } from '../data/coach-goals.js';
 import { estMinutes } from './session-fit.js';
 import { estimateOneRepMax } from './overload.js';
 import { weekSets, TRACKED } from './muscle-progress.js';
@@ -67,8 +67,10 @@ export const stageOf = (goal, n) => (goal.stages ? goal.stages.find((s) => (n ||
 export const nextMark = (goal, n) => { const m = goal.test?.marks; if (!m || n == null) return null; return goal.test.dir === 'down' ? (n > m[0] ? m[0] : null) : m.find((x) => x > n) ?? null; };
 
 // ── THE PLAN ────────────────────────────────────────────────────────────────
-function pick(key, { owned, level, gentle, used }) {
-  const s = SLOTS[key], easy = level === 'beginner' || gentle;
+// What may fill a place, for this goal.
+const soft = (goal, key) => (goal?.steady && SOFT[key]) || null;
+function pick(key, { owned, level, gentle, used, goal }) {
+  const s = soft(goal, key) || SLOTS[key], easy = level === 'beginner' || gentle;
   const ok = (id) => EXERCISES[id] && !used.has(id) && prefOf(id) !== 'never' && exerciseAvailable(EXERCISES[id], owned, id);
   const list = (easy && s.easy ? s.easy : s.ids).filter(ok);
   return list.find((id) => prefOf(id) === 'more') || list.find((id) => prefOf(id) !== 'less') || list[0] || s.ids.find(ok) || null;
@@ -108,7 +110,7 @@ function _plan(goal, { days = 3, minutes = 45, owned = new Set(), level = 'inter
   const lower = pool.filter((k) => halfOf(k) === 'lower').length > pool.filter((k) => halfOf(k) === 'upper').length;
   if (lower && days >= 4) split = split.map((x) => ({ upper: 'lower', lower: 'upper' }[x] || x));
   const setsFor = (key, first) => { const s = SLOTS[key]; return goal.gentle ? 2 : s.sets || (/^[1-4]–[1-5]$/.test(s.reps) ? (level === 'beginner' ? 3 : 4) : first || level !== 'beginner' ? 3 : 2); };
-  const repsFor = (key) => (stage?.reps?.[key] && test != null ? stage.reps[key](test) : key === 'hold' && goal.secs ? `${goal.secs(test || 30)}s` : SLOTS[key].reps);
+  const repsFor = (key) => (stage?.reps?.[key] && test != null ? stage.reps[key](test) : key === 'hold' && goal.secs ? `${goal.secs(test || 30)}s` : goal.steady && SLOTS[key].reps === '6–10' ? '8–12' : SLOTS[key].reps);
   // Without weight the same movement needs more of it; a pull-up needs fewer.
   const repsOf = (key, id) => {
     const r = repsFor(key), timed = isTimedMove(id);
@@ -124,7 +126,7 @@ function _plan(goal, { days = 3, minutes = 45, owned = new Set(), level = 'inter
       if (have.has(key)) return false;
       const twin = (k2) => SLOTS[k2].ids[0] === SLOTS[key].ids[0] || [...SLOTS[k2].ids].sort().join() === [...SLOTS[key].ids].sort().join();
       if ([...have].some(twin) || (!first && used.has(SLOTS[key].ids[0]))) return false;
-      const id = pick(key, { owned: own, level, gentle: goal.gentle, used }); if (!id) return false;
+      const id = pick(key, { owned: own, level, gentle: goal.gentle, used, goal }); if (!id) return false;
       const g = mainOf(id), same = list.filter((e) => mainOf(e.id) === g);
       if (!first && !any && (same.length >= 3 || same.filter((e) => EXERCISES[e.id].type === 'compound').length >= 2 || (goal.focus.includes(g) && (same.length || goal.kind !== 'ability')))) return false;
       const fit = inTime([...list, { id, slot: key, first, sets: setsFor(key, first), reps: repsOf(key, id) }], minutes);
@@ -208,6 +210,7 @@ function stretchPlan(goal, keys, { days, own, level }) {
 export function whyOf(goal, id, test = null) {
   const lead = (stageOf(goal, test)?.lead || goal.lead || []).flat(), base = Object.values(BASE).flat(2);
   for (const [keys, first] of [[lead, true], [base, false]]) for (const pass of [0, 1]) for (const key of keys) {
+    const mild = soft(goal, key); if (mild) { if (pass ? mild.ids.includes(id) : mild.ids[0] === id) return { why: mild.why, src: null, first, slot: key }; continue; }
     const s = SLOTS[key]; if (pass ? s.ids.concat(s.easy || []).includes(id) : s.ids[0] === id) return { why: s.why, src: s.src || null, first, slot: key };
   }
   return null;
@@ -325,7 +328,7 @@ export function stalled(goal, days, sessions, { now = Date.now(), skip = () => f
 export function swapFor(goal, id, days, owned, test = null) {
   if (id === goal.ex) return null;
   const key = whyOf(goal, id, test)?.slot, has = new Set(days.flatMap((d) => d.exercises.map((e) => e.id))), own = owned instanceof Set ? owned : new Set(owned), bare = (x) => !(EXERCISES[x].requires || []).length;
-  return (SLOTS[key]?.ids || []).find((x) => EXERCISES[x] && !has.has(x) && prefOf(x) !== 'never' && exerciseAvailable(EXERCISES[x], own, x) && isTimedMove(x) === isTimedMove(id) && bare(x) === bare(id)) || null;
+  return ((soft(goal, key) || SLOTS[key])?.ids || []).find((x) => EXERCISES[x] && !has.has(x) && prefOf(x) !== 'never' && exerciseAvailable(EXERCISES[x], own, x) && isTimedMove(x) === isTimedMove(id) && bare(x) === bare(id)) || null;
 }
 
 // ── 5K ──────────────────────────────────────────────────────────────────────

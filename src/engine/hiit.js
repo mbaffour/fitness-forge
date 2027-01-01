@@ -146,7 +146,7 @@ export function cleanSet(v) {
 /** What someone new is given, and what someone who was here before keeps. */
 export function firstSet(profile, lifting, before) {
   if (before) return { lv: 2, low: false, on: null };
-  const lv = profile?.level === 'beginner' || !profile?.level ? 1 : 2; return { lv, low: lv === 1, on: pickDays(lifting.length >= 5 ? 2 : 3, lifting) };
+  const lv = profile?.level === 'beginner' || !profile?.level ? 1 : 2; return { lv, low: lv === 1 || profile?.age >= 60, on: pickDays(lifting.length >= 5 ? 2 : 3, lifting) };
 }
 
 // ── HOW IT WENT ─────────────────────────────────────────────────────────────

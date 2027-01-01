@@ -115,6 +115,28 @@ export const SLOTS = {
 };
 
 // What else a session holds, so nothing is left untrained. By half of the body.
+// The same places for a goal that is `steady`: nothing that needs a floor
+// press, a hang, or getting under a bar. Only these are used, never the list
+// above, and a place with none that can be done stays empty.
+const G = (ids, why) => ({ ids, why });
+export const SOFT = {
+  press:    G(['machine_press', 'bench_db', 'band_press', 'fx_Incline_Push_Up', 'wg_wall_push_up'], 'Pushing yourself up, and doors open'),
+  incline:  G(['fx_Incline_Push_Up', 'wg_wall_push_up', 'incline_db'], 'Hands up on something solid, so you choose how hard it is'),
+  ohp:      G(['ohp_db', 'ff_wall_slide'], 'Reaching up to a shelf'),
+  row:      G(['row_cable', 'row_chest', 'row_db', 'kb_row', 'band_row', 'wg_doorway_row'], 'Pulling towards you, for the back that holds you upright'),
+  rowheavy: G(['row_db', 'row_cable', 'kb_row', 'band_row', 'wg_doorway_row'], 'Pulling towards you, for the back that holds you upright'),
+  pulldown: G(['lat_pull', 'band_pulldown', 'wg_doorway_row'], 'Pulling down from above, for the back and the arms'),
+  hinge:    G(['rdl_db', 'ff_kb_suitcase_deadlift', 'ff_band_good_morning', 'hipthrust_bw'], 'The back of the legs, which pick things up off the floor'),
+  legcurl:  G(['wg_seated_leg_curl', 'legcurl', 'hipthrust_bw'], 'The back of the legs, sitting or lying down'),
+  split:    G(['stepup', 'ff_lateral_step_reach'], 'One leg at a time, as on the stairs'),
+  step:     G(['stepup'], 'Stairs, on purpose. Hold a rail if you want to'),
+  absload:  G(['deadbug', 'wg_bird_dog'], 'The middle holds still while arms and legs move'),
+  side:     G(['wg_bird_dog', 'deadbug'], 'The middle holds still while arms and legs move'),
+  curl:     G(['curl_db', 'cable_curl', 'curl_hammer'], 'Carrying a bag with a bent arm'),
+  triover:  G(['tri_push', 'tri_oh', 'wg_wall_push_up'], 'The arms that push you out of a chair'),
+  carry:    G(['farmer', 'ff_suitcase_march'], 'Bags, on purpose. Walk tall'),
+};
+
 export const BASE = {
   full: [['squat', 'press', 'row', 'absload', 'calfstand'], ['hinge', 'pulldown', 'ohp', 'side', 'curl'], ['split', 'incline', 'rowheavy', 'legcurl', 'triover']],
   upper: [['press', 'row', 'ohp', 'pulldown', 'triover'], ['pulldown', 'incline', 'rowheavy', 'lateral', 'curl']],
@@ -173,7 +195,7 @@ export const COACH_GOALS = [
   { id: 'jumphigh', kind: 'ability', name: 'Jump higher', line: 'Strong legs, used fast', focus: ['quads', 'glutes'], half: 'lower', test: { unit: 'len', max: 60, ask: 'How high do you jump?', how: 'Reach up beside a wall and mark it, then jump and mark that. The gap is your jump. Leave it empty if you do not know.', optional: true, dir: 'up' }, lead: [['jump', 'squat', 'calfstand'], ['jump2', 'hinge', 'split'], ['jump', 'squat', 'calfstand']], src: ['jumps'], rest: 120 },
   { id: 'plankhold', kind: 'ability', name: 'Longer plank', line: 'And a middle that holds', focus: ['core'], ex: 'plank', test: { unit: 'sec', max: 900, ask: 'How long can you hold a plank?', how: 'In seconds, elbows under shoulders, until your hips drop.', marks: [30, 60, 90, 120, 180, 240, 300], step: 5 }, lead: [['hold', 'side'], ['hollow', 'brace'], ['hold', 'side']], secs: (n) => Math.max(10, Math.round((n * 0.65) / 5) * 5) },
   { id: 'toes', kind: 'ability', name: 'Touch your toes', line: 'About ten minutes, close to every day', focus: ['hamstrings'], stretch: true, tape: [], test: { unit: 'len', max: 40, ask: 'How far from the floor do your fingertips stop?', how: 'Knees straight, fold slowly. Nothing is zero; that is the goal reached.', dir: 'down', marks: [0] }, lead: [['swings', 'fold', 'ham1', 'calfst']], src: ['stretch'], weeks: 6, hope: 'Most of the change is getting used to the stretch, and it comes in the first weeks. Pull gently: it should never hurt.' },
-  { id: 'over60', kind: 'ability', name: 'Strong after 60', line: 'Stairs, chairs, bags and balance', focus: [], test: { unit: 'reps', max: 60, ask: 'How many times can you stand up from a chair in 30 seconds?', how: 'Arms crossed, all the way up, all the way down. Have someone near you.', optional: true, dir: 'up' }, lead: [['sit', 'row', 'step'], ['hinge', 'press', 'reach'], ['sit', 'pulldown', 'carry']], src: ['keep'], gentle: true },
+  { id: 'over60', kind: 'ability', name: 'Strong after 60', line: 'Stairs, chairs, bags and balance', focus: [], test: { unit: 'reps', max: 60, ask: 'How many times can you stand up from a chair in 30 seconds?', how: 'Arms crossed, all the way up, all the way down. Have someone near you.', optional: true, dir: 'up' }, lead: [['sit', 'row', 'step'], ['hinge', 'press', 'reach'], ['sit', 'pulldown', 'carry']], src: ['keep'], gentle: true, steady: true },
   { id: 'comeback', kind: 'ability', name: 'Back after a break', line: 'Pick it up again without paying for it', focus: [], lead: [['squat', 'press', 'row'], ['hinge', 'pulldown', 'ohp'], ['split', 'incline', 'rowheavy']], src: ['regain'], weeks: 4, gentle: true, hope: 'It comes back faster than it came the first time. Two sets of each is plenty for the first week, and the sets go up from there.' },
 ];
 export const coachGoal = (id) => COACH_GOALS.find((g) => g.id === id) || null;
