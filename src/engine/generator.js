@@ -66,18 +66,30 @@ const BAND_DAYS = {
   pull:  [['brow', 'down', 'face', 'curl', 'man'], ['down', 'brow', 'apart', 'curl', 'snow']],
   lower: [['bsquat', 'hinge', 'leg', 'bcalf', 'turn'], ['leg', 'hinge', 'bsquat', 'bridge', 'hold']],
 };
+// The same for a kettlebell: squat, hinge, press and row with it, and what it is
+// awkward for from bands or a bar if they are there, else from the ladders.
+const BELL = { kgob: ['kb_goblet'], khinge: ['wg_kettlebell_romanian_deadlift', 'ff_kb_suitcase_deadlift'], swing: ['kb_swing', 'ff_kb_suitcase_deadlift'], floor: ['fx_One_Arm_Kettlebell_Floor_Press'], kover: ['fx_One_Arm_Kettlebell_Military_Press_To_The_Side'], krow: ['kb_row'], pulls: ['pullup', 'wg_banded_lat_pulldown', 'wg_doorway_row'], high: ['fx_Kettlebell_Sumo_High_Pull', 'wg_towel_row'], kcurl: ['wgr_975'], raise: ['band_lat_raise'], ktri: ['band_tri', 'wg_chair_dip'], back: ['wg_banded_face_pull', 'wg_prone_y_raise'], march: ['ff_front_rack_march', 'side_plank'] };
+const BELL_DAYS = {
+  full:  [['kgob', 'floor', 'krow', 'khinge', 'raise', 'hold'], ['leg', 'kover', 'pulls', 'swing', 'kcurl', 'march'], ['kgob', 'push', 'krow', 'khinge', 'ktri', 'core']],
+  upper: [['kover', 'krow', 'floor', 'pulls', 'kcurl', 'ktri'], ['push', 'krow', 'raise', 'pulls', 'back', 'kcurl']],
+  push:  [['kover', 'floor', 'push', 'raise', 'ktri'], ['push', 'kover', 'floor', 'ktri', 'raise']],
+  pull:  [['krow', 'pulls', 'high', 'kcurl', 'man'], ['pulls', 'krow', 'back', 'kcurl', 'snow']],
+  lower: [['kgob', 'khinge', 'leg', 'calf', 'march'], ['swing', 'leg', 'kgob', 'hips', 'hold']],
+};
+// Not for a first plan: a swing has to be learned, and a pull-up earned.
+const LATER = ['kb_swing', 'pullup', 'ff_front_rack_march', 'fx_Kettlebell_Sumo_High_Pull'];
 const HEAVY = ['barbell', 'dumbbells', 'kettlebell', 'machine', 'cable'];
-/** What this kit makes of a plan: 'none', 'bands', or null when there is weight to add. */
-export const lightKit = (equip) => { const s = toItemSet(equip); return !s.size ? 'none' : s.has('resistance_bands') && !HEAVY.some((x) => s.has(x)) ? 'bands' : null; };
+/** What this kit makes of a plan: 'none', 'bands', 'kettlebell', or null when there is a choice of weights. */
+export const lightKit = (equip) => { const s = toItemSet(equip), h = HEAVY.filter((x) => s.has(x)); return !s.size ? 'none' : h.join() === 'kettlebell' ? h[0] : s.has('resistance_bands') && !h.length ? 'bands' : null; };
 function buildNoKit(kind, n, level, goal, phase, equip = null) {
-  const bands = lightKit(equip) === 'bands', bar = bands && toItemSet(equip).has('pull_up_bar');
-  const lv = Math.max(0, ['beginner', 'intermediate', 'advanced'].indexOf(level)), days = (bands ? BAND_DAYS : NO_KIT_DAYS)[kind], out = [], legs = kind === 'lower' || kind === 'full';
-  const idOf = (k) => { if (bands && BAND[k]) { const l = k === 'down' && bar ? [lv ? 'pullup' : 'fx_Band_Assisted_Pull_Up', ...BAND[k]] : BAND[k]; return l.find((x) => prefOf(x) !== 'never') || null; } const l = LADDERS[k], id = l ? l[START[k][lv]][0] : [].concat(REST[k]).at(Array.isArray(REST[k]) ? lv : 0); return prefOf(id) !== 'never' ? id : harder(id) || easier(id) || id; };
+  const kit = lightKit(equip), bell = kit === 'kettlebell', own = toItemSet(equip || []), bar = own.has('pull_up_bar'), list = bell ? BELL : kit === 'bands' ? BAND : {};
+  const lv = Math.max(0, ['beginner', 'intermediate', 'advanced'].indexOf(level)), days = (bell ? BELL_DAYS : kit === 'bands' ? BAND_DAYS : NO_KIT_DAYS)[kind], out = [], legs = kind === 'lower' || kind === 'full';
+  const idOf = (k) => { if (list[k]) { const l = k === 'down' && bar ? [lv ? 'pullup' : 'fx_Band_Assisted_Pull_Up', ...list[k]] : list[k]; return l.find((x) => prefOf(x) !== 'never' && exerciseAvailable(EXERCISES[x], own, x) && (lv || !LATER.includes(x))) || (bell && k === 'raise' ? idOf('overhead') : null); } const l = LADDERS[k], id = l ? l[START[k][lv]][0] : [].concat(REST[k]).at(Array.isArray(REST[k]) ? lv : 0); return prefOf(id) !== 'never' ? id : harder(id) || easier(id) || id; };
   if (has(goal, 'athletic') && legs && phase >= 3 && lv) out.push(exRow('jump_sq', '3', '5', '90s', 'As high as you can, and rest fully in between'));
   const keys = [...days[n % days.length], ...(has(goal, 'lose_fat') && kind === 'lower' ? ['kick'] : [])]; let main = 0;
   for (const k of keys) {
     const id = idOf(k); if (!id || out.some((e) => e.id === id)) continue; const first = main++ < 2;
-    out.push(exRow(id, first ? ['3', '4', '4', '5'][phase - 1] : has(goal, 'build_muscle') && phase > 1 ? '4' : '3', EXERCISES[id].requires?.length ? (first && (phase > 2 || has(goal, 'get_stronger')) ? '8–12' : first ? '10–15' : '12–15') : repsAt(id), first ? '90s' : '60s', ''));
+    out.push(exRow(id, first ? ['3', '4', '4', '5'][phase - 1] : has(goal, 'build_muscle') && phase > 1 ? '4' : '3', EXERCISES[id].requires?.length ? bell ? (id === 'kb_swing' ? '12–20' : first && (phase > 2 || has(goal, 'get_stronger')) ? '6–10' : first ? '8–12' : '10–15') : (first && (phase > 2 || has(goal, 'get_stronger')) ? '8–12' : first ? '10–15' : '12–15') : repsAt(id), first ? '90s' : '60s', ''));
   }
   return finish(out, goal);
 }
@@ -114,7 +126,7 @@ export const plainNote = (n) => (Object.hasOwn(OLD_NOTES, n) ? OLD_NOTES[n] : n 
 function exRow(id, sets, reps, rest, note='') {
   const ex = EXERCISES[id];
   if (!ex) return null;
-  if (HOLDS[id] && !/s$/.test(reps)) reps = HOLDS[id];
+  if (isTimedMove(id) && !/s$/.test(reps)) reps = HOLDS[id] || (/carr(y|ies)/i.test(ex.name) ? '30–40s' : '20–30s');
   // Three to six push-ups are not heavy, only few.
   else if (!ex.requires?.length && placeOf(id) && Number(/(\d+)\D*$/.exec(reps)?.[1]) <= 8) reps = repsAt(id);
   return { id, name: ex.name, muscle: ex.muscle, sets, reps, rest, note };
@@ -552,7 +564,7 @@ function buildCardioPrescriptions(level, cardioLevel) {
 }
 
 function buildBenchmarks(equipment) {
-  if (equipment === 'bodyweight' || equipment === 'bands') {
+  if (['bodyweight', 'bands', 'kettlebell'].includes(equipment)) {
     return [
       { lift: 'Push-Ups',      w1: '3×10', w4: '4×15', w8: '4×20', w12: '3×30', goal: 'Max reps clean form' },
       { lift: 'Pull-Ups',      w1: '3×3',  w4: '3×6',  w8: '3×10', w12: '3×15', goal: 'Unassisted × 15' },

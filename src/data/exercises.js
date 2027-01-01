@@ -293,6 +293,7 @@ export const LOCATION_PRESETS = [
 const PRESET_ITEMS = {
   bodyweight: [],
   bands:      ['resistance_bands'],
+  kettlebell: ['kettlebell'],
   dumbbells:  ['dumbbells','bench'],
   home_basic: ['dumbbells','resistance_bands','pull_up_bar','bench'],
   full_gym:   [...ALL_ITEMS],
@@ -363,6 +364,11 @@ for (const [id, ex] of Object.entries(COACHED_EXERCISES)) {
 //
 // `curated: true` is what promotes them; see stapleRank().
 const DB_COACHING = {
+  // ── KETTLEBELL — the same, for a plan with only that ──
+  wg_kettlebell_romanian_deadlift: { diff: 'beg', listed: false, cues: ["Stand tall with the kettlebell in both hands in front of your legs, knees slightly bent.", "Push your hips back and let the kettlebell slide down close to your legs, back flat.", "Stop when you feel the backs of your legs pull.", "Push your hips forward to stand up."], commonErrors: ["Rounding your back", "Bending your knees instead of pushing your hips back", "The weight drifting away from your legs"] },
+  fx_One_Arm_Kettlebell_Floor_Press: { diff: 'beg', listed: false, cues: ["Lie on your back with your knees bent, the kettlebell in one hand and resting on your forearm.", "Start with your upper arm on the floor, a little away from your side.", "Push the kettlebell straight up until your arm is straight.", "Lower until your upper arm touches the floor. Do all reps, then the other side."], commonErrors: ["A wrist that bends back", "Bouncing your elbow off the floor"] },
+  fx_One_Arm_Kettlebell_Military_Press_To_The_Side: { diff: 'beg', listed: false, cues: ["Stand with the kettlebell at one shoulder, resting on your forearm, wrist straight.", "Tighten your stomach and squeeze your glutes.", "Push it up until your arm is straight beside your head.", "Lower it slowly to your shoulder. Do all reps, then the other side."], commonErrors: ["Leaning to the other side", "Pushing with your legs", "A wrist that bends back"] },
+  fx_Kettlebell_Sumo_High_Pull: { diff: 'beg', listed: false, cues: ["Stand with your feet wide and the kettlebell on the floor between them.", "Push your hips back, back flat, and take it with both hands.", "Stand up fast and let your elbows follow, up and out, until it is at your chest.", "Lower it the same way."], commonErrors: ["Pulling with your arms before you stand", "Rounding your back", "Hands higher than your elbows"] },
   // ── BANDS — the steps of the ones a plan with only bands is made of. `listed: false`:
   //    they do not come before dumbbells for someone who has both. ──
   fx_Shoulder_Press___With_Bands: { diff: 'beg', listed: false, cues: ["Stand on the band with your feet at hip width and hold the ends at your shoulders.", "Tighten your stomach and push your hands up until your arms are straight.", "Come back down slowly to your shoulders."], commonErrors: ["Leaning back as you push", "Letting the band pull your hands down fast"] },

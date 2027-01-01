@@ -27,7 +27,7 @@ function planReady(profile, onComplete) {
   // Always from the plan as made, so the first workout stays the first.
   const { splitDays, phaseWorkouts } = state.program, place = () => { Object.assign(state.program, { splitDays, phaseWorkouts }); setPlanDays(days, today); state.program.weekOf = startWeek(state.program.splitDays); };
   place();
-  const kit = { full_gym: 'at a full gym', dumbbells: 'with dumbbells', bodyweight: 'with no equipment', bands: 'with your bands', home_basic: 'with your home gym' }[profile.equipment] || '';
+  const kit = { full_gym: 'at a full gym', dumbbells: 'with dumbbells', bodyweight: 'with no equipment', bands: 'with your bands', kettlebell: 'with a kettlebell', home_basic: 'with your home gym' }[profile.equipment] || '';
   function draw() {
     const order = [...WEEK.slice(today), ...WEEK.slice(0, today)], first = order.find((d) => days.includes(d)), w = state.program.phaseWorkouts.phase1[first], list = fitToday(w.exercises).list, on = first === WEEK[today];
     const when = on ? 'today' : first === order[1] ? 'tomorrow' : `on ${first}`;
@@ -136,6 +136,7 @@ export function renderBuilder(onSave, onCancel) {
             <option value="full_gym">Full Gym</option>
             <option value="dumbbells">Dumbbells Only</option>
             <option value="bodyweight">Bodyweight</option>
+            <option value="kettlebell">Kettlebell</option>
             <option value="bands">Resistance Bands</option>
             <option value="home_basic">Home Gym</option>
           </select>

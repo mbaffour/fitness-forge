@@ -73,6 +73,7 @@ function otherSessionHTML(t, quiet = false) {
 const PHASE_BARE = ['', 'One more set of the main moves.', 'The same sets, and the next move up whenever you are ready.', 'The most sets of the plan.'];
 const PHASE_SAYS = ['', 'More sets than before, to build muscle.', 'Heavier weights and fewer reps.', 'The heaviest sets of the plan, for few reps.'];
 const PHASE_BANDS = ['', 'One more set of the main moves.', 'Fewer reps of the main moves, with a stronger band where you can.', 'The most sets of the plan.'];
+const PHASE_BELL = ['', 'One more set of the main moves.', 'Fewer reps of the main moves, with a heavier kettlebell if you have one.', 'The most sets of the plan.'];
 const _bare = () => !toItemSet(state.profile?.equipment || 'full_gym').size;
 // A plan with no equipment made before moves had a next one up.
 function oldPlanHTML() {
@@ -88,7 +89,7 @@ window.oldPlanNew = () => {
 function planNoteHTML() {
   const p = state.program, total = p.totalWeeks || 16, w = state.currentWeek, ph = phaseOfWeek(w, total);
   if (p.ended) return `<section class="card nudge" id="plan-ended"><div><h2>That was all ${total} weeks</h2><p>Start again with new exercises, or pick something to work towards.</p></div><div class="nudge-acts"><button class="btn btn-secondary" onclick="planRenew()">Start a new ${total} weeks</button><button class="sec-link" onclick="navigate('coach')">See the goals</button></div></section>`;
-  return ph > 1 && ph === state.currentPhase && phaseOfWeek(w - 1, total) < ph ? `<p class="phase-note"><b>New phase, ${PHASE_NAMES[ph - 1].toLowerCase()}.</b> ${({ none: PHASE_BARE, bands: PHASE_BANDS }[lightKit(state.profile?.equipment || 'full_gym')] || PHASE_SAYS)[ph - 1]}</p>` : '';
+  return ph > 1 && ph === state.currentPhase && phaseOfWeek(w - 1, total) < ph ? `<p class="phase-note"><b>New phase, ${PHASE_NAMES[ph - 1].toLowerCase()}.</b> ${({ none: PHASE_BARE, bands: PHASE_BANDS, kettlebell: PHASE_BELL }[lightKit(state.profile?.equipment || 'full_gym')] || PHASE_SAYS)[ph - 1]}</p>` : '';
 }
 const _planCopy = () => JSON.parse(JSON.stringify({ when: state.when, program: state.program, currentPhase: state.currentPhase, currentWeek: state.currentWeek, d: state.profile.daysPerWeek }));
 const _planUndo = (b) => ({ label: 'Undo', fn: () => { const { d, ...x } = b; Object.assign(state, x); state.profile.daysPerWeek = d; save(); window.refreshCurrentPage?.(); } });

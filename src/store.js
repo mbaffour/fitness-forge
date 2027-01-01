@@ -283,6 +283,10 @@ export function cleanSessions(list) {
       if (!Number.isFinite(p.since)) delete p.since;
       p.totalWeeks = int(p.totalWeeks, 4, 52, 16);
     }
+    // Before 3.127 a plan could ask for a farmer carry in reps.
+    const held = (l) => { for (const e of Array.isArray(l) ? l : []) if (e && typeof e.reps === 'string' && /^\d+(–\d+)?$/.test(e.reps) && /^(farmer|fx_Isometric_Neck_Exercise___\w+|wgr_1916)$/.test(e.id)) e.reps = e.id === 'farmer' ? '30–40s' : '20–30s'; };
+    for (const ph of Object.values(state.program?.phaseWorkouts || {})) for (const d of Object.values(ph || {})) held(d?.exercises);
+    for (const x of Array.isArray(state.myPlans) ? state.myPlans : []) for (const d of Array.isArray(x?.days) ? x.days : []) held(d?.exercises);
     state.currentPhase = int(state.currentPhase, 1, 4, 1);
     state.currentWeek  = int(state.currentWeek, 1, 52, 1);
     state.streak.current = int(state.streak.current, 0, 100000, 0);
@@ -1005,6 +1009,7 @@ export function displayName() {
 const _PRESET_ITEMS = {
   bodyweight: [],
   bands:      ['resistance_bands'],
+  kettlebell: ['kettlebell'],
   dumbbells:  ['dumbbells','bench'],
   home_basic: ['dumbbells','resistance_bands','pull_up_bar','bench'],
   full_gym:   EQUIP_ITEMS.map(i => i.id),
