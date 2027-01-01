@@ -1,5 +1,5 @@
 // node tools/test-past.mjs
-import { inWorkouts, pastList, mostDone, byWeek, bestsOf, byMonth, cleanRoute, areasOf, routeAt, waterFar, waterPace, cleanPool, lengthsOf, isWater } from '../src/engine/past.js';
+import { GRADES, gradeAt, cleanGrade, isClimb, inWorkouts, pastList, mostDone, byWeek, bestsOf, byMonth, cleanRoute, areasOf, routeAt, waterFar, waterPace, cleanPool, lengthsOf, isWater } from '../src/engine/past.js';
 import { fitView, fitRoutes, toBox } from '../src/engine/run-tracker.js';
 import { newWorkouts } from '../src/engine/health-import.js';
 let n = 0, bad = 0; const ok = (c, m) => { n++; if (!c) { bad++; console.log('FAIL', m); } };
@@ -33,4 +33,7 @@ ok(lengthsOf(1500, { len: 25, unit: 'm' }) === 60 && lengthsOf(1371.6, { len: 25
 ok([null, 'x', {}, { len: 0 }, { len: 1e9 }, { len: '<b>' }].every((p) => cleanPool(p) === null) && JSON.stringify(cleanPool({ len: '33.33', unit: '"><img>' })) === '{"len":33.33,"unit":"m"}' && isWater('swim') && isWater('row') && !isWater('run') && !isWater('~swim'), 'a pool');
 const WS = (id, distM, sec, o = {}) => ({ id, date: `2026-12-${10 + id}`, type: 'Swimming', durationMin: Math.round(sec / 60), sec, distM, ...o }), SW = pastList({ activityLog: [WS(1, 1500, 1800), WS(2, 1000, 1075), WS(3, 200, 180), { id: 4, date: '2026-12-01', type: 'Swimming', durationMin: 30, distance: 0.93 }] }), SB = bestsOf(SW)[0];
 ok(SW.find((x) => x.id === 2).exact && SW.find((x) => x.id === 2).sec === 1075 && !SW.find((x) => x.id === 1).exact && Math.round(SW.find((x) => x.id === 4).distM) === 1497, 'to the second, and older ones'); ok(SB.far.id === 1 && SB.fast.id === 2, 'fastest leaves a sprint of 200 out');
+ok(Object.values(GRADES).every(([, l]) => new Set(l).size === l.length) && GRADES.v[1].at(-1) === 'V17' && GRADES.font[1].at(-1) === '9A' && GRADES.fr[1].at(-1) === '9c' && GRADES.yds[1].at(-1) === '5.15d', `the scales: ${Object.values(GRADES).map(([, l]) => l.at(-1))}`);
+ok(cleanGrade({ s: 'v', g: 'V4', x: 1 }).x === undefined && gradeAt({ s: 'v', g: 'V4' }) > gradeAt({ s: 'v', g: 'VB' }) && [null, 'V4', { s: '__proto__', g: 'V4' }, { s: 'fr', g: 'V4' }, { s: 'v', g: '<b>' }].every((g) => cleanGrade(g) === null), 'a grade is one of its scale');
+ok(['Climbing', 'Bouldering', 'indoor climb'].every(isClimb) && ['Stair climbing', 'Hill climb', 'Yoga', null].every((x) => !isClimb(x)), 'what has grades');
 console.log(`${n - bad}/${n} passed`); process.exit(bad ? 1 : 0);

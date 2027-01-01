@@ -41,13 +41,15 @@ const CARDIO = [
   [/run|jog|sprint|treadmill|tempo/i, { quads: 0.8, calves: 1, hamstrings: 0.7, glutes: 0.5 }],
   [/hik|ruck|stair/i,                 { quads: 0.6, calves: 0.6, glutes: 0.6 }],
   [/bike|cycl|ride|spin/i,            { quads: 0.7, glutes: 0.4, hamstrings: 0.3 }],
-  [/row/i,                            { back: 0.7, quads: 0.5, hamstrings: 0.4 }],
+  [/\brow/i,                           { back: 0.7, quads: 0.5, hamstrings: 0.4 }],
   [/swim/i,                           { back: 0.6, shoulders: 0.6 }],
   // Sports: stop, start and turn, so the legs again, a little under a run.
   [/soccer|football|rugby|hockey|lacrosse/i, { quads: 0.7, hamstrings: 0.7, calves: 0.8, glutes: 0.5, adductors: 0.5 }],
   [/basketball|volleyball|handball|netball/i, { quads: 0.7, calves: 0.8, glutes: 0.4, hamstrings: 0.4 }],
   [/tennis|badminton|squash|padel|pickleball/i, { quads: 0.5, calves: 0.6, glutes: 0.4, shoulders: 0.3, forearms: 0.4 }],
   [/box|martial|judo|karate|wrestl/i, { shoulders: 0.7, core: 0.4, calves: 0.4 }],
+  [/\b(climb|boulder)(ing)?\b/i,     { forearms: 1, back: 0.7, biceps: 0.5, core: 0.3 }],
+  [/\bski|snowboard|skat/i,           { quads: 0.7, glutes: 0.5, hamstrings: 0.3, adductors: 0.4 }],
   [/danc/i,                           { calves: 0.5, quads: 0.4 }],
 ];
 // How hard an activity was, as the person logged it.
@@ -99,7 +101,7 @@ export function loads({ sessions = [], cardioLog = [], activityLog = [], extra =
     out.push({ t, load, lifted: false, day: isDay(c.date) });
   }
   for (const a of activityLog || []) {
-    const t = timeOf(a?.date), min = Math.min(240, Number(a?.durationMin) || 0), name = `${a?.type || ''} ${a?.type === 'Custom' ? a?.notes || '' : ''}`;
+    const t = timeOf(a?.date), min = Math.min(240, Number(a?.durationMin) || 0), name = `${a?.type || ''} ${a?.type === 'Custom' ? String(a?.notes || '').split(' · ')[0] : ''}`;   // its name, not what was written about it
     const map = CARDIO.find(([re]) => re.test(name))?.[1];
     if (t == null || !map || !(min > 0)) continue;
     const k = Object.hasOwn(HARD, a.intensity) ? HARD[a.intensity] : 1, load = {};

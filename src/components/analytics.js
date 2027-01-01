@@ -151,7 +151,7 @@ export function muscleLoadData(mode = 'balance') {
 // ── YOUR TRAINING, WEEK BY WEEK ─────────────────────────────────────────────
 const DAY = 864e5, seg = (list, now, fn, label) => `<div class="snd-chips" role="group" aria-label="${label}">${list.map(([k, l]) => `<button class="seg-btn${k === now ? ' active' : ''}" aria-pressed="${k === now}" onclick="${fn}('${k}')">${l}</button>`).join('')}</div>`;
 const MEASURE = { lifted: 'Weight lifted', sets: 'Sets', min: 'Minutes', days: 'Days' }, CHIP = { ...MEASURE, lifted: 'Weight' }, SPAN = [['8', '8 weeks', 0], ['26', '6 months', 56], ['52', 'A year', 182]];
-let _what = 'lifted', _span = '8', _picked = false, _open = false, _shape = 'strength';
+let _what = 'lifted', _span = '8', _picked = false, _said = false, _open = false, _shape = 'strength';
 const firstDay = () => Math.min(Date.now(), ...[...(state.sessions || []), ...(state.workoutLog || []), ...(state.cardioLog || []), ...(state.activityLog || [])].map((e) => Date.parse(e?.date)).filter(Number.isFinite));
 export function trainingWeeks(n) {
   const days = {}; for (const [k, d] of _internals.collectDays()) days[k] = { min: Math.round(d.moveMin), trained: !!_internals.isTraining(d) };
@@ -170,6 +170,8 @@ function _trainingCard() {
   const age = (Date.now() - firstDay()) / DAY, spans = SPAN.filter(([, , d]) => age > d || !d);
   // Away longer than the shortest one: open on one with something in it.
   if (!_picked) _span = (spans.find(([k]) => trainingWeeks(+k).some((w) => w.days || w.sets)) || spans.at(-1))[0];
+  // Someone who does not lift starts with their minutes, not with 0 lbs.
+  if (!_said) _what = trainingWeeks(+_span).some((w) => w.lifted > 0) ? 'lifted' : 'min';
   return `
 <section class="card an-card"><div class="card-head"><h2>Your training</h2></div>
   ${seg(Object.entries(CHIP), _what, 'anWhat', 'What to count')}
@@ -185,7 +187,7 @@ function _drawWeeks() {
   initWeeksChart('an-weeks', { keys: l.map((w) => w.key), data, unit: unit[0], one: unit[1], best: b, goal: _what === 'days' ? weeklyGoal() : null, name: MEASURE[_what], at: (i) => { say.textContent = weekLine(i == null ? l.at(-1) : l[i]); } });
 }
 const press = (group, fn) => document.querySelectorAll(`#page-analytics [aria-label="${group}"] .seg-btn`).forEach((x) => { const on = x.getAttribute('onclick') === fn; x.classList.toggle('active', on); x.setAttribute('aria-pressed', on); });
-window.anWhat = (k) => { if (!Object.hasOwn(MEASURE, k)) return; _what = k; cue('select'); press('What to count', `anWhat('${k}')`); _drawWeeks(); };
+window.anWhat = (k) => { if (!Object.hasOwn(MEASURE, k)) return; _what = k; _said = true; cue('select'); press('What to count', `anWhat('${k}')`); _drawWeeks(); };
 window.anSpan = (k) => { if (!SPAN.some(([x]) => x === k)) return; _span = k; _picked = true; cue('select'); press('Over how long', `anSpan('${k}')`); _drawWeeks(); };
 
 // ── YOUR SHAPE ──────────────────────────────────────────────────────────────
