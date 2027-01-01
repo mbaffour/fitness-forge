@@ -68,6 +68,19 @@ const NEEDS = /sled|strap|suspended|assisted|sandbag|rope|chin-?up|pull-?up/i;
         for (const e of d.exercises) ok(Number(/(\d+)\D*$/.exec(e.reps)?.[1]) > 6 || !EXERCISES[e.id].requires.length || EXERCISES[e.id].requires.includes('barbell') || /^(pull|chin)up$|jump/.test(e.id), 'few reps only with a bar', `${at} ${e.id} ${e.reps}`); }
       if (goal === 'get_stronger' && equipment === 'full_gym' && level !== 'beginner') ok(EXERCISES[days.find((d) => /Lower|Legs/.test(d.label)).exercises.find((e) => !/jump/.test(e.id)).id].requires.includes('barbell'), 'stronger: on a bar', at);
     } } }
+// Two or three days: each is the whole body, legs front and back, a press and a pull
+{ const LOADED = ['quads', 'hamstrings', 'chest'], NEED = { 2: { chest: 4.5, back: 6, shoulders: 3, biceps: 3, triceps: 3, quads: 6, hamstrings: 3, glutes: 3, calves: 3, core: 3 }, 3: { chest: 6, back: 9, shoulders: 6, biceps: 3, triceps: 3, quads: 9, hamstrings: 6, glutes: 6, calves: 6, core: 6 } };
+  const trains = (d, re) => d.exercises.some((e) => re.test(EXERCISES[e.id].groups[0]));
+  for (let i = 0; i < 12; i++) for (const equipment of ['full_gym', 'dumbbells', 'home_basic', ['dumbbells']]) for (const level of ['beginner', 'intermediate', 'advanced']) for (const daysPerWeek of [2, 3]) {
+    const goal = GOAL_OPTIONS[i % 5].id, p = make([goal], { equipment, level, daysPerWeek }), at = `${equipment} ${level} ${daysPerWeek} ${goal}`, lead = [];
+    for (const [k, ph] of Object.entries(p.phaseWorkouts)) { const days = Object.values(ph), n = {};
+      for (const d of days) { ok(trains(d, /quads/) && trains(d, /hamstrings|glutes/) && trains(d, /chest/) && trains(d, /back/), 'the whole body, each day', `${at} ${d.label} ${d.exercises.map((e) => e.id)}`); ok(d.exercises.length >= 6 && d.exercises.length <= 8, 'six to eight', `${at} ${d.exercises.length}`);
+        ok(new Set(d.exercises.map((e) => e.id)).size === d.exercises.length, 'nothing twice', `${at} ${d.exercises.map((e) => e.id)}`);
+        const main = d.exercises.filter((e) => !/jump/.test(e.id) && EXERCISES[e.id].groups[0] === 'quads')[0].id; if (goal !== 'athletic') { if (k === 'phase1') lead.push(main); else ok(lead[days.indexOf(d)] === main, 'the main lift stays', `${at} ${k}`); }
+        if (level !== 'beginner' && goal !== 'athletic') ok(d.exercises.every((e) => !LOADED.includes(EXERCISES[e.id].groups[0]) || EXERCISES[e.id].requires.length), 'weight on it where there is weight', `${at} ${d.exercises.map((e) => e.id)}`);
+        if (equipment !== 'full_gym' && !Array.isArray(equipment)) ok(!d.exercises.some((e) => /Floor_Press/.test(e.id)), 'a bench is used', at);
+        for (const e of d.exercises) (EXERCISES[e.id].groups || []).forEach((g, j) => { n[g] = (n[g] || 0) + parseInt(e.sets) * (j ? 0.5 : 1); }); }
+      for (const [m, min] of Object.entries(NEED[daysPerWeek])) ok(n[m] >= min, `enough for ${m}`, `${at} ${k}: ${n[m]}`); } } }
 { const old = { ...make(['build_muscle'], { daysPerWeek: 4 }), createdAt: 1e12 }; ok(!planGaps(old).length && !planGaps({ ...old, createdAt: 9e15 }).length && !planGaps(null).length && !planGaps({ phaseWorkouts: { phase1: null } }).length, 'nothing left out');
   const no = structuredClone(old); for (const d of Object.values(no.phaseWorkouts.phase1)) d.exercises = [null, ...d.exercises.filter((e) => EXERCISES[e.id].groups[0] !== 'calves')]; ok(planGaps(no).join() === 'calves' && !planGaps(no, 2).length && !planGaps({ ...no, createdAt: 9e15 }).length, 'calves left out', planGaps(no)); }
 for (let i = 0; i < 20; i++) for (const equipment of ['full_gym', 'dumbbells', 'home_basic', 'bodyweight']) for (const level of ['beginner', 'intermediate', 'advanced']) for (const daysPerWeek of [2, 3, 4, 5, 6]) {

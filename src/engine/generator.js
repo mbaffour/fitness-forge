@@ -9,13 +9,14 @@ export { goalNotes } from './bmr.js';
 import { LADDERS, placeOf, repsAt, harder, easier } from './ladders.js';
 
 // ── PROGRESSIVE-OVERLOAD FULL-BODY VARIANTS ──
-// Three sessions whose muscle groups, unioned, cover every major group in
-// MUSCLE_GROUPS at least once (most twice). Used by the guaranteed-coverage
-// 3-day split and by the standalone Overload mode page.
+// Three full-body sessions: each has something for the front of the legs, the
+// back of them, a press and a pull, and then two or three small ones. Any two of
+// them are a week as well. Traps and forearms have their work from rows,
+// deadlifts and what is held. Used by plans of two and three days and by Full body.
 export const OVERLOAD_VARIANTS = [
-  { key: 'A', label: 'Full Body A', groups: ['quads','chest','shoulders','triceps','calves','core'] },
-  { key: 'B', label: 'Full Body B', groups: ['hamstrings','glutes','back','biceps','traps','core'] },
-  { key: 'C', label: 'Full Body C', groups: ['chest','back','quads','glutes','shoulders','forearms','core'] },
+  { key: 'A', label: 'Full Body A', groups: ['quads','chest','back','glutes','biceps','core'] },
+  { key: 'B', label: 'Full Body B', groups: ['hamstrings','chest','back','quads','shoulders','triceps','calves'] },
+  { key: 'C', label: 'Full Body C', groups: ['quads','shoulders','back','hamstrings','chest','calves','core'] },
 ];
 
 // Helper: pick exercises by equipment availability + difficulty
@@ -334,7 +335,7 @@ function buildFullBody(equip, level, goal, phase) {
 // exercises.js so Overload, Freestyle and Body Map all agree; the choice stays
 // random *within* the best tier so sessions still vary between shuffles.
 function pickForGroup(group, equip, level, used, turn = 0, seed = Math.random()) {
-  const all = rankedForGroup(getExercisesForGroup(group, equip, level), group);
+  const bench = toItemSet(equip).has('bench'), all = rankedForGroup(getExercisesForGroup(group, equip, level), group).filter((e) => !bench || e.id !== 'fx_Dumbbell_Floor_Press');
   let pool = all.filter(e => !used.has(e.id));
   if (!pool.length) pool = all;
   if (!pool.length) return null;
@@ -346,8 +347,8 @@ function pickForGroup(group, equip, level, used, turn = 0, seed = Math.random())
   if (best < 0) {
     // Of the staples, the first three that can be done; bands only where there
     // is little else. A leg curl is as good a hamstring day as a hinge.
-    const free = top.filter((e) => !(e.requires || []).includes('resistance_bands')), list = free.length > 1 ? free : top, c = list.filter((e) => e.type === 'compound');
-    src = (c.length && group !== 'hamstrings' ? c : list).slice(0, 3);
+    const free = top.filter((e) => !(e.requires || []).includes('resistance_bands')), some = free.length > 1 ? free : top, held = ['quads', 'hamstrings', 'glutes', 'chest'].includes(group) ? some.filter((e) => e.requires?.length) : [], list = held.length ? held : some, c = list.filter((e) => e.type === 'compound');
+    src = (c.length && group !== 'hamstrings' && !SMALL.has(group) ? c : list).slice(0, 3);
   }
   const liked = src.filter((e) => prefOf(e.id) === 'more');
   if (liked.length && Math.random() < 0.67) return liked[Math.floor(Math.random() * liked.length)];
@@ -355,6 +356,7 @@ function pickForGroup(group, equip, level, used, turn = 0, seed = Math.random())
   return src[(turn + Math.floor(seed * src.length)) % src.length];
 }
 
+const SMALL = new Set(['biceps', 'triceps', 'calves', 'core']);
 // Guaranteed full-coverage full-body session for the given A/B/C variant.
 // Compounds use the phase rep scheme; isolations use a hypertrophy scheme.
 export function buildFullBodyOverload(equip, level, goal, phase, variant, seed = Math.random()) {
@@ -375,7 +377,7 @@ export function buildFullBodyOverload(equip, level, goal, phase, variant, seed =
   let main = 0;
   v.groups.forEach(group => {
     const single = sporty && group === 'quads' && getExercisesForGroup(group, equip, level).filter((e) => SINGLE_LEG.includes(e.id) && !used.has(e.id));
-    const ex = single?.length ? single[Math.floor(Math.random() * single.length)] : pickForGroup(group, equip, level, used, (variant % 3) + (main < 2 ? 0 : phase), seed);
+    const ex = single?.length ? single[Math.floor(Math.random() * single.length)] : pickForGroup(group, equip, level, used, (variant % 3) + (SMALL.has(group) ? phase : 0), seed);
     if (!ex) return;
     used.add(ex.id);
     const isIso = ex.type === 'isolation';
@@ -385,7 +387,7 @@ export function buildFullBodyOverload(equip, level, goal, phase, variant, seed =
     if (!isIso) m = lowest(ex.id, m);
     exercises.push(exRow(
       ex.id,
-      isIso ? (has(goal, 'build_muscle') ? '4' : '3') : m.sets,
+      isIso ? (has(goal, 'build_muscle') && phase < 3 ? '4' : '3') : m.sets,
       isIso ? '12–15' : m.reps,
       isIso ? '60s' : m.rest,
       isIso ? 'Full range, squeeze the contraction' : 'A little more than last time'
