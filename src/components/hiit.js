@@ -96,7 +96,7 @@ function sessionOf(w, d) {
 }
 // What is not as it was written, and why.
 function changedHTML(s) {
-  const l = s.moves.filter((m) => m.why && m.why !== 'jump' && m.why !== 'level'), baby = l.some((m) => ['baby', 'bones'].includes(m.why)) || s.out.some((id) => ['baby', 'bones'].includes(noOf(id))), hurt = [...new Set([...l.map((m) => m.why), ...s.out.map(noOf)].filter((x) => x && x !== 'never' && x !== 'baby' && x !== 'bones'))].map((x) => hurtLabel(x).toLowerCase()), never = l.some((m) => m.why === 'never') || s.out.some((id) => noOf(id) === 'never');
+  const l = s.moves.filter((m) => m.why && m.why !== 'jump' && m.why !== 'level'), baby = l.some((m) => ['baby', 'bones', 'seated'].includes(m.why)) || s.out.some((id) => ['baby', 'bones', 'seated'].includes(noOf(id))), hurt = [...new Set([...l.map((m) => m.why), ...s.out.map(noOf)].filter((x) => x && x !== 'never' && x !== 'baby' && x !== 'bones' && x !== 'seated'))].map((x) => hurtLabel(x).toLowerCase()), never = l.some((m) => m.why === 'never') || s.out.some((id) => noOf(id) === 'never');
   if (!l.length && !s.out.length) return '';
   return `<p class="dim fs13 hiit-chg">${[l.length ? `${plural(l.length, 'move')} changed` : '', s.out.length ? `${s.out.length} left out` : ''].filter(Boolean).join(' and ')} ${[baby ? 'to suit you now' : '', hurt.length ? `because your ${hurt.join(' and ')} hurt${hurt.length > 1 ? '' : 's'}` : '', never ? `${hurt.length ? '' : 'because '}you never want ${l.length + s.out.length > 1 ? 'some of them' : 'it'}` : ''].filter(Boolean).join(', and ')}.</p>`;
 }
@@ -191,14 +191,14 @@ function heroHTML(w, t) {
     <div class="today-id"><div class="today-when">${done ? '<span class="today-done">✓ Completed</span>' : new_ ? 'HIIT, your first session' : `HIIT, ${DAYS[t]}`}</div><h1 class="hero-title">${s ? s.name : 'Rest day'}</h1></div></div>
   <div class="today-body">${show ? `<div class="today-stats">${stat(minsOf(show), 'min')}${stat(show.moves.length, 'moves')}${stat(show.rounds, show.rounds === 1 ? 'round' : 'rounds')}</div>${changedHTML(show)}
     <button class="btn ${start} btn-lg w100" onclick="hiitStart(${w}, ${at.d})">Start</button><div class="hiit-under"><button class="sec-link" onclick="hiitDay(${w}, ${at.d})">See the moves</button></div>`
-    : `<p class="dim today-note">${none ? 'Everything here leans on what hurts, or is something you never want.' : done ? `${l ? `${l.mins} min done. ` : ''}${alt ? '' : 'That was the last one this week.'}` : `Easy movement and sleep today.${alt ? '' : ' Every session this week is done.'}`}</p>${none ? '<button class="btn btn-secondary btn-lg w100" onclick="stretchFor([])">Stretch instead</button>' : ''}
+    : `<p class="dim today-note">${none ? state.profile?.seated ? 'These are done on the floor or standing, so none of this one fits a chair. Build your own below from exercises that do.' : 'Everything here leans on what hurts, or is something you never want.' : done ? `${l ? `${l.mins} min done. ` : ''}${alt ? '' : 'That was the last one this week.'}` : `Easy movement and sleep today.${alt ? '' : ' Every session this week is done.'}`}</p>${none ? '<button class="btn btn-secondary btn-lg w100" onclick="stretchFor([])">Stretch instead</button>' : ''}
     ${alt ? `<div class="today-alt"><p>${late ? `${alt.name} from ${DAYS[other.day]} is still to do.` : `Next is ${alt.name} on ${DAYS[other.day]}.`}</p><button class="btn btn-secondary" onclick="hiitDay(${w}, ${other.d})">${late ? 'Do it today' : 'Do it now'}</button></div>` : ''}`}</div></section>`;
 }
 function dayRow(w, i, d, now) {
   const s = d == null ? null : sessionOf(w, d), day = `<span class="hiit-dn${now ? ' is-now' : ''}">${DAYS[i].slice(0, 3)}</span>`;
   if (!s) return `<div class="hiit-day is-rest">${day}<span class="ex-row-main"><span class="ex-row-name">Rest</span></span></div>`;
   const done = isDone(s.key);
-  return `<button class="hiit-day" onclick="hiitDay(${w}, ${d})">${day}<span class="ex-row-main"><span class="ex-row-name">${s.name}</span><span class="ex-row-sub">${s.moves.length ? factsOf(s) : 'Nothing to do while it hurts'}</span></span>${done ? `<span class="hiit-tick" role="img" aria-label="Done">✓</span>` : icon('chevron-right')}</button>`;
+  return `<button class="hiit-day" onclick="hiitDay(${w}, ${d})">${day}<span class="ex-row-main"><span class="ex-row-name">${s.name}</span><span class="ex-row-sub">${s.moves.length ? factsOf(s) : state.profile?.seated ? 'Not for a chair' : 'Nothing to do while it hurts'}</span></span>${done ? `<span class="hiit-tick" role="img" aria-label="Done">✓</span>` : icon('chevron-right')}</button>`;
 }
 
 // ── ONE DAY, AND WHICH WEEK ─────────────────────────────────────────────────

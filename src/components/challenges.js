@@ -68,7 +68,7 @@ function nowHTML() {
   const head = `<div class="pg-now-top"><div><h2>${c.name}</h2><p>${over ? `All ${c.days} days done` : `${i} of ${c.days} days done`}</p></div><button class="btn btn-secondary btn-sm" onclick="challengeOpen('${c.id}')">Details</button></div>`;
   if (over) return `<section class="card pg-now">${head}${dotsHTML(x)}${endHTML(c, ch)}</section>`;
   const main = did ? `<p class="ch-done"><span class="pg-tick">✓</span> Done for today</p>`
-    : (hurt === 'baby' || hurt === 'bones') ? '<p class="pg-say">This one waits for now. No day is lost.</p>'
+    : ['baby', 'bones', 'seated'].includes(hurt) ? '<p class="pg-say">This one waits for now. No day is lost.</p>'
     : hurt ? `<p class="pg-say">This leans on your ${hurtLabel(hurt).toLowerCase()}, which hurts. It waits here, and no day is lost.</p>`
       : X.counted(c) ? `<button class="btn btn-fire btn-lg w100" onclick="challengeDo()">${part ? 'Carry on' : X.isHold(c) ? 'Start the clock' : 'Do it'}</button>`
         : `<div class="today-two"><button class="btn btn-fire btn-lg" onclick="${c.id === 'stretch_21' ? 'stretchFor([])' : "navigate('run')"}">${c.id === 'stretch_21' ? 'Stretch' : 'Start a walk'}</button><button class="btn btn-secondary btn-lg" onclick="challengeTick()">I did it</button></div><p class="dim fs14 ch-note">${c.id === 'stretch_21' ? 'A stretch you log here counts by itself.' : 'Anything you log here counts by itself.'}</p>`;
@@ -99,7 +99,7 @@ export const challengeRowHTML = () => dailyRowHTML() + totalRowHTML();
 function dailyRowHTML() {
   const x = now(); if (!x) return ''; const { c, ch, i, over, want, part, did } = x, last = ch.log.at(-1)?.d;
   if (!did && !over && Date.now() - (last ? Date.parse(`${last}T12:00:00`) : ch.startedAt) > 14 * 864e5) return '';
-  const hurt = !did && !over && sore(c), sub = over ? 'All done. See how it went' : did ? 'Done for today' : (hurt === 'baby' || hurt === 'bones') ? 'Waiting for now' : hurt ? `Waiting until your ${hurtLabel(hurt).toLowerCase()} is better` : X.counted(c) ? `${part ? `${part} of ` : ''}${said(c, want)}` : `Today: ${said(c, 1)}`;
+  const hurt = !did && !over && sore(c), sub = over ? 'All done. See how it went' : did ? 'Done for today' : ['baby', 'bones', 'seated'].includes(hurt) ? 'Waiting for now' : hurt ? `Waiting until your ${hurtLabel(hurt).toLowerCase()} is better` : X.counted(c) ? `${part ? `${part} of ` : ''}${said(c, want)}` : `Today: ${said(c, 1)}`;
   return `<button class="ex-row" onclick="${over || did || hurt || !X.counted(c) ? 'challengeGo()' : 'challengeDo()'}">${pic(c)}<span class="ex-row-main"><span class="ex-row-name">${c.name}, day ${over ? c.days : did ? i : i + 1}</span><span class="ex-row-sub">${sub}</span></span>${did || over ? '<span class="hiit-tick" role="img" aria-label="Done">✓</span>' : icon('chevron-right')}</button>`;
 }
 window.challengeGo = (tab = 'daily') => { _tab = TABS.some(([k]) => k === tab) ? tab : 'daily'; window.navigate('challenges'); rerender(); };
@@ -128,7 +128,7 @@ window.challengeOpen = (id) => {
   if (!on) _n = { id, v: bestOf(c) || X.usualBest(c) };
   const body = on ? `${X.counted(c) ? `<h3 class="brief-h">In a day</h3>${rampHTML(c, on.ch.k)}${on.over ? '' : `<div class="ch-acts"><button class="sec-link" onclick="challengeEase(-1)">Too much, make it easier</button><button class="sec-link" onclick="challengeEase(1)">Make it harder</button></div>`}` : ''}` : X.counted(c) ? `<div id="ch-ask">${askHTML(c)}</div>` : `<p class="pg-say">${said(c, 1)[0].toUpperCase() + said(c, 1).slice(1)}, on ${c.days} days. A day you miss waits, and what you log in the app counts by itself.</p>`;
   sheet({ id: 'challenge', title: c.name, width: 520, body: `<p class="pg-lead">${c.blurb}</p>
-    ${no.length ? `<p class="pg-say pg-other">It needs ${no.map((i) => ITEM[i] || i).join(' and ')}, which is not on your list.</p>` : ''}${(hurt === 'baby' || hurt === 'bones') ? '<p class="pg-say pg-other">Better left for later: it is one of the moves your workouts leave out for now.</p>' : hurt ? `<p class="pg-say pg-other">It leans on your ${hurtLabel(hurt).toLowerCase()}, which hurts. Better to begin once that is over.</p>` : ''}
+    ${no.length ? `<p class="pg-say pg-other">It needs ${no.map((i) => ITEM[i] || i).join(' and ')}, which is not on your list.</p>` : ''}${['baby', 'bones', 'seated'].includes(hurt) ? '<p class="pg-say pg-other">Better left for later: it is one of the moves your workouts leave out for now.</p>' : hurt ? `<p class="pg-say pg-other">It leans on your ${hurtLabel(hurt).toLowerCase()}, which hurts. Better to begin once that is over.</p>` : ''}
     ${body}${ex ? `<div class="ex-list">${exRowHTML({ id: c.exId, name: ex.name }, { right: 'How to' })}</div>` : ''}
     <p class="dim fs14 ch-earn">${c.exId ? 'Split a day into as many sets as you like. ' : ''}A day you miss waits for you. Finishing it earns the title “${c.reward}”.</p>${on && !on.over ? '<button class="quiet-danger" onclick="challengeQuit()">Stop this challenge</button>' : ''}`,
     foot: on ? '' : `<button class="btn btn-fire btn-lg w100" id="ch-start" onclick="challengeStart('${id}')">Start ${c.days} days</button>` });

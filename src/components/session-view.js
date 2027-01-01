@@ -11,7 +11,8 @@ import { state, babyNow, everySession, save, todayMods, setTodayMods, easyNow, s
 import { forWhat } from '../engine/hurts.js';
 import { waterFar } from '../engine/past.js';
 import { EXERCISES, EQUIP_ITEMS, LOCATION_PRESETS, ownPrefOf, equipTags, needsGym, regionOf, subOf, targetsOf, cardioOf, helpedMove, bandSay, BANDS, minSay } from '../data/exercises.js';
-import { recovery, readyText, lastText } from '../engine/recovery.js';
+import { recovery, readyText, lastText, freshSplit } from '../engine/recovery.js';
+import { LEG_GROUPS } from '../engine/seated.js';
 import { PLAN_MINUTES, cleanMinutes, fitSession, estMinutes, setsOf, asCardio, blocksOf, turnWord } from '../engine/session-fit.js';
 import { isResting } from '../engine/week-plan.js';
 import { weekProgress } from '../engine/muscle-progress.js';
@@ -100,8 +101,11 @@ export const recoveryNow = () => recovery({ sessions: state.sessions, cardioLog:
 // This week's sets against a sensible range, furthest behind first.
 export function weekNow() {
   const m = new Date(); m.setHours(0, 0, 0, 0); m.setDate(m.getDate() - ((m.getDay() + 6) % 7));
-  return weekProgress({ sessions: state.sessions, profile: state.profile || {}, days: weeklyGoal(), from: m.getTime() });
+  return weekProgress({ sessions: state.sessions, profile: state.profile || {}, days: weeklyGoal(), from: m.getTime() }).filter((w) => !noLegs() || !LEG_GROUPS.includes(w.id));
 }
+/** The muscles that are fresh together; no leg day for someone who does not train them. */
+export const freshNow = (rec, need = needNow()) => freshSplit(noLegs() ? rec.map((r) => (LEG_GROUPS.includes(r.id) ? { ...r, pct: 0 } : r)) : rec, Date.now(), need);
+export const noLegs = () => !!state.profile?.seated && !state.profile.seated.legs;
 export const needNow = () => Object.fromEntries(weekNow().map((w) => [w.id, w.short]));
 
 // Muscles a list of exercises trains, most sets first. A helper counts half,

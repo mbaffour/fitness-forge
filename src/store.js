@@ -8,6 +8,7 @@ import { EXERCISES, upsertExercise, removeExercise, EQUIP_ITEMS, goalsOf, setExe
 import { cleanHurts, hurtTest } from './engine/hurts.js';
 import { babyAt, babyWhy, cleanBaby, keyPlus } from './engine/baby.js';
 import { cleanHealth, bonesWhy } from './engine/health.js';
+import { cleanSeated, seatedWhy, setSeat } from './engine/seated.js';
 import { calcMacros, calcBMR, calcTDEE, whyNoDeficit, leastGoal } from './engine/bmr.js';
 import { learnBurn, stepBurn, useBurn, cleanBurn, BURN } from './engine/energy.js';
 import { sanitizeP500, syncLog } from './engine/project500.js';
@@ -452,6 +453,8 @@ setExercisePrefs(state.exPrefs);
 state.hurts = cleanHurts(state.hurts);
 if (state.profile && 'baby' in state.profile) { const b = cleanBaby(state.profile.baby); if (b) state.profile.baby = b; else delete state.profile.baby; }
 if (state.profile && 'health' in state.profile) { const h = cleanHealth(state.profile.health); if (h) state.profile.health = h; else delete state.profile.health; }
+if (state.profile && 'seated' in state.profile) { const s = cleanSeated(state.profile.seated); if (s) state.profile.seated = s; else delete state.profile.seated; }
+setSeat(state.profile?.seated);
 _leaveOut();
 setOwnPlans(state.myPlans);
 setLoadUnit(state.settings?.weightUnit); setSoft(!!state.profile?.baby || (state.profile?.level === 'beginner' && Number(state.profile?.age) >= 60));
@@ -482,13 +485,17 @@ export const schemeNow = () => { const b = babyNow(); return b ? (state.settings
 function _leaveOut() {
   const sore = hurtTest(state.hurts); let day = '', was = null, now = null, seen = new Map();
   setHurtTest((id) => {
-    const s = sore(id), b = state.profile?.baby, h = state.profile?.health; if (s) return s;
-    const bones = h?.bones && !h.keep.includes(id) && bonesWhy(id, h.bones) ? 'bones' : null; if (!b) return bones;
+    const s = sore(id), b = state.profile?.baby, h = state.profile?.health, seat = state.profile?.seated; if (s) return s;
+    const bones = h?.bones && !h.keep.includes(id) && bonesWhy(id, h.bones) ? 'bones' : seat && !seat.keep.includes(id) && seatedWhy(id, seat) ? 'seated' : null; if (!b) return bones;
     const k = localDateStr(); if (k !== day || b !== was) { day = k; was = b; now = babyAt(b, k); seen = new Map(); }
     if (!seen.has(id)) seen.set(id, !b.keep.includes(id) && babyWhy(id, now) ? 'baby' : null);
     return seen.get(id) || bones;
   });
 }
+// ── TRAINING SITTING DOWN ── kept in the profile (engine/seated.js).
+/** { on, chair, move, legs } or null. The plan itself is for the caller. */
+export function putSeated(v) { if (!state.profile) return; const s = v ? cleanSeated({ keep: state.profile.seated?.keep, ...v }) : null; if (s) state.profile.seated = s; else delete state.profile.seated; setSeat(s); return save(); }
+export function keepSeated(id) { const s = state.profile?.seated; if (!s || !EXERCISES[id]) return; state.profile.seated = { ...s, keep: s.keep.includes(id) ? s.keep.filter((x) => x !== id) : [...s.keep, id] }; setSeat(state.profile.seated); return save(); }
 // ── HEALTH CONDITIONS ── kept in the profile (engine/health.js).
 export function healthNow() { return state.profile?.health || null; }
 /** { pressure, sugar, asthma, bones } or null. Returns the undo. */
@@ -868,7 +875,7 @@ export function weightInputStep() {
 // ── EXISTING FUNCTIONS ──
 
 export function setProfile(profile) {
-  if (profile && typeof profile === 'object') { profile.name = cleanText(profile.name, 60); profile.goals = goalsOf(profile); profile.goal = profile.goals[0]; if (state.profile?.baby && !('baby' in profile)) profile.baby = state.profile.baby; if (state.profile?.health && !('health' in profile)) profile.health = state.profile.health; }
+  if (profile && typeof profile === 'object') { profile.name = cleanText(profile.name, 60); profile.goals = goalsOf(profile); profile.goal = profile.goals[0]; if (state.profile?.baby && !('baby' in profile)) profile.baby = state.profile.baby; if (state.profile?.health && !('health' in profile)) profile.health = state.profile.health; if (state.profile?.seated && !('seated' in profile)) profile.seated = state.profile.seated; }
   state.profile = profile;
   save();
 }

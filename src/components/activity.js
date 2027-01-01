@@ -25,7 +25,7 @@ const T = [['run', 'c', 'run', 'Run', 1], ['walk', 'c', 'walk', 'Walk', 1], ['ri
   ['row', 'a', 'Rowing', 'Row', 1], ['elliptical', 'c', 'elliptical', 'Elliptical', 1], ['jumprope', 'c', 'jumprope', 'Jump rope'], ['HIIT', 'a', 'HIIT', 'HIIT'], ['Weightlifting', 'a', 'Weightlifting', 'Weightlifting'], ['cardio', 'c', 'other', 'Other cardio', 1]]
   .map(([key, log, type, label, dist]) => ({ key, log, type, label, dist: !!dist }));
 // Things without a log of their own, kept by their name as if someone had typed it.
-const NAMED = ['Climbing', 'Pilates', 'Martial arts', 'Volleyball', 'Badminton', 'Golf', 'Skiing', 'Skating', 'Gym class'].map((label) => ({ key: `~${label.toLowerCase()}`, log: 'a', type: 'Custom', label, own: true }));
+const NAMED = ['Climbing', 'Pilates', 'Martial arts', 'Volleyball', 'Badminton', 'Golf', 'Skiing', 'Skating', 'Gym class', 'Wheelchair push', 'Hand cycling'].map((label) => ({ key: `~${label.toLowerCase()}`, log: 'a', type: 'Custom', label, own: true }));
 // The pool, as the chips say it. Without one it was open water.
 const POOLS = [['m25', '25 m', { len: 25, unit: 'm' }], ['yd25', '25 yd', { len: 25, unit: 'yd' }], ['m50', '50 m', { len: 50, unit: 'm' }], ['own', 'Another length'], ['open', 'Open water']];
 const poolKey = (p) => (p ? POOLS.find(([, , q]) => q && q.len === p.len && q.unit === p.unit)?.[0] || 'own' : 'open');
@@ -37,7 +37,8 @@ const FOOT = ['run', 'walk', 'hike', 'ride'];
 // What this person does most comes first, their own named ones among them.
 function choices(list) {
   const mine = mostDone(list).map((g) => ({ ...(T.find((t) => t.key === g.key) || (g.what === 'Activity' ? null : { key: g.key, log: 'a', type: 'Custom', label: g.what, own: true })), last: g.last })).filter((t) => t.key);
-  return [...mine.slice(0, 24), ...[...T, ...NAMED].filter((t) => !mine.some((m) => m.key === t.key)), { key: '', log: 'a', type: 'Custom', label: 'Something else', own: true, ask: true }];
+  const wheel = state.profile?.seated?.chair ? NAMED.filter((t) => /wheel|hand/i.test(t.label)) : [];
+  return [...mine.slice(0, 24), ...[...wheel, ...T, ...NAMED.filter((t) => !wheel.includes(t))].filter((t) => !mine.some((m) => m.key === t.key)), { key: '', log: 'a', type: 'Custom', label: 'Something else', own: true, ask: true }];
 }
 
 // ── EVERYTHING THAT IS NOT ASKED FIRST ──────────────────────────────────────

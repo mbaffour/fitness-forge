@@ -28,6 +28,7 @@ const block = (c) => { const n = H.h[c.id]; return `<section class="hc-one"><h3 
 function body() {
   const on = CONDITIONS.filter((c) => H.h[c.id]);
   return `<div class="snd-chips" role="group" aria-label="Conditions">${CONDITIONS.map((c) => `<button class="seg-btn${H.h[c.id] ? ' active' : ''}" aria-pressed="${!!H.h[c.id]}" onclick="healthPick('${c.id}')">${c.name}</button>`).join('')}</div>
+  ${state.profile?.seated ? '' : '<button class="set-link" onclick="closeSheet(\'health\');seatedOpen()">I train sitting down</button>'}
   ${on.length ? '' : '<p class="dim bb-date">Pick what you live with, and your workouts follow it. It stays on this device and in your own backup, and is in no picture you share.</p>'}
   ${on.map(block).join('')}
   ${on.length && state.p500?.status === 'active' ? '<p class="keep-note">Project 500 builds towards a test with heavy lifts and fast runs. Its weights and runs are not changed by this, so ask your doctor, or pause it under Setup.</p>' : ''}

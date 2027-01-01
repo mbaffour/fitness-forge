@@ -9,6 +9,7 @@ import { state, save, setHurt, putHurts, addBodyCheckIn, logWater, localDateStr,
 import { EXERCISES, hurtOf } from '../data/exercises.js';
 import { babyExHTML } from './baby.js';
 import { healthExHTML } from './health.js';
+import { seatedExHTML } from './seated.js';
 import { HURT_AREAS, hurtLabel, areasOf, loads } from '../engine/hurts.js';
 import { icon, sheet, toast } from './ui.js';
 import { cue } from './feedback.js';
@@ -61,6 +62,7 @@ window.hurtFine = (id) => { const k = Object.keys(state.hurts).find((a) => state
 export function exHurtHTML(id) {
   if (hurtOf(id) === 'baby' || (!hurtOf(id) && state.profile?.baby?.keep.includes(id))) return babyExHTML(id);
   if (hurtOf(id) === 'bones' || (!hurtOf(id) && state.profile?.health?.keep.includes(id))) return healthExHTML(id);
+  if (state.profile?.seated) { const x = hurtOf(id) && hurtOf(id) !== 'seated' ? '' : seatedExHTML(id); if (x) return x; }
   const k = hurtOf(id), kept = on().find(([, h]) => h.ok.includes(id))?.[0];
   return k ? `<p class="hu-ex">Left out while your ${low(k)} is sore. <button class="sec-link" onclick="hurtFine('${id}')">This one is fine</button></p>`
     : kept ? `<p class="hu-ex">Kept in, although your ${low(kept)} is sore. <button class="sec-link" onclick="hurtFine('${id}')">Leave it out</button></p>` : '';

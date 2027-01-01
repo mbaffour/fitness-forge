@@ -28,7 +28,7 @@ const AREAS = {
 };
 export const HURT_AREAS = Object.entries(AREAS).map(([id, a]) => ({ id, label: a.label }));
 /** Why something is left out, to go after its name: sore, or a baby (engine/baby.js). */
-export const forWhat = (area, pre = true) => (area === 'baby' ? (pre ? 'while you are pregnant' : 'this soon after the birth') : area === 'bones' ? 'to go easy on your bones' : `for your ${hurtLabel(area).toLowerCase()}`);
+export const forWhat = (area, pre = true) => (area === 'baby' ? (pre ? 'while you are pregnant' : 'this soon after the birth') : area === 'bones' ? 'to go easy on your bones' : area === 'seated' ? 'to do it sitting down' : `for your ${hurtLabel(area).toLowerCase()}`);
 export const hurtLabel = (id) => (Object.hasOwn(AREAS, id) ? AREAS[id].label : '');
 
 /** Does this movement lean on that area? level 1 a bit, 2 a lot. */
