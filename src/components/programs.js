@@ -169,6 +169,9 @@ function forYouHTML() {
     return `<button class="pg-pick" onclick="programOpen('${prog.id}')"><span class="pg-pic">${ex?.imgKey ? photoLayer(exPhotoURL(ex)) : thumb(coverOf(prog))}</span><span class="pg-pick-b"><b>${prog.name}</b><span>${factsOf(prog)}</span><small>${why}</small></span></button>`; }).join('')}</div>`;
 }
 
+// They were all written for standing: followed from a chair, half of one or more is swapped.
+const sitHTML = () => `<section class="card nudge" id="pg-sit"><div><h2>Written for standing</h2><p>These swap what does not fit a chair, often more than half of a workout. The coach writes plans for a chair from the start.</p></div><div class="nudge-acts"><button class="btn btn-secondary" onclick="navigate('coach')">See what the coach has</button></div></section>`;
+
 // ── ALL OF THEM ─────────────────────────────────────────────────────────────
 const rowHTML = (prog) => { if (prog.coach && active()?.id !== prog.id && held()?.prog.id !== prog.id) return `<button class="log-row" onclick="coachPick('${prog.coach}')">${thumb(coverOf(prog))}<span class="ex-row-main"><span class="ex-row-name">${prog.name}</span><span class="ex-row-sub">With the coach, from what you can do now</span></span>${icon('chevron-right')}</button>`; const miss = needsText(missingItems(prog));
   return `<button class="log-row" onclick="programOpen('${prog.id}')">${thumb(coverOf(prog))}<span class="ex-row-main"><span class="ex-row-name">${prog.name}</span><span class="ex-row-sub">${factsOf(prog)}</span>${miss ? `<span class="ex-row-sub">${miss}</span>` : ''}</span>${active()?.id === prog.id ? '<span class="tag">Yours now</span>' : icon('chevron-right')}</button>`; };
@@ -196,7 +199,7 @@ const catChips = () => [{ id: 'all', label: 'All' }, ...PROGRAM_CATEGORIES].map(
 const following = () => { const gp = active(), prog = gp && getProgram(gp.id), p = prog && progress(gp, prog); return !!p && p.done < p.total; };
 export function renderPrograms() {
   return `${pageHeader('Programs')}
-  ${activeHTML()}${heldHTML()}${following() ? '' : forYouHTML()}
+  ${activeHTML()}${heldHTML()}${state.profile?.seated ? sitHTML() : following() ? '' : forYouHTML()}
   <h2 class="sec-head">All programs</h2>
   <div class="lib-top"><input type="search" class="lib-search" id="pg-search" value="${attr(_query)}" placeholder="Search, like pull-up or 5K" aria-label="Search programs" autocomplete="off" autocapitalize="off" autocorrect="off" enterkeyhint="search" oninput="programSearch(this.value)"><button class="btn btn-secondary lib-filter-btn" id="pg-filter-btn" aria-haspopup="dialog" onclick="programFilters()">${filterBtn()}</button></div>
   <div class="chip-line" id="pg-cats" role="group" aria-label="Kind of program">${catChips()}</div>

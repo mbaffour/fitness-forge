@@ -820,11 +820,11 @@ window.rtPreset = ({ goal = 'distance', dist = null, timeSec = null, source = nu
   window.navigate?.('run');
 };
 
-// The same, for a run made of intervals (the coach's 5K steps).
-export function presetIntervals(iv) {
+// The same, for a run made of intervals (the coach's 5K steps), or a push on wheels.
+export function presetIntervals(iv, act = 'run') {
   const c = cfg();
-  c.activity = 'run'; c.goal = 'intervals'; c.iv = T.cleanIntervals(iv);
-  if (!T.activityOf('run').sources.includes(c.source) || c.source === 'track') c.source = 'gps';
+  c.activity = act; c.goal = 'intervals'; c.iv = T.cleanIntervals(iv);
+  if (!T.activityOf(act).sources.includes(c.source) || c.source === 'track') c.source = 'gps';
   save();
   window.navigate?.('run');
 }

@@ -3575,3 +3575,4 @@ button.meet-try { cursor: pointer; } .meet-step { margin: 14px 0 8px; } .meet-st
 .hc-after { margin: 12px 0 16px; font-size: .9375rem; line-height: 1.45; color: var(--text-2); }
 .st-asks { margin: 16px 0; display: grid; gap: 8px; } .st-asks .snd-chips { margin-bottom: 10px; }
 .pp-list { margin: 14px 0 0; padding: 0; list-style: none; } .pp-list li { padding: 11px 0; } .pp-list li + li { border-top: 1px solid var(--border); } .pp-list b { display: block; font-weight: 600; } .pp-after { margin-top: 14px; } .pp-list span { color: var(--text-2); font-size: .875rem; }
+.sit-note { margin: 0 2px; } #sit-wheels > .dim { margin: 0 0 4px; } #sit-band .ex-list { margin: 6px 0 16px; }
