@@ -100,7 +100,7 @@ const defaultState = {
   recoveryAdj: {},    // { muscle: { t: ms, to: 'sore'|'fresh' } }, the person's own word
   todayMods:   null,  // { date, minutes, place, items, supersets, pick, short, was }, for one day only
   // ── v3.91 ──
-  when:        null,  // { weeks, off, loose }: weeks that differ, time away, no fixed days; put right by cleanWhen() in engine/week-plan.js, written with setWhen()
+  when:        null,  // { weeks, off, loose, none }: weeks that differ, time away, no fixed days, no plan to lift; put right by cleanWhen() in engine/week-plan.js, written with setWhen()
   // ── v3.59 additions ──
   coach:       null,  // what the person is working towards: see engine/coach.js
   coachPast:   [],    // goals put aside or finished, 12 at most

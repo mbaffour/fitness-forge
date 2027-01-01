@@ -2,7 +2,7 @@ import { toast, icon } from './ui.js';
 import { GOAL_OPTIONS } from '../data/options.js';
 import { renderQuiz, forgetQuiz } from './quiz.js';
 import { generateProgram, buildPhaseWorkouts } from '../engine/generator.js';
-import { state, setProfile, setProgram, setPlanDays, weightUnitLabel, toStoredWeight } from '../store.js';
+import { state, setProfile, setProgram, setPlanDays, setWhen, weightUnitLabel, toStoredWeight } from '../store.js';
 import { WEEK, dayIndex, daysFrom, startWeek } from '../engine/week-plan.js';
 import { estMinutes } from '../engine/session-fit.js';
 import { exRowsHTML, fitToday, load } from './session-view.js';
@@ -20,15 +20,33 @@ export function renderOnboarding(onComplete, onCancel) {
 // The end of the questions: what they made, on days that start today, and one
 // button that begins it. It took the place of a four-card tour of the app.
 function planReady(profile, onComplete) {
+  const none = !!profile.noPlan; profile = { ...profile }; delete profile.noPlan;
   setProfile(profile);
   setProgram(generateProgram(profile));
   const today = dayIndex(Date.now()), n = state.program.splitDays.filter((d) => d.type === 'strength').length;
   let days = daysFrom(n, today);
   // Always from the plan as made, so the first workout stays the first.
   const { splitDays, phaseWorkouts } = state.program, place = () => { Object.assign(state.program, { splitDays, phaseWorkouts }); setPlanDays(days, today); state.program.weekOf = startWeek(state.program.splitDays); };
-  place();
+  place(); if (none || state.when?.none) setWhen({ none });
   const kit = { full_gym: 'at a full gym', dumbbells: 'with dumbbells', bodyweight: 'with no equipment', bands: 'with your bands', kettlebell: 'with a kettlebell', home_basic: 'with your home gym' }[profile.equipment] || '';
   function draw() {
+    if (none) {
+      document.getElementById('root').innerHTML = `
+<div class="onboard-wrap"><div class="onboard-card rdy"><div class="onboard-body">
+  <h1 class="quiz-q">You are all set</h1>
+  <p class="quiz-sub">Today goes by what you do. Log it, and after a few weeks the app knows your usual week.</p>
+  <h2 class="rdy-h">How it works</h2>
+  <ul class="rdy-how">
+    <li>Log a class, a match or a climb with + at the top, on any day you choose.</li>
+    <li>Runs, walks, hikes and rides can be followed live, with a map.</li>
+    <li>Progress shows how often and how long, and what gets better.</li>
+    <li>A plan to lift is ready too. Turn it on under Workout whenever you want it.</li>
+    <li>Everything stays on this device. There is no account.</li>
+  </ul>
+  <button class="rdy-bring" onclick="readyGo('files')"><span><b>Used another app before?</b><small>Bring your history from Apple Health, Strava or activity files</small></span>${icon('chevron-right')}</button>
+  <div class="quiz-nav rdy-nav"><button class="btn btn-ghost" onclick="readyGo()">Look around</button><button class="btn btn-fire btn-lg" onclick="readyGo('log')">Log something</button></div>
+</div></div></div>`; return;
+    }
     const order = [...WEEK.slice(today), ...WEEK.slice(0, today)], first = order.find((d) => days.includes(d)), w = state.program.phaseWorkouts.phase1[first], list = fitToday(w.exercises).list, on = first === WEEK[today];
     const when = on ? 'today' : first === order[1] ? 'tomorrow' : `on ${first}`;
     const loaded = profile.equipment !== 'bodyweight';
@@ -65,7 +83,7 @@ function planReady(profile, onComplete) {
     document.querySelectorAll('.day-pick button').forEach((b) => b.classList.toggle('is-moving', b.getAttribute('aria-label') === moving));
     say(moving ? `Now tap the day to move ${moving}’s workout to.` : days.includes(d) ? 'Tap a day to move a workout. You can change this any time.' : 'Tap one of your days first, then the day to move it to.');
   };
-  window.readyGo = (start = false) => { state.settings.tourDone = true; onComplete(start === true); if (start === 'bring') window.openImportDialog(); if (start === 'over60') window.coachPick('over60'); };
+  window.readyGo = (start = false) => { state.settings.tourDone = true; onComplete(start === true); if (start === 'bring' || start === 'files') window.openImportDialog(); if (start === 'log') window.logActivity(); if (start === 'over60') window.coachPick('over60'); };
   draw(); window.scrollTo(0, 0);
 }
 

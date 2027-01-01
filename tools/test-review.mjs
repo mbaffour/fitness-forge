@@ -18,4 +18,5 @@ eq('a plain date stays its own day', dayKey('2026-11-01'), '2026-11-01');
   eq('down is no climb', review({ sessions: days.map((d, i) => lift(d, 200 - i * 5)).reverse(), workoutLog: wl }, '2026', '2026-12-31').climb, null); eq('too few days', storyOf(review({ sessions: ss.slice(0, 5), workoutLog: wl.slice(0, 5) }, '2026', '2026-12-31')), []); eq('nothing', storyOf(null), []);
   const m = storyOf(r, [{ kind: 'run', distM: 5000, sec: 1500 }, { kind: 'walk', distM: 9000, sec: 6000 }, { kind: 'run', distM: 0, sec: 60 }]).find((x) => x.k === 'moves'); eq('runs and walks', [m.n, m.distM, m.long.distM, m.kinds], [2, 14000, 9000, ['run', 'walk']]);
 }
+eq('a day from no year there is', periodsWith({ activityLog: [{ date: '0012-05-01' }, { date: '2026-12-01' }] }), { months: ['2026-12'], years: ['2026'] });
 console.log(`${n - bad}/${n} passed`); process.exit(bad ? 1 : 0);

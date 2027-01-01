@@ -305,7 +305,7 @@ window.closeAdjustToday = () => {
 // ── AN EASIER WEEK ──────────────────────────────────────────────────────────
 // Offered on Today only when the numbers or the person say so.
 export function easyOfferHTML() {
-  if (easyNow() || Date.now() - (Number(state.settings?.easyAsked) || 0) < 14 * 864e5) return '';
+  if (easyNow() || state.when?.none || Date.now() - (Number(state.settings?.easyAsked) || 0) < 14 * 864e5) return '';
   const w = wantsEasyWeek(state.sessions, { since: state.easyWeek?.until || 0 }); if (!w) return '';
   const why = w.why === 'drop' ? `${w.lifts.slice(0, 2).map((l) => nameOf(l.id)).join(' and ')}${w.lifts.length > 2 ? ` and ${w.lifts.length - 2} more` : ''} ${w.lifts.length > 1 ? 'have' : 'has'} been below your best twice in a row.` : `You said it was too much in ${w.n} of your last four workouts.`;
   return `<section class="card nudge" id="easy-offer"><div><h2>Time for an easier week?</h2><p>${why} Tiredness can hide strength. For seven days: the same lifts and weights, about four sets in ten fewer.</p></div><div class="nudge-acts"><button class="btn btn-secondary" onclick="easyWeek(true)">Take it easier</button><button class="sec-link" onclick="easyLater()">Not now</button></div></section>`;
@@ -317,7 +317,7 @@ window.easyLater = () => { state.settings.easyAsked = Date.now(); save(); window
 // Asked once, on Today, until they answer or train. The coach asks about its
 // own plan, and Project 500 has a return week of its own.
 export function backNow() {
-  const b = breakNow(state.sessions), c = state.coach; if (!b?.away || easyNow() || isResting(state.when, localDateStr())) return null;
+  const b = breakNow(state.sessions), c = state.coach; if (!b?.away || state.when?.none || easyNow() || isResting(state.when, localDateStr())) return null;
   if (state.p500?.status === 'active' || (c && state.goalProgram?.id === c.planId)) return null;
   return Date.now() - (Number(state.settings?.backAsked) || 0) < 7 * 864e5 ? null : b;
 }

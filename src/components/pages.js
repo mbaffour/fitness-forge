@@ -9,12 +9,12 @@ import { exPhotoURL, exThumbHTML } from './modal.js';
 import { load, exHeadHTML, exRowsHTML, exListHTML, sessionBriefHTML, tiredHTML, sessionFactsHTML, sessionStatsHTML, fitNoteHTML, fitToday, forLogger, saveSession, easyOfferHTML, backHTML, backNow, muscleTileHTML, recoveryNow, weekNow } from './session-view.js';
 import { restAfter, restSay } from './active-workout.js';
 import { estMinutes, setsOf, pairsIn } from '../engine/session-fit.js';
-import { WEEK, dayIndex, todayPlan, phaseOfWeek, keyOf, offOn, weekSlots } from '../engine/week-plan.js';
+import { WEEK, dayIndex, todayPlan, phaseOfWeek, keyOf, offOn, weekSlots, startWeek } from '../engine/week-plan.js';
 import { breakNow } from '../engine/checkin.js';
 import { freshSplit, byFreshness } from '../engine/recovery.js';
 import { photoLayer, pageHeader, toast, sheet, sure, icon, spanWord } from './ui.js';
 import { backupNudgeHTML } from './vault.js';
-import { pastList, isWater } from '../engine/past.js';
+import { pastList, isWater, usualWeek } from '../engine/past.js';
 import { activityRowHTML } from './past.js';
 import { prescribedSession } from './program-tools.js';
 import { runCtx, nextSession, runDoneHTML, runWeeks } from './programs.js';
@@ -64,6 +64,7 @@ window.pickSession = (day, short = false) => {
 function otherSessionHTML(t, quiet = false) {
   const row = (say, day, btn, link, short) => `<div class="today-alt${short ? ' has-two' : ''}"><p>${say}</p>${btn ? `<button class="${link ? 'sec-link' : 'btn btn-secondary'}" onclick="pickSession('${day}')">${btn}</button>` : ''}${short ? `<button class="${link ? 'sec-link' : 'btn btn-secondary'}" onclick="pickSession('${day}', true)">Short version, ${SHORT} min</button>` : ''}</div>`;
   if (t.picked) return row(t.tomorrow && t.tomorrow.day !== t.day ? `${t.tomorrow.label} is tomorrow. If you are sore then, take it a day later.` : t.loose ? 'Out of its turn. The others keep their order.' : `From ${t.on}.`, '', `Back to today’s plan`, true);
+  if (state.when?.none) return '';
   if (t.slot?.type === 'strength') return t.late ? row(`${t.late.label} from ${t.late.at} is still to do.`, t.late.day, 'Do that instead', true, true) : '';
   if (t.away) return '';
   if (t.late) return row(`${t.late.label} from ${t.late.at} is still to do.`, t.late.day, 'Do it today', quiet, true);
@@ -77,6 +78,7 @@ const PHASE_BELL = ['', 'One more set of the main moves.', 'Fewer reps of the ma
 const _bare = () => !toItemSet(state.profile?.equipment || 'full_gym').size;
 // A plan with no equipment made before moves had a next one up.
 function oldPlanHTML() {
+  if (state.when?.none) return '';
   const gaps = state.settings.gapAsked || state.program.ended || state.goalProgram?.main || p5Leads() || _bare() ? [] : planGaps(state.program, state.currentPhase);
   if (gaps.length) return `<section class="card nudge" id="old-plan"><div><h2>Your plan leaves something out</h2><p>In this phase nothing trains ${gaps.join(', ').replace(/, ([^,]*)$/, ' or $1')} directly. A new version has work for every muscle each week, and keeps the same main lifts from start to end. Your days, week and history stay.</p></div><div class="nudge-acts"><button class="btn btn-secondary" onclick="oldPlanNew()">Update my workouts</button><button class="sec-link" onclick="oldPlanNo('gapAsked')">Keep mine</button></div></section>`;
   if (!_bare() || state.settings.bareAsked || state.program.ended || !fewReps(state.program)) return '';
@@ -89,6 +91,7 @@ window.oldPlanNew = () => {
   toast('Workouts updated', { action: { label: 'Undo', fn: () => { p.phaseWorkouts = before; save(); window.refreshCurrentPage?.(); } } });
 };
 function planNoteHTML() {
+  if (state.when?.none) return '';
   const p = state.program, total = p.totalWeeks || 16, w = state.currentWeek, ph = phaseOfWeek(w, total);
   if (p.ended) return `<section class="card nudge" id="plan-ended"><div><h2>That was all ${total} weeks</h2><p>Start again with new exercises, or pick something to work towards.</p></div><div class="nudge-acts"><button class="btn btn-secondary" onclick="planRenew()">Start a new ${total} weeks</button><button class="sec-link" onclick="navigate('coach')">See the goals</button></div></section>`;
   return ph > 1 && ph === state.currentPhase && phaseOfWeek(w - 1, total) < ph ? `<p class="phase-note"><b>New phase, ${PHASE_NAMES[ph - 1].toLowerCase()}.</b> ${({ none: PHASE_BARE, bands: PHASE_BANDS, kettlebell: PHASE_BELL }[lightKit(state.profile?.equipment || 'full_gym')] || PHASE_SAYS)[ph - 1]}</p>` : '';
@@ -102,26 +105,54 @@ window.planRenew = () => {
 };
 
 // ── WHICH DAYS ──
-let _days = null, _loose = false;
+let _days = null, _loose = false, _none = false;
+// ── NO PLAN TO LIFT ──
+// Someone who plays, rides or climbs need not be told every day about a workout
+// they will not do. The plan is kept as it is, and comes back in one tap.
+const _usual = () => usualWeek(pastList(state));
+window.planOff = (on) => {
+  const b = _planCopy(); setWhen({ none: !!on }); if (!on) { state.program.since = Date.now(); state.program.weekOf = startWeek(state.program.splitDays || []); save(); }
+  cue('select'); window.refreshCurrentPage?.(); window.scrollTo({ top: 0 }); toast(on ? 'No workouts on your days now. Your plan is kept.' : 'Your workouts are back', { action: _planUndo(b) });
+};
+// Offered once: three weeks without lifting, and plenty of other things.
+function _noneOffer() {
+  const D21 = Date.now() - 21 * 864e5, lately = (d) => Date.parse(d) >= D21;
+  if (state.when?.none || state.settings.noneAsked || p5Leads() || state.goalProgram || state.program.ended || !(Number(state.program.createdAt) <= D21) || (Number(state.program.since) || 0) > D21 || (state.workoutLog || []).some((l) => l?.type === 'strength' && lately(l.date))) return '';
+  const l = pastList(state).filter((x) => x.t >= D21 && x.log !== 'w' && x.key !== 'Weightlifting'); if (l.length < 6) return '';
+  return `<section class="card nudge" id="none-offer"><div><h2>Leave the workouts out?</h2><p>You have not lifted for three weeks, and did ${l.length} other things. Today can go by those instead. Your plan is kept, and comes back whenever you want it.</p></div><div class="nudge-acts"><button class="btn btn-secondary" onclick="noneAnswer(true)">Leave them out</button><button class="sec-link" onclick="noneAnswer(false)">Keep my workouts</button></div></section>`;
+}
+window.noneAnswer = (yes) => { state.settings.noneAsked = true; if (yes) window.planOff(true); else { save(); window.refreshCurrentPage?.(); } };
+const _usualSay = (u, i) => `${u.n} of the last ${u.of} ${WEEK[i]}s${u.sec >= 300 ? `, about ${spanWord(Math.round(u.sec / 300) * 5)}` : ''}`;
+window.usualLog = (i = dayIndex(new Date())) => { const u = _usual()[i]; window.logActivity(u?.key || null); };
+// What Today and Train say when no workout is planned: what is usual on this day.
+function _noneDay() {
+  const i = dayIndex(new Date()), u = _usual()[i], gps = u && ['run', 'walk', 'hike', 'ride'].includes(u.kind), B = (c, l, f) => `<button class="btn btn-${c} btn-lg" onclick="${f}">${l}</button>`;
+  return { u, title: u ? esc(u.what) : 'Nothing planned', note: u ? `You did this on ${_usualSay(u, i)}.` : 'Do what you feel like, and log it here.', cta: `<div class="today-two">${gps ? B('fire', 'Start it', `rtSet('activity','${u.kind}');navigate('run')`) + B('secondary', 'Log it after', 'usualLog()') : B('fire', u ? 'Log it' : 'Log an activity', 'usualLog()') + B('secondary', 'Something else', u ? 'logActivity()' : "navigate('train')")}</div>` };
+}
 const _daysSay = () => {
   const now = (state.program.splitDays || []).filter((d) => d.type === 'strength').length, n = _days.length;
   return n < 2 || n > 6 ? 'Pick two to six days.' : n === now ? `${n} days. Same workouts, on the days you pick.` : `${n} days instead of ${now}. This builds new workouts. Your week and history stay.`;
 };
 export const dayChipsHTML = (on, call) => `<div class="day-pick" role="group" aria-label="Training days">${WEEK.map((d) => `<button class="${on.includes(d) ? 'is-on' : ''}" aria-pressed="${on.includes(d)}" aria-label="${d}" onclick="${call}('${d}')">${d.slice(0, 3)}</button>`).join('')}</div>`;
-const _daysBody = () => `${dayChipsHTML(_days, 'dayFlip')}<p class="keep-note" aria-live="polite">${_daysSay()}</p>${looseRow(_loose, 'dayLoose()')}`;
+const _switch = (name, note, on, call) => `<div class="snd-row"><div><div class="snd-name">${name}</div><div class="snd-note">${note}</div></div><button class="switch" role="switch" aria-checked="${on}" aria-label="${name}" onclick="${call}"><i></i></button></div>`;
+const _daysBody = () => `${_none ? '<p class="keep-note">Today and Schedule go by what you do. Your workouts are kept as they are.</p>' : `${dayChipsHTML(_days, 'dayFlip')}<p class="keep-note" aria-live="polite">${_daysSay()}</p>${looseRow(_loose, 'dayLoose()')}`}${_switch('No weights plan', 'For weeks of sport, classes or runs', _none, 'dayNone()')}`;
 window.dayLoose = () => { _loose = !_loose; cue('select'); const el = document.querySelector('#days-sheet .modal-body'); el.innerHTML = _daysBody(); el.querySelector('.switch').focus({ preventScroll: true }); };
+const _daysOk = () => _none || (_days.length >= 2 && _days.length <= 6);
+window.dayNone = () => { _none = !_none; cue('select'); const el = document.querySelector('#days-sheet .modal-body'); el.innerHTML = _daysBody(); el.querySelector('[onclick="dayNone()"]').focus({ preventScroll: true }); document.querySelector('#days-sheet .btn-fire').disabled = !_daysOk(); };
 window.daysSheet = () => {
-  _days = (state.program?.splitDays || []).filter((d) => d.type === 'strength').map((d) => d.day); _loose = !!state.when?.loose;
+  _days = (state.program?.splitDays || []).filter((d) => d.type === 'strength').map((d) => d.day); _loose = !!state.when?.loose; _none = !!state.when?.none;
   sheet({ id: 'days-sheet', title: 'Your training days', body: _daysBody(), foot: '<button class="btn btn-fire btn-lg w100" onclick="daysSave()">Save</button>' });
 };
 window.dayFlip = (d) => {
   _days = _days.includes(d) ? _days.filter((x) => x !== d) : [..._days, d];
   const el = document.querySelector('#days-sheet .modal-body'); el.innerHTML = _daysBody(); el.querySelector(`[aria-label="${d}"]`).focus({ preventScroll: true });
-  document.querySelector('#days-sheet .btn-fire').disabled = _days.length < 2 || _days.length > 6;
+  document.querySelector('#days-sheet .btn-fire').disabled = !_daysOk();
 };
 window.daysSave = () => {
   const b = _planCopy(), old = (state.program.splitDays || []).filter((d) => d.type === 'strength').map((d) => d.day);
-  if (_days.length < 2 || _days.length > 6) return;
+  if (!_daysOk()) return;
+  if (_none) { window.closeSheet('days-sheet'); if (!state.when?.none) window.planOff(true); return; }
+  if (state.when?.none) window.planOff(false);
   window.closeSheet('days-sheet'); const same = old.length === _days.length && old.every((d) => _days.includes(d)), turned = _loose !== !!state.when?.loose; if (same && !turned) return;
   if (turned) setWhen({ loose: _loose });
   if (same) { window.refreshCurrentPage?.(); return toast(_loose ? 'Your workouts come in order now' : 'Back to fixed days', { action: _planUndo(b) }); }
@@ -140,13 +171,13 @@ export function renderDashboard() {
   const { profile, program, workoutLog } = state, begun = [workoutLog, state.cardioLog, state.activityLog, state.hiitState?.logs, state.nutritionLog, state.bodyLog, state.sleepLog].some((l) => l?.length);
   if (!profile || !program) return '<div style="padding:40px"><p class="dim">No program found. Start onboarding.</p></div>';
   // One question at a time, and none between a person and their workout.
-  const back = backNow(), easy = back ? '' : easyOfferHTML(), coach = back ? '' : coachTodayHTML(), asks = /gc-hint/.test(coach), day = _day();
-  const nudge = back || easy ? '' : runDoneHTML() || oldPlanHTML() || backupNudgeHTML() || reviewNudgeHTML() || (asks && workoutLog.length > 2 ? coach : '');
+  const offer = _noneOffer(), back = offer ? null : backNow(), easy = back || offer ? '' : easyOfferHTML(), coach = back ? '' : coachTodayHTML(), asks = /gc-hint/.test(coach), day = _day();
+  const nudge = back || easy || offer ? '' : runDoneHTML() || oldPlanHTML() || backupNudgeHTML() || reviewNudgeHTML() || (asks && workoutLog.length > 2 ? coach : '');
   return `
 <div class="dash">
   <div class="dash-main">
-    ${back ? backHTML(day.p5 || day.next || program.ended ? '' : `Your plan waited at week ${state.currentWeek}.`) : `${easy}${day.p5 || day.next ? '' : planNoteHTML()}`}${day.p5 ? `${p5DayHTML(undefined, { also: _alsoHTML(day) })}${back ? '' : p5FeelHTML()}` : _todayCardHTML(day)}
-    ${hurtTodayHTML()}${asks ? '' : coach}${back || day.away ? '' : _smallHTML()}
+    ${offer}${back ? backHTML(day.p5 || day.next || program.ended ? '' : `Your plan waited at week ${state.currentWeek}.`) : `${easy}${day.p5 || day.next ? '' : planNoteHTML()}`}${day.p5 ? `${p5DayHTML(undefined, { also: _alsoHTML(day) })}${back ? '' : p5FeelHTML()}` : _todayCardHTML(day)}
+    ${hurtTodayHTML()}${asks || offer ? '' : coach}${back || day.away ? '' : _smallHTML()}
     ${day.open ? '' : _recoveryCardHTML(!!day.did)}
   </div>
   <div class="dash-side">
@@ -169,7 +200,7 @@ function _day() {
   if (p5) return { p5, next: null, t, away: false, planned: p5.need, rest: !p5.need, open: p5.open, did: p5.done ? {} : null, lifts: lifts.filter((l) => !p5.counted('s', byDate.get(l.date)?.id)), acts: acts.filter((x) => !p5.counted(x.log, x.id)), hiit };
   const main = lifts.find((l) => !side(l)) || null;
   const did = main ? { log: main } : planned ? null : acts[0] ? { act: acts[0] } : hiit[0] ? { hiit: hiit[0] } : lifts[0] ? { log: lifts[0] } : null;
-  return { next, t, away: !up && t.away && !t.picked, planned, rest: !!next && !up && !did, open: planned && !did, did, lifts: lifts.filter((l) => l !== did?.log), acts: acts.filter((x) => x !== did?.act), hiit: hiit.filter((h) => h !== did?.hiit) };
+  return { next, none: !next && !!state.when?.none, t, away: !up && t.away && !t.picked, planned, rest: !!next && !up && !did, open: planned && !did, did, lifts: lifts.filter((l) => l !== did?.log), acts: acts.filter((x) => x !== did?.act), hiit: hiit.filter((h) => h !== did?.hiit) };
 }
 // What someone does beside their plan: today's part of a challenge, and HIIT.
 function _smallHTML() { const l = p5RowHTML() + challengeRowHTML() + hiitRowHTML(); return l ? `<section class="card list-card" id="today-small"><h2>On the side</h2>${l}</section>` : ''; }
@@ -199,19 +230,19 @@ export function weekIds() {
   if (!state.program) return [[], 0];
   const up = window.todayIds(), nx = nextSession(), ids = (l) => (l || []).map((e) => e.id);
   const all = nx ? nx.prog.sessions.map((_, k) => ids(prescribedSession(nx.prog, (nx.index + k) % nx.of, nx.week, state.profile || {})?.exercises))
-    : Object.values(state.program.phaseWorkouts?.[phaseKey(state.currentPhase)] || {}).filter((w) => w?.exercises?.length).map((w) => ids(fitToday(w.exercises, { plan: true }).list));
+    : state.when?.none ? [] : Object.values(state.program.phaseWorkouts?.[phaseKey(state.currentPhase)] || {}).filter((w) => w?.exercises?.length).map((w) => ids(fitToday(w.exercises, { plan: true }).list));
   return [[...up, ...all.flat()], (up.length ? up : all[0] || []).length];
 }
 function _todayCardHTML(day) {
   const { program, currentWeek } = state;
   const now = new Date();
-  const { next, t, did, away } = day, { sched, fit, w, has, start } = _upNow(day), gone = away && !did;
+  const { next, t, did, away } = day, { sched, fit, w, has, start } = _upNow(day), gone = away && !did, free = day.none && !did && !gone ? _noneDay() : null;
   const done = did?.log, act = did?.act, hiit = did?.hiit;
   // Once trained, the photo is from what was actually done, not what was planned.
   const doneIds = done ? (state.sessions || []).find((x) => x.date === done.date)?.exercises?.map((e) => e.exId) : null;
   const photoEx = (doneIds || (has && !did ? w.exercises.map((e) => e.id) : [])).map((id) => EXERCISES[id]).find((e) => e?.imgKey) || null;
-  const title = done ? done.label : act ? esc(act.name) : hiit ? esc(hiit.type || 'HIIT') : gone ? 'Time off' : sched?.label === 'Rest' ? 'Rest day' : sched?.label || 'Rest day';
-  const when = gone ? `Away until ${untilText(t.off.to)}` : t.loose && !next ? `${now.toLocaleDateString('en-US', { weekday: 'long' })} · ${_leftWords(t)}` : day.rest ? `${now.toLocaleDateString('en-US', { weekday: 'long' })} · ${next.prog.name}, week ${next.week} of ${next.prog.weeks}` : next ? `${next.prog.name} · Week ${next.week} of ${next.prog.weeks}, session ${next.index + 1} of ${next.of}` : `${now.toLocaleDateString('en-US', { weekday: 'long' })} · Week ${currentWeek} of ${program.totalWeeks}`;
+  const title = done ? done.label : act ? esc(act.name) : hiit ? esc(hiit.type || 'HIIT') : gone ? 'Time off' : free ? free.title : sched?.label === 'Rest' ? 'Rest day' : sched?.label || 'Rest day';
+  const when = free ? now.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' }) : gone ? `Away until ${untilText(t.off.to)}` : t.loose && !next ? `${now.toLocaleDateString('en-US', { weekday: 'long' })} · ${_leftWords(t)}` : day.rest ? `${now.toLocaleDateString('en-US', { weekday: 'long' })} · ${next.prog.name}, week ${next.week} of ${next.prog.weeks}` : next ? `${next.prog.name} · Week ${next.week} of ${next.prog.weeks}, session ${next.index + 1} of ${next.of}` : `${now.toLocaleDateString('en-US', { weekday: 'long' })} · Week ${currentWeek} of ${program.totalWeeks}`;
   const stat = (v, l) => `<div><b>${v}</b><span>${l}</span></div>`;
   let stats = '', list = '', cta = '';
   if (done) {
@@ -228,6 +259,8 @@ function _todayCardHTML(day) {
     const kg = load(next ? runCtx(next) : null);
     list = `${sessionBriefHTML(w.exercises)}${exHeadHTML(w.exercises, kg)}<div class="today-list">${exRowsHTML(w.exercises.slice(0, 3), kg)}${w.exercises.length > 3 ? `<button class="today-more" aria-expanded="false" onclick="todayMore(this)">${w.exercises.length - 3} more</button><div hidden>${exRowsHTML(w.exercises.slice(3), kg)}</div>` : ''}</div>`;
     cta = `${fitNoteHTML(fit)}<button class="btn ${backNow() ? 'btn-secondary' : 'btn-fire'} btn-lg w100" data-start onclick='${start}'>Start workout</button>${next ? (next.due && !next.loose && next.on.includes(dayIndex(now)) ? _moveLink(`moveRun('${localDateStr()}')`) : '') : t.loose || t.picked ? '' : _moveLink(`moveOpen('${t.day}')`)}`;
+  } else if (free) {
+    cta = free.cta;
   } else if (gone) {
     cta = '<div class="today-two"><button class="btn btn-secondary btn-lg" onclick="offBack()">I am back</button><button class="btn btn-secondary btn-lg" onclick="offOpen()">Change</button></div>';
   } else if (sched?.type === 'cardio') {
@@ -247,7 +280,7 @@ function _todayCardHTML(day) {
     <div class="today-id"><div class="today-when">${did ? '<span class="today-done">✓ Completed</span>' : when}</div><h1 class="hero-title">${title}</h1></div>
   </div>
   <div class="today-body">
-    ${has && !did ? sessionStatsHTML(w.exercises) : stats ? `<div class="today-stats">${stats}</div>` : `<p class="dim today-note">${gone ? 'Nothing is planned and nothing counts as missed. Your plan and your streaks wait.' : none ? `Everything in this workout leans on your ${hurtWords()}.` : sched?.type === 'cardio' ? 'Easy to moderate effort.' : 'Easy movement, sleep and food. The next session is stronger for it.'}</p>`}
+    ${has && !did ? sessionStatsHTML(w.exercises) : stats ? `<div class="today-stats">${stats}</div>` : `<p class="dim today-note">${gone ? 'Nothing is planned and nothing counts as missed. Your plan and your streaks wait.' : free ? free.note : none ? `Everything in this workout leans on your ${hurtWords()}.` : sched?.type === 'cardio' ? 'Easy to moderate effort.' : 'Easy movement, sleep and food. The next session is stronger for it.'}</p>`}
     ${cta}
     ${gone ? '' : next ? _runLineHTML(day) : done ? _nextLineHTML(t) : otherSessionHTML(t, !!did)}
     ${list}
@@ -262,6 +295,7 @@ const _moveLink = (call) => `<button class="sec-link today-move" onclick="${call
 const _leftWords = (t) => { const l = t.slots.filter((d) => d.type === 'strength' && !d.skipped); return `${l.filter((d) => t.done[d.day]).length} of ${l.length} done this week`; };
 // After training: what is next, and what today's plan was if it was something else.
 function _nextLineHTML(t) {
+  if (state.when?.none) return '';
   const left = !t.loose && t.slot?.type === 'strength' && !t.done[t.slot.day] ? t.slot : null, say = left ? `${left.label} was planned for today.${dayIndex(new Date()) < 6 ? ' It will be offered again this week.' : ''}` : t.late ? `${t.late.label} from ${t.late.at} is still to do this week.` : t.next ? `Next is ${t.next.label}${t.loose ? ', whenever you train next' : ` on ${t.next.at}`}.` : 'That was the last one this week.';
   return `<div class="today-alt"><p>${say}</p></div>`;
 }
@@ -282,13 +316,13 @@ const _monday = (d = new Date()) => { const m = new Date(d); m.setHours(0, 0, 0,
 
 // Monday to Sunday against the person's own goal, the same week and number the
 // training-week streak uses.
-function _weekCardHTML({ next, t, p5 }) {
+function _weekCardHTML({ next, t, p5, none }) {
   const { trained, count: n, goal } = trainingWeek();
   const mon = _monday(), now = dayIndex(new Date());
-  const five = p5 ? p5Week(localDateStr(mon)).days : null;
+  const use = none ? _usual() : null, five = p5 ? p5Week(localDateStr(mon)).days : null;
   const cells = WEEK.map((name, i) => {
     const d = new Date(mon); d.setDate(mon.getDate() + i);
-    const key = localDateStr(d), on = trained.has(key), plan = five ? !on && five[i].open && { label: five[i].name } : next ? !on && next.days.includes(key) && { label: next.prog.name } : !on && i >= now && !t.loose && t.slots[i].open ? t.slots[i] : null, off = !on && !plan && !!offOn(state.when, key) && i >= now;
+    const key = localDateStr(d), on = trained.has(key), plan = five ? !on && five[i].open && { label: five[i].name } : next ? !on && next.days.includes(key) && { label: next.prog.name } : use ? !on && i >= now && !offOn(state.when, key) && use[i] && { label: `usually ${use[i].what}` } : !on && i >= now && !t.loose && t.slots[i].open ? t.slots[i] : null, off = !on && !plan && !!offOn(state.when, key) && i >= now;
     const say = `${name} ${d.getDate()}${on ? ', trained' : plan ? `, ${plan.label}` : off ? ', time off' : ''}`;
     return `<button class="wk-day ${on ? 'on' : plan ? 'plan' : ''} ${i === now ? 'today' : ''}" title="${esc(say)}" aria-label="${esc(say)}" onclick="${on ? `weekDay('${key}')` : five ? `p5Open('${key}')` : `navigate('schedule')`}"><span>${name[0]}</span><i>${on ? '✓' : d.getDate()}</i></button>`;
   }).join('');
@@ -305,7 +339,7 @@ window.weekDay = (key) => {
 // How recovered each muscle is, freshest first, and the session that suits it.
 const SMALL = new Set(['lower_back', 'obliques', 'adductors', 'neck']);   // on the body map, not here
 function _recoveryCardHTML(trained = false) {
-  if (!(state.sessions || []).length && !(state.cardioLog || []).length) return '';
+  if (!(state.sessions || []).length && !(state.cardioLog || []).length && !(state.activityLog || []).length) return '';
   const week = Object.fromEntries(weekNow().map((w) => [w.id, w]));
   const rec = recoveryNow(), split = freshSplit(rec, Date.now(), Object.fromEntries(Object.values(week).map((w) => [w.id, w.short])));
   const list = byFreshness(rec).filter((r) => !SMALL.has(r.id));
@@ -315,9 +349,9 @@ function _recoveryCardHTML(trained = false) {
   return `
 <section class="card rec-card"><div class="card-head"><h2>Fresh muscles</h2><button class="sec-link" onclick="navigate('bodymap')">Body map</button></div>
   <p class="rec-lead">${split ? `Freshest together: <b>${names.slice(0, -1).join(', ')}${names.length > 1 ? ' and ' : ''}${names.at(-1)}</b>.` : 'Everything has been worked hard lately. A rest day or a walk fits best.'}${tired.length ? ` Still recovering: ${tired.map((r) => r.label.toLowerCase()).join(', ')}.` : ''}</p>
-  <div class="mt-row">${list.map((r) => muscleTileHTML(r, r, { note: week[r.id] ? `${week[r.id].done} of ${week[r.id].lo} sets` : '' })).join('')}</div>
-  <p class="dim fs13 rec-foot">Sets are this week’s, Monday to Sunday.</p>
-  ${split && !trained ? `<button class="btn btn-secondary w100" onclick="bodyMapTarget(${JSON.stringify(split.muscles).replace(/"/g, "'")})">Build a ${split.label.toLowerCase()} session</button>` : ''}
+  <div class="mt-row">${list.map((r) => muscleTileHTML(r, r, { note: week[r.id] && !state.when?.none ? `${week[r.id].done} of ${week[r.id].lo} sets` : '' })).join('')}</div>
+  ${state.when?.none ? '' : '<p class="dim fs13 rec-foot">Sets are this week’s, Monday to Sunday.</p>'}
+  ${split && !trained && !state.when?.none ? `<button class="btn btn-secondary w100" onclick="bodyMapTarget(${JSON.stringify(split.muscles).replace(/"/g, "'")})">Build a ${split.label.toLowerCase()} session</button>` : ''}
 </section>`;
 }
 
@@ -326,14 +360,14 @@ function _recoveryCardHTML(trained = false) {
 export function upNextHTML() {
   if (!state.profile || !state.program) return '';
   const day = _day(); if (day.p5) return _p5UpHTML(day.p5);
-  const { next, t, did } = day, gone = day.away && !did, { sched, fit, w, has, start } = _upNow(day), live = document.body.classList.contains('session-on');
+  const { next, t, did } = day, gone = day.away && !did, free = day.none && !did && !gone ? _noneDay() : null, { sched, fit, w, has, start } = _upNow(day), live = document.body.classList.contains('session-on');
   const ex = !did && has ? EXERCISES[(w.exercises.find((e) => EXERCISES[e.id]?.imgKey) || w.exercises[0]).id] : null, id = ex && w.exercises.find((e) => EXERCISES[e.id] === ex).id;
   const none = !did && !has && fit?.dropped.some((x) => x.why === 'hurt');
-  const title = did ? did.log?.label || esc(did.act?.name || did.hiit?.type || 'HIIT') : gone ? 'Time off' : sched?.label === 'Rest' ? 'Rest day' : sched?.label || 'Rest day', sets = has ? w.exercises.reduce((a, e) => a + setsOf(e), 0) : 0;
-  const sub = did ? '✓ Done today' : has ? `${w.exercises.length} exercises, ${sets} sets, ${estMinutes(w.exercises)} min` : none ? `Everything in it leans on your ${hurtWords()}.` : sched?.type === 'cardio' ? 'Easy to moderate effort' : gone ? `Until ${untilText(t.off.to)}. Your plan waits.` : 'Nothing planned today';
+  const title = did ? did.log?.label || esc(did.act?.name || did.hiit?.type || 'HIIT') : gone ? 'Time off' : free ? free.title : sched?.label === 'Rest' ? 'Rest day' : sched?.label || 'Rest day', sets = has ? w.exercises.reduce((a, e) => a + setsOf(e), 0) : 0;
+  const sub = did ? '✓ Done today' : free ? free.note : has ? `${w.exercises.length} exercises, ${sets} sets, ${estMinutes(w.exercises)} min` : none ? `Everything in it leans on your ${hurtWords()}.` : sched?.type === 'cardio' ? 'Easy to moderate effort' : gone ? `Until ${untilText(t.off.to)}. Your plan waits.` : 'Nothing planned today';
   const see = `<button class="btn btn-secondary btn-lg" onclick="navigate('${next ? 'programs' : 'workout'}')">See it</button>`;
   return `<section class="card tr-up"><div class="tr-top">${id ? exThumbHTML({ ...ex, id }) : ''}<div><div class="tr-when">${next && !did ? next.prog.name : t.picked && !did && !t.loose ? `From ${t.on}` : 'Today'}</div><h2>${title}</h2><p>${sub}</p></div></div>
-  ${live ? '<button class="btn btn-fire btn-lg w100" onclick="openWorkout()">Back to your workout</button>' : did ? '' : has ? `<div class="tr-go"><button class="btn btn-fire btn-lg" onclick='${start}'>Start workout</button>${see}</div>` : sched?.type === 'cardio' ? '<button class="btn btn-fire btn-lg w100" onclick="navigate(\'run\')">Start activity</button>' : ''}
+  ${live ? '<button class="btn btn-fire btn-lg w100" onclick="openWorkout()">Back to your workout</button>' : did ? '' : free ? free.cta : has ? `<div class="tr-go"><button class="btn btn-fire btn-lg" onclick='${start}'>Start workout</button>${see}</div>` : sched?.type === 'cardio' ? '<button class="btn btn-fire btn-lg w100" onclick="navigate(\'run\')">Start activity</button>' : ''}
   ${gone ? '' : next ? _runLineHTML(day) : did ? _nextLineHTML(t) : otherSessionHTML(t, true)}</section>`;
 }
 function _p5UpHTML(x) {
@@ -342,7 +376,7 @@ function _p5UpHTML(x) {
   ${live ? '<button class="btn btn-fire btn-lg w100" onclick="openWorkout()">Back to your workout</button>' : x.open ? `<div class="tr-go"><button class="btn btn-fire btn-lg" onclick="${x.start}">${x.label}</button>${see}</div>` : see}</section>`;
 }
 // Where the plan stands, in a few words.
-export const planWords = () => { const t = planNow(), l = (state.program.splitDays || []).filter((d) => d.type === 'strength'); return `Week ${state.currentWeek} of ${state.program.totalWeeks}, ${l.filter((d) => t.done[d.day]).length} of ${l.length} done this week`; };
+export const planWords = () => { if (state.when?.none) return 'Your usual week, no weights plan'; const t = planNow(), l = (state.program.splitDays || []).filter((d) => d.type === 'strength'); return `Week ${state.currentWeek} of ${state.program.totalWeeks}, ${l.filter((d) => t.done[d.day]).length} of ${l.length} done this week`; };
 
 // ── WORKOUT ──
 let _planOpen = false;
@@ -351,6 +385,7 @@ export function renderWorkout() {
   const { profile, program, currentPhase, currentWeek } = state;
   if (!profile || !program) return '<p class="dim">No program found.</p>';
 
+  if (state.when?.none) { const d = _doneToday(); return `${pageHeader('Workout', { sub: 'No weights plan' })}${d ? _otherDayHTML(null, '', d, {}) : ''}<section class="card wo-other"><p class="pg-lead">Your days go by what you do. Your workouts are kept, at week ${currentWeek} of ${program.totalWeeks}, and nothing in them counts as missed.</p><button class="btn btn-fire btn-lg w100" onclick="planOff(false)">Put my workouts back</button><button class="btn btn-secondary btn-lg w100" onclick="navigate('bodymap')">Only one for today</button><button class="btn btn-secondary btn-lg w100" onclick="navigate('history')">History</button></section>`; }
   const t = planNow(), dayName = t.day, todaySchedule = t.slot;
   const phData   = program.phaseWorkouts?.[phaseKey(currentPhase)];
   const todayWorkout  = todaySchedule?.type === 'strength' ? phData?.[dayName] : null;
@@ -575,6 +610,14 @@ ${_weeksHTML({ say: all.length ? `${all.filter((d) => d.done).length} of ${all.l
     return `${pageHeader('Schedule', { sub: `${esc(prog.name)}, week ${week} of ${prog.weeks}` })}${side}${note}
 ${_weeksHTML({ say: `${n} of ${n + a.filter((d) => d.item).length} done`, rows: a.map((d, i) => _runRow(prog, d, i, 0)).join('') }, z.some((d) => d.item) ? { say: _workouts(z.filter((d) => d.item).length), rows: z.map((d, i) => _runRow(prog, d, i, 1)).join('') } : null)}
 <div class="sc-acts">${prog.own ? B('Edit workouts', `planEdit('${prog.id}')`) : ''}${B('Change days', 'runDaysSheet()')}${B('Time away', 'offOpen()')}${B('Add to calendar', "calOpen('program')")}</div>`;
+  }
+  if (state.when?.none) {
+    const use = _usual(), now = dayIndex(new Date()), { count, goal } = trainingWeek();
+    const rows = WEEK.map((d, i) => { const at = _weekKey(0); at.setDate(at.getDate() + i); const key = keyOf(at), did = _didOn(key), u = i >= now && !offOn(state.when, key) ? use[i] : null;
+      return did ? _schedRow({ day: d, n: at.getDate(), name: did.name, facts: did.facts, end: _TICK, call: did.call }) : _schedRow({ day: d, n: at.getDate(), name: u ? esc(u.what) : offOn(state.when, key) ? 'Away' : i < now ? 'Nothing logged' : 'Free', facts: u ? _usualSay(u, i) : '', end: i === now ? _tag('Today') : '', call: i < now ? `logActivity(null, '${key}')` : i === now ? 'usualLog()' : '', rest: !u }); }).join('');
+    return `${pageHeader('Schedule', { sub: 'Your usual week' })}${side}${away ? `<button class="sc-away" onclick="offOpen()">${away}</button>` : ''}
+${_weeksHTML({ say: `${count} of ${goal} days`, rows }, null)}<p class="keep-note">What you do on the same day in three of six weeks shows here by itself.</p>
+<div class="sc-acts">${B('Put my workouts back', 'planOff(false)')}${B('Time away', 'offOpen()')}</div>`;
   }
   const total = program.totalWeeks || 16, all = (k) => { const l = WEEK.map((d) => _dayInfo(d, k)); return loose ? l.filter((d) => d.fit || d.cardio).sort((x, y) => (y.slot.type === 'strength') - (x.slot.type === 'strength')) : l; };
   const week = all(0), lift = week.filter((d) => d.slot.type === 'strength' && !d.slot.skipped), n = lift.filter((d) => d.done).length;
