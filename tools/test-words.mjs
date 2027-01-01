@@ -20,5 +20,8 @@ for (const unit of ['lbs', 'kg']) { setLoadUnit(unit);
   } }
 for (const t of said) { ok(!JARGON.test(t) && !/—|·|undefined|NaN|null/.test(t) && /^[A-Z0-9]/.test(t) && /[.]$/.test(t), `reason: ${t}`); }
 ok(said.size > 12, `reasons: ${said.size}`);
+// Of two photographs the one that shows the movement: every name is one there is
+const { photoFrame } = await import('../src/data/photos.js'), keys = new Set(Object.values(EXERCISES).map((e) => e.imgKey).filter(Boolean)), named = fs.readFileSync(new URL('../src/data/photos.js', import.meta.url), 'utf8').split('`')[1].trim().split(/\s+/);
+for (const k of named) ok(keys.has(k), `no such photo: ${k}`); ok(named.length === new Set(named).size && photoFrame('Plank') === 1 && photoFrame('Barbell_Bench_Press_-_Medium_Grip') === 0 && photoFrame(undefined) === 0, 'photos');
 if (process.env.SAY) console.log([...said].join('\n'));
 console.log(`words: ${n - bad}/${n}`); process.exit(bad ? 1 : 0);

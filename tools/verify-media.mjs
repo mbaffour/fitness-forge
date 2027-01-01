@@ -10,6 +10,7 @@
 //
 //   Media rots and ids get mistyped, so run this alongside verify-videos.mjs.
 // ═══════════════════════════════════════════
+import { photoFrame } from '../src/data/photos.js';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
@@ -28,7 +29,7 @@ for (const id of Object.keys(EXERCISE_ANIM))
 for (const id of Object.keys(EXERCISE_GIFS))
   jobs.push({ kind: 'gif', id, url: GIF_BASE + EXERCISE_GIFS[id] });
 for (const [id, x] of Object.entries(EXERCISES))
-  if (x.imgKey) jobs.push({ kind: 'still', id, url: `${EXDB}/${x.imgKey}/0.jpg` });
+  if (x.imgKey) jobs.push({ kind: 'still', id, url: `${EXDB}/${x.imgKey}/${photoFrame(x.imgKey)}.jpg` });
 
 console.log(`checking ${jobs.length} media URLs…`);
 // Hammering the CDN produces network errors that look exactly like breakage.
