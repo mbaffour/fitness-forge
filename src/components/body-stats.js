@@ -9,7 +9,7 @@ import { photosCardHTML } from './photos.js';
 import {
   state, save, addBodyCheckIn, updateBodyCheckIn, deleteBodyCheckIn, setGoalWeight,
   addMetricDef, deleteMetricDef, addMetricEntry, deleteMetricEntry, weightUnitLabel, cleanText,
-  goalFloor, noLowDays,
+  goalFloor, noLowDays, babyNow,
 } from '../store.js';
 import { initMetricChart } from './charts.js';
 import { pageHeader, sheet, toast, sure, dayWord } from './ui.js';
@@ -91,7 +91,7 @@ function daily(items, agg = 'avg') {
 
 // ── SERIES ───────────────────────────────────────────────────────────────────
 // One below what is healthy, from before this was looked at, is no goal.
-const goalLbs = () => { const g = state.settings?.goalWeight; return Number.isFinite(g) && g > 0 && !(g < (goalFloor()?.lbs || 0) - 0.5) ? g : null; };
+const goalLbs = () => { if (state.profile?.baby) return null; const g = state.settings?.goalWeight; return Number.isFinite(g) && g > 0 && !(g < (goalFloor()?.lbs || 0) - 0.5) ? g : null; };
 
 // Which way is "better" for bodyweight: towards the goal. Judged from the
 // TREND (what the goal card reports), not the last noisy scale reading — that
@@ -298,7 +298,7 @@ const factsHTML = (l) => `<div class="dy-facts bs-facts">${l.map(([v, t, tone]) 
 
 function weightHTML(W) {
   const u = wUnit(), log = `<button class="btn btn-fire btn-lg w100" id="bs-log" onclick="checkIn()">Log weight</button>`;
-  const goal = `<button class="sec-link" onclick="weightGoal()">${W.goal == null ? 'Set a goal' : `Goal ${fmt(W.goal, 1)} ${u}`}</button>`;
+  const goal = state.profile?.baby ? '' : `<button class="sec-link" onclick="weightGoal()">${W.goal == null ? 'Set a goal' : `Goal ${fmt(W.goal, 1)} ${u}`}</button>`;
   if (W.now == null) {
     const p = Number(state.profile?.weight) > 0 ? fmt(dispW(Number(state.profile.weight)), 1) : null;
     return `<section class="card bs-w"><div class="card-head"><h2>Weight</h2>${goal}</div>${p ? `<div class="big-n">${p}<small>${u}</small></div>` : ''}<p>${p ? 'From your profile. ' : ''}Weigh in now and then, and this shows the trend under the daily ups and downs.</p>${log}</section>`;
@@ -315,6 +315,7 @@ function weightHTML(W) {
 // Somebody the app never tells to lose, and who is losing: said once, calmly.
 export function careSay(W) {
   const why = noLowDays(); if (!why || !(W?.now > 0) || Date.now() - W.lastAt >= 14 * DAY || !(W.d30 <= -0.02 * W.now)) return '';
+  if (why === 'baby') return babyNow()?.pre ? 'Your weight is going down while you are pregnant. Tell your midwife or doctor.' : '';
   return why === 'young' ? 'Your weight is going down while you may still be growing. Talk it over with a doctor, or an adult you trust.' : 'You are light for your height and still losing. If you do not mean to, or if eating is hard at the moment, talk to a doctor.';
 }
 function goalHTML(W) {
@@ -458,6 +459,7 @@ window.checkDelete = () => {
 
 // ── THE GOAL ─────────────────────────────────────────────────────────────────
 window.weightGoal = () => {
+  if (state.profile?.baby) return toast('No goal weight while you are pregnant or soon after a birth');
   const g = goalLbs();
   sheet({ id: 'weight-goal', title: 'Goal weight', width: 420, body: `<label class="pa-f"><span>Goal (${wUnit()})</span><input class="input" id="wg" type="number" inputmode="decimal" step="any" min="0" value="${g ? shown(g, dispW) : ''}" oninput="document.getElementById('ck-bad').textContent = ''"></label><p class="pa-bad" id="ck-bad" role="alert"></p><p class="dim fs14">A line on the chart, and how far there is to go. It changes no workout and no calorie goal.</p>${g ? '<button class="set-link pa-del" onclick="weightGoalSave(true)">Remove the goal</button>' : ''}`,
     foot: '<button class="btn btn-fire btn-lg w100" onclick="weightGoalSave()">Save</button>' });

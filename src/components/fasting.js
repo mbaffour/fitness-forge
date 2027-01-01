@@ -20,7 +20,7 @@ const PROTOCOLS = [
 const R = 108, C = 2 * Math.PI * R, H = 36e5, HOLD = 'fastEndNow';
 let _sel = null, _n = 20;
 // For somebody light for their height only the shorter ones; under 18 none is started.
-const young = () => noLowDays() === 'young', mine = () => (noLowDays() ? PROTOCOLS.filter((p) => p.fastHours && p.fastHours <= 16) : PROTOCOLS);
+const young = () => ['young', 'baby'].includes(noLowDays()), mine = () => (noLowDays() ? PROTOCOLS.filter((p) => p.fastHours && p.fastHours <= 16) : PROTOCOLS);
 const byId = (id) => PROTOCOLS.find((p) => p.id === id);
 const nameOf = (id) => byId(id)?.name || id;
 // The one used last, until another is picked.
@@ -75,7 +75,7 @@ function factsHTML() {
   return `<section class="card dy-facts"><div><b>${spanWord(near[Math.floor((near.length - 1) / 2)] * 60)}</b><span>Usual length</span></div><div><b>${week}</b><span>This week</span></div><div><b>${spanWord(Math.max(...l.map((f) => f.actualHours)) * 60)}</b><span>Longest</span></div></section>`;
 }
 const chartHTML = () => (fortnight().filter((d) => d.v).length < 3 ? '' : '<section class="card dy-chart"><div class="card-head"><h2>Fourteen days</h2></div><div class="chart-wrap"><canvas id="fast-chart" role="img" aria-label="Hours fasted, last fourteen days"></canvas></div></section>');
-const youngHTML = () => '<section class="card fa-idle"><h2 class="ex-row-name">Not before 18</h2><p class="fa-last">Growing and training both take food through the whole day, so the app starts no fasts for you.</p><button class="btn btn-secondary btn-lg w100" onclick="foodOpen()">Log food</button></section>';
+const youngHTML = () => noLowDays() === 'baby' ? '<section class="card fa-idle"><h2 class="ex-row-name">Not for now</h2><p class="fa-last">While you are pregnant, or soon after a birth, the app starts no fasts.</p><button class="btn btn-secondary btn-lg w100" onclick="foodOpen()">Log food</button></section>' : '<section class="card fa-idle"><h2 class="ex-row-name">Not before 18</h2><p class="fa-last">Growing and training both take food through the whole day, so the app starts no fasts for you.</p><button class="btn btn-secondary btn-lg w100" onclick="foodOpen()">Log food</button></section>';
 function idleHTML() {
   const p = picked(), last = state.fastingLog[0];
   return `<section class="card fa-idle">${last ? `<p class="fa-last">Your last fast was <b>${spanWord(hours(last))}</b>${last.endTime ? `, ending ${at(last.endTime)}` : ''}.${eatUntil() ? ` Eat until ${clockWord(eatUntil())}.` : ''}</p>` : '<p class="fa-last">Start a fast and this counts down to its end, then keeps how long each one was.</p>'}

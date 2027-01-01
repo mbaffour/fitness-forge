@@ -19,6 +19,7 @@ import { activityRowHTML } from './past.js';
 import { prescribedSession } from './program-tools.js';
 import { runCtx, nextSession, runDoneHTML, runWeeks } from './programs.js';
 import { hurtTodayHTML, hurtWords } from './hurts.js';
+import { babyTodayHTML, babyRest } from './baby.js';
 import { coachTodayHTML } from './coach.js';
 import { gamesRowHTML } from './games.js';
 import { reviewNudgeHTML } from './review.js';
@@ -185,14 +186,14 @@ export function renderDashboard() {
   const { profile, program, workoutLog } = state, begun = [workoutLog, state.cardioLog, state.activityLog, state.hiitState?.logs, state.nutritionLog, state.bodyLog, state.sleepLog].some((l) => l?.length);
   if (!profile || !program) return '<div style="padding:40px"><p class="dim">No program found. Start onboarding.</p></div>';
   // One question at a time, and none between a person and their workout.
-  const offer = _noneOffer(), back = offer ? null : backNow(), easy = back || offer ? '' : easyOfferHTML(), coach = back ? '' : coachTodayHTML(), asks = /gc-hint/.test(coach), day = _day();
-  const nudge = back || easy || offer ? '' : runDoneHTML() || oldPlanHTML() || backupNudgeHTML() || reviewNudgeHTML() || (asks && workoutLog.length > 2 ? coach : '');
+  const baby = babyTodayHTML(), offer = baby ? '' : _noneOffer(), back = offer || baby || state.profile.baby ? null : backNow(), easy = back || offer || baby ? '' : easyOfferHTML(), coach = back ? '' : coachTodayHTML(), asks = /gc-hint/.test(coach), day = _day();
+  const nudge = back || easy || offer || baby ? '' : runDoneHTML() || oldPlanHTML() || backupNudgeHTML() || reviewNudgeHTML() || (asks && workoutLog.length > 2 ? coach : '');
   return `
 <div class="dash">
   <div class="dash-main">
-    ${meetRowHTML()}${offer}${back ? backHTML(day.p5 || day.next || program.ended ? '' : `Your plan waited at week ${state.currentWeek}.`) : `${easy}${day.p5 || day.next ? '' : planNoteHTML()}`}${day.p5 ? `${p5DayHTML(undefined, { also: _alsoHTML(day) })}${back ? '' : p5FeelHTML()}` : _todayCardHTML(day)}
+    ${meetRowHTML()}${baby}${offer}${back ? backHTML(day.p5 || day.next || program.ended ? '' : `Your plan waited at week ${state.currentWeek}.`) : `${easy}${day.p5 || day.next ? '' : planNoteHTML()}`}${day.p5 ? `${p5DayHTML(undefined, { also: _alsoHTML(day) })}${back ? '' : p5FeelHTML()}` : _todayCardHTML(day)}
     ${hurtTodayHTML()}${asks || offer ? '' : coach}${back || day.away ? '' : _smallHTML()}
-    ${day.open ? '' : _recoveryCardHTML(!!day.did)}
+    ${day.open || (day.away && babyRest()) ? '' : _recoveryCardHTML(!!day.did)}
   </div>
   <div class="dash-side">
     ${_weekCardHTML(day)}
@@ -283,7 +284,8 @@ function _todayCardHTML(day) {
     cta = '<button class="btn btn-secondary btn-lg w100" onclick="stretchFor([])">Stretch</button>';
   }
   // Everything in it leans on what hurts.
-  const none = !did && !has && fit?.dropped.some((x) => x.why === 'hurt');
+  const none = !did && !has && fit?.dropped.some((x) => x.why === 'hurt'), rest = gone && babyRest();
+  if (rest) cta = '<div class="today-two"><button class="btn btn-secondary btn-lg" onclick="logActivity(\'walk\')">Log a walk</button><button class="btn btn-secondary btn-lg" onclick="babyOpen()">What changes</button></div>';
   if (none) cta = `${fitNoteHTML(fit)}<button class="btn btn-fire btn-lg w100" onclick="navigate('bodymap')">Train something else</button>`;
   // One already running comes first: the button goes back to it.
   if (has && !did && document.body.classList.contains('session-on')) cta = '<button class="btn btn-fire btn-lg w100" onclick="openWorkout()">Back to your workout</button>';
@@ -291,10 +293,10 @@ function _todayCardHTML(day) {
 <section class="card today-card${photoEx ? ' has-photo' : ''}">
   <div class="today-top">
     ${photoEx ? photoLayer(exPhotoURL(photoEx), `${photoEx.name}, today's first movement`) : ''}
-    <div class="today-id"><div class="today-when">${did ? '<span class="today-done">✓ Completed</span>' : when}</div><h1 class="hero-title">${title}</h1></div>
+    <div class="today-id"><div class="today-when">${did ? '<span class="today-done">✓ Completed</span>' : rest ? rest.when : when}</div><h1 class="hero-title">${rest ? rest.title : title}</h1></div>
   </div>
   <div class="today-body">
-    ${has && !did ? sessionStatsHTML(w.exercises) : stats ? `<div class="today-stats">${stats}</div>` : `<p class="dim today-note">${gone ? 'Nothing is planned and nothing counts as missed. Your plan and your streaks wait.' : free ? free.note : none ? `Everything in this workout leans on your ${hurtWords()}.` : sched?.type === 'cardio' ? 'Easy to moderate effort.' : 'Easy movement, sleep and food. The next session is stronger for it.'}</p>`}
+    ${has && !did ? sessionStatsHTML(w.exercises) : stats ? `<div class="today-stats">${stats}</div>` : `<p class="dim today-note">${rest ? rest.note : gone ? 'Nothing is planned and nothing counts as missed. Your plan and your streaks wait.' : free ? free.note : none ? (hurtWords() ? `Everything in this workout leans on your ${hurtWords()}.` : 'Nothing in this workout suits you right now.') : sched?.type === 'cardio' ? 'Easy to moderate effort.' : 'Easy movement, sleep and food. The next session is stronger for it.'}</p>`}
     ${cta}
     ${gone ? '' : next ? _runLineHTML(day) : done ? _nextLineHTML(t) : otherSessionHTML(t, !!did)}
     ${list}
@@ -538,6 +540,7 @@ window.sessionSave = (id, btn = null) => {
 function _otherDayHTML(sched, dayName, done, { next, loose, away, off }) {
   const coming = next ? `<p class="dim fs14">Next is ${next.label}${loose ? '' : ` on ${next.at}`}.</p>` : '', at = done ? Date.parse(done.date) : 0;
   if (done) return `<section class="card wo-other"><p class="today-done">✓ Completed today</p><button class="btn btn-secondary btn-lg w100" onclick="workoutOpen(${at})">See what you did</button>${coming}</section>`;
+  const rest = away && babyRest(); if (rest) return `<section class="card wo-other"><p class="pg-lead">${rest.note}</p><button class="btn btn-secondary btn-lg w100" onclick="babyOpen()">What changes</button></section>`;
   if (away) return `<section class="card wo-other"><p class="pg-lead">You are away until ${untilText(off.to)}. Nothing is planned and nothing counts as missed.</p><button class="btn btn-secondary btn-lg w100" onclick="offBack()">I am back</button></section>`;
   const c = sched?.type === 'cardio' ? _dayInfo(dayName, 0).cardio : null, li = (k, v) => (v ? `<li><span>${k}</span>${v}</li>` : '');
   if (sched?.type === 'cardio') return `<section class="card wo-other">${c ? `<p class="pg-lead">${_dashes(c.desc)}</p><ul class="pg-miles">${li('What', c.type === 'Zone 2 Easy Run' ? 'Easy run' : c.type)}${li('How long', c.duration)}${li('Heart rate', c.hrRange)}${li('Effort', c.zone)}</ul>` : '<p class="pg-lead">Easy to moderate effort, or a day off.</p>'}
@@ -589,16 +592,16 @@ function _dayRow(d, i) {
   const did = d.loose && !d.done ? null : _didOn(d.key, d.next), own = d.done && d.fit;   // the day's own workout, wherever it was done
   if (did && !own && (d.cardio || !d.fit)) return _schedRow({ day: d.day, n: d.date.getDate(), name: did.name, facts: did.facts, end: _TICK, call: did.call });
   const away = d.slot.off && !d.done, dim = away || d.slot.skipped || !d.fit && !d.cardio, open = d.fit && !d.done && !away && !d.slot.skipped && !d.loose;
-  return _schedRow({ day: d.loose ? '' : d.day, n: d.loose ? i + 1 : d.date.getDate(), name: away ? 'Away' : d.gone || d.slot.label === 'Rest' ? 'Rest day' : d.slot.label || d.day, facts: own ? (d.done !== d.key ? `Done on ${new Date(`${d.done}T12:00:00`).toLocaleDateString('en-US', { weekday: 'long' })}${did ? `. You did ${did.name}, ${did.facts}` : ''}` : did ? did.facts : _dayFacts(d)) : did ? `${d.slot.skipped ? 'Left out this week. ' : ''}You did ${did.name}, ${did.facts}` : _dayFacts(d), rest: dim,
+  return _schedRow({ day: d.loose ? '' : d.day, n: d.loose ? i + 1 : d.date.getDate(), name: away ? (d.slot.off.place === 'baby' ? 'Time to recover' : 'Away') : d.gone || d.slot.label === 'Rest' ? 'Rest day' : d.slot.label || d.day, facts: own ? (d.done !== d.key ? `Done on ${new Date(`${d.done}T12:00:00`).toLocaleDateString('en-US', { weekday: 'long' })}${did ? `. You did ${did.name}, ${did.facts}` : ''}` : did ? did.facts : _dayFacts(d)) : did ? `${d.slot.skipped ? 'Left out this week. ' : ''}You did ${did.name}, ${did.facts}` : _dayFacts(d), rest: dim,
     end: d.done && !d.gone ? _TICK : d.picked ? _tag('Picked for today') : d.now ? _tag(d.loose ? 'Next' : 'Today') : d.late ? '<span class="sc-late">Still to do</span>' : '',
-    call: dim && !(d.slot.skipped && d.fit) ? (away ? 'offOpen()' : '') : `scheduleOpen('${d.day}', ${d.next ? 1 : 0})`, move: open ? `moveOpen('${d.id}', ${d.next ? 1 : 0})` : '' });
+    call: dim && !(d.slot.skipped && d.fit) ? (away ? (d.slot.off.place === 'baby' ? 'babyOpen()' : 'offOpen()') : '') : `scheduleOpen('${d.day}', ${d.next ? 1 : 0})`, move: open ? `moveOpen('${d.id}', ${d.next ? 1 : 0})` : '' });
 }
 // The sessions of a program, on the days they will fall.
 function _runRow(prog, d, i, next) {
   const x = d.item, date = d.key && new Date(`${d.key}T12:00:00`), today = d.key === localDateStr(), day = date ? WEEK[dayIndex(date)] : '';
   if (d.done) return _schedRow({ day, n: date.getDate(), name: esc(String(d.done.workoutLabel || prog.name).split(' · ').pop()), facts: d.done.durationMinutes ? `${Math.round(d.done.durationMinutes)} min` : 'Done', end: _TICK, call: `histDay('${d.key}')` });
   const did = _didOn(d.key, next); if (did && !(x && today)) return _schedRow({ day, n: date.getDate(), name: did.name, facts: did.facts, end: _TICK, call: did.call });
-  if (!x) return _schedRow({ day, n: date.getDate(), name: d.off && !d.off.items ? 'Away' : 'Rest day', facts: d.off && !d.off.items ? 'Nothing planned' : '', end: today ? _tag('Today') : '', call: d.off && !d.off.items ? 'offOpen()' : '', rest: true });
+  if (!x) return _schedRow({ day, n: date.getDate(), name: d.off && !d.off.items ? (d.off.place === 'baby' ? 'Time to recover' : 'Away') : 'Rest day', facts: d.off && !d.off.items ? 'Nothing planned' : '', end: today ? _tag('Today') : '', call: d.off && !d.off.items ? 'offOpen()' : '', rest: true });
   return _schedRow({ day, n: date ? date.getDate() : i + 1, name: x.label, facts: `${x.facts}${d.off?.items ? `, ${esc(d.off.place).toLowerCase()}` : ''}`, end: today ? _tag('Today') : '', call: `programOpen('${prog.id}', ${x.i}, ${x.w})`, move: d.key ? `moveRun('${d.key}')` : '' });
 }
 const _p5Row = (d) => { const at = new Date(`${d.key}T12:00:00`), now = d.key === localDateStr(), did = !d.need && !d.done && !d.half && _didOn(d.key); if (did) return _schedRow({ day: WEEK[dayIndex(at)], n: at.getDate(), name: did.name, facts: did.facts, end: _TICK, call: did.call }); return _schedRow({ day: WEEK[dayIndex(at)], n: at.getDate(), name: esc(d.name), facts: d.done ? 'Done' : d.half ? 'Half done' : d.late ? 'Not done' : d.need ? 'Planned' : '', end: d.done ? _TICK : now ? _tag('Today') : '', call: `p5Open('${d.key}')`, rest: !d.need, move: d.open && !d.half ? `p5Change('${d.key}')` : '' }); };

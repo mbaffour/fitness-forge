@@ -67,10 +67,12 @@ function now_() {
   }
   const away = gp && (!done || g.run) && last && gap >= (g.run ? RUN_BREAK : 10) && (c.back || 0) < last;
   if (!ask && away && !isResting(state.when, keyOf(now))) ask = { type: 'back', gap, ...(g.run ? { to: stepBack(g.id, c.step, gap, longestLately()) } : {}) };
-  if (!ask && gp && !done && !g.run) ask = judge({ c, g, plan, planned, mine, now }, () => { dirty = true; });
+  // Pregnant, or just after a birth: no week is judged and no lift has stopped.
+  const baby = !!state.profile?.baby; if (baby && ask?.type === 'back') ask = null;
+  if (!ask && gp && !done && !g.run && !baby) ask = judge({ c, g, plan, planned, mine, now }, () => { dirty = true; });
   // A lift that has stopped, asked about once in five weeks, and not right
   // after sets were added for it.
-  if (!ask && gp && !done && now - Math.max(0, ...c.log.filter((x) => x.by > 0).map((x) => x.at), ...Object.values(c.stuck || {})) >= 14 * DAY) {
+  if (!ask && gp && !done && !baby && now - Math.max(0, ...c.log.filter((x) => x.by > 0).map((x) => x.at), ...Object.values(c.stuck || {})) >= 14 * DAY) {
     const t = stalled(g, plan.days, state.sessions, { now, skip: (id) => now - Math.max(c.stuck?.[id] || 0, state.eased?.[id] || 0) < 35 * DAY });
     if (t) ask = { type: 'stuck', t, to: swapFor(g, t.id, plan.days, itemsOf(c.kit), c.test) };
   }
@@ -226,7 +228,7 @@ function setupHTML(g) {
     : soon ? `<section class="card nudge"><div><h2>Start with ${first10 ? '10K' : '5K'}</h2><p>This one begins with a ${stepsOf(g.id)[0].long} minute run. The ${first10 ? '10K' : '5K'} plan takes you there, and leads on to this.</p></div><div class="nudge-acts"><button class="btn btn-fire" onclick="coachRunTo('${first10 ? 'run10k' : 'run5k'}', ${o.test})">See the ${first10 ? '10K' : '5K'} plan</button></div></section>`
     : previewHTML(g, plan, logged, time, o)}
   ${blocked || waiting ? '' : `${change ? '<p class="dim fs14 gc-safe">You stay in the week you are in. Exercises you swapped or added yourself are picked again.</p>' : ''}${foodHTML(g, o)}
-  <p class="dim fs14 gc-safe">New to this, a while since you trained, pregnant, or living with a health condition? Go through the <a href="${PARQ}" target="_blank" rel="noopener noreferrer">PAR-Q+ self-check ↗</a> first, and ask a doctor if it says so.</p>
+  <p class="dim fs14 gc-safe">New to this, a while since you trained, pregnant, or living with a health condition? ${state.profile?.baby || state.profile?.sex === 'male' ? '' : '<button class="sec-link" onclick="babyOpen()">Pregnant, or a new baby</button> makes your workouts fit. '}Go through the <a href="${PARQ}" target="_blank" rel="noopener noreferrer">PAR-Q+ self-check ↗</a> first, and ask a doctor if it says so.</p>
   ${running && (!change || state.goalProgram.id !== state.coach?.planId) && !_redo ? `<p class="dim fs14 gc-safe">You are on ${running.name}. Starting this takes its place on Today. It is kept, so you can go back to it.</p>` : ''}
   <button class="btn btn-fire btn-lg w100" onclick="coachStart()">${change ? 'Change my plan' : 'Start this plan'}</button>`}</div>`;
 }
@@ -253,6 +255,7 @@ function raceHTML(id, step, race) {
 function foodHTML(g, o) {
   if (!g.eat || goalsOf(state.profile).includes(g.eat)) return '';
   const no = g.eat === 'lose_fat' && whyNoDeficit(state.profile);
+  if (no === 'baby') return '<section class="card"><p>No calorie deficit with this for now: eat at what you burn.</p></section>';
   if (no) return `<section class="card"><p>${no === 'young' ? 'Eat normally with this. While you are still growing, eating less is not a plan this app gives.' : 'You are already light for your height, so this comes with no calorie deficit: eat at maintenance and let the training do it.'}</p></section>`;
   const say = { lose_fat: ['Set my food for this', 'A small calorie deficit with enough protein to keep muscle. Not for you if you are pregnant, breastfeeding, or have had an eating disorder.'], build_muscle: ['Set my food for this', 'A little over what you burn, with enough protein to build on.'], athletic: ['Set my food for this', 'Enough fuel for the harder sessions.'] }[g.eat];
   return `<section class="card"><div class="snd-row"><div><div class="snd-name">${say[0]}</div><div class="snd-note">${say[1]}</div></div><button class="switch" role="switch" aria-checked="${o.food}" aria-label="${say[0]}" onclick="coachSet('food', ${!o.food})"><i></i></button></div></section>`;

@@ -484,8 +484,10 @@ function coldStartRationale(profile, weight, isBodyweight) {
  * suggestNextSet(exId, targetReps, sessions, profile)
  * Returns { weight, reps, rationale, isBodyweight }
  */
+// Schemes that never ask for more.
+const still = (s) => s === 'none' || s === 'hold' || s === 'light';
 export function suggestNextSet(exId, targetRepsStr, sessions, profile, scheme = 'double', now = Date.now()) {
-  const s = _next(exId, targetRepsStr, sessions, profile, scheme, now), impl = implementOf(exId, EXERCISES[exId]), own = s.isBodyweight || !(s.weight > 0) || scheme === 'none' ? null : _ownRack(impl);
+  const s = _next(exId, targetRepsStr, sessions, profile, scheme, now), impl = implementOf(exId, EXERCISES[exId]), own = s.isBodyweight || !(s.weight > 0) || scheme === 'none' || scheme === 'hold' ? null : _ownRack(impl);
   return own?.length ? _withOwn(s, own, exId, impl, targetRepsStr, sessions, profile) : s;
 }
 // With three pairs of dumbbells the next one can be half as heavy again. Reps
@@ -530,6 +532,8 @@ function _convert(e, want, impl) {
   return (up ? to > top : to < top) ? { weight: to, up } : null;
 }
 function _next(exId, targetRepsStr, sessions, profile, scheme, now) {
+  // A first guess for someone pregnant, or just after a birth, is a third less.
+  const cold = () => { const w = coldStartWeight(exId, profile, targetMin); return w > 0 && (scheme === 'hold' || scheme === 'light') ? stepDown(w, implementOf(exId, EXERCISES[exId]), w * 0.67) : w; };
   const exType  = classifyExercise(exId);
   const isBodyweight = exType === 'bodyweight';
   const level   = profile?.level || 'intermediate';
@@ -550,7 +554,7 @@ function _next(exId, targetRepsStr, sessions, profile, scheme, now) {
 
   if (!relevant.length) {
     // Cold start
-    const weight = isBodyweight ? null : coldStartWeight(exId, profile, targetMin);
+    const weight = isBodyweight ? null : cold();
     return {
       weight,
       reps: targetMin,
@@ -563,13 +567,13 @@ function _next(exId, targetRepsStr, sessions, profile, scheme, now) {
   const lastSession = relevant[0];
   const lastExData  = lastSession.exercises.find(e => e.exId === exId);
   if (!lastExData?.sets?.length) {
-    const weight = isBodyweight ? null : coldStartWeight(exId, profile, targetMin);
+    const weight = isBodyweight ? null : cold();
     return { weight, reps: targetMin, rationale: coldStartRationale(profile, weight, isBodyweight), isBodyweight, isColdStart: true };
   }
 
   const completedSets = toJudge(lastExData, lastExData.sets.filter(s => s.completed));
   if (!completedSets.length) {
-    const weight = isBodyweight ? null : coldStartWeight(exId, profile, targetMin);
+    const weight = isBodyweight ? null : cold();
     return { weight, reps: targetMin, rationale: coldStartRationale(profile, weight, isBodyweight), isBodyweight, isColdStart: true };
   }
 
@@ -605,8 +609,17 @@ function _next(exId, targetRepsStr, sessions, profile, scheme, now) {
   const signal = classifySignal(avgReps, avgRIR, targetMin, targetMax);
   const impl = implementOf(exId, EXERCISES[exId]);
 
-  // Asked to be left alone: what was done last time, and no opinion.
-  if (scheme === 'none') {
+  // Asked to be left alone: what was done last time, and no opinion. Pregnant, or
+  // just after a birth, the same: 'hold', and 'light' starts well under it first.
+  if (scheme === 'light' && !isBodyweight && lastTopWeight > 0 && now - Date.parse(lastSession.date) >= 3 * 6048e5) return { weight: stepDown(lastTopWeight, impl, lastTopWeight * 0.6), reps: targetMin, signal: 'BACK', rationale: 'Well under what you lifted before. Stay light for the first three months.' };
+  if ((scheme === 'hold' || scheme === 'light') && !isBodyweight && lastTopWeight > 0) {
+    const same = { reps: Math.min(targetMax, Math.max(targetMin, Math.round(avgReps))), isBodyweight: false };
+    // More reps than last time, or too few done: lighter, and never the other way.
+    if (conv && !conv.up) return { ...same, weight: Math.min(conv.weight, lastTopWeight), reps: targetMin, rationale: 'More reps than last time, so lighter.' };
+    if (signal === 'MISS') return { ...same, weight: stepDown(lastTopWeight, impl, lastTopWeight * 0.9), reps: targetMin, rationale: 'A little lighter than last time.' };
+    return { ...same, weight: lastTopWeight, rationale: 'Same as last time. Less is fine on any day.' };
+  }
+  if (still(scheme)) {
     const top = isBodyweight ? workingSets : workingSets.filter((x) => (x.weight || 0) === lastTopWeight), reps = Math.max(1, ...top.map((x) => x.reps || 0));
     return { weight: isBodyweight ? null : lastTopWeight, reps, rationale: 'Same as last time.', isBodyweight, quiet: true, ...(isBodyweight ? { bestReps: reps } : {}) };
   }
@@ -711,8 +724,8 @@ export function suggestAdded(exId, targetRepsStr, sessions, scheme = 'double', e
   const { min, max } = parseRepRange(targetRepsStr), last = (sessions || []).filter((s) => !s.game).map((s) => (s.exercises || []).filter((e) => e.exId === exId).flatMap((e) => (e.sets || []).filter((x) => x?.completed && !x.warmup && !x.drop && !x.timed))).find((l) => l.length);
   const w = Math.max(0, ...(last || []).map((x) => x.weight || 0)); if (!w) return null;
   if (easy && scheme !== 'none') return { weight: w, reps: min, rationale: 'An easier week: the same weight, and stop early.', added: true, isBodyweight: false };
-  const top = last.filter((x) => x.weight === w), least = Math.min(...top.map((x) => x.reps || 0)), up = scheme !== 'none' && least >= max;
-  return { weight: up ? w + (_kg ? 2.5 * LB_PER_KG : 5) : w, reps: up ? Math.max(1, parseRepRange(targetRepsStr).min) : scheme === 'none' ? least : Math.min(least + 1, max), rationale: scheme === 'none' ? '' : up ? 'Every set at the top. A little more on the belt.' : 'Same weight, one more rep.', added: true, isBodyweight: false };
+  const top = last.filter((x) => x.weight === w), least = Math.min(...top.map((x) => x.reps || 0)), up = !still(scheme) && least >= max;
+  return { weight: up ? w + (_kg ? 2.5 * LB_PER_KG : 5) : w, reps: up ? Math.max(1, parseRepRange(targetRepsStr).min) : still(scheme) ? least : Math.min(least + 1, max), rationale: still(scheme) ? '' : up ? 'Every set at the top. A little more on the belt.' : 'Same weight, one more rep.', added: true, isBodyweight: false };
 }
 // The machine that takes weight off (`help` on a set): every set at the top of
 // the range earns a little less of it, none within it a little more. The steps,
@@ -722,7 +735,7 @@ export function suggestHelp(exId, targetRepsStr, sessions, scheme = 'double', ea
   const last = (sessions || []).filter((s) => !s.game).map((s) => (s.exercises || []).filter((e) => e.exId === exId).flatMap((e) => (e.sets || []).filter((x) => x?.completed && !x.warmup && !x.drop && !x.timed && Number.isFinite(x.help)))).find((l) => l.length);
   if (!last) return { ...base, weight: null, reps: min, rationale: '', isColdStart: true };
   const h = Math.min(...last.map((x) => x.help)), at = last.filter((x) => x.help <= h + 0.01).map((x) => x.reps || 0), least = Math.min(...at), step = _kg ? 5 * LB_PER_KG : 10;
-  if (scheme === 'none') return { ...base, weight: h, reps: least, rationale: '', quiet: true };
+  if (still(scheme)) return { ...base, weight: h, reps: least, rationale: '', quiet: true };
   if (easy) return { ...base, weight: h, reps: min, rationale: h ? 'An easier week: the same help, and stop early.' : 'An easier week, so stop early.' };
   if (least >= max && h > 0) { const to = h - step > 0.5 ? h - step : 0; return { ...base, weight: to, reps: min, better: true, rationale: to ? 'Every set at the top, so a little less help.' : 'Every set at the top. Try it without help.' }; }
   if (least >= max) return { ...base, weight: 0, reps: max, better: true, rationale: 'All of it without help.' };
@@ -737,7 +750,7 @@ export function suggestBand(exId, targetRepsStr, sessions, scheme = 'double', ea
   const last = (sessions || []).filter((s) => !s.game).map((s) => (s.exercises || []).filter((e) => e.exId === exId).flatMap((e) => (e.sets || []).filter((x) => x?.completed && !x.warmup && !x.drop && x.band))).find((l) => l.length);
   if (!last) return { ...base, weight: null, reps: min, rationale: '', isColdStart: true };
   const b = last.reduce((a, x) => ((x.band - a) * dir > 0 ? x.band : a), last[0].band), at = last.filter((x) => x.band === b).map((x) => x.reps || 0), least = Math.min(...at), same = { ...base, weight: b };
-  if (scheme === 'none') return { ...same, reps: least, rationale: '', quiet: true };
+  if (still(scheme)) return { ...same, reps: least, rationale: '', quiet: true };
   if (easy) return { ...same, reps: min, rationale: 'An easier week: the same band, and stop early.' };
   if (least >= max) {
     const to = nextBand(b, dir); if (to !== b) return { ...same, weight: to, reps: min, better: true, rationale: `Every set at the top, so the next ${dir > 0 ? 'stronger' : 'lighter'} one.` };
@@ -754,7 +767,7 @@ export function suggestCarry(exId, targetRepsStr, sessions, profile, scheme = 'd
   const last = (sessions || []).filter((s) => !s.game).map((s) => (s.exercises || []).filter((e) => e.exId === exId).flatMap((e) => (e.sets || []).filter((x) => x?.completed && !x.warmup && !x.drop && x.timed && x.weight > 0 && x.seconds > 0))).find((l) => l.length);
   if (!last) { const s = suggestNextSet(exId, '12', [], profile, scheme); return { ...base, weight: s.weight, reps: min, rationale: s.rationale, isColdStart: true }; }
   const w = Math.max(...last.map((x) => x.weight)), at = last.filter((x) => x.weight >= w - 0.01).map((x) => x.seconds), least = Math.min(...at), same = { ...base, weight: w };
-  if (scheme === 'none') return { ...same, reps: least, rationale: '', quiet: true };
+  if (still(scheme)) return { ...same, reps: least, rationale: '', quiet: true };
   if (easy) return { ...same, reps: min, rationale: 'An easier week: the same weight, and stop before your grip goes.' };
   if (least >= max) {
     const to = stored(nextOnRack(shown(w), impl, 1)); if (to > w + 0.01) return { ...same, weight: to, reps: min, rationale: 'Held to the end every time, so a little heavier.' };

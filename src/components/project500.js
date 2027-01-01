@@ -16,7 +16,7 @@
 
 import { state, save, formatWeight, toStoredWeight, toDisplayWeight, weightUnitLabel, weightInputStep,
          addBodyCheckIn, addMetricDef, addMetricEntry, localDateStr,
-         distUnitLabel, toDisplayDist, everyCardio, everyMove } from '../store.js';
+         distUnitLabel, toDisplayDist, everyCardio, everyMove, schemeNow } from '../store.js';
 import * as E from '../engine/project500.js';
 import { deliver } from './photo-share.js';
 import { P500, DAY_TEMPLATES, CFT, RUN_LEVELS } from '../data/project500.js';
@@ -164,7 +164,7 @@ function liftItems(p, plan) {
   return E.liftPrescription(p, plan).map((it) => {
     if (it.weight) return { ...it, weight: real(it.weight) };
     if (it.key !== 'dl' && !it.timed) {
-      const s = suggestNextSet(it.exId, it.reps, state.sessions || [], prof, state.settings?.progression || 'double');
+      const s = suggestNextSet(it.exId, it.reps, state.sessions || [], prof, schemeNow());
       if (s?.weight && !s.isBodyweight) return { ...it, weight: s.weight, auto: true };
     }
     return it;

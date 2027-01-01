@@ -76,7 +76,7 @@ function allHTML() {
     to('nutrition', 'salad', 'Nutrition', food.length >= 3 ? `About ${n0(avg(food.map((d) => d.calories)))} kcal a day` : 'What you eat, against a goal'),
     to('body', 'scale', 'Body & Metrics', W.now == null ? 'Weight, measurements, anything with a number' : `${n1(W.now)} ${weightUnitLabel()}${W.d30 != null && Math.abs(W.d30) >= 0.1 && Date.now() - W.lastAt < 14 * 864e5 ? `, ${W.d30 < 0 ? 'down' : 'up'} ${n1(Math.abs(W.d30))} in 30 days` : ''}`),
     to('sleep', 'moon', 'Sleep', nights.length >= 3 ? `${spanWord(avg(nights.map((p) => p.y)) * 60)} on average` : 'How long, and how well'),
-    noLowDays() === 'young' && !state.fastingLog.length && !fastOn() ? '' : to('fasting', 'timer', 'Fasting', state.fastingLog.length ? many(state.fastingLog.length, 'fast') : fastOn() ? 'Running now' : 'A clock for 16:8 and others, or two low days'),
+    ['young', 'baby'].includes(noLowDays()) && !state.fastingLog.length && !fastOn() ? '' : to('fasting', 'timer', 'Fasting', state.fastingLog.length ? many(state.fastingLog.length, 'fast') : fastOn() ? 'Running now' : 'A clock for 16:8 and others, or two low days'),
   ].join('')}</div></section>`;
 }
 
