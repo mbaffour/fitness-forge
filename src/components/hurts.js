@@ -10,7 +10,7 @@ import { EXERCISES, hurtOf } from '../data/exercises.js';
 import { babyExHTML } from './baby.js';
 import { healthExHTML } from './health.js';
 import { seatedExHTML } from './seated.js';
-import { HURT_AREAS, hurtLabel, areasOf, loads } from '../engine/hurts.js';
+import { HURT_AREAS, OUT_AREAS, OUT_SOURCES, hurtLabel, areasOf, loads, isOut, goodSide } from '../engine/hurts.js';
 import { icon, sheet, toast } from './ui.js';
 import { cue } from './feedback.js';
 
@@ -23,14 +23,19 @@ export const hurtWords = () => list(on().map(([k]) => low(k)));
 
 // ── THE SHEET ───────────────────────────────────────────────────────────────
 let H = null;      // { ex, start, done }: the exercise it was opened from, what it was before
-const row = ([k, h]) => `<div class="hu-row"><div class="hu-top"><b>${hurtLabel(k)}</b><button class="sec-link" onclick="hurtBetter('${k}')">It is better</button></div>
+const row = ([k, h]) => (isOut(k) ? `<div class="hu-row"><div class="hu-top"><b>${hurtLabel(k)} out of action</b><button class="sec-link" onclick="hurtBetter('${k}')">I can use it again</button></div><p>${k === 'arm' ? 'Workouts keep to your legs, on a seat or the floor, and your good arm.' : 'Workouts keep to what you do sitting or lying, and your good leg.'}</p></div>` : `<div class="hu-row"><div class="hu-top"><b>${hurtLabel(k)}</b><button class="sec-link" onclick="hurtBetter('${k}')">It is better</button></div>
   <div class="snd-chips" role="group" aria-label="How much, ${low(k)}">${[[1, 'A bit'], [2, 'A lot']].map(([n, l]) => `<button class="seg-btn${h.level === n ? ' active' : ''}" aria-pressed="${h.level === n}" onclick="hurtSet('${k}', ${n})">${l}</button>`).join('')}</div>
-  <p>${h.level === 2 ? 'Everything that leans on it is left out.' : 'Only what asks most of it is left out.'}</p></div>`;
+  <p>${h.level === 2 ? 'Everything that leans on it is left out.' : 'Only what asks most of it is left out.'}</p></div>`);
+// After an operation, in a cast or a sling.
+const outHTML = () => { const open = OUT_AREAS.filter((a) => !state.hurts[a.id]), out = open.length < OUT_AREAS.length;
+  return `${open.length ? `<h3 class="brief-h">In a cast or a sling, or not to be used</h3><div class="snd-chips" role="group" aria-label="Out of action">${open.map((a) => `<button class="seg-btn" onclick="hurtSet('${a.id}', 1)">${a.label}</button>`).join('')}</div>` : ''}
+  ${out ? `<p class="keep-note">First ask whoever treats it what you may train, and when it may lift again. Go by what they say, not by this list. Training the good side is worth it: in studies with people who had an operation, it helped the resting side keep its strength. Get help if it goes numb, swells, or a cast feels too tight.</p><details class="bb-src"><summary><b>Where this comes from</b>${icon('chevron-right')}</summary><ul class="gc-list gc-src">${OUT_SOURCES.map(([n, u]) => `<li><a href="${u}" target="_blank" rel="noopener noreferrer">${n} ↗</a></li>`).join('')}</ul></details>` : ''}`; };
 function body() {
   const first = H.ex ? areasOf(H.ex) : [], open = HURT_AREAS.filter((a) => !state.hurts[a.id]).sort((a, b) => (first.indexOf(a.id) + 1 || 99) - (first.indexOf(b.id) + 1 || 99));
   return `${on().map(row).join('')}
   <h3 class="brief-h">${on().length ? 'Something else' : 'Where?'}</h3>
   <div class="snd-chips" role="group" aria-label="Where it hurts">${open.map((a) => `<button class="seg-btn" onclick="hurtSet('${a.id}', 1)">${a.label}</button>`).join('')}</div>
+  ${H.ex ? '' : outHTML()}
   ${H.ex || state.profile?.sex === 'male' ? '' : '<button class="set-link" onclick="closeSheet(\'hurt\');babyOpen()">Pregnant, or a new baby</button>'}
   ${H.ex ? '' : '<button class="set-link" onclick="closeSheet(\'hurt\');healthOpen()">A health condition</button>'}
   <p class="hu-note">Your workouts swap those movements for others until you say it is better. Your plan itself does not change. Runs, stretches and Project 500 stay as they are.</p>
@@ -64,6 +69,8 @@ export function exHurtHTML(id) {
   if (hurtOf(id) === 'bones' || (!hurtOf(id) && state.profile?.health?.keep.includes(id))) return healthExHTML(id);
   if (state.profile?.seated) { const x = hurtOf(id) && hurtOf(id) !== 'seated' ? '' : seatedExHTML(id); if (x) return x; }
   const k = hurtOf(id), kept = on().find(([, h]) => h.ok.includes(id))?.[0];
+  const side = goodSide(id, state.hurts); if (side && !k && !kept) return `<p class="hu-ex">With your good ${side} only. Let the other one rest.</p>`;
+  if (isOut(k || kept)) return `<p class="hu-ex">${k ? 'Left out' : 'Kept in'} while one ${k || kept} rests. <button class="sec-link" onclick="hurtFine('${id}')">${k ? 'I can do this one' : 'Leave it out'}</button></p>`;
   return k ? `<p class="hu-ex">Left out while your ${low(k)} is sore. <button class="sec-link" onclick="hurtFine('${id}')">This one is fine</button></p>`
     : kept ? `<p class="hu-ex">Kept in, although your ${low(kept)} is sore. <button class="sec-link" onclick="hurtFine('${id}')">Leave it out</button></p>` : '';
 }
@@ -71,6 +78,8 @@ export function exHurtHTML(id) {
 export function hurtTodayHTML() {
   const l = on(); if (!l.length) return '';
   const long = l.some(([, h]) => days(h.t) >= 14), one = l.length === 1;
+  const out = l.filter(([k]) => isOut(k)).map(([k]) => k);
+  if (out.length) { const both = l.length > out.length ? `, and around your ${list(l.filter(([k]) => !isOut(k)).map(([k]) => low(k)))}` : ''; return `<section class="card hu-card"><div><b>${out.length > 1 ? 'One arm and one leg rest' : `One ${out[0]} rests`}${both}</b><p>Workouts keep to what the rest of you can do.</p></div><div class="hu-acts"><button class="btn btn-secondary btn-sm" onclick="hurtOpen()">Change</button></div></section>`; }
   return `<section class="card hu-card"><div><b>Working around your ${hurtWords()}</b><p>${long ? 'It has been two weeks or more. If it is no better, have someone look at it.' : 'Movements that lean on it are swapped or left out.'}</p></div><div class="hu-acts">${one ? `<button class="btn btn-secondary btn-sm" onclick="hurtBetter('${l[0][0]}')">It is better</button>` : ''}<button class="btn btn-secondary btn-sm" onclick="hurtOpen()">Change</button></div></section>`;
 }
 

@@ -9,7 +9,7 @@
 import { state, save, cleanText, localDateStr, getOwnedItems } from '../store.js';
 import { EXERCISES, ownPrefOf, hurtOf } from '../data/exercises.js';
 import * as Q from '../engine/hiit.js';
-import { hurtLabel } from '../engine/hurts.js';
+import { hurtLabel, notSore } from '../engine/hurts.js';
 import { babyHardHTML } from './baby.js';
 import { healthHardHTML } from './health.js';
 import { dayChipsHTML } from './pages.js';
@@ -97,7 +97,7 @@ function sessionOf(w, d) {
 }
 // What is not as it was written, and why.
 function changedHTML(s) {
-  const l = s.moves.filter((m) => m.why && m.why !== 'jump' && m.why !== 'level'), baby = l.some((m) => ['baby', 'bones', 'seated'].includes(m.why)) || s.out.some((id) => ['baby', 'bones', 'seated'].includes(noOf(id))), hurt = [...new Set([...l.map((m) => m.why), ...s.out.map(noOf)].filter((x) => x && x !== 'never' && x !== 'baby' && x !== 'bones' && x !== 'seated'))].map((x) => hurtLabel(x).toLowerCase()), never = l.some((m) => m.why === 'never') || s.out.some((id) => noOf(id) === 'never');
+  const l = s.moves.filter((m) => m.why && m.why !== 'jump' && m.why !== 'level'), baby = l.some((m) => notSore(m.why)) || s.out.some((id) => notSore(noOf(id))), hurt = [...new Set([...l.map((m) => m.why), ...s.out.map(noOf)].filter((x) => x && x !== 'never' && !notSore(x)))].map((x) => hurtLabel(x).toLowerCase()), never = l.some((m) => m.why === 'never') || s.out.some((id) => noOf(id) === 'never');
   if (!l.length && !s.out.length) return '';
   return `<p class="dim fs13 hiit-chg">${[l.length ? `${plural(l.length, 'move')} changed` : '', s.out.length ? `${s.out.length} left out` : ''].filter(Boolean).join(' and ')} ${[baby ? 'to suit you now' : '', hurt.length ? `because your ${hurt.join(' and ')} hurt${hurt.length > 1 ? '' : 's'}` : '', never ? `${hurt.length ? '' : 'because '}you never want ${l.length + s.out.length > 1 ? 'some of them' : 'it'}` : ''].filter(Boolean).join(', and ')}.</p>`;
 }

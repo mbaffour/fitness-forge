@@ -19,6 +19,7 @@ import { detectPR, implementOf, computeSessionVolume, estimateOneRepMax, suggest
 import { openPicker, closePicker } from './picker.js';
 import { placeOf, repsAt, moveFor, firstSetSays } from '../engine/ladders.js';
 import { plannedRest, setRestRule, cleanMinutes, warmupSets, estMinutes, altFor, altsFor, setsOf, asCardio, swapReps, blocksOf, turnWord } from '../engine/session-fit.js';
+import { goodSide } from '../engine/hurts.js';
 import { EXERCISES, exerciseAvailable, isTimedMove, isStretch, subOf, regionOf, hurtOf, cardioOf, helpedMove, bandMove, BANDS, bandSay, secsOf, minSay } from '../data/exercises.js';
 import { cue, ring, hush, queueCues, clearQueue, speak, setting, acquireWakeLock, releaseWakeLock, notify, countUp, reducedMotion } from './feedback.js';
 import { toast, hideToast, icon, leave, sheet, sure, announce } from './ui.js';
@@ -55,6 +56,7 @@ const _farIs = (c) => (_rows(c) ? 'metres' : distUnitLabel());
 const _farOf = (c, mi) => (_rows(c) ? Math.round(mi * 1609.344) : toDisplayDist(mi));
 function _readFar(el, c) { const t = String(el?.value ?? '').trim().replace(',', '.'); if (!t) return null; const n = _rows(c) ? (Number(t) < 50 ? NaN : Number(t) / 1609.344) : toStoredDist(t); return n > 0 && n <= 200 ? n : NaN; }
 function isUnilateral(exId, exData) {
+  if (goodSide(exId, state.hurts)) return false;   // the other side rests
   if (exData?.unilateral != null) return !!exData.unilateral;
   return _UNILAT_RE.test(exData?.name || exId || '');
 }
