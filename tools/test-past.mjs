@@ -1,5 +1,5 @@
 // node tools/test-past.mjs
-import { GRADES, gradeAt, cleanGrade, isClimb, inWorkouts, pastList, mostDone, byWeek, bestsOf, byMonth, cleanRoute, areasOf, routeAt, waterFar, waterPace, cleanPool, lengthsOf, isWater } from '../src/engine/past.js';
+import { usualWeek, GRADES, gradeAt, cleanGrade, isClimb, inWorkouts, pastList, mostDone, byWeek, bestsOf, byMonth, cleanRoute, areasOf, routeAt, waterFar, waterPace, cleanPool, lengthsOf, isWater } from '../src/engine/past.js';
 import { fitView, fitRoutes, toBox } from '../src/engine/run-tracker.js';
 import { newWorkouts } from '../src/engine/health-import.js';
 let n = 0, bad = 0; const ok = (c, m) => { n++; if (!c) { bad++; console.log('FAIL', m); } };
@@ -36,4 +36,8 @@ ok(SW.find((x) => x.id === 2).exact && SW.find((x) => x.id === 2).sec === 1075 &
 ok(Object.values(GRADES).every(([, l]) => new Set(l).size === l.length) && GRADES.v[1].at(-1) === 'V17' && GRADES.font[1].at(-1) === '9A' && GRADES.fr[1].at(-1) === '9c' && GRADES.yds[1].at(-1) === '5.15d', `the scales: ${Object.values(GRADES).map(([, l]) => l.at(-1))}`);
 ok(cleanGrade({ s: 'v', g: 'V4', x: 1 }).x === undefined && gradeAt({ s: 'v', g: 'V4' }) > gradeAt({ s: 'v', g: 'VB' }) && [null, 'V4', { s: '__proto__', g: 'V4' }, { s: 'fr', g: 'V4' }, { s: 'v', g: '<b>' }].every((g) => cleanGrade(g) === null), 'a grade is one of its scale');
 ok(['Climbing', 'Bouldering', 'indoor climb'].every(isClimb) && ['Stair climbing', 'Hill climb', 'Yoga', null].every((x) => !isClimb(x)), 'what has grades');
+{ const NOW = new Date(2026, 11, 24, 15).getTime(), at = (d, h = 18) => new Date(2026, 11, 24 - d, h).getTime(), x = (d, key = 'Yoga', sec = 3600, h = 18) => ({ t: at(d, h), key, what: key, kind: 'other', sec });
+  let u = usualWeek([7, 14, 21].map((d) => x(d)), NOW); ok(u[3]?.key === 'Yoga' && u[3].n === 3 && u[3].sec === 3600 && u.filter(Boolean).length === 1, `three Thursdays: ${JSON.stringify(u[3])}`);
+  ok(!usualWeek([7, 14].map((d) => x(d)), NOW)[3] && !usualWeek([x(7), x(7, 'Yoga', 60, 8), x(7, 'Yoga', 60, 20)], NOW)[3], 'two are not a habit, nor three in a day'); ok(!usualWeek([28, 35, 42].map((d) => x(d)), NOW)[3], 'given up'); ok(!usualWeek([0, 7, 14, 49].map((d) => x(d)), NOW)[3], 'today and long ago are not counted');
+  u = usualWeek([...[7, 14, 21].map((d) => x(d)), ...[7, 14, 21, 28].map((d) => x(d, 'swim', 0))], NOW); ok(u[3].key === 'swim' && u[3].sec === 0, 'the one done most'); }
 console.log(`${n - bad}/${n} passed`); process.exit(bad ? 1 : 0);

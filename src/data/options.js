@@ -26,6 +26,7 @@ export const DAYS_OPTIONS = [
   { id: 4, label: '4 days', desc: 'Upper body two days, lower body two days' },
   { id: 5, label: '5 days', desc: 'A push, a pull and a leg day, then upper and lower' },
   { id: 6, label: '6 days', desc: 'Push, pull and legs, twice. For experienced lifters' },
+  { id: 'none', label: 'No weights for now', desc: 'I do a sport, classes or runs, and log them here' },
 ];
 export const CARDIO_OPTIONS = [
   { id: 'none',     label: 'None',     desc: 'Strength only' },

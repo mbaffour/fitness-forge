@@ -118,6 +118,20 @@ export function mostDone(list) {
   return [...by.values()].sort((a, b) => b.n - a.n || b.last.t - a.last.t);
 }
 
+// What someone does on each day of the week, Monday first: done on at least
+// three of the last six of that day, and not given up since. Null where nothing is.
+const OF = 6;
+export function usualWeek(list, now = Date.now()) {
+  const d = new Date(now), start = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime(), day = (t) => { const x = new Date(t); return new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime(); };
+  const by = Array.from({ length: 7 }, () => new Map());
+  for (const x of list) {
+    const k = day(x.t), ago = Math.round((start - k) / 864e5); if (!(ago >= 1 && ago <= OF * 7)) continue;
+    const m = by[(new Date(k).getDay() + 6) % 7], g = m.get(x.key) || { key: x.key, what: x.what, kind: x.kind, days: new Set(), secs: [], ago };
+    g.days.add(k); g.ago = Math.min(g.ago, ago); if (x.sec > 0) g.secs.push(x.sec); m.set(x.key, g);
+  }
+  return by.map((m) => { const g = [...m.values()].filter((x) => x.days.size >= 3 && x.ago <= 21).sort((a, b) => b.days.size - a.days.size || a.ago - b.ago)[0]; return g ? { key: g.key, what: g.what, kind: g.kind, n: g.days.size, of: OF, sec: g.secs.sort((a, b) => a - b)[g.secs.length >> 1] || 0 } : null; });
+}
+
 // The last `n` weeks, Monday to Sunday, oldest first, with the distance in each.
 export function byWeek(list, now = Date.now(), n = 12) {
   const d = new Date(now), monday = (k) => new Date(d.getFullYear(), d.getMonth(), d.getDate() - ((d.getDay() + 6) % 7) - (n - 1 - k) * 7).getTime();

@@ -46,7 +46,8 @@ export function doneThisWeek(split, sessions, log, monday) {
 // `order` is the seven days of the plan as they fall in that week, `skip` those
 // left out of it, `on` the weekdays of a program in it. `off` is time away: with
 // `items` someone trains with that kit, with null not at all. `loose`: no fixed
-// days, the sessions come in order whenever there is time.
+// days, the sessions come in order whenever there is time. `none`: no plan to
+// lift at all; it is kept, and nothing of it is on any day.
 export function cleanWhen(w, known = null, now = Date.now()) {
   if (!w || typeof w !== 'object') return null;
   const monday = mondayOf(now), weeks = {}, off = [];
@@ -63,8 +64,8 @@ export function cleanWhen(w, known = null, now = Date.now()) {
     off.push({ from: o.from, to: o.to, items: Array.isArray(o.items) ? o.items.filter((i) => (known ? known.has(i) : typeof i === 'string')) : null, place: String(o.place ?? '').replace(/[<>"&]/g, '').slice(0, 40) });
   }
   off.sort((a, b) => (a.from < b.from ? -1 : 1));
-  const out = { weeks, off: off.filter((o, i) => !i || o.from > off[i - 1].to).slice(-60), loose: w.loose === true };
-  return Object.keys(weeks).length || out.off.length || out.loose ? out : null;
+  const out = { weeks, off: off.filter((o, i) => !i || o.from > off[i - 1].to).slice(-60), loose: w.loose === true, ...(w.none === true ? { none: true } : {}) };
+  return Object.keys(weeks).length || out.off.length || out.loose || out.none ? out : null;
 }
 export const offOn = (when, key) => (when?.off || []).find((o) => key >= o.from && key <= o.to) || null;
 export const isResting = (when, key) => { const o = offOn(when, key); return !!o && !o.items; };
@@ -84,7 +85,7 @@ const orderOf = (when, monday) => when?.weeks?.[monday]?.order || WEEK;
 export function weekSlots(split, when, monday, done = {}) {
   const skip = when?.weeks?.[monday]?.skip || [];
   return orderOf(when, monday).map((day, k) => {
-    const d = (split || []).find((x) => x?.day === day) || { day, type: 'rest', label: 'Rest' }, key = plus(monday, k), rest = isResting(when, key), out = skip.includes(day);
+    const d = (!when?.none && (split || []).find((x) => x?.day === day)) || { day, type: 'rest', label: 'Rest' }, key = plus(monday, k), rest = isResting(when, key), out = skip.includes(day);
     return { ...d, at: WEEK[k], key, off: rest, skipped: out, open: d.type === 'strength' && !done[day] && !out && !rest };
   });
 }
@@ -106,7 +107,7 @@ export function todayPlan({ split, sessions, log, since = 0, now = Date.now(), w
   const i = dayIndex(now), monday = mondayOf(now), first = since ? keyOf(since) : '', done = doneThisWeek(split, sessions, log, monday);
   const slots = weekSlots(split, when, monday, done), open = (d) => !!d?.open, off = offOn(when, slots[i].key), away = !!off && !off.items;
   const nothing = { day: WEEK[i], at: WEEK[i], key: slots[i].key, type: 'rest', label: 'Rest' };
-  if (when?.loose) {
+  if (when?.loose && !when.none) {
     const queue = slots.filter((d) => d.type === 'strength' && !done[d.day] && !d.skipped), spent = away || Object.values(done).includes(slots[i].key);
     return { today: spent || !queue.length ? nothing : queue[0], early: null, late: null, next: queue[spent ? 0 : 1] || null, tomorrow: null, done, slots, off, away, loose: true };
   }

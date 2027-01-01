@@ -73,7 +73,7 @@ function draw() {
   if (sel) (sel[0] === '#' ? el.querySelector(sel) : [...el.querySelectorAll('button')].find((b) => b.getAttribute('onclick') === sel || b.getAttribute('onclick').split(',')[0] === sel.split(',')[0] && b.matches('.switch')))?.focus({ preventScroll: true });
 }
 window.calOpen = (from) => {
-  const run = running(), kept = state.settings.calendar || {}; if (!run && !state.program?.splitDays?.length) return;
+  const run = running(), kept = state.settings.calendar || {}; if (!run && !state.program?.splitDays?.length) return; if (!run && state.when?.none) return toast('No workouts are planned. Put them back in Training days first.');
   const n = run?.prog.sessions.length || 3, plan = (state.program?.splitDays || []).filter((d) => d.type === 'strength').map((d) => WEEK.indexOf(d.day));
   const by = run ? daysOf(run.gp, run.prog) : null;
   C = { from: run && (from === 'program' || (from !== 'week' && run.gp.main)) ? 'program' : state.program?.splitDays?.length ? 'week' : 'program',

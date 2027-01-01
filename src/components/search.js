@@ -72,6 +72,7 @@ const PLACES = [
   ['Start a run, walk or ride', '', 'go record track', () => window.rtOpen(true), 'person-running'],
   ['Something hurts', 'Work around a sore place', 'pain injury knee shoulder back wrist elbow hip ankle neck injured ache', w('hurtOpen'), 'bandage'],
   ['Time away', 'A holiday, a trip, being ill', 'vacation travel sick hotel pause break off', w('offOpen'), 'luggage'],
+  ['No weights plan', 'For weeks of sport, classes or runs', 'turn off workouts plan hide only sport i do not lift stop plan', w('daysSheet'), 'calendar'],
   ['Training days', 'Which days you train', 'change days week schedule frequency', w('daysSheet'), 'calendar'],
   ['Your equipment', 'What you train with', 'kit gym home dumbbells barbell', w('equipEdit'), 'dumbbell'],
   ['The bands you have', '', 'resistance band colour color strength light heavy own', () => window.bandsOpen(), 'dumbbell'],

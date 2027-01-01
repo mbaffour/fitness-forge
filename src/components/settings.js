@@ -81,7 +81,7 @@ ${pageHeader('Settings')}
 ${group('You', [
     row('about', p?.name ? displayName() : 'About you', about(p)),
     row('goals', 'Goals', p ? goalNames(p) : ''),
-    row('days', 'Training days', p?.daysPerWeek ? `${p.daysPerWeek} a week` : '', 'daysSheet()'),
+    row('days', 'Training days', state.when?.none ? 'No weights plan' : p?.daysPerWeek ? `${p.daysPerWeek} a week` : '', 'daysSheet()'),
     row('kit', 'Equipment', gymName() || equipLabel(p?.equipment), 'equipEdit()'),
     row('plan', 'Start a new plan'),
   ].join(''))}

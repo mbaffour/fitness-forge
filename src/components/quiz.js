@@ -35,8 +35,8 @@ const STEPS = [
   },
   {
     id: 'daysPerWeek',
-    q: 'How many days per week can you train?',
-    sub: 'Two good days beat five you skip. You can change it later.',
+    q: 'How many days a week do you want to lift?',
+    sub: 'Workouts with weights or your own bodyweight. Two good days beat five you skip. You can change it later.',
     type: 'options',
     options: DAYS_OPTIONS,
   },
@@ -171,7 +171,7 @@ export function renderQuiz({ units: own, onDone, onCancel }) {
         <button class="btn btn-ghost" onclick="quizBack()" ${currentStep === 0 ? 'style="visibility:hidden"' : ''}>
           ← Back
         </button>
-        ${onward ? `<button class="btn btn-fire btn-lg" onclick="quizNext()">${currentStep === total - 1 ? 'Build my plan' : 'Continue'}</button>` : ''}
+        ${onward ? `<button class="btn btn-fire btn-lg" onclick="quizNext()">${currentStep === total - 1 ? (answers.daysPerWeek === 'none' ? 'Finish' : 'Build my plan') : 'Continue'}</button>` : ''}
       </div>
       ${step.optional && (step.type === 'text' || step.type === 'number') ? `
         <div class="tc mt-3">
@@ -223,9 +223,11 @@ export function renderQuiz({ units: own, onDone, onCancel }) {
   };
   window.quizCancel = () => { if (onCancel) onCancel(); };
 
+  // Cardio is asked for the days between the workouts, so not without any.
+  const turn = (d) => { currentStep += d; if (STEPS[currentStep]?.id === 'cardioLevel' && answers.daysPerWeek === 'none') currentStep += d; };
   window.quizBack = () => {
     clearTimeout(_go);
-    keepAge(); if (currentStep > 0) { currentStep--; render(); }
+    keepAge(); if (currentStep > 0) { turn(-1); render(); }
   };
 
   // Skip ALL orientation: build a sensible default (bodyweight, works anywhere)
@@ -250,7 +252,7 @@ export function renderQuiz({ units: own, onDone, onCancel }) {
     answers[step.id] = step.type === 'number' ? null : ''; if (step.type === 'number') { answers.age = null; const a = document.querySelector('#age-input'); if (a) a.value = ''; }
     const inp = document.querySelector('#text-input, #num-input');
     if (inp) inp.value = '';               // Skip means skip, whatever was typed
-    if (currentStep < STEPS.length - 1) { currentStep++; render(); }
+    if (currentStep < STEPS.length - 1) { turn(1); render(); }
     else window.quizNext();
   };
 
@@ -291,7 +293,7 @@ export function renderQuiz({ units: own, onDone, onCancel }) {
     }
 
     if (currentStep < STEPS.length - 1) {
-      currentStep++;
+      turn(1);
       render();
     } else {
       // Generate program
@@ -300,8 +302,9 @@ export function renderQuiz({ units: own, onDone, onCancel }) {
         goals:        answers.goals,
         level:        answers.level,
         equipment:    answers.equipment,
-        daysPerWeek:  answers.daysPerWeek,
-        cardioLevel:  answers.cardioLevel,
+        daysPerWeek:  answers.daysPerWeek === 'none' ? 3 : answers.daysPerWeek,
+        ...(answers.daysPerWeek === 'none' ? { noPlan: true } : {}),
+        cardioLevel:  answers.daysPerWeek === 'none' ? 'light' : answers.cardioLevel,
         weight:       answers.weight ? Math.round(toLbs(answers.weight)) : null,  // store canonical lbs
         ...(Number(answers.age) ? { age: Math.round(Number(answers.age)) } : {}),
         weeks:        16,
