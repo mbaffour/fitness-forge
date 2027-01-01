@@ -15,6 +15,28 @@ export const HARD = [['Low', 'Easy'], ['Moderate', 'Moderate'], ['High', 'Hard']
 export const hardWord = (v) => HARD.find(([k]) => k === v)?.[1] || '';
 const NAME = { run: 'Run', walk: 'Walk', hike: 'Hike', bike: 'Ride', swim: 'Swim', row: 'Row', elliptical: 'Elliptical', jumprope: 'Jump rope', other: 'Cardio',
   Running: 'Run', Walking: 'Walk', Hiking: 'Hike', Cycling: 'Ride', Swimming: 'Swim', Rowing: 'Row' };
+// ── IN THE WATER ────────────────────────────────────────────────────────────
+// A swim is metres or yards and a pace for 100 of them, a row is metres and a
+// pace for 500. `rough`: it was kept to a hundredth of a mile, so to the 25.
+const YD = 0.9144;
+export const isWater = (key) => key === 'swim' || key === 'row';
+export const waterUnit = (key, unit) => (key === 'swim' && unit === 'yd' ? YD : 1);
+export const waterPer = (key, unit) => (key === 'row' ? 500 : 100 * waterUnit(key, unit));
+export function waterFar(key, m, unit = 'm', rough = false) {
+  const n = (Number(m) || 0) / waterUnit(key, unit);
+  return `${(rough ? Math.round(n / 25) * 25 : Math.round(n)).toLocaleString('en-US')} ${key === 'swim' && unit === 'yd' ? 'yd' : 'm'}`;
+}
+export function waterPace(key, secPerM, unit = 'm') {
+  const s = Math.round(secPerM * waterPer(key, unit)); if (!(s > 0 && s < 3600)) return '—';
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}/${key === 'row' ? 500 : 100} ${key === 'swim' && unit === 'yd' ? 'yd' : 'm'}`;
+}
+// The pool it was in, { len, unit }, or null for open water and for nonsense.
+export function cleanPool(p) {
+  const len = Number(p?.len), unit = p?.unit === 'yd' ? 'yd' : 'm';
+  return len >= 5 && len <= 200 ? { len: Math.round(len * 100) / 100, unit } : null;
+}
+export const lengthsOf = (m, pool) => Math.round(((Number(m) || 0) / (pool.len * waterUnit('swim', pool.unit))) * 10) / 10;
+
 const own = (o, k) => (typeof k === 'string' && Object.hasOwn(o, k) ? o[k] : null);
 const pos = (v) => { const n = Number(v); return n > 0 && n < 1e12 ? n : 0; };
 
@@ -38,7 +60,7 @@ export function inWorkouts(sessions) {
       const c = cardioOf(e?.exId); if (!c) return;
       const l = (Array.isArray(e.sets) ? e.sets : []).filter((x) => x?.completed && x.timed && pos(x.seconds)), sec = l.reduce((a, x) => a + pos(x.seconds), 0); if (!sec) return;
       const far = l.reduce((a, x) => a + pos(x.dist), 0), type = { run: 'run', walk: 'walk', bike: 'bike', row: 'row' }[c.as] || 'other', kind = c.kit === 'Elliptical' ? 'elliptical' : c.kit === 'Jump rope' ? 'jumprope' : type;
-      out.push({ id: t * 100 + (i % 100), date: s.date, type: kind, ...(['run', 'walk'].includes(kind) ? { activity: kind } : {}), durationMinutes: Math.round(sec / 60), durationSeconds: sec, ...(far ? { distanceMiles: far } : {}), ...(kind === 'other' ? { title: c.kit } : {}), within: { t, label: s.workoutLabel } });
+      out.push({ id: t * 100 + (i % 100), date: s.date, type: kind, ...(['run', 'walk'].includes(kind) ? { activity: kind } : {}), durationMinutes: Math.round(sec / 60), durationSeconds: sec, ...(far ? { distanceMiles: far, distM: far * MI } : {}), ...(kind === 'other' ? { title: c.kit } : {}), within: { t, label: s.workoutLabel } });
     });
   }
   return out;
@@ -62,7 +84,7 @@ export function pastList({ cardioLog = [], activityLog = [], gym = [] } = {}) {
     const first = said(String(e.notes || '').split(' · ')[0]);
     const kind = own(KIND, e.type) || 'other', what = e.type === 'Custom' ? first || 'Activity' : own(NAME, e.type) || said(String(e.type || '')) || 'Activity';
     out.push({ log: 'a', id: Number(e.id) || 0, t, kind, key: keyOf(e.type, kind, what), what, name: said(e.title) || what,
-      sec: pos(e.durationMin) * 60, distM: pos(e.distance) * MI, tracked: false, exact: false, timed: pos(e.start) > 0, entry: e });
+      sec: pos(e.sec) || pos(e.durationMin) * 60, distM: pos(e.distM) || pos(e.distance) * MI, tracked: false, exact: pos(e.sec) % 60 > 0, timed: pos(e.start) > 0, entry: e });
   }
   if (gym.length) for (const x of pastList({ cardioLog: gym })) out.push({ ...x, log: 'w', within: x.entry.within });
   return out.sort((a, b) => b.t - a.t);
@@ -88,7 +110,8 @@ export function byWeek(list, now = Date.now(), n = 12) {
 export function bestsOf(list) {
   return mostDone(list).filter((g) => g.n > 1).map((g) => {
     const mine = list.filter((x) => x.key === g.key), top = (k) => mine.reduce((a, x) => (x[k] > (a?.[k] || 0) ? x : a), null);
-    return { ...g, far: top('distM'), long: top('sec') };
+    const least = g.key === 'swim' ? 380 : 1950, fast = isWater(g.key) ? mine.filter((x) => x.distM >= least && x.sec > 0).reduce((a, x) => (!a || x.sec / x.distM < a.sec / a.distM ? x : a), null) : null;
+    return { ...g, far: top('distM'), long: top('sec'), fast };
   }).filter((g) => g.far || g.long);
 }
 

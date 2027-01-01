@@ -4,7 +4,7 @@
 //   screen that runs it (#feat-on), and the totals that fill from the log. The
 //   rules are engine/feats.js; one that is done is kept as an ordinary workout.
 // ═══════════════════════════════════════════
-import { state, cleanText, everyCardio, everyMove, everySession, save, saveOk, logSession, updateStreak, localDateStr, distUnitLabel, weightUnitLabel, formatWeight, getOwnedItems } from '../store.js';
+import { state, cleanText, everyCardio, everyMove, everySession, save, saveOk, logSession, updateStreak, localDateStr, distUnitLabel, swimUnit, waterSay, weightUnitLabel, formatWeight, getOwnedItems } from '../store.js';
 import { EXERCISES, EQUIP_ITEMS, cardioOf, hurtOf, ownPrefOf, isStretch, isTimedMove, targetsOf, parentOf } from '../data/exercises.js';
 import { FEATS, TOTALS, getChallenge, getFeat, getTotal } from '../data/challenges.js';
 import * as F from '../engine/feats.js';
@@ -239,9 +239,9 @@ export const boardNow = () => (P && R?.party ? { title: P.f.name, level: F.hasLe
 export const featCard = (g) => { const f = getFeat(g?.id); return f && { title: f.name, big: g.all ? (F.unitOf(f) === 'time' ? fmtTime(g.v) : String(g.v)) : String(g.reps), unit: g.all && F.unitOf(f) === 'time' ? (f.kind === 'time' ? 'start to finish' : 'without giving in') : `${g.all && F.unitOf(f) === 'minutes' ? 'minute' : 'rep'}${(g.all ? g.v : g.reps) === 1 ? '' : 's'}`, score: g.all ? score(f, g.v) : `${plural(g.reps, 'rep')}, not finished`, level: F.hasLevels(f) ? F.LEVELS.find(([k]) => k === g.lv)[1] : '' }; };
 
 // ── BIG TOTALS ──────────────────────────────────────────────────────────────
-const units = () => ({ km: distUnitLabel() === 'km', kg: weightUnitLabel() === 'kg' });
+const units = () => ({ km: distUnitLabel() === 'km', kg: weightUnitLabel() === 'kg', yd: swimUnit() === 'yd' });
 const totals = () => (play().totals = F.cleanTotals(play().totals, today()));
-const amount = (t, n) => (t.unit === 'dist' ? `${(n / (units().km ? 1000 : 1609.344)).toFixed(n < 160934 ? 1 : 0).replace(/\.0$/, '')} ${distUnitLabel()}` : t.unit === 'weight' ? formatWeight(Math.round(n)) : t.of === 'holds' ? plural(Math.floor(n / 60), 'minute') : `${Math.round(n).toLocaleString()} ${Math.round(n) === 1 ? t.unit.replace(/s$/, '') : t.unit}`);
+const amount = (t, n) => (t.unit === 'water' ? waterSay(t.of, n) : t.unit === 'dist' ? `${(n / (units().km ? 1000 : 1609.344)).toFixed(n < 160934 ? 1 : 0).replace(/\.0$/, '')} ${distUnitLabel()}` : t.unit === 'weight' ? formatWeight(Math.round(n)) : t.of === 'holds' ? plural(Math.floor(n / 60), 'minute') : `${Math.round(n).toLocaleString()} ${Math.round(n) === 1 ? t.unit.replace(/s$/, '') : t.unit}`);
 const nameFor = (t, goal) => { const i = F.goalsOf(t, units()).indexOf(goal); return t.names ? t.names[i] || t.names[1] : t.name; };
 // What the log has for it, in its days.
 function countFor(t, x) {
@@ -255,6 +255,7 @@ function countFor(t, x) {
     case 'volume': return sum(days().map(([, d]) => d.volume));
     case 'sets': return sum(days().map(([, d]) => d.sets));
     case 'run': case 'walk': case 'ride': return sum(everyCardio().filter((e) => on(e?.date) && (t.of === 'walk' ? ['walk', 'hike'] : [t.of]).includes(kindOf(e))).map((e) => Number(e.distM) || (Number(e.distanceMiles) || 0) * 1609.344));
+    case 'swim': case 'row': return sum(everyMove().filter((e) => e.key === t.of && on(new Date(e.t).toISOString())).map((e) => e.distM));
     case 'minutes': return sum(days().map(([, d]) => Math.min(1440, d.moveMin)));
     case 'days': return days().filter(([, d]) => isActive(d)).length;
     case 'weekends': return new Set(days().filter(([, d]) => isActive(d)).map(([k]) => { const d = new Date(`${k}T12:00`), w = d.getDay(); if (w !== 0 && w !== 6) return null; d.setDate(d.getDate() - (w === 0 ? 1 : 0)); return localDateStr(d); }).filter(Boolean)).size;

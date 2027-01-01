@@ -16,12 +16,12 @@
 // device plumbing: geolocation, wake lock, voice, and a draft so a reload or a
 // killed tab does not lose the run.
 
-import { state, save, addCardioEntry, distUnitLabel, localDateStr } from '../store.js';
+import { state, save, addCardioEntry, distUnitLabel, localDateStr, waterSay, waterRate } from '../store.js';
 import * as T from '../engine/run-tracker.js';
 import { fmtTime, parseTime } from '../engine/project500.js';
 import { pageHeader, segGroup, sectionHead, toast, tickMask, icon, spanWord, sure } from './ui.js';
 import { routeOf, loadRoutes, shelveRoutes } from './vault.js';
-import { routeAt, hardWord, HARD, gearFor } from '../engine/past.js';
+import { routeAt, hardWord, HARD, gearFor, pastList, isWater, cleanPool, lengthsOf } from '../engine/past.js';
 import { openPicture, deliver, shade, heading, numbers } from './photo-share.js';
 import { initRouteChart } from './charts.js';
 import { cue, acquireWakeLock, releaseWakeLock, reducedMotion } from './feedback.js';
@@ -541,20 +541,20 @@ export function viewHTML(x) {
   const splits = (Array.isArray(e.splits) ? e.splits : []).map(Number).filter((v) => v > 0).map((v, i) => ({ n: i + 1, e: (acc += v) }));
   const g = e.goal, goal = g?.kind === 'intervals' ? T.cleanIntervals(g) : (g?.kind === 'distance' && Number(g.m) > 0) || (g?.kind === 'time' && Number(g.sec) > 0) ? g : { kind: 'open' }, reps = cleanReps(e.reps);
   const stat = (l, v) => (v ? `<div><b>${esc(v)}</b><span>${l}</span></div>` : '');
-  const n = (v) => (Number(v) > 0 ? Math.round(Number(v)) : 0), feet = act !== 'other', climb = Number(e.climbM) || Number(e.elevGainFt) / 3.28084 || 0;
+  const n = (v) => (Number(v) > 0 ? Math.round(Number(v)) : 0), feet = act !== 'other', wet = isWater(x.key), pool = x.key === 'swim' ? cleanPool(e.pool) : null, climb = Number(e.climbM) || Number(e.elevGainFt) / 3.28084 || 0;
   return `
 <div class="card rt-done">
   <div class="label">${esc(e.title ? x.name : goal.kind === 'open' || e.goalSec ? x.name : `${goalLabel(goal, act)} ${x.name.toLowerCase()}`)}${x.tracked ? ` · ${srcLabel(e.source)}` : ''} · ${esc(new Date(x.t).toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric', ...(x.timed ? { hour: 'numeric', minute: '2-digit' } : {}) }))}${e.calibrated ? ' · matched to the machine' : ''}</div>
-  <div class="ro-sum">${distM ? `<p class="big-n">${fmtDist(distM)}<small>${u()}</small></p>` : ''}${sec || !distM ? `<p class="big-n">${sec ? (x.exact ? fmtTime(sec) : spanWord(sec / 60)) : '—'}</p>` : ''}</div>
+  <div class="ro-sum">${distM ? `<p class="big-n">${wet ? waterSay(x.key, distM, e).replace(/ (.*)/, '<small>$1</small>') : `${fmtDist(distM)}<small>${u()}</small>`}</p>` : ''}${sec || !distM ? `<p class="big-n">${sec ? (x.exact ? fmtTime(sec) : spanWord(sec / 60)) : '—'}</p>` : ''}</div>
   <div class="ro-stats">
-    ${feet && distM && sec ? (T.activityOf(act).show === 'speed' ? '' : stat('Average pace', fmtPace(sec / distM))) + stat('Average speed', `${fromMps(distM / sec).toFixed(1)} ${speedUnit()}`) : ''}${Number(e.goalSec) > 0 && goal.kind === 'distance' ? stat(goalLabel(goal, act), fmtTime(Number(e.goalSec))) : ''}
+    ${wet && distM && sec ? stat(...waterRate(x.key, sec / distM, e).split('/').reverse().map((v, i) => (i ? v : `Each ${v}`))) : ''}${pool && distM ? stat('Lengths', `${lengthsOf(distM, pool)} of ${pool.len} ${pool.unit}`) : ''}${feet && distM && sec ? (T.activityOf(act).show === 'speed' ? '' : stat('Average pace', fmtPace(sec / distM))) + stat('Average speed', `${fromMps(distM / sec).toFixed(1)} ${speedUnit()}`) : ''}${Number(e.goalSec) > 0 && goal.kind === 'distance' ? stat(goalLabel(goal, act), fmtTime(Number(e.goalSec))) : ''}
     ${stat('Climb', climb >= 1 && climbTxt(climb))}${stat('Stopped', Number(e.stopSec) > 0 && fmtTime(Number(e.stopSec)))}${stat('Average heart rate', n(e.avgHR || e.hr) && `${n(e.avgHR || e.hr)} bpm`)}${stat('Highest heart rate', n(e.maxHR) && `${n(e.maxHR)} bpm`)}${stat('Cadence', n(e.cadence) && `${n(e.cadence)} a minute`)}${stat('Energy', n(e.calories) && `${n(e.calories)} kcal`)}${stat(act === 'ride' ? 'Bike' : 'Shoes', gearName(e.gear))}${stat('How hard', hardWord(e.intensity))}${stat('Effort', n(e.rpe) && `${Math.min(10, n(e.rpe))} of 10`)}${stat('Where', !x.tracked && feet && ['Outdoor', 'Treadmill', 'Track', 'Indoor'].includes(e.surface) && e.surface)}
   </div>
   ${route.length > 1 ? mapBlock([route], x.name) : !x.tracked ? '' : `<p class="muted fs12">${e.source === 'gps' ? (e.routeKept ? 'Its map is not on this device.' : 'Its map was not kept. If it is on Strava or in a GPX file, importing that adds the map back.') : `No map: ${e.source === 'treadmill' ? 'this was on a treadmill' : e.source === 'track' ? 'this was counted in laps' : 'only activities recorded with GPS have one'}.`}</p>`}
   ${chartsHTML(route, act)}
   ${reps.length ? `<div class="rt-splits">${repsHTML(reps, act, goal.chase)}</div>` : splits.length ? `<div class="rt-splits">${splitsHTML({ source: e.source, splitM, lapM: splitM, splits })}</div>` : ''}
   ${e.notes ? `<p class="fs13">${esc(e.notes)}</p>` : ''}
-  ${x.tracked ? exportHTML(route.length > 1) : ''}
+  ${x.tracked ? exportHTML(route.length > 1) : sec ? `<div class="rt-export"><div class="p5-btns"><button class="btn btn-secondary btn-sm" onclick="movePhoto('${x.log === 'a' ? 'a' : 'c'}', ${x.id})">Share a picture</button></div></div>` : ''}
 </div>`;
 }
 
@@ -865,9 +865,16 @@ window.rtPhoto = async (mode) => {
   const spec = routeSpec(mode); if (!spec) return toast('Nothing to put in a picture yet.', { type: 'danger' });
   openPicture(spec);
 };
+// Anything logged by hand, a swim or a match: its numbers.
+window.movePhoto = (log, id) => {
+  const x = pastList(state).find((o) => o.log === log && o.id === id); if (!x) return;
+  const wet = isWater(x.key), pace = x.distM && x.sec ? (wet ? waterRate(x.key, x.sec / x.distM, x.entry) : x.kind !== 'other' ? rateOf(x.kind, x.sec / x.distM) : '') : '';
+  openPicture(routeSpec('one', null, { mode: 'one', routes: [], title: x.name, when: new Date(x.t).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' }), sub: '',
+    stats: [x.distM && ['Distance', wet ? waterSay(x.key, x.distM, x.entry) : `${fmtDist(x.distM)} ${u()}`], ['Time', x.exact || x.sec < 3600 ? (x.exact ? fmtTime(x.sec) : `${Math.round(x.sec / 60)} min`) : fmtTime(x.sec)], pace && ['Avg pace', pace], !pace && hardWord(x.entry.intensity) && ['Effort', hardWord(x.entry.intensity)]].filter(Boolean) }));
+};
 // The heatmap, one activity, or whichever is open in the tracker.
-export function routeSpec(mode, entry = null) {
-  let d = photoData(mode === 'heat' ? 'heat' : 'one', 'all', entry); if (!d) return null;
+export function routeSpec(mode, entry = null, data = null) {
+  let d = data || photoData(mode === 'heat' ? 'heat' : 'one', 'all', entry); if (!d) return null;
   const kinds = d.mode === 'heat' && d.kindsAll.length > 1 ? d.kindsAll : null, has = d.routes.length > 0;
   return {
     name: d.mode === 'heat' ? 'heatmap' : 'activity', title: d.mode === 'heat' ? 'Share your heatmap' : 'Share your activity',

@@ -5,7 +5,8 @@
 //   on when the person does, never by itself, and each part can be shared.
 // ═══════════════════════════════════════════
 
-import { state, formatWeight, weightUnitLabel, toDisplayDist, distUnitLabel } from '../store.js';
+import { state, formatWeight, weightUnitLabel, toDisplayDist, distUnitLabel, waterSay } from '../store.js';
+import { isWater } from '../engine/past.js';
 import { storyOf, periodOf } from '../engine/review.js';
 import { likeOf } from '../engine/graphs.js';
 import { EXERCISES } from '../data/exercises.js';
@@ -38,7 +39,7 @@ const PART = {
   muscles: (x) => ['What you trained most', `<div class="sty-fig" aria-hidden="true">${muscleFigure(x.top[0].id, 'var(--fire)', true)}</div><ol class="sty-list">${x.top.map((m) => `<li><b>${m.label}</b><span>${m.sets.toLocaleString('en-US')} sets</span></li>`).join('')}</ol>`, null, 'muscles'],
   climb: (x) => ['The lift that went up most', `<div class="sty-pic" aria-hidden="true">${exThumbHTML({ id: x.id, ...EXERCISES[x.id] }, 96)}</div><h3>${x.name}</h3><div class="sty-two"><div><span>${day(x.from.date)}</span><b>${setOf(x.id, x.from.set)}</b></div><div class="now"><span>${day(x.to.date)}</span><b>${setOf(x.id, x.to.set)}</b></div></div>${x.records ? `<p>${x.records === 1 ? 'One record' : `${x.records} records`} in all.</p>` : ''}`, `shareOpen('lift','${x.id}')`],
   often: (x) => ['What you did most often', `<div class="sty-pic" aria-hidden="true">${exThumbHTML({ id: x.id, ...EXERCISES[x.id] }, 96)}</div><h3>${x.name}</h3>${big(x.times, 'times')}${x.others.length ? `<p>Then ${x.others.map((l) => l.name).join(', ').replace(/, ([^,]*)$/, ' and $1')}.</p>` : ''}`, null, 'lifts'],
-  moves: (x) => { const one = x.kinds.length === 1 && { run: 'run', walk: 'walk', hike: 'hike', ride: 'ride' }[x.kinds[0]]; return ['You covered', `${big(far(x.distM), distUnitLabel())}<p>In ${x.n} ${one ? `${one}s` : 'runs, walks and rides'}.</p><p>The longest was ${far(x.long.distM)} ${distUnitLabel()} on ${day(x.long.day)}, in ${spanWord(x.long.sec / 60)}.</p>`]; },
+  moves: (x) => { const names = x.kinds.map((k) => `${k}s`), wet = x.kinds.length === 1 && isWater(x.kinds[0]) ? x.kinds[0] : '', [n, u] = wet ? waterSay(wet, x.distM).split(' ') : [far(x.distM), distUnitLabel()], lk = x.long.kind; return ['You covered', `${big(wet ? Number(n.replace(/,/g, '')) : n, u)}<p>In ${x.n} ${names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0]}.</p><p>The longest was ${isWater(lk) ? waterSay(lk, x.long.distM) : `${far(x.long.distM)} ${distUnitLabel()}`} on ${day(x.long.day)}, in ${spanWord(x.long.sec / 60)}.</p>`]; },
   end: () => { const r = reviewOf(T.id), n = r.now, li = (v, l) => (v ? `<li><b>${v}</b><span>${l}</span></li>` : ''); return [`That was ${name()}`, `<ul class="sty-list">${li(n.days, 'active days')}${li(n.workouts, 'workouts')}${li(n.minutes >= 120 ? Math.round(n.minutes / 60) : 0, 'hours moving')}${li(r.records.length, r.records.length === 1 ? 'record' : 'records')}${li(n.miles >= 1 ? far(n.miles * 1609.344) : 0, `${distUnitLabel()} covered`)}</ul>`]; },
 };
 const name = () => periodOf(T.id).name;

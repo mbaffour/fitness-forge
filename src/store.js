@@ -14,7 +14,7 @@ import { startWeek, phaseOfWeek, firstWeekOf, mondayOf, advance, arrange, moveWo
 import { setLoadUnit, setEased, setOwnRack, setBandsOwned, estimateOneRepMax } from './engine/overload.js';
 import { recordFrom, recordsIn, liftLog, splitOff } from './engine/lifts.js';
 import { newLifts } from './engine/csv-workouts.js';
-import { cleanGear, gearFor, inWorkouts, kindOf, pastList } from './engine/past.js';
+import { cleanGear, cleanPool, gearFor, inWorkouts, kindOf, pastList, waterFar, waterPace } from './engine/past.js';
 import { cleanCoach, cleanPast } from './engine/coach.js';
 import { getFeat } from './data/challenges.js';
 import { cleanPlay, cleanPlayed } from './engine/games.js';
@@ -782,6 +782,12 @@ export function distUnitLabel() { return _km() ? 'km' : 'mi'; }
 // Functions, not consts: saving may ask for them while the app is still starting.
 export function everyCardio() { return [...(state.cardioLog || []), ...inWorkouts(state.sessions)].sort((a, b) => (Date.parse(b?.date) || 0) - (Date.parse(a?.date) || 0)); }
 export function everyMove() { return pastList({ ...state, gym: inWorkouts(state.sessions) }); }
+// How far and how fast a swim or a row was. `e` is the entry, if it is one: a
+// swim is said in the unit of the pool it was done in.
+export function swimUnit() { const u = state.settings?.swimUnit; return u === 'yd' || u === 'm' ? u : _km() ? 'm' : 'yd'; }
+const _inPool = (e) => cleanPool(e?.pool)?.unit || swimUnit();
+export function waterSay(key, m, e = null) { return waterFar(key, m, _inPool(e), !!e && !(Number(e.distM) > 0)); }
+export function waterRate(key, secPerM, e = null) { return waterPace(key, secPerM, _inPool(e)); }
 export function toDisplayDist(mi) {
   const n = Number(mi);
   if (!Number.isFinite(n) || n <= 0) return null;

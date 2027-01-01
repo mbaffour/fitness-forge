@@ -386,7 +386,7 @@ export function bestSet(sets) {
 const clock = (s) => (s >= 60 ? `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}` : `${Math.round(s)} s`);
 export function setText(ex, x) {
   if (!x) return '';
-  if (x.timed && ex && cardioOf(ex.id)) return cardioSay(x);
+  if (x.timed && ex && cardioOf(ex.id)) return cardioSay(x, true, ex.id);
   if (x.timed) return `${x.weight > 0 ? `${formatWeight(x.weight)} · ` : ''}${clock(x.seconds || 0)}`;
   if (x.band) return `${x.reps} reps, ${bandSay(x.band)}`;
   if (Number.isFinite(x.help)) return `${x.reps} reps${x.help > 0 ? `, ${formatWeight(x.help)} help` : ', no help'}`;

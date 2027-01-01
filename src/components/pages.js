@@ -1,4 +1,4 @@
-import { state, everySession, save, logWorkout, updateStreak, deleteWorkout, setWhen, setPlanDays, setProgram, formatWeight, weightUnitLabel, distUnitLabel, localDateStr, renameSavedWorkout, deleteSavedWorkout, todayMods, setTodayMods } from '../store.js';
+import { state, everySession, save, logWorkout, updateStreak, deleteWorkout, setWhen, setPlanDays, setProgram, formatWeight, weightUnitLabel, distUnitLabel, waterSay, localDateStr, renameSavedWorkout, deleteSavedWorkout, todayMods, setTodayMods } from '../store.js';
 import { rankWidgetHTML } from './achievements.js';
 import { p5Today, p5DayHTML, p5FeelHTML, p5RowHTML, p5Week, leads as p5Leads } from './project500.js';
 import { trainingWeek } from '../engine/gamify.js';
@@ -14,7 +14,7 @@ import { breakNow } from '../engine/checkin.js';
 import { freshSplit, byFreshness } from '../engine/recovery.js';
 import { photoLayer, pageHeader, toast, sheet, sure, icon, spanWord } from './ui.js';
 import { backupNudgeHTML } from './vault.js';
-import { pastList } from '../engine/past.js';
+import { pastList, isWater } from '../engine/past.js';
 import { activityRowHTML } from './past.js';
 import { prescribedSession } from './program-tools.js';
 import { runCtx, nextSession, runDoneHTML, runWeeks } from './programs.js';
@@ -220,7 +220,7 @@ function _todayCardHTML(day) {
     stats = [done.duration ? stat(done.duration, 'min') : '', sets ? stat(sets, sets === 1 ? 'set' : 'sets') : '', done.totalVolume ? stat(formatWeight(done.totalVolume, false), `${weightUnitLabel()} lifted`) : ''].join('');
     cta = `<div class="today-two"><button class="btn btn-secondary btn-lg" onclick="workoutOpen(${Date.parse(done.date)})">View session</button>${sets && Number.isFinite(s.id) ? `<button class="btn btn-secondary btn-lg" onclick="sessionPicture(${s.id})">Share a picture</button>` : ''}</div>`;
   } else if (act) {
-    stats = [act.distM ? stat((act.distM / (distUnitLabel() === 'km' ? 1000 : 1609.344)).toFixed(2), distUnitLabel()) : '', act.sec ? stat(Math.round(act.sec / 60), 'min') : ''].join('');
+    stats = [act.distM ? (isWater(act.key) ? stat(...waterSay(act.key, act.distM, act.entry).split(' ')) : stat((act.distM / (distUnitLabel() === 'km' ? 1000 : 1609.344)).toFixed(2), distUnitLabel())) : '', act.sec ? stat(Math.round(act.sec / 60), 'min') : ''].join('');
     cta = `<button class="btn btn-secondary btn-lg w100" onclick="pastOpen('${act.log}', ${act.id})">View activity</button>`;
   } else if (hiit) {
     stats = stat(Math.round(Number(hiit.mins) || 0), 'min'); cta = '<button class="btn btn-secondary btn-lg w100" onclick="navigate(\'hiit\')">View HIIT</button>';

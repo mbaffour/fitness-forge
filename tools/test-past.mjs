@@ -1,5 +1,5 @@
 // node tools/test-past.mjs
-import { inWorkouts, pastList, mostDone, byWeek, bestsOf, byMonth, cleanRoute, areasOf, routeAt } from '../src/engine/past.js';
+import { inWorkouts, pastList, mostDone, byWeek, bestsOf, byMonth, cleanRoute, areasOf, routeAt, waterFar, waterPace, cleanPool, lengthsOf, isWater } from '../src/engine/past.js';
 import { fitView, fitRoutes, toBox } from '../src/engine/run-tracker.js';
 import { newWorkouts } from '../src/engine/health-import.js';
 let n = 0, bad = 0; const ok = (c, m) => { n++; if (!c) { bad++; console.log('FAIL', m); } };
@@ -26,4 +26,11 @@ const hit = (e) => { const w = { ...W }, r = newWorkouts([w], { cardioLog: [e] }
 ok(hit(E).join() === '0,1,77', 'one here without its map is named'); ok(hit({ ...E, route: R(1, 1) }).join() === '0,1,' && hit({ ...E, routeKept: true }).join() === '0,1,', 'one with its map is not');
 const G = inWorkouts([{ date: '2026-12-20T18:00:00Z', workoutLabel: 'Gym', exercises: [{ exId: 'fx_Running_Treadmill', sets: [{ completed: true, timed: true, seconds: 600, dist: 1 }, { completed: true, timed: true, seconds: 300 }, { timed: true, seconds: 900 }] }, { exId: 'fx_Rowing_Stationary', sets: [{ completed: true, reps: 10 }] }, { exId: 'bench_bb', sets: [{ completed: true, timed: true, seconds: 60 }] }, { exId: 'fx_Stairmaster', sets: [{ completed: true, timed: true, seconds: 'x' }, { completed: true, timed: true, seconds: 300 }] }, null] }, { date: 'x', exercises: [] }, null, { date: '2026-12-20T18:00:00Z', exercises: 'x' }]);
 ok(G.length === 2 && G[0].activity === 'run' && G[0].durationSeconds === 900 && G[0].distanceMiles === 1 && G[1].title === 'Stair machine' && G[0].id !== G[1].id, 'cardio out of a workout, only what was done: ' + JSON.stringify(G)); const M = pastList({ gym: G }); ok(M.length === 2 && M.every((x) => x.log === 'w' && x.within.label === 'Gym') && M.some((x) => x.kind === 'run' && Math.round(x.distM) === 1609), 'and in the list');
+// In the water: metres or yards, a pace for 100 or 500, lengths of a pool.
+ok(waterFar('swim', 1500) === '1,500 m' && waterFar('swim', 1371.6, 'yd') === '1,500 yd' && waterFar('row', 5000, 'yd') === '5,000 m' && waterFar('swim', 0.93 * 1609.344, 'm', true) === '1,500 m' && waterFar('swim', 'x') === '0 m', 'how far');
+ok(waterPace('swim', 1.2) === '2:00/100 m' && waterPace('swim', 100 / 91.44, 'yd') === '1:40/100 yd' && waterPace('row', 0.231) === '1:56/500 m' && [0, NaN, Infinity, -1, 99].every((v) => waterPace('swim', v) === '—'), 'how fast');
+ok(lengthsOf(1500, { len: 25, unit: 'm' }) === 60 && lengthsOf(1371.6, { len: 25, unit: 'yd' }) === 60 && lengthsOf(1510, { len: 25, unit: 'm' }) === 60.4, 'lengths');
+ok([null, 'x', {}, { len: 0 }, { len: 1e9 }, { len: '<b>' }].every((p) => cleanPool(p) === null) && JSON.stringify(cleanPool({ len: '33.33', unit: '"><img>' })) === '{"len":33.33,"unit":"m"}' && isWater('swim') && isWater('row') && !isWater('run') && !isWater('~swim'), 'a pool');
+const WS = (id, distM, sec, o = {}) => ({ id, date: `2026-12-${10 + id}`, type: 'Swimming', durationMin: Math.round(sec / 60), sec, distM, ...o }), SW = pastList({ activityLog: [WS(1, 1500, 1800), WS(2, 1000, 1075), WS(3, 200, 180), { id: 4, date: '2026-12-01', type: 'Swimming', durationMin: 30, distance: 0.93 }] }), SB = bestsOf(SW)[0];
+ok(SW.find((x) => x.id === 2).exact && SW.find((x) => x.id === 2).sec === 1075 && !SW.find((x) => x.id === 1).exact && Math.round(SW.find((x) => x.id === 4).distM) === 1497, 'to the second, and older ones'); ok(SB.far.id === 1 && SB.fast.id === 2, 'fastest leaves a sprint of 200 out');
 console.log(`${n - bad}/${n} passed`); process.exit(bad ? 1 : 0);

@@ -48,7 +48,11 @@ function _readMin(v) {
   return s >= 1 && s <= 240 * 60 ? s : 0;
 }
 // Miles, null when nothing was written, NaN when it cannot be right.
-function _readFar(el) { const t = String(el?.value ?? '').trim().replace(',', '.'); if (!t) return null; const n = toStoredDist(t); return n > 0 && n <= 200 ? n : NaN; }
+// A rowing machine counts in metres, everything else in miles or kilometres.
+const _rows = (c) => c?.as === 'row';
+const _farIs = (c) => (_rows(c) ? 'metres' : distUnitLabel());
+const _farOf = (c, mi) => (_rows(c) ? Math.round(mi * 1609.344) : toDisplayDist(mi));
+function _readFar(el, c) { const t = String(el?.value ?? '').trim().replace(',', '.'); if (!t) return null; const n = _rows(c) ? (Number(t) < 50 ? NaN : Number(t) / 1609.344) : toStoredDist(t); return n > 0 && n <= 200 ? n : NaN; }
 function isUnilateral(exId, exData) {
   if (exData?.unilateral != null) return !!exData.unilateral;
   return _UNILAT_RE.test(exData?.name || exId || '');
@@ -799,7 +803,7 @@ function renderExerciseBlock(ex, exIdx) {
   ${cuesHTML}
 
   <div class="set-rows-header set-grid" aria-hidden="true">
-    <span>${cardio ? '' : 'Set'}</span><span>Previous</span>${cardio ? `<span>Minutes</span>${cardio.far ? `<span>${distUnitLabel() === 'km' ? 'Km' : 'Miles'}</span>` : ''}<span></span>` : isBodyweight ? '' : `<span>${own ? '+ ' : ''}${band ? 'Band' : `${weightUnitLabel()}${help ? ' help' : ''}`}</span>`}${cardio ? '' : `<span>${ex.timed ? 'Seconds' : ex.unilateral ? 'Reps/side' : 'Reps'}</span><span></span>`}
+    <span>${cardio ? '' : 'Set'}</span><span>Previous</span>${cardio ? `<span>Minutes</span>${cardio.far ? `<span>${_rows(cardio) ? 'Metres' : distUnitLabel() === 'km' ? 'Km' : 'Miles'}</span>` : ''}<span></span>` : isBodyweight ? '' : `<span>${own ? '+ ' : ''}${band ? 'Band' : `${weightUnitLabel()}${help ? ' help' : ''}`}</span>`}${cardio ? '' : `<span>${ex.timed ? 'Seconds' : ex.unilateral ? 'Reps/side' : 'Reps'}</span><span></span>`}
   </div>
 
   <div id="set-rows-${exIdx}">
@@ -839,7 +843,7 @@ function renderExerciseBlock(ex, exIdx) {
 function _cardioRow(ex, i, c, done, min, prev) {
   return `<div class="set-input-row" id="next-set-${i}"><div class="set-grid"><span class="set-num" aria-hidden="true">${done + 1}</span><span class="set-prevcell">${prev === '–' ? '' : '<span class="sr-only">Last time </span>'}${prev}</span>
       <input type="text" autocomplete="off" class="set-input" id="ri-${i}" value="${min}" inputmode="decimal" aria-label="Minutes, ${ex.exName}" onkeydown="if(event.key==='Enter')logSet(${i})">
-      ${c.far ? `<input type="text" autocomplete="off" class="set-input" id="di-${i}" placeholder="–" inputmode="decimal" aria-label="Distance in ${distUnitLabel()}, if you like, ${ex.exName}" onkeydown="if(event.key==='Enter')logSet(${i})">` : ''}
+      ${c.far ? `<input type="text" autocomplete="off" class="set-input" id="di-${i}" placeholder="–" inputmode="decimal" aria-label="Distance in ${_farIs(c)}, if you like, ${ex.exName}" onkeydown="if(event.key==='Enter')logSet(${i})">` : ''}
       <button class="btn-log-set" aria-label="Log ${ex.exName}" onclick="logSet(${i})">✓</button></div>
     <div class="set-extra"><div class="set-steps"><div class="set-step" role="group"><button type="button" data-step="-1" data-f="r" aria-label="One minute less">−</button><span aria-hidden="true">min</span><button type="button" data-step="1" data-f="r" aria-label="One minute more">+</button></div>
       <button class="sx-tool sx-time" id="tmr-${i}" onclick="toggleSetTimer(${i})">⏱<span class="t-go">Start clock</span><span class="t-on">Stop clock</span></button></div></div></div>`;
@@ -857,7 +861,7 @@ function renderSetRow(exIdx, setIdx, set, isBodyweight, num, prev) {
     <span class="set-num">${n}</span>
     <button class="set-link" onclick="cancelEditSet(${exIdx})">Cancel</button>
     ${band ? _bandField(`edit-w-${exIdx}-${setIdx}`, set.band, 'Band') : isBodyweight ? '' : `<input type="text" autocomplete="off" class="set-input" id="edit-w-${exIdx}-${setIdx}" value="${toDisplayWeight(_kgOf(sessionState.exercises[exIdx], set)) || ''}" min="0" step="${weightInputStep()}" inputmode="decimal" aria-label="${helpedMove(sessionState.exercises[exIdx].exId) ? 'Help' : 'Weight'}">`}
-    <input type="text" autocomplete="off" class="set-input" id="edit-r-${exIdx}-${setIdx}" value="${c ? minField(set.seconds || 0) : set.timed ? (set.seconds ?? '') : (set.reps ?? '')}" min="1" step="1" inputmode="${c ? 'decimal' : 'numeric'}" aria-label="${c ? 'Minutes' : set.timed ? 'Seconds' : 'Reps'}">${c?.far ? `<input type="text" autocomplete="off" class="set-input" id="edit-d-${exIdx}-${setIdx}" value="${toDisplayDist(set.dist) ?? ''}" placeholder="–" inputmode="decimal" aria-label="Distance in ${distUnitLabel()}">` : ''}
+    <input type="text" autocomplete="off" class="set-input" id="edit-r-${exIdx}-${setIdx}" value="${c ? minField(set.seconds || 0) : set.timed ? (set.seconds ?? '') : (set.reps ?? '')}" min="1" step="1" inputmode="${c ? 'decimal' : 'numeric'}" aria-label="${c ? 'Minutes' : set.timed ? 'Seconds' : 'Reps'}">${c?.far ? `<input type="text" autocomplete="off" class="set-input" id="edit-d-${exIdx}-${setIdx}" value="${set.dist > 0 ? _farOf(c, set.dist) : ''}" placeholder="–" inputmode="decimal" aria-label="Distance in ${_farIs(c)}">` : ''}
     <button class="btn-log-set" title="Save" aria-label="Save set" onclick="saveEditSet(${exIdx},${setIdx})">✓</button>
   </div>
   ${set.timed || set.warmup || set.drop ? '' : `<div class="rir-selector" role="group" aria-label="Reps you had left"><span class="rir-cap" aria-hidden="true">Reps you had left</span>${_rirBtns(set.rir ?? null, 'editRIR(this)')}</div>`}
@@ -872,7 +876,7 @@ function renderSetRow(exIdx, setIdx, set, isBodyweight, num, prev) {
   <span class="set-num">${n}</span>
   <span class="set-prevcell">${prev || ''}</span>
   ${isBodyweight ? '' : `<span class="set-val${set.band ? ' is-band' : ''}">${set.band ? BANDS[set.band] : _kgOf(sessionState.exercises[exIdx], set) ? formatWeight(_kgOf(sessionState.exercises[exIdx], set), false) : '–'}</span>`}
-  <span class="set-val">${val}${set.rir != null ? `<small>${set.rir === 5 ? '5+' : set.rir} left</small>` : ''}</span>${c?.far ? `<span class="set-val">${set.dist > 0 ? toDisplayDist(set.dist) : '–'}</span>` : ''}
+  <span class="set-val">${val}${set.rir != null ? `<small>${set.rir === 5 ? '5+' : set.rir} left</small>` : ''}</span>${c?.far ? `<span class="set-val">${set.dist > 0 ? _farOf(c, set.dist) : '–'}</span>` : ''}
   <span class="set-check">✓</span>
   ${set.note ? `<span class="set-note">${_plain(set.note)}</span>` : ''}
 </button>
@@ -1253,8 +1257,8 @@ window.logSet = (exIdx) => {
   // clamped into something the user did not lift.
   const weight = isBodyweight ? 0 : _readWeight(weightEl);
   if (weight === null) { _flagInput(weightEl, 'That weight does not look right.'); return; }
-  const cardio = _cardio(ex), farEl = cardio && document.getElementById(`di-${exIdx}`), far = _readFar(farEl);
-  if (Number.isNaN(far)) { _flagInput(farEl, 'That distance does not look right.'); return; }
+  const cardio = _cardio(ex), farEl = cardio && document.getElementById(`di-${exIdx}`), far = _readFar(farEl, cardio);
+  if (Number.isNaN(far)) { _flagInput(farEl, _rows(cardio) ? 'Write it in metres, like 2000.' : 'That distance does not look right.'); return; }
   const count = cardio ? _readMin(repsEl?.value) : _readCount(repsEl, ex.timed);
   if (!count || count < 1) { _flagInput(repsEl, cardio ? 'Enter how many minutes, like 10 or 10:30.' : ex.timed ? 'Enter how many seconds you held it.' : 'Enter how many reps you did.'); return; }
 
@@ -1320,7 +1324,7 @@ window.logSet = (exIdx) => {
   // Where to go on is one swipe away, also when this exercise is done.
   if (hadFocus && (!document.activeElement || document.activeElement === document.body)) (document.querySelector('.session-ex-block.is-on .btn-log-set') || document.getElementById('session-finish'))?.focus({ preventScroll: true });
   const left = _owed(exIdx), num = ex.sets.filter((x) => !x.warmup && !x.drop).length;
-  announce(`${cardio ? `${ex.exName} done: ${cardioSay(setData)}` : `${warmup ? 'Warm-up' : drop ? 'Drop set' : `Set ${num}`} done: ${isBodyweight ? '' : `${band ? bandSay(weight) : help ? helpSay(weight) : formatWeight(weight)}, `}${count} ${ex.timed ? 'seconds' : count === 1 ? 'rep' : 'reps'}`}.${wasPR ? ' A new record.' : ''}${_rest ? ` Rest ${_restSay(Math.round(_restMs() / 1000))}.` : ''}${!left ? ' That was the last set.' : left !== ex ? ` Next: ${left.exName}.` : ''}${_asking()?.set === setData && _rest ? ' How many more you could have done is asked at the end of the screen.' : ''}`);
+  announce(`${cardio ? `${ex.exName} done: ${cardioSay(setData, true, ex.exId)}` : `${warmup ? 'Warm-up' : drop ? 'Drop set' : `Set ${num}`} done: ${isBodyweight ? '' : `${band ? bandSay(weight) : help ? helpSay(weight) : formatWeight(weight)}, `}${count} ${ex.timed ? 'seconds' : count === 1 ? 'rep' : 'reps'}`}.${wasPR ? ' A new record.' : ''}${_rest ? ` Rest ${_restSay(Math.round(_restMs() / 1000))}.` : ''}${!left ? ' That was the last set.' : left !== ex ? ` Next: ${left.exName}.` : ''}${_asking()?.set === setData && _rest ? ' How many more you could have done is asked at the end of the screen.' : ''}`);
 };
 function _goOn(exIdx, ss = null) {
   // Whoever is training along has this set to do too, before the next exercise.
@@ -1372,7 +1376,7 @@ window.saveEditSet = (exIdx, setIdx) => {
   if (!set) return;
   const wEl = document.getElementById(`edit-w-${exIdx}-${setIdx}`);
   const rEl = document.getElementById(`edit-r-${exIdx}-${setIdx}`);
-  const c = _cardio(ex), dEl = c && document.getElementById(`edit-d-${exIdx}-${setIdx}`), far = _readFar(dEl); if (Number.isNaN(far)) { _flagInput(dEl, 'That distance does not look right.'); return; }
+  const c = _cardio(ex), dEl = c && document.getElementById(`edit-d-${exIdx}-${setIdx}`), far = _readFar(dEl, c); if (Number.isNaN(far)) { _flagInput(dEl, _rows(c) ? 'Write it in metres, like 2000.' : 'That distance does not look right.'); return; }
   const count = c ? _readMin(rEl?.value) : _readCount(rEl, set.timed);
   if (!count || count < 1) { _flagInput(rEl); return; }
   // Same rule as logging: a negative or absurd weight re-prompts instead of
