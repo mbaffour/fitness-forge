@@ -19,6 +19,7 @@ import { setsText, helpSay } from './session-view.js';
 import { hurtWords } from './hurts.js';
 import { babyWords } from './baby.js';
 import { healthWords } from './health.js';
+import { cycleWords } from './cycle.js';
 import { seatedWords } from './seated.js';
 import { icon, pageHeader, toast, sheet, spanWord } from './ui.js';
 import { keepCardHTML } from './vault.js';
@@ -96,6 +97,7 @@ ${group('Workouts', [
     row('scheme', 'Suggested weights', (SCHEMES.find(([v]) => v === (S.progression || 'double')) || SCHEMES[0])[1]),
     row('hurts', 'Something hurts', hurtWords() || 'Nothing', 'hurtOpen()'),
     p?.sex === 'male' && !p.baby ? '' : row('baby', 'Pregnant, or a new baby', babyWords(), 'babyOpen()'),
+    p?.sex === 'male' && !state.cycle ? '' : row('cycle', 'Period', cycleWords(), 'cycleOpen()'),
     row('health', 'Health conditions', healthWords(), 'healthOpen()'),
     row('seated', 'Training sitting down', seatedWords(), 'seatedOpen()'),
     row('picks', 'Exercise choices', picks ? String(picks) : 'None'),

@@ -88,6 +88,7 @@ window.addOpen = () => {
     ${go('addWater()', 'droplet', 'A glass of water')}
     ${go('addWeight()', 'scale', 'Your weight')}
     ${go('sleepEdit()', 'moon', 'Sleep')}
+    ${state.cycle && !state.profile?.baby ? go('cycleOpen()', 'calendar', 'Period') : ''}
     ${go('hurtOpen()', 'bandage', 'Something hurts')}</div>` });
 };
 const glasses = () => Number(state.nutritionLog.find((d) => d?.date === localDateStr())?.water) || 0;
