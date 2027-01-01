@@ -20,5 +20,55 @@
       "purpose": "any maskable"
     }
   ],
-  "categories": ["fitness", "health", "sports"]
+  "categories": [
+    "fitness",
+    "health",
+    "sports"
+  ],
+  "shortcuts": [
+    {
+      "name": "Today's workout",
+      "url": "./#workout",
+      "icons": [
+        {
+          "src": "icons/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Start a run or ride",
+      "url": "./#run",
+      "icons": [
+        {
+          "src": "icons/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Log something",
+      "url": "./#log",
+      "icons": [
+        {
+          "src": "icons/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Timer",
+      "url": "./#timer",
+      "icons": [
+        {
+          "src": "icons/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    }
+  ]
 }

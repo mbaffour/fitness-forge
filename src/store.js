@@ -1696,12 +1696,12 @@ export function awardAchievement(id, label, desc) {
 
 // ── NEW: STREAKS ──
 
-export function updateStreak() {
-  const today = todayStr();
+// The day is the one it began on: one that runs past midnight is the evening's.
+export function updateStreak(today = todayStr()) {
   const last  = state.streak.lastSessionDate;
-  if (last === today) return; // already counted today
+  if (last && last >= today) return; // already counted
 
-  const yesterday = _localYesterday();
+  const y = new Date(`${today}T12:00:00`); y.setDate(y.getDate() - 1); const yesterday = localDateStr(y);
   if (last === yesterday) {
     state.streak.current += 1;
   } else if (last !== today) {

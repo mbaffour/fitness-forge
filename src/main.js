@@ -51,6 +51,7 @@ import { renderCoach } from './components/coach.js';
 import { renderMyPlans, openShared } from './components/my-plans.js';
 import { renderSettings } from './components/settings.js';
 import './components/calendar.js';
+import './components/paper.js';
 import './components/words.js';
 import './components/meet.js';
 import './components/search.js';
