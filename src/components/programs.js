@@ -125,7 +125,7 @@ function activeHTML() {
   const p = progress(gp, prog), over = p.done >= p.total, next = over ? -1 : prog.sessions.findIndex((_, i) => !isDone(gp, p.week, i));
   const head = `<div class="pg-now-top"><div><h2>${prog.name}</h2><p>${over ? `All ${plural(p.total, 'session')} done` : `Week ${p.week} of ${prog.weeks}, ${plural(p.done, 'session')} done`}</p></div><button class="btn btn-secondary btn-sm" onclick="programOpen('${prog.id}')">See the plan</button></div>${barHTML(p.pct, 'Program completion')}${over ? '' : `<p class="pg-days">${dayWords(gp, prog)}<button class="sec-link" onclick="runDaysSheet()">Change days</button></p>`}`;
   const l = over ? runSessions(gp).map((s) => Date.parse(s.date)) : [];
-  if (over) return `<section class="card pg-now">${head}<p class="pg-say">${l.length > 1 ? `From ${dateOf(Math.min(...l))} to ${dateOf(Math.max(...l))}. ` : ''}Go again from what you lift now, or pick something new below.</p>${soFarHTML(gp, 'How it went')}<button class="btn btn-fire btn-lg w100" onclick="programStart('${prog.id}')">Start it again</button></section>`;
+  if (over) return `<section class="card pg-now">${head}<p class="pg-say">${l.length > 1 ? `From ${dateOf(Math.min(...l))} to ${dateOf(Math.max(...l))}. ` : ''}Go again from what you lift now, or pick something new below.</p>${soFarHTML(gp, 'How it went')}${prog.id === 'meet_prep' ? MEET_BTN : ''}<button class="btn btn-fire btn-lg w100" onclick="programStart('${prog.id}')">Start it again</button></section>`;
   const { s, fit } = sessionToday(prog, next, p.week), others = prog.sessions.map((x, i) => ({ x, i })).filter(({ i }) => i !== next);
   return `<section class="card pg-now">${head}
     <h3 class="pg-next">${s.label}<span>Next, session ${next + 1} of ${prog.sessions.length}${s.deload ? ', an easier week' : ''}</span></h3>
@@ -233,6 +233,7 @@ function weekSay(prog, w) {
   const sets = plannedWorkload(prog, EXERCISES, trainingProfile(), w).sets, easy = easyWeeks(prog);
   return `Week ${w}: ${plural(sets, 'set')}${easy.includes(w) ? '. An easier week: about half the sets, the same weights' : ''}.${!easy.length || easy.includes(w) ? '' : ` ${easy.length > 1 ? 'Weeks' : 'Week'} ${andList(easy)} ${easy.length > 1 ? 'are' : 'is'} easier.`}`;
 }
+const MEET_BTN = '<button class="btn btn-secondary w100 pg-meet" onclick="meetOpen()">Plan the meet day</button>';
 function programBody(prog) {
   const gp = active()?.id === prog.id ? active() : null, p = gp && progress(gp, prog), w = _view.week, miss = missingItems(prog), pr = trainingProfile();
   const sess = prog.sessions.map((_, i) => {
@@ -249,7 +250,7 @@ function programBody(prog) {
   return `${op && op.done < op.total ? `<p class="keep-note pg-other">You are in week ${op.week} of ${other.name}. Starting this takes its place on Today. You can carry on with it later.</p>` : ''}${prog.blurb ? `<p class="pg-lead">${prog.blurb}</p>` : ''}
   ${prog.goal ? `<p class="pg-aim"><b>What it is for</b>${prog.goal}</p>` : ''}
   <p class="pg-aim"><b>What it takes</b>${factsOf(prog)}${miss.length ? `. ${needsText(miss)}, which you have not listed` : ''}</p>
-  ${gp ? soFarHTML(gp, 'Since you started') : ''}
+  ${prog.id === 'meet_prep' ? MEET_BTN : ''}${gp ? soFarHTML(gp, 'Since you started') : ''}
   <h3 class="brief-h">Weeks</h3><div class="chip-line pg-weeks" role="group" aria-label="Weeks">${Array.from({ length: prog.weeks }, (_, i) => i + 1).map((n) => { const past = gp && (n < p.week || p.done >= p.total); return `<button class="seg-btn${n === w ? ' active' : ''}" aria-pressed="${n === w}" aria-label="Week ${n}${past ? ', done' : ''}" onclick="programViewWeek(${n})">${past ? '✓ ' : ''}${n}</button>`; }).join('')}</div>
   <p class="dim fs14 pg-week-say">${weekSay(prog, w)}</p>
   <h3 class="brief-h">Sessions</h3><div class="pg-sessions">${sess}</div>

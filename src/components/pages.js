@@ -23,6 +23,7 @@ import { coachTodayHTML } from './coach.js';
 import { gamesRowHTML } from './games.js';
 import { reviewNudgeHTML } from './review.js';
 import { challengeRowHTML } from './challenges.js';
+import { meetRowHTML } from './meet.js';
 import { hiitRowHTML } from './hiit.js';
 import { cue } from './feedback.js';
 import { looseRow, offLine, untilText } from './when.js';
@@ -188,7 +189,7 @@ export function renderDashboard() {
   return `
 <div class="dash">
   <div class="dash-main">
-    ${offer}${back ? backHTML(day.p5 || day.next || program.ended ? '' : `Your plan waited at week ${state.currentWeek}.`) : `${easy}${day.p5 || day.next ? '' : planNoteHTML()}`}${day.p5 ? `${p5DayHTML(undefined, { also: _alsoHTML(day) })}${back ? '' : p5FeelHTML()}` : _todayCardHTML(day)}
+    ${meetRowHTML()}${offer}${back ? backHTML(day.p5 || day.next || program.ended ? '' : `Your plan waited at week ${state.currentWeek}.`) : `${easy}${day.p5 || day.next ? '' : planNoteHTML()}`}${day.p5 ? `${p5DayHTML(undefined, { also: _alsoHTML(day) })}${back ? '' : p5FeelHTML()}` : _todayCardHTML(day)}
     ${hurtTodayHTML()}${asks || offer ? '' : coach}${back || day.away ? '' : _smallHTML()}
     ${day.open ? '' : _recoveryCardHTML(!!day.did)}
   </div>

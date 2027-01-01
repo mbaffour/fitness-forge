@@ -21,6 +21,7 @@ import { cleanPlay, cleanPlayed } from './engine/games.js';
 import { TRAILS } from './data/trails.js';
 import { settlePairs } from './engine/session-fit.js';
 import { cleanFeel } from './engine/checkin.js';
+import { cleanMeet } from './engine/meet.js';
 import { cleanQuick } from './engine/arcade.js';
 import { bestFrom, cleanBests, cleanDone, cleanTotals } from './engine/feats.js';
 import { cleanPlates, cleanSizes, cleanWeights } from './engine/plates.js';
@@ -91,6 +92,7 @@ const defaultState = {
   exPrefs:     {},    // { exId: 'more'|'less'|'never' }, what the person wants suggested
   exRest:      {},    // { exId: seconds to rest after it }, when not the usual
   exNotes:     {},    // { exId: text }, shown every time that exercise comes up
+  meet: null,         // a powerlifting meet being planned or under way (engine/meet.js)
   mates: [],          // [{ name, at, last: { exId: { w, r } | { s } } }], who they train with (mate.js)
   savedWorkouts: [],  // [{ id, name, exercises:[{ id, sets, reps }] }]
   meals:       [],    // [{ id, name, meal, items:[{ name, calories, protein, carbs, fat }] }], foods logged together in one tap
@@ -409,6 +411,7 @@ export function cleanSessions(list) {
     state.todayMods = _cleanToday(state.todayMods);
     // The Body Map kept one unnamed session waiting; it is a saved workout now.
     if (state.bodyMapTray.length) { state.savedWorkouts.unshift({ id: _uid(), name: 'Body map session', exercises: state.bodyMapTray }); state.bodyMapTray = []; }
+    state.meet = cleanMeet(state.meet);
     state.mates = state.mates.filter((m) => typeof m?.name === 'string' && cleanText(m.name, 24).trim()).slice(0, 5).map((m) => ({ name: cleanText(m.name, 24).trim(), at: Number(m.at) || 0, last: Object.fromEntries(Object.entries(pruneIdMap(m.last)).slice(0, 150).map(([k, v]) => [k, cleanMateSet(v)]).filter(([, v]) => v)) }));
     for (const s of state.sessions) if (s && 'with' in s) { if (typeof s.with === 'string') s.with = cleanText(s.with, 130); else delete s.with; }
     state.savedWorkouts = state.savedWorkouts.map(_cleanSaved).filter(Boolean).slice(0, 50);
