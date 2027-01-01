@@ -7,7 +7,7 @@
 
 import { state, putHabits, localDateStr } from '../store.js';
 import { addHabit, renameHabit, tick, lately, weeks, MOST } from '../engine/habits.js';
-import { icon, sheet, toast, sure } from './ui.js';
+import { sheet, toast, sure } from './ui.js';
 import { cue } from './feedback.js';
 
 const esc = (v) => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -18,7 +18,7 @@ const howOften = (h) => { const x = lately(h, today()); return !x.of ? 'Starts t
 
 /** The card on Log, for the day looked at. */
 export function habitsHTML(d) {
-  if (!L().length) return d !== today() ? '' : `<p class="lg-miss">Something to tick off each day, like a walk or creatine? <button class="sec-link" onclick="habitNew()">Add a habit</button></p>`;
+  if (!L().length) return d !== today() ? '' : `<p class="lg-offer">Something to tick off each day, like a walk or creatine? <button class="sec-link" onclick="habitNew()">Add a habit</button></p>`;
   return `<section class="card list-card" id="lg-habits"><div class="card-head hiit-h"><h2>Habits</h2>${L().length < MOST ? '<button class="sec-link" onclick="habitNew()" aria-label="Add a habit">Add</button>' : ''}</div>${L().map((h) => { const on = h.days.includes(d);
     return `<div class="hb-row"><button class="hb-name" onclick="habitOpen(${h.id})"><span class="ex-row-name">${esc(h.name)}</span><span class="ex-row-sub">${howOften(h)}</span></button><button class="hb-tick${on ? ' is-on' : ''}" aria-pressed="${on}" aria-label="${esc(h.name)}, done" onclick="habitTick(${h.id},'${d}')">${on ? '✓' : ''}</button></div>`; }).join('')}</section>`;
 }
