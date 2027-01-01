@@ -1,7 +1,7 @@
 // Several goals at once: what each one does to the plan, and that they add up.
 // Usage: node tools/test-goals.mjs
 import { goalsOf, goalNames, GOAL_OPTIONS, EXERCISES, exerciseAvailable, toItemSet } from '../src/data/exercises.js';
-import { generateProgram, buildFullBodyOverload, buildTargets, goalNotes } from '../src/engine/generator.js';
+import { generateProgram, buildFullBodyOverload, buildTargets, goalNotes, planGaps } from '../src/engine/generator.js';
 import { calcMacros, calorieAdjust } from '../src/engine/bmr.js';
 
 let pass = 0, fail = 0;
@@ -54,6 +54,22 @@ const NEEDS = /sled|strap|suspended|assisted|sandbag|rope|chin-?up|pull-?up/i;
 { const { LOCATION_PRESETS, isTimedMove } = await import('../src/data/exercises.js');
   for (const k of LOCATION_PRESETS) for (const level of ['beginner', 'intermediate', 'advanced']) for (const daysPerWeek of [2, 3, 4, 5, 6]) for (let i = 0; i < 6; i++) for (const ph of Object.values(make([['build_muscle'], ['lose_fat'], ['athletic']][i % 3], { level, equipment: k.items, daysPerWeek }).phaseWorkouts)) for (const d of Object.values(ph)) {
     const names = d.exercises.map((e) => e.name); ok(new Set(names).size === names.length, 'twice', `${k.id} ${names}`); ok(d.exercises.every((e) => !isTimedMove(e.id) || /s$/.test(e.reps)), 'seconds', `${k.id} ${d.exercises.map((e) => `${e.id} ${e.reps}`)}`); } }
+// A whole week, from four days on: every muscle has its work, no day is one half of the body twice over, and the main lifts stay
+{ const MUSCLES = { chest: 6, back: 9, shoulders: 6, biceps: 6, triceps: 6, quads: 9, hamstrings: 6, glutes: 6, calves: 6, core: 6 };
+  for (let i = 0; i < 12; i++) for (const equipment of ['full_gym', 'dumbbells', 'home_basic']) for (const level of ['beginner', 'intermediate', 'advanced']) for (const daysPerWeek of [4, 5, 6]) {
+    const goal = GOAL_OPTIONS[i % 5].id, p = make([goal], { equipment, level, daysPerWeek }), at = `${equipment} ${level} ${daysPerWeek} ${goal}`, lead = [];
+    for (const [k, ph] of Object.entries(p.phaseWorkouts)) {
+      const n = Object.fromEntries(Object.keys(MUSCLES).map((m) => [m, 0])), days = Object.values(ph);
+      for (const d of days) for (const e of d.exercises) (EXERCISES[e.id].groups || []).forEach((g, j) => { if (g in n) n[g] += parseInt(e.sets) * (j ? 0.5 : 1); });
+      for (const [m, min] of Object.entries(MUSCLES)) ok(n[m] >= min, `enough for ${m}`, `${at} ${k}: ${n[m]}`);
+      for (const d of days) { const first = d.exercises.filter((e) => !/jump/.test(e.id)); if (k === 'phase1') lead.push(first[0].id); else ok(lead[days.indexOf(d)] === first[0].id, 'the main lift stays', `${at} ${k} ${d.label}`);
+        if (/Upper/.test(d.label)) ok(/curl/.test(d.exercises.map((e) => e.id)) && d.exercises.some((e) => /^tri_|skull|cgbench|dips/.test(e.id)) && d.exercises.length <= 8, 'arms on an upper day', `${at} ${d.exercises.map((e) => e.id)}`);
+        if (/Lower|Legs/.test(d.label)) ok(d.exercises.some((e) => /calf/i.test(e.id)), 'calves on a leg day', at);
+        for (const e of d.exercises) ok(Number(/(\d+)\D*$/.exec(e.reps)?.[1]) > 6 || !EXERCISES[e.id].requires.length || EXERCISES[e.id].requires.includes('barbell') || /^(pull|chin)up$|jump/.test(e.id), 'few reps only with a bar', `${at} ${e.id} ${e.reps}`); }
+      if (goal === 'get_stronger' && equipment === 'full_gym' && level !== 'beginner') ok(EXERCISES[days.find((d) => /Lower|Legs/.test(d.label)).exercises.find((e) => !/jump/.test(e.id)).id].requires.includes('barbell'), 'stronger: on a bar', at);
+    } } }
+{ const old = { ...make(['build_muscle'], { daysPerWeek: 4 }), createdAt: 1e12 }; ok(!planGaps(old).length && !planGaps({ ...old, createdAt: 9e15 }).length && !planGaps(null).length && !planGaps({ phaseWorkouts: { phase1: null } }).length, 'nothing left out');
+  const no = structuredClone(old); for (const d of Object.values(no.phaseWorkouts.phase1)) d.exercises = [null, ...d.exercises.filter((e) => EXERCISES[e.id].groups[0] !== 'calves')]; ok(planGaps(no).join() === 'calves' && !planGaps(no, 2).length && !planGaps({ ...no, createdAt: 9e15 }).length, 'calves left out', planGaps(no)); }
 for (let i = 0; i < 20; i++) for (const equipment of ['full_gym', 'dumbbells', 'home_basic', 'bodyweight']) for (const level of ['beginner', 'intermediate', 'advanced']) for (const daysPerWeek of [2, 3, 4, 5, 6]) {
   const p = make([GOAL_OPTIONS[i % 5].id, GOAL_OPTIONS[(i * 2 + 1) % 5].id], { equipment, level, daysPerWeek }), owned = toItemSet(equipment), at = `${equipment} ${level} ${daysPerWeek}`;
   for (const ph of Object.values(p.phaseWorkouts)) for (const d of Object.values(ph)) {
