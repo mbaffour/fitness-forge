@@ -15,13 +15,14 @@
 // ═══════════════════════════════════════════
 
 import { EXERCISES, exerciseAvailable, prefOf, calmly, isTimedMove } from '../data/exercises.js';
-import { SLOTS, SOFT, BASE, coachGoal, RUN_STEPS, RUN_WEEKS, HALF_WEEKS } from '../data/coach-goals.js';
+import { SLOTS, SOFT, SEATED, SEATED_BASE, SEATED_LEGS, BASE, coachGoal, RUN_STEPS, RUN_WEEKS, HALF_WEEKS } from '../data/coach-goals.js';
 import { estMinutes } from './session-fit.js';
 import { estimateOneRepMax } from './overload.js';
 import { weekSets, TRACKED } from './muscle-progress.js';
 import { isEasy, cleanFeel } from './checkin.js';
 import { mondayOf, keyOf, dayIndex, restDays } from './week-plan.js';
 import { liftTrends } from './lifts.js';
+import { seatNow, seatedWhy, sitPull, sitPush, LEG_GROUPS } from './seated.js';
 
 const DAY = 864e5;
 const mainOf = (id) => EXERCISES[id]?.groups?.[0] || null;
@@ -33,7 +34,7 @@ const hard = (e) => (e?.sets || []).filter((x) => x?.completed && !x.warmup && !
 const timeOf = (s) => new Date(s?.date).getTime();
 
 // Someone new gains little from a fifth day.
-export const DAY_CHOICES = (goal, level) => (goal?.stretch ? [3, 4, 5, 6] : goal?.run || goal?.gentle ? [2, 3] : level === 'beginner' ? [2, 3, 4] : [2, 3, 4, 5]);
+export const DAY_CHOICES = (goal, level) => (goal?.stretch ? [3, 4, 5, 6] : goal?.run || goal?.gentle || seatNow() ? [2, 3] : level === 'beginner' ? [2, 3, 4] : [2, 3, 4, 5]);
 
 // ── HOW MUCH ────────────────────────────────────────────────────────────────
 // Hard sets a week for what the person picked, starting from what they already
@@ -68,10 +69,10 @@ export const nextMark = (goal, n) => { const m = goal.test?.marks; if (!m || n =
 
 // ── THE PLAN ────────────────────────────────────────────────────────────────
 // What may fill a place, for this goal.
-const soft = (goal, key) => (goal?.steady && SOFT[key]) || null;
+const NONE = { ids: [], why: '' }, soft = (goal, key) => (seatNow() ? SEATED[key] || NONE : (goal?.steady && SOFT[key]) || null);
 function pick(key, { owned, level, gentle, used, goal }) {
   const s = soft(goal, key) || SLOTS[key], easy = level === 'beginner' || gentle;
-  const ok = (id) => EXERCISES[id] && !used.has(id) && prefOf(id) !== 'never' && exerciseAvailable(EXERCISES[id], owned, id);
+  const ok = (id) => EXERCISES[id] && !used.has(id) && prefOf(id) !== 'never' && !seatedWhy(id, seatNow()) && exerciseAvailable(EXERCISES[id], owned, id);
   const list = (easy && s.easy ? s.easy : s.ids).filter(ok);
   return list.find((id) => prefOf(id) === 'more') || list.find((id) => prefOf(id) !== 'less') || list[0] || s.ids.find(ok) || null;
 }
@@ -102,15 +103,15 @@ const NAMES = { full: 'Whole body', upper: 'Upper body', lower: 'Lower body' };
 
 export const buildPlan = (goal, opts) => calmly(() => _plan(goal, opts));
 function _plan(goal, { days = 3, minutes = 45, owned = new Set(), level = 'intermediate', test = null, logged = {} } = {}) {
-  const own = owned instanceof Set ? owned : new Set(owned), stage = stageOf(goal, test), lead = stage?.lead || goal.lead;
+  const seat = seatNow(), own = owned instanceof Set ? owned : new Set(owned), stage = stageOf(goal, test), lead = stage?.lead || goal.lead;
   if (goal.stretch) return stretchPlan(goal, lead[0], { days, own, level });
-  days = clamp(days, 2, 5);
+  days = clamp(days, 2, seat ? 3 : 5);
   let split = SPLIT[days].slice();
   const pool = [...new Set(Array.from({ length: 4 }, (_, i) => lead.map((l) => l[i])).flat().filter(Boolean))];
   const lower = pool.filter((k) => halfOf(k) === 'lower').length > pool.filter((k) => halfOf(k) === 'upper').length;
   if (lower && days >= 4) split = split.map((x) => ({ upper: 'lower', lower: 'upper' }[x] || x));
   const setsFor = (key, first) => { const s = SLOTS[key]; return goal.gentle ? 2 : s.sets || (/^[1-4]–[1-5]$/.test(s.reps) ? (level === 'beginner' ? 3 : 4) : first || level !== 'beginner' ? 3 : 2); };
-  const repsFor = (key) => (stage?.reps?.[key] && test != null ? stage.reps[key](test) : key === 'hold' && goal.secs ? `${goal.secs(test || 30)}s` : goal.steady && SLOTS[key].reps === '6–10' ? '8–12' : SLOTS[key].reps);
+  const repsFor = (key) => (stage?.reps?.[key] && test != null ? stage.reps[key](test) : key === 'hold' && goal.secs ? `${goal.secs(test || 30)}s` : (goal.steady || seat) && SLOTS[key].reps === '6–10' ? '8–12' : SLOTS[key].reps);
   // Without weight the same movement needs more of it; a pull-up needs fewer.
   const repsOf = (key, id) => {
     const r = repsFor(key), timed = isTimedMove(id);
@@ -144,27 +145,43 @@ function _plan(goal, { days = 3, minutes = 45, owned = new Set(), level = 'inter
     }
     mine.forEach((key) => put(key, true));
     // Then the rest of the body, big things first.
-    const base = half === 'focus' ? BASE.full[2] : BASE[half][(k - 1) % BASE[half].length];
+    const base = seat ? [...SEATED_BASE[(k - 1) % 3].slice(0, 4), ...(seat.legs ? SEATED_LEGS[(k - 1) % 3] : []), ...SEATED_BASE[(k - 1) % 3].slice(4)] : half === 'focus' ? BASE.full[2] : BASE[half][(k - 1) % BASE[half].length];
     base.forEach((key) => { if (list.length < 8) put(key, false); });
     // With little kit the ways to train the rest run out: better more of the same.
-    const all = BASE[half === 'focus' ? 'full' : half].flat();
+    const all = seat ? SEATED_BASE.flat() : BASE[half === 'focus' ? 'full' : half].flat();
     for (const key of all) if (list.length < 4) put(key, false, list.length < 3);
     // Long sessions: a little more of the rest.
     if (minutes >= 60 && !goal.gentle) for (const key of all) {
       if (list.length >= 8 || estMinutes(list) > minutes - 15) break;
       if (!(EXERCISES[SLOTS[key].ids[0]].groups || []).some((g) => goal.focus.includes(g))) put(key, false);
     }
-    out.push({ label: half === 'focus' ? `${goal.name} day` : split.filter((x) => x === half).length > 1 ? `${NAMES[half]} ${k}` : NAMES[half], exercises: list });
+    out.push({ label: half === 'focus' ? `${goal.name} day` : split.filter((x) => x === half).length > 1 ? `${NAMES[half]} ${k}` : NAMES[half], ...(seat && !seat.legs ? { label: `${NAMES.upper} ${k}` } : {}), exercises: list });
   });
   const want = wantSets(goal, level, logged);
   if (goal.kind !== 'ability') fill(out, want, minutes);
+  if (seat) even(out, minutes, goal);
   const sets = planSets(out);
   const thin = goal.kind !== 'ability' && goal.focus.some((g) => Math.round(sets[g] || 0) < want[g].lo - 1);
   // With this kit nothing trains it directly: said before anyone starts.
   const none = goal.focus.filter((g) => !((sets[g] || 0) >= 2));
   // Muscles this leaves with almost nothing, said rather than hidden.
-  const light = TRACKED.filter((g) => !goal.focus.includes(g) && (sets[g] || 0) < 2);
+  const light = TRACKED.filter((g) => !goal.focus.includes(g) && (sets[g] || 0) < 2 && (!seat || seat.legs || !LEG_GROUPS.includes(g)));
   return { name: goal.name, weeks: goal.weeks || 8, easyEvery: 0, progress: 'double', rest: goal.rest || 90, days: out, want, sets, thin, none, light, stage };
+}
+
+// From a chair there is at least as much pulling as pushing: pulls get more sets
+// while the time allows, then pushes give some up. Where nothing here pulls,
+// it stays as it is, and the page says so.
+function even(days, minutes, goal) {
+  const all = days.flatMap((d) => d.exercises.map((e) => ({ d, e }))), sum = (f) => all.filter(({ e }) => f(e.id)).reduce((a, { e }) => a + e.sets, 0), did = [];
+  if (!all.some(({ e }) => sitPull(e.id) && mainOf(e.id) === 'back')) return did;
+  for (let n = 40; n-- && sum(sitPull) < sum(sitPush);) {
+    const up = all.filter(({ d, e }) => { if (!sitPull(e.id) || e.sets > 4) return false; e.sets++; const fit = estMinutes(d.exercises) <= minutes; e.sets--; return fit; }).sort((a, b) => a.e.sets - b.e.sets)[0];
+    if (up) { up.e.sets++; did.push(up.e.id); continue; }
+    const mine = ({ e }) => goal.focus.includes(mainOf(e.id)), down = all.filter(({ e }) => sitPush(e.id) && e.sets > 1).sort((a, b) => mine(a) - mine(b) || b.e.sets - a.e.sets)[0]; if (!down) break;
+    down.e.sets--; did.push(down.e.id);
+  }
+  return did;
 }
 
 // More of the focus, a set at a time on the day with the least of it, up to
@@ -208,7 +225,7 @@ function stretchPlan(goal, keys, { days, own, level }) {
 }
 // Why an exercise is in this plan: the goal's own slots first, then the rest.
 export function whyOf(goal, id, test = null) {
-  const lead = (stageOf(goal, test)?.lead || goal.lead || []).flat(), base = Object.values(BASE).flat(2);
+  const lead = (stageOf(goal, test)?.lead || goal.lead || []).flat(), base = [...Object.values(BASE).flat(2), ...(seatNow() ? [...SEATED_BASE, ...SEATED_LEGS].flat() : [])];
   for (const [keys, first] of [[lead, true], [base, false]]) for (const pass of [0, 1]) for (const key of keys) {
     const mild = soft(goal, key); if (mild) { if (pass ? mild.ids.includes(id) : mild.ids[0] === id) return { why: mild.why, src: null, first, slot: key }; continue; }
     const s = SLOTS[key]; if (pass ? s.ids.concat(s.easy || []).includes(id) : s.ids[0] === id) return { why: s.why, src: s.src || null, first, slot: key };
@@ -311,6 +328,7 @@ export function applyReview(goal, days, by, minutes = 60) {
       did.push(e.id); break;
     }
   }
+  if (seatNow() && by > 0) did.push(...even(out, minutes + 5, goal));
   return { days: out, did };
 }
 

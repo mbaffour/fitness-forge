@@ -5,6 +5,8 @@
 //   source; a reason without one is ordinary coaching sense and says no more.
 // ═══════════════════════════════════════════
 
+import { SLOTS as SIT } from '../engine/seated.js';
+
 // One finding each, in plain words, with its size where there is one.
 const pm = (id) => `https://pubmed.ncbi.nlm.nih.gov/${id}/`;
 export const SOURCES = {
@@ -25,6 +27,7 @@ export const SOURCES = {
   both:      { t: 'Running and lifting together do not cost size or strength. Explosive strength suffers a little, mostly when both are in one session.', by: 'Review of 43 studies', url: pm(34757594) },
   stretch:   { t: 'Stretching gives nearly all it can at about ten minutes a week for a muscle, and the stiffest people gain most.', by: 'Review of 189 studies', url: pm(39614059) },
   couch:     { t: 'Only about a quarter of people finished a nine-week couch to 5K on its fixed schedule.', by: 'Study of one programme', url: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC10487403/' },
+  chair:     { t: 'The muscles at the back of the shoulders and between the shoulder blades need work too, to balance all the pushing a chair asks for.', by: 'MSKTC, after spinal cord injury', url: 'https://msktc.org/sci/factsheets/exercise-after-spinal-cord-injury' },
   spike:     { t: 'A run more than 10% longer than the longest of the last month came with clearly more injuries.', by: 'Study of 5,205 runners', url: pm(40623829) },
 };
 
@@ -63,6 +66,7 @@ export const SLOTS = {
   facepull: S('Back of the shoulder and upper back together', '12–20', ['face_pull', 'band_pull_apart', 'rear_delt_fly', 'wg_prone_t_raise'], { small: true }),
   shrug:    S('The upper traps, through their whole range', '10–15', ['shrug_bb', 'shrug_db', 'wg_prone_y_raise'], { small: true }),
   yraise:   S('The lower traps, which hold the shoulder blades down', '12–15', ['wg_prone_y_raise', 'wg_prone_t_raise'], { small: true }),
+  cuff:     S('The small muscles that hold the shoulder in its place', '12–15', ['fx_External_Rotation_with_Cable', 'fx_External_Rotation_with_Band', 'rear_delt_fly', 'wg_prone_t_raise'], { small: true }),
   // arms
   curlstretch: S('Curls with the arm behind you, the biceps at full stretch', '8–12', ['curl_incline', 'cable_curl', 'curl_db', 'wgr_975', 'curl_bb', 'wg_towel_row'], { small: true }),
   curl:     S('The straightforward heavy curl', '8–12', ['curl_bb', 'curl_db', 'cable_curl', 'wgr_975', 'wg_towel_row'], { small: true }),
@@ -137,6 +141,53 @@ export const SOFT = {
   carry:    G(['farmer', 'ff_suitcase_march'], 'Bags, on purpose. Walk tall'),
 };
 
+// The same places for someone who trains sitting down, from the list of what
+// works there (engine/seated.js). A place that is not here stays empty.
+const at = (keys, why) => G([...new Set(keys.flatMap((k) => SIT[k]))], why);
+export const SEATED = {
+  press:    at(['press'], 'The most weight your chest can move, sitting'),
+  incline:  at(['press2', 'press'], 'Your chest from another angle'),
+  fly:      at(['press2'], 'Chest work without tired triceps ending the set'),
+  pulldown: at(['down'], 'Pulling down makes the back wider'),
+  row:      at(['row'], 'Pulling back makes it thicker, and balances every push'),
+  rowheavy: at(['row2', 'row'], 'Another way to pull, one side at a time where the kit allows'),
+  pullarm:  at(['down', 'row2'], 'More for the back, which pushing leaves out'),
+  ohp:      at(['over'], 'Reaching up, and lifting things over your head'),
+  lateral:  at(['raise'], 'The side of the shoulder, which is what makes it look wide'),
+  lateral2: at(['raise'], 'The side of the shoulder, which is what makes it look wide'),
+  reardelt: at(['rear'], 'The back of the shoulder, which presses and pushing miss'),
+  facepull: at(['rear'], 'Back of the shoulder and upper back together'),
+  cuff:     at(['cuff'], 'The small muscles that hold the shoulder in its place'),
+  shrug:    at(['trap'], 'The upper traps, through their whole range'),
+  curlstretch: at(['curl'], 'The straightforward curl, sitting tall'),
+  curl:     at(['curl', 'curl2'], 'The straightforward curl, sitting tall'),
+  hammer:   at(['curl2'], 'The muscle under the biceps, and the top of the forearm'),
+  triover:  G(['tri_oh', 'band_tri', 'tri_push'], 'The long part of the triceps, which lifts you over to another seat'),
+  tripush:  at(['tri'], 'An easy one on the elbows, so the sets add up'),
+  triheavy: at(['tri'], 'The arms that lift you over to another seat'),
+  wrist:    at(['grip'], 'Bending the wrist, the thick inner side of the forearm'),
+  wristback:G(['fx_Seated_Dumbbell_Palms_Down_Wrist_Curl', 'fx_Seated_Palms_Down_Barbell_Wrist_Curl'], 'Lifting it back, the outer side'),
+  revcurl:  G(['curl_hammer'], 'Thumbs up, so the forearms do their part'),
+  absload:  at(['trunk'], 'Resisting a twist, which is what keeps you steady'),
+  side:     at(['trunk'], 'Resisting a twist, which is what keeps you steady'),
+  absleg:   at(['trunk'], 'Resisting a twist, which is what keeps you steady'),
+  brace:    at(['trunk'], 'Resisting a twist, which is what keeps you steady'),
+  squat:    G(['legpress', 'leg_ext'], 'The front of the legs, without standing'),
+  quadsq:   G(['legpress', 'leg_ext'], 'The front of the legs, without standing'),
+  split:    G(['leg_ext', 'legpress'], 'The front of the legs, without standing'),
+  legext:   G(['leg_ext', 'legpress'], 'The front of the legs, without standing'),
+  hinge:    at(['ham'], 'The back of the legs, sitting'),
+  legcurl:  at(['ham'], 'The back of the legs, sitting'),
+  abduct:   at(['hip'], 'The outer part of the hips'),
+  calfstand:at(['calf'], 'The calves, sitting'),
+  calfsit:  at(['calf'], 'The calves, sitting'),
+};
+export const SEATED_BASE = [['row', 'press', 'pulldown', 'curl', 'brace'], ['pulldown', 'ohp', 'reardelt', 'triover', 'cuff'], ['rowheavy', 'incline', 'facepull', 'hammer', 'brace']], SEATED_LEGS = [['legext', 'legcurl'], ['abduct', 'calfsit'], ['legcurl', 'legext']];
+// What makes sense from a chair; the second list only with the legs, on machines.
+const SIT_GOALS = ['chest', 'back', 'shoulders', 'biceps', 'triceps', 'core', 'traps', 'forearms', 'vtaper', 'arms', 'lean', 'recomp', 'sitstrong', 'comeback'];
+export const SIT_LEGS = ['quads', 'hamstrings', 'calves'];
+export const goalFits = (g, s) => (s ? SIT_GOALS.includes(g.id) || (s.legs && s.move && SIT_LEGS.includes(g.id)) : !g.sit);
+
 export const BASE = {
   full: [['squat', 'press', 'row', 'absload', 'calfstand'], ['hinge', 'pulldown', 'ohp', 'side', 'curl'], ['split', 'incline', 'rowheavy', 'legcurl', 'triover']],
   upper: [['press', 'row', 'ohp', 'pulldown', 'triover'], ['pulldown', 'incline', 'rowheavy', 'lateral', 'curl']],
@@ -196,6 +247,7 @@ export const COACH_GOALS = [
   { id: 'jumphigh', kind: 'ability', name: 'Jump higher', line: 'Strong legs, used fast', focus: ['quads', 'glutes'], half: 'lower', test: { unit: 'len', max: 60, ask: 'How high do you jump?', how: 'Reach up beside a wall and mark it, then jump and mark that. The gap is your jump. Leave it empty if you do not know.', optional: true, dir: 'up' }, lead: [['jump', 'squat', 'calfstand'], ['jump2', 'hinge', 'split'], ['jump', 'squat', 'calfstand']], src: ['jumps'], rest: 120 },
   { id: 'plankhold', kind: 'ability', name: 'Longer plank', line: 'And a middle that holds', focus: ['core'], ex: 'plank', test: { unit: 'sec', max: 900, ask: 'How long can you hold a plank?', how: 'In seconds, elbows under shoulders, until your hips drop.', marks: [30, 60, 90, 120, 180, 240, 300], step: 5 }, lead: [['hold', 'side'], ['hollow', 'brace'], ['hold', 'side']], secs: (n) => Math.max(10, Math.round((n * 0.65) / 5) * 5) },
   { id: 'toes', kind: 'ability', name: 'Touch your toes', line: 'About ten minutes, close to every day', focus: ['hamstrings'], stretch: true, tape: [], test: { unit: 'len', max: 40, ask: 'How far from the floor do your fingertips stop?', how: 'Knees straight, fold slowly. Nothing is zero; that is the goal reached.', dir: 'down', marks: [0] }, lead: [['swings', 'fold', 'ham1', 'calfst']], src: ['stretch'], weeks: 6, hope: 'Most of the change is getting used to the stretch, and it comes in the first weeks. Pull gently: it should never hurt.' },
+  { id: 'sitstrong', kind: 'ability', sit: true, name: 'Strong for the chair', line: 'Shoulders that hold up, arms that lift you over', focus: ['back', 'shoulders'], lead: [['row', 'facepull', 'cuff'], ['pulldown', 'reardelt', 'triover'], ['rowheavy', 'facepull', 'cuff']], src: ['chair'], weeks: 8, hope: 'Wheeling and lifting yourself over work the front of the shoulders a lot. This trains the back of them most, so both sides are strong.' },
   { id: 'over60', kind: 'ability', name: 'Strong after 60', line: 'Stairs, chairs, bags and balance', focus: [], test: { unit: 'reps', max: 60, ask: 'How many times can you stand up from a chair in 30 seconds?', how: 'Arms crossed, all the way up, all the way down. Have someone near you.', optional: true, dir: 'up' }, lead: [['sit', 'row', 'step'], ['hinge', 'press', 'reach'], ['sit', 'pulldown', 'carry']], src: ['keep'], gentle: true, steady: true },
   { id: 'comeback', kind: 'ability', name: 'Back after a break', line: 'Pick it up again without paying for it', focus: [], lead: [['squat', 'press', 'row'], ['hinge', 'pulldown', 'ohp'], ['split', 'incline', 'rowheavy']], src: ['regain'], weeks: 4, gentle: true, hope: 'It comes back faster than it came the first time. Two sets of each is plenty for the first week, and the sets go up from there.' },
 ];

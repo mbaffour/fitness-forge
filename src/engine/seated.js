@@ -30,7 +30,7 @@ export const seatNow = () => _seat;
 
 const UNDER = 'Pass the band under your chair, or sit on it, instead of standing on it.', ROLL = 'Do it from your chair, close to the cable, with the brakes on.', TALL = 'Do it sitting tall, feet or footplates steady.';
 // What each slot of a session can be, best first. A: needs a bench or the seat of a machine.
-const SLOTS = {
+export const SLOTS = {
   press:  ['machine_press', 'incline_db', 'fx_Standing_Cable_Chest_Press', 'band_press'],
   press2: ['wg_pec_deck', 'bench_db', 'cable_fly', 'band_press', 'fx_Standing_Cable_Chest_Press'],
   row:    ['wg_machine_row', 'row_cable', 'band_row'],
@@ -100,4 +100,9 @@ export function seatedSession(kind, n, phase, equip, s = _seat) {
 export const kitSays = (equip) => { const o = toItemSet(equip); return ['cable', 'machine', 'resistance_bands'].some((x) => o.has(x)) ? '' : o.has('dumbbells') ? 'With dumbbells alone there is little to pull with, and pulling is what balances pushing. A resistance band would add it.' : 'Your plan is written for a resistance band: from a chair there is little to do without one.'; };
 /** What the days of a plan are called: the whole upper body on two or three, a pull and a push in turn from four on, so nothing is trained two days running. */
 export const seatedLabels = (n, s = _seat) => Array.from({ length: n }, (_, i) => (n <= 3 ? `${s?.legs ? 'Full Body' : 'Upper Body'} ${'ABC'[i]}` : `${i % 2 ? 'Push' : 'Pull'} ${'ABC'[i >> 1]}`));
+// What pulls and what pushes, to weigh one against the other.
+const PULLS = new Set(['row', 'row2', 'down', 'rear', 'cuff', 'curl', 'curl2', 'trap'].flatMap((k) => SLOTS[k])), PUSHES = new Set(['press', 'press2', 'over', 'raise', 'tri'].flatMap((k) => SLOTS[k]));
+export const sitPull = (id) => PULLS.has(id), sitPush = (id) => PUSHES.has(id);
+/** Whether there is anything here to train with from a chair. */
+export const sitKit = (own, s = _seat) => ['dumbbells', 'cable', 'resistance_bands'].some((x) => own.has(x)) || (!!s?.move && own.has('machine'));
 export const LEG_GROUPS = ['quads', 'hamstrings', 'glutes', 'calves', 'adductors'];

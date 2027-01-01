@@ -1,8 +1,9 @@
 // node tools/test-coach.mjs — the goal coach: every goal × kit × days × time × level, reviews, storage.
 import { EXERCISES, LOCATION_PRESETS, exerciseAvailable, setExercisePrefs, isTimedMove } from '../src/data/exercises.js';
-import { COACH_GOALS, SLOTS, SOFT, BASE, SOURCES, RUN_STEPS, RUN_WEEKS, coachGoal } from '../src/data/coach-goals.js';
+import { COACH_GOALS, SLOTS, SOFT, SEATED, goalFits, BASE, SOURCES, RUN_STEPS, RUN_WEEKS, coachGoal } from '../src/data/coach-goals.js';
 import * as C from '../src/engine/coach.js';
 import { estMinutes } from '../src/engine/session-fit.js';
+import { setSeat, seatedWhy, sitKit, kitSays, sitPull, sitPush, LEG_GROUPS } from '../src/engine/seated.js';
 
 let n = 0, bad = 0;
 const ok = (x, m) => { n++; if (!x) { bad++; if (bad < 40) console.log('✗', m); } };
@@ -56,6 +57,23 @@ for (const g of COACH_GOALS) for (const [kit, owned] of kits) for (const level o
     ok(p.sets[f] <= p.want[f].hi * 1.6 + 2, `${at}: ${f} ${p.sets[f]}, most ${p.want[f].hi}`);
     ok(p.thin || p.sets[f] >= p.want[f].lo - 1.5, `${at}: thin and not said`);
   }
+}
+// Sitting down: only what works from a chair, at least as much pulling as pushing, eight reps or more, and a reason for each.
+{ const list = COACH_GOALS.filter((g) => !g.run && !g.stretch); let fits = 0;
+  for (const s of [{ move: false, legs: false }, { move: true, legs: false }, { move: true, legs: true }]) { const seat = { on: true, chair: true, keep: [], ...s }; setSeat(seat);
+    for (const [k, p] of Object.entries(SEATED)) { ok(SLOTS[k] && p.why && p.ids.length, `seated ${k}`); p.ids.forEach((id) => ok(EXERCISES[id] && seatedWhy(id, { ...seat, move: true, legs: true }) === null, `seated ${k}: ${id}`)); }
+    for (const g of list.filter((x) => goalFits(x, seat))) { fits++; for (const [kit, owned] of kits) for (const level of ['beginner', 'advanced']) for (const days of C.DAY_CHOICES(g, level)) for (const minutes of [30, 45, 60]) {
+      if (!sitKit(owned, seat)) continue; const p = C.buildPlan(g, { days, minutes, owned, level }), at = `sit ${g.id} ${kit} ${days}d ${minutes}m ${level} ${s.move} ${s.legs}`; plans++; if (p.none.length) continue;
+      const all = p.days.flatMap((d) => d.exercises), sum = (f) => all.filter((e) => f(e.id)).reduce((a, e) => a + e.sets, 0);
+      ok(days <= 3 && new Set(p.days.map((d) => d.label)).size === days, `${at}: days`);
+      for (const d of p.days) { ok(d.exercises.length >= 3, `${at}: ${d.exercises.length}`); ok(estMinutes(d.exercises) <= minutes, `${at}: ${estMinutes(d.exercises)} min`); ok(new Set(d.exercises.map((e) => e.id)).size === d.exercises.length, `${at}: twice`); }
+      for (const e of all) { ok(seatedWhy(e.id, seat) === null, `${at}: ${e.id}`); ok(Number(/\d+/.exec(e.reps)[0]) >= 8, `${at}: ${e.id} ${e.reps}`); ok(C.whyOf(g, e.id), `${at}: no reason for ${e.id}`); ok(e.sets >= 1 && e.sets <= 5, `${at}: ${e.sets} sets`); }
+      if (!kitSays([...owned])) ok(sum(sitPull) >= sum(sitPush), `${at}: pulls ${sum(sitPull)}, pushes ${sum(sitPush)}`);
+      if (g.id === 'sitstrong' && !kitSays([...owned]) && minutes >= 45) ok(sum(sitPull) >= sum(sitPush) * 1.3 && p.days.every((d) => d.exercises.some((e) => SEATED.reardelt.ids.concat(SEATED.cuff.ids).includes(e.id))), `${at}: the back of the shoulder every day, ${sum(sitPull)} to ${sum(sitPush)}`);
+      if (!s.legs) ok(!p.light.some((x) => LEG_GROUPS.includes(x)), `${at}: says legs are light`);
+      const more = C.applyReview(g, p.days, 2, minutes).days.flatMap((d) => d.exercises), sm = (f) => more.filter((e) => f(e.id)).reduce((a, e) => a + e.sets, 0); if (!kitSays([...owned])) ok(sm(sitPull) >= sm(sitPush), `${at}: more, and still balanced`); } }
+    ok(!goalFits(coachGoal('squat'), seat) && !goalFits(coachGoal('over60'), seat) && goalFits(coachGoal('quads'), seat) === (s.move && s.legs), 'which goals'); }
+  setSeat(null); ok(!goalFits(coachGoal('sitstrong'), null) && goalFits(coachGoal('squat'), null) && fits > 40, 'and standing');
 }
 // what someone never wants is not in it
 const glutes = coachGoal('glutes'), gym = new Set(LOCATION_PRESETS.find((p) => p.id === 'full_gym').items);

@@ -9,13 +9,14 @@
 
 import { state, babyNow, everyCardio, save, savePlan, deletePlan, getOwnedItems, setGoals, setEasyWeek, easeLift, formatWeight, distUnitLabel } from '../store.js';
 import { EXERCISES, LOCATION_PRESETS, EQUIP_ITEMS, goalsOf, regionOf } from '../data/exercises.js';
-import { COACH_GOALS, SOURCES, RUN_STEPS, PARQ, coachGoal } from '../data/coach-goals.js';
+import { COACH_GOALS, goalFits, SIT_LEGS, SOURCES, RUN_STEPS, PARQ, coachGoal } from '../data/coach-goals.js';
 import { isLong, raceWeek, raceReach, daysTo, buildPlan, whyOf, stageOf, nextMark, markers, loggedTest, loggedSets, planSets, weekReview, applyReview, runStart, runText, runGoal, runsSince, stepsOf, weekStart, weekTicks, fastText, metresOf, secsOf, farthest, weeksDue, isReview, stalled, swapFor, runsInARow, stepBack, RUN_BREAK, DAY_CHOICES } from '../engine/coach.js';
 import { weekSets } from '../engine/muscle-progress.js';
 import { estMinutes, cleanMinutes } from '../engine/session-fit.js';
 import { isResting, keyOf, mondayOf } from '../engine/week-plan.js';
 import { recordsIn } from '../engine/lifts.js';
 import { whyNoDeficit } from '../engine/bmr.js';
+import { seatedWhy, sitKit, kitSays } from '../engine/seated.js';
 import { getProgram, setOwnPlans } from '../data/programs.js';
 import { keepHeld } from './programs.js';
 import { programProgress, sessionKey } from './program-tools.js';
@@ -144,7 +145,7 @@ const figure = (g) => muscleFigure(g.focus.length ? g.focus : ['back', 'shoulder
 const picture = (g) => { const id = g.ex || FIRST[g.id] || coachGoal(g.id).lead?.flat().map((k) => FIRST[k]).find((x) => EXERCISES[x]?.imgKey); return id && EXERCISES[id] ? exThumbHTML({ ...EXERCISES[id], id }) : `<span class="ex-thumb is-mus">${figure(g)}</span>`; };
 const FIRST = { run5k: 'fx_Running_Treadmill', run10k: 'fx_Running_Treadmill', runhalf: 'fx_Running_Treadmill', swings: 'wgs_leg_swings_stretch', jump: 'boxjump', squat: 'squat_bb', sit: 'squat_db' };
 function pickHTML(has) {
-  const kind = _kind || 'muscle', goals = COACH_GOALS.filter((g) => g.kind === kind);
+  const kind = _kind || 'muscle', goals = COACH_GOALS.filter((g) => g.kind === kind && goalFits(g, state.profile?.seated));
   const tabs = `<div class="gc-tabs seg-group" role="group" aria-label="Kind of goal">${KINDS.map(([id, l]) => `<button class="seg-btn${id === kind ? ' active' : ''}" aria-pressed="${id === kind}" onclick="coachKind('${id}')">${l}</button>`).join('')}</div>`;
   const cards = kind === 'muscle' ? `<div class="gc-mus">${goals.map((g) => `<button class="mt" onclick="coachPick('${g.id}')">${figure(g)}<span class="mt-name">${g.name}</span></button>`).join('')}</div>`
     : `<div class="card list-card">${goals.map((g) => `<button class="ex-row gc-row" onclick="coachPick('${g.id}')">${kind === 'look' ? `<span class="gc-fig">${figure(g)}</span>` : picture(g)}<span class="ex-row-main"><span class="ex-row-name">${g.name}</span><span class="ex-row-sub">${g.line}</span></span>${icon('chevron-right')}</button>`).join('')}</div>`;
@@ -201,9 +202,12 @@ const srcLink = (id) => { const s = SOURCES[id]; return s ? `<li>${s.t} <a href=
 const unitOf = (t) => ({ reps: 'reps', sec: 'seconds', min: 'minutes', len: cm() ? 'cm' : 'inches' }[t.unit]);
 const testOut = (t, v) => (v == null ? '' : t.unit === 'len' && cm() ? Math.round(v * 2.54 * 2) / 2 : v);
 function testRead(t, raw) { if (String(raw).trim() === '') return null; const n = Number(raw); return Number.isFinite(n) && n >= 0 ? Math.min(t.max, t.unit === 'len' && cm() ? n / 2.54 : Math.round(n)) : null; }
-const missing = (g, owned) => (g.needs && !owned.has(g.needs) ? EQUIP_ITEMS.find((x) => x.id === g.needs)?.label.toLowerCase() : null);
+const seat = () => state.profile?.seated || null;
+const missing = (g, owned) => (seat() && !sitKit(owned) ? 'resistance band' : g.needs && !owned.has(g.needs) ? EQUIP_ITEMS.find((x) => x.id === g.needs)?.label.toLowerCase() : null);
 
 function setupHTML(g) {
+  if (!goalFits(g, seat())) return `<div class="gc gc-setup"><button class="sec-link gc-back" onclick="coachBackTo()">${icon('chevron-left')} All goals</button><div class="gc-head"><div class="gc-hero">${g.kind === 'ability' ? picture(g) : figure(g)}</div><div><h1 class="page-title">${g.name}</h1><p class="page-sub">${g.line}</p></div></div>
+  <section class="card"><p>${g.sit ? 'This one is made for training sitting down. Switch that on, and your plan is written for it.' : 'This one cannot be trained sitting down, and you train sitting down.'}</p><button class="btn btn-secondary btn-lg w100" onclick="seatedOpen()">Training sitting down</button></section></div>`;
   const o = { ..._set }, owned = new Set(itemsOf(o.kit)), need = missing(g, owned), t = g.test, opts = { ...optsOf({ ...o }), owned };
   const plan = need ? null : buildPlan(g, opts), logged = opts.logged, running = state.goalProgram && getProgram(state.goalProgram.id);
   const same = (k) => itemsOf(k).slice().sort().join() === getOwnedItems().sort().join();
@@ -223,7 +227,7 @@ function setupHTML(g) {
     ${g.stretch ? '' : chips('Equipment', places, o.kit, 'kit')}
   </section>
   ${need ? `<section class="card"><p>This one needs a ${need}. Choose a place that has one${g.id === 'pullups' ? '; a bar in a park or a doorway counts' : ''}.</p></section>`
-    : plan.none.length ? `<section class="card"><p>Nothing you have here trains your ${list(plan.none.map(label))} directly. A pair of dumbbells or a band is enough. Choose a place that has some.</p></section>`
+    : plan.none.length ? `<section class="card"><p>Nothing you have here trains your ${list(plan.none.map(label))} directly${seat() ? ' from a chair' : ''}. ${seat() ? (SIT_LEGS.includes(g.id) ? 'The seat of a leg machine' : g.focus.includes('back') ? 'A resistance band' : 'A pair of dumbbells') : 'A pair of dumbbells or a band'} is enough. Choose a place that has some.</p></section>`
     : waiting ? '<section class="card"><p>Answer the question above and your plan shows up here. A guess is fine; it corrects itself.</p></section>'
     : soon ? `<section class="card nudge"><div><h2>Start with ${first10 ? '10K' : '5K'}</h2><p>This one begins with a ${stepsOf(g.id)[0].long} minute run. The ${first10 ? '10K' : '5K'} plan takes you there, and leads on to this.</p></div><div class="nudge-acts"><button class="btn btn-fire" onclick="coachRunTo('${first10 ? 'run10k' : 'run5k'}', ${o.test})">See the ${first10 ? '10K' : '5K'} plan</button></div></section>`
     : previewHTML(g, plan, logged, time, o)}
@@ -235,11 +239,12 @@ function setupHTML(g) {
 function previewHTML(g, plan, logged, time, o) {
   const st = plan.stage, first = plan.days[0], stretch = g.stretch;
   const focus = g.kind === 'ability' ? '' : g.focus.map((m) => { const n = Math.round(plan.sets[m] || 0), was = Math.round(logged[m] || 0); return `<li><b>${regionOf(m).label}: ${n} hard sets a week.</b> ${was ? `You have been doing about ${was}.` : 'That is a good place to start.'}</li>`; }).join('');
+  const sit = seat() && !stretch ? [`Every exercise is done sitting${kitSays([...itemsOf(o.kit)]) ? '' : ', with at least as much pulling as pushing'}.`, kitSays([...itemsOf(o.kit)])].filter(Boolean).join(' ') : '';
   return `<section class="card gc-plan"><div class="card-head"><h2>Your plan</h2><span>${plural(plan.weeks, 'week')}</span></div>
   <div class="today-stats"><div><b>${plan.days.length}</b><span>days a week</span></div><div><b>${time}</b><span>min${stretch ? '' : ' at most'}</span></div>${g.run ? '<div><b>3</b><span>runs a week</span></div>' : ''}</div>
-  ${st ? `<p class="gc-say">${st.say}</p>` : ''}
+  ${st ? `<p class="gc-say">${st.say}</p>` : ''}${sit ? `<p class="gc-say">${sit}</p>` : ''}
   ${focus ? `<ul class="gc-list">${focus}</ul>` : ''}
-  ${plan.thin ? `<p class="gc-say">This is on the light side for what you picked. ${o.days < 4 ? 'One more day' : 'Longer sessions'} would do more.</p>` : ''}
+  ${plan.thin ? `<p class="gc-say">This is on the light side for what you picked. ${o.days < (seat() ? 3 : 4) ? 'One more day' : 'Longer sessions'} would do more.</p>` : ''}
   ${isLong(g.id) ? (() => { const l = stepsOf(g.id), i = weekStart(o.test, g.id), w = raceWeek(g.id, i, o.race, keyOf(Date.now())), n = l.length - i; return `<p class="gc-say"><b>First week:</b> an easy ${w.easy} minutes, ${fastText(w.fast)} faster, ${w.kind === 'race' ? 'and the race' : `and a long run of ${w.long} minutes`}. ${raceHTML(g.id, i, o.race) || (n > 1 ? `Then the long run grows, to ${l.at(-1).long} minutes over ${n} weeks if every week goes well. You may be ready for ${longWords(g.id)} before that.` : '')}</p>`; })() : g.run ? `<p class="gc-say"><b>First run:</b> ${runText(RUN_STEPS[runStart(o.test)])}, with five minutes of walking on each side.</p>` : ''}
   ${stretch ? `<div class="ex-list">${exRowsHTML(first.exercises, (e) => ({ extra: whyOf(g, e.id)?.why || '' }))}</div>` : plan.days.map((d, i) => `<details class="gc-day"${i ? '' : ' open'}><summary><span><b>${d.label}</b><small>${plural(d.exercises.length, 'exercise')}, about ${estMinutes(d.exercises)} min</small></span>${icon('chevron-right')}</summary><div class="ex-list">${exRowsHTML(d.exercises, (e) => { const w = whyOf(g, e.id, o.test); return { extra: w?.first ? `<span class="gc-why">${w.why}.</span>` : '' }; })}</div></details>`).join('')}
   ${plan.light.length && !stretch ? `<p class="dim fs14">Light on purpose: ${list(plan.light.map(label))}. There is not room for everything.</p>` : ''}</section>`;
@@ -272,7 +277,7 @@ window.coachSet = (k, v) => {
 const all_ = () => structuredClone({ coach: state.coach, coachPast: state.coachPast, goalProgram: state.goalProgram, heldProgram: state.heldProgram, myPlans: state.myPlans, easyWeek: state.easyWeek, eased: state.eased, profile: state.profile });
 const undoAll = (b) => ({ label: 'Undo', fn: () => { Object.assign(state, structuredClone(b)); setOwnPlans(state.myPlans); save(); _pick = null; _kind = null; again(false); } });
 window.coachStart = () => {
-  const g = coachGoal(_pick); if (!g || !_set) return;
+  const g = coachGoal(_pick); if (!g || !_set || !goalFits(g, seat())) return;
   const old = state.coach, same = !_redo && old?.goal === g.id && planOf(old.planId), b = all_(), owned = new Set(itemsOf(_set.kit)), now = Date.now();
   const built = missing(g, owned) ? null : buildPlan(g, { ...optsOf(_set), owned }); if (!built || built.none.length) return;
   // Changing days or time halfway: the same week, with what was done in it.
@@ -304,8 +309,10 @@ function activeHTML(s) {
   const bars = g.kind === 'ability' ? '' : g.focus.map((m) => { const n = Math.floor(got[m] || 0), to = Math.max(1, Math.round(aim[m] || 0)); return `<div class="sets-row"><span>${regionOf(m).label}</span><i class="sets-bar"><u class="${n >= to ? 'full' : ''}" style="width:${Math.min(100, (n / to) * 100).toFixed(0)}%"></u></i><b>${n} <small>of ${to} sets</small></b></div>`; }).join('');
   const title = `<div class="gc-head"><div class="gc-hero">${g.kind === 'ability' ? picture(g) : figure(g)}</div><div class="gc-title"><h1 class="page-title">${g.name}</h1><p class="page-sub">${gp && !(ask?.type === 'done') ? `Week ${p.week} of ${prog.weeks} · ${plural(p.done, 'session')} done` : g.line}</p></div><button class="sx-more" aria-label="More for this goal" onclick="coachMenu()">${icon('ellipsis')}</button></div>`;
   if (away) return `<div class="gc">${title}<section class="card nudge"><div><h2>On hold</h2><p>${other ? `You are on ${other.name} now.` : 'This plan is stopped.'} What you did here is kept.</p></div><div class="nudge-acts"><button class="btn btn-fire" onclick="coachResume()">Go back to it</button><button class="sec-link" onclick="coachNew()">Pick another goal</button></div></section>${soFarHTML(s)}${whyHTML(s)}</div>`;
+  // Written before someone began to train sitting down.
+  const all = plan.days.flatMap((d) => d.exercises), stands = seat() && !g.run && !g.stretch && all.filter((e) => seatedWhy(e.id, seat()) && !seat().keep.includes(e.id)).length * 3 > all.length;
   return `<div class="gc">${title}
-  ${askHTML(s)}
+  ${stands ? `<section class="card nudge gc-asked"><div><h2>Written for standing</h2><p>${goalFits(g, seat()) ? 'Each workout is made to fit, but the plan itself is not one for a chair. Write it again and you stay in the week you are in.' : 'This goal cannot be trained sitting down. There are others that can.'}</p></div><div class="nudge-acts">${goalFits(g, seat()) ? `<button class="btn btn-fire" onclick="coachPick('${g.id}')">Write it for sitting</button>` : '<button class="btn btn-fire" onclick="coachNew()">Pick another goal</button>'}</div></section>` : askHTML(s)}
   ${ask?.type === 'done' ? '' : `${g.run && !(ask?.type === 'ran' && c.race) ? runCardHTML(s) : ''}
   <section class="card"><div class="card-head"><h2>${g.run ? 'Strength' : 'This week'}</h2><span>${doneNow.filter(Boolean).length} of ${planned}</span></div>
   ${ask ? '' : lastHTML(s)}
