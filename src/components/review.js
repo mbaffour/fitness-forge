@@ -4,7 +4,7 @@
 //   engine/review.js.
 // ═══════════════════════════════════════════
 
-import { state, everyMove, everySession, formatWeight, weightUnitLabel, toDisplayDist, distUnitLabel, localDateStr, easyNow } from '../store.js';
+import { state, everyMove, everySession, formatWeight, weightUnitLabel, toDisplayDist, distUnitLabel, localDateStr, easyNow, climbSay } from '../store.js';
 import { review, periodOf, periodsWith, STORY_DAYS } from '../engine/review.js';
 import { exRowHTML } from './session-view.js';
 import { muscleFigure } from './analytics.js';
@@ -43,7 +43,7 @@ function alsoHTML(r) {
 function movesHTML(r) {
   const at = (k) => Date.parse(`${k}T00:00`), l = everyMove().filter((x) => x.t >= at(r.period.from) && x.t < at(r.end) && (x.kind !== 'other' || isWater(x.key)) && x.distM > 0 && x.sec > 0), by = {}; for (const x of l) (by[x.key] ||= []).push(x);
   const g = Object.values(by).sort((a, b) => b.length - a.length)[0]; if (!g || g.length < 2) return '';
-  const long = g.reduce((a, x) => (x.distM > a.distM ? x : a)), fast = g.filter((x) => x.distM >= (x.key === 'swim' ? 380 : 1500)).reduce((a, x) => (!a || x.sec / x.distM < a.sec / a.distM ? x : a), null), one = !fast || fast === long, name = { run: 'run', ride: 'ride', walk: 'walk', hike: 'hike', swim: 'swim', row: 'row' }[g[0].key];
+  const long = g.reduce((a, x) => (x.distM > a.distM ? x : a)), fast = g.filter((x) => x.distM >= (x.key === 'swim' ? 380 : 1500) && !(x.key === 'ride' && x.inside)).reduce((a, x) => (!a || x.sec / x.distM < a.sec / a.distM ? x : a), null), one = !fast || fast === long, name = { run: 'run', ride: 'ride', walk: 'walk', hike: 'hike', swim: 'swim', row: 'row' }[g[0].key];
   return `<section class="card list-card" id="rv-moves"><div class="card-head rv-h"><h2>${one && fast ? `Longest and fastest ${name}` : `Longest ${name}`}</h2><span>${g.length} ${name}s</span></div>${activityRowHTML(long)}${one ? '' : `</section><section class="card list-card"><div class="card-head rv-h"><h2>Fastest ${name}</h2></div>${activityRowHTML(fast)}`}</section>`;
 }
 
@@ -70,7 +70,7 @@ export function renderReview() {
   <section class="card"><div class="card-head"><h2>${now.days} active day${now.days === 1 ? '' : 's'}</h2><span>${was ? `${was.days} ${by}` : r.running ? 'So far' : ''}</span></div>
     ${year ? `<div class="rv-bars" role="img" aria-label="Active days each month: ${r.bars.map((b, i) => `${new Date(2000, i).toLocaleDateString('en-US', { month: 'long' })} ${b.n}`).join(', ')}">${r.bars.map((b, i) => `<button onclick="reviewShow('${_id}-${String(i + 1).padStart(2, '0')}')" ${b.n ? '' : 'disabled'} aria-label="${new Date(2000, i).toLocaleDateString('en-US', { month: 'long' })}, ${b.n} days"><span>${b.n || ''}</span><i style="height:${Math.round((b.n / peak) * 100)}%"></i><em>${b.label}</em></button>`).join('')}</div>` : cal}</section>
   <section class="card rv-tiles">${now.workouts ? tile(now.workouts, '', now.workouts === 1 ? 'workout' : 'workouts', diff(now.workouts, was?.workouts)) : ''}${now.active ? tile(now.active, '', now.active === 1 ? 'activity' : 'activities', diff(now.active, was?.active)) : ''}${tile(h, hu, 'moving', diff(now.minutes, was?.minutes))}
-    ${now.volume > 0 ? tile(formatWeight(now.volume, false), weightUnitLabel(), 'lifted', diff(now.volume, was?.volume)) : ''}${now.sets ? tile(now.sets.toLocaleString(), '', 'sets', diff(now.sets, was?.sets)) : ''}${now.miles >= 0.1 ? tile(dist(now.miles), distUnitLabel(), 'covered', diff(now.miles, was?.miles)) : ''}${r.records.length ? tile(r.records.length, '', r.records.length === 1 ? 'record' : 'records', '') : ''}</section>
+    ${now.volume > 0 ? tile(formatWeight(now.volume, false), weightUnitLabel(), 'lifted', diff(now.volume, was?.volume)) : ''}${now.sets ? tile(now.sets.toLocaleString(), '', 'sets', diff(now.sets, was?.sets)) : ''}${now.miles >= 0.1 ? tile(dist(now.miles), distUnitLabel(), 'covered', diff(now.miles, was?.miles)) : ''}${now.climbM >= 100 ? tile(...climbSay(now.climbM).split(' '), 'climbed', diff(now.climbM, was?.climbM)) : ''}${r.records.length ? tile(r.records.length, '', r.records.length === 1 ? 'record' : 'records', '') : ''}</section>
   ${was ? `<p class="dim fs13 rv-than">Compared with ${than}.</p>` : ''}
   ${r.records.length ? `<section class="card list-card"><div class="card-head rv-h"><h2>Records</h2><span>${r.records.length}</span></div>${r.records.slice(0, 8).map((l) => exRowHTML(l, { extra: `${day(l.date)}, estimated max up ${l.gain < 1 ? 'under 1' : l.gain}%`, right: `<b class="rv-rec">${setOf(l)}</b>` })).join('')}</section>` : ''}
   ${top.length ? `<section class="card"><div class="card-head"><h2>Trained most</h2></div><div class="rv-mus">${top.map((m) => `<button class="mt" onclick="bodyMapTarget(['${m.id}'])" aria-label="${m.label}, ${m.sets} sets">${muscleFigure(m.id)}<span class="mt-name">${m.label}</span><span class="mt-note">${m.sets} sets</span></button>`).join('')}</div>

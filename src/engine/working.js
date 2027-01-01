@@ -28,15 +28,19 @@ export function weightSignal(trend, { from = 0, now = Date.now() } = {}) {
  * long as each other, the distance in a week, and the longest one.
  */
 export function runSignal(list, { from = 0, now = Date.now(), least = 400 } = {}) {
-  const l = list.filter((x) => x.t >= from && x.t <= now && x.distM >= least && x.sec > 60).sort((a, b) => a.t - b.t); if (l.length < 4) return null;
+  // One without a distance (a bike that stands still) counts by its time.
+  const l = list.filter((x) => x.t >= from && x.t <= now && x.sec > 60 && (x.distM >= least || (!(x.distM > 0) && x.sec >= 600))).sort((a, b) => a.t - b.t), measured = l.filter((x) => x.distM > 0); if (l.length < 4) return null;
   const span = Math.max(l[0].t, from), weeks = (now - span) / WK; if (weeks < 3 || now - l.at(-1).t > 21 * D) return null;
-  let set = []; for (const x of l) { const s = l.filter((y) => Math.abs(y.distM / x.distM - 1) <= 0.12); if (s.length > set.length) set = s; }
-  const half = Math.min(4, weeks / 2), first = l.filter((x) => x.t < span + half * WK), last = l.filter((x) => x.t > now - half * WK), sum = (a) => a.reduce((n, x) => n + x.distM, 0) / half, far = (a) => Math.max(0, ...a.map((x) => x.distM));
+  let set = []; for (const x of measured) { const s = measured.filter((y) => !y.inside === !x.inside && Math.abs(y.distM / x.distM - 1) <= 0.12); if (s.length > set.length) set = s; }
+  const half = Math.min(4, weeks / 2), first = l.filter((x) => x.t < span + half * WK), last = l.filter((x) => x.t > now - half * WK), add = (a, k) => a.reduce((n, x) => n + (x[k] || 0), 0) / half, sum = (a) => add(a, 'distM'), far = (a) => Math.max(0, ...a.map((x) => x.distM));
   const k = Math.min(3, set.length >> 1), rate = (a) => mid(a.map((x) => x.sec / x.distM));
   const pace = k >= 2 ? { distM: mid(set.map((x) => x.distM)), was: rate(set.slice(0, k)), now: rate(set.slice(-k)), points: set.map((x) => ({ t: x.t, v: x.distM / x.sec })) } : null;
-  const week = { was: sum(first), now: sum(last) }, long = { was: far(first), now: far(last) };
-  const better = [pace && pace.now < pace.was * 0.985 && 'pace', week.now > week.was * 1.1 && 'week', long.now > long.was * 1.1 && 'long'].filter(Boolean);
-  return { n: l.length, pace, week, long, better };
+  // Power is held against rides of about the same time.
+  let hard = []; const strong = l.filter((x) => x.watts > 0 && x.sec >= 600); for (const x of strong) { const s = strong.filter((y) => Math.abs(y.sec / x.sec - 1) <= 0.2); if (s.length > hard.length) hard = s; }
+  const h = Math.min(3, hard.length >> 1), watts = (a) => mid(a.map((x) => x.watts)), power = h >= 2 ? { sec: mid(hard.map((x) => x.sec)), was: watts(hard.slice(0, h)), now: watts(hard.slice(-h)), points: hard.map((x) => ({ t: x.t, v: x.watts })) } : null;
+  const week = { was: sum(first), now: sum(last) }, long = { was: far(first), now: far(last) }, time = { was: add(first, 'sec'), now: add(last, 'sec') }, climb = { was: add(first, 'climbM'), now: add(last, 'climbM') };
+  const better = [power && power.now >= power.was * 1.02 && 'power', !measured.length && time.now > time.was * 1.1 && 'time', pace && pace.now < pace.was * 0.985 && 'pace', week.now > week.was * 1.1 && 'week', long.now > long.was * 1.1 && 'long'].filter(Boolean);
+  return { n: l.length, far: measured.length, pace, power, week, long, time, climb, better };
 }
 
 /** Whole weeks behind us, oldest first, as days trained: how many reached the goal. */
