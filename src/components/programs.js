@@ -168,7 +168,7 @@ export function forYou(n = 3) {
 function forYouHTML() {
   const l = forYou(); if (!l.length) return '';
   return `<h2 class="sec-head">For you</h2><div class="pg-you">${l.map(({ prog, why }) => { const ex = EXERCISES[coverOf(prog)];
-    return `<button class="pg-pick" onclick="programOpen('${prog.id}')"><span class="pg-pic">${ex?.imgKey ? photoLayer(exPhotoURL(ex, 0)) : thumb(coverOf(prog))}</span><span class="pg-pick-b"><b>${prog.name}</b><span>${factsOf(prog)}</span><small>${why}</small></span></button>`; }).join('')}</div>`;
+    return `<button class="pg-pick" onclick="programOpen('${prog.id}')"><span class="pg-pic">${ex?.imgKey ? photoLayer(exPhotoURL(ex)) : thumb(coverOf(prog))}</span><span class="pg-pick-b"><b>${prog.name}</b><span>${factsOf(prog)}</span><small>${why}</small></span></button>`; }).join('')}</div>`;
 }
 
 // ── ALL OF THEM ─────────────────────────────────────────────────────────────

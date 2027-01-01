@@ -240,7 +240,7 @@ function _todayCardHTML(day) {
   return `
 <section class="card today-card${photoEx ? ' has-photo' : ''}">
   <div class="today-top">
-    ${photoEx ? photoLayer(exPhotoURL(photoEx, 0), `${photoEx.name}, today's first movement`) : ''}
+    ${photoEx ? photoLayer(exPhotoURL(photoEx), `${photoEx.name}, today's first movement`) : ''}
     <div class="today-id"><div class="today-when">${did ? '<span class="today-done">✓ Completed</span>' : when}</div><h1 class="hero-title">${title}</h1></div>
   </div>
   <div class="today-body">

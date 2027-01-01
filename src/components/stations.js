@@ -132,13 +132,13 @@ const groupsOf = (movs) => MUSCLE_GROUPS.filter((g) => movs.some((m) => m.groups
 // movement that has one, so it keeps the same face between renders. With none
 // (wall, towel) the muscle it trains most is the picture.
 function coverFor(station) {
-  if (station.photo != null) return station.photo ? exPhotoURL({ imgKey: station.photo }, 0) : '';
+  if (station.photo != null) return station.photo ? exPhotoURL({ imgKey: station.photo }) : '';
   const best = station.movements
     .filter((m) => m.imgKey)
     .sort((a, b) => stapleRank(a, a.groups?.[0]) - stapleRank(b, b.groups?.[0])
                  || (a.type === 'compound' ? 0 : 1) - (b.type === 'compound' ? 0 : 1)
                  || (a.name || '').localeCompare(b.name || ''))[0];
-  return best ? exPhotoURL(best, 0) : '';
+  return best ? exPhotoURL(best) : '';
 }
 const mostTrained = (movs) => { const n = {}; for (const m of movs) { const g = m.groups?.[0]; if (g) n[g] = (n[g] || 0) + 1; } return Object.keys(n).sort((a, b) => n[b] - n[a])[0] || 'core'; };
 

@@ -3,6 +3,7 @@
 //   The demo, the weight to use, then How to, Instead or Yours
 // ════════════════════════════════════
 
+import { photoFrame } from '../data/photos.js';
 import { loadedHold } from '../engine/overload.js';
 import { kindSay, exerciseBriefHTML, exerciseYoursHTML, exFacts, equipText, perHand, setsShort, lastOf } from './session-view.js';
 import { muscleFigure } from './analytics.js';
@@ -30,7 +31,7 @@ const GIF_CDN = 'https://raw.githubusercontent.com/yuhonas/free-exercise-db/main
 // 870 of the 1077 exercises have a pair. They were only ever used as a
 // last-resort 42px thumbnail; as cover imagery they are the most photographic
 // thing the app owns, so the hero treatments draw on them directly.
-export function exPhotoURL(ex, frame = 0) {
+export function exPhotoURL(ex, frame = photoFrame(ex?.imgKey)) {
   return ex?.imgKey ? `${GIF_CDN}/${ex.imgKey}/${frame}.jpg` : '';
 }
 
@@ -284,7 +285,7 @@ export function exThumbHTML(ex) {
   // drawings and GIFs follow for movements that have no photo.
   const wg = ex.imgKey ? null : EXERCISE_ANIM[ex.id];
   let src = '';
-  if (ex.imgKey) src = `${GIF_CDN}/${ex.imgKey}/0.jpg`;
+  if (ex.imgKey) src = exPhotoURL(ex);
   else if (wg) src = `${WG_BASE}${wg.slug}/frame-1.svg`;
   else if (EXERCISE_GIFS[ex.id]) src = `${GIF_BASE}${EXERCISE_GIFS[ex.id]}`;
   else if (ex.img?.src) src = _creditedSrc(ex);
@@ -295,7 +296,7 @@ export function exThumbHTML(ex) {
   // roughly 10 MB. main.js fetches it on hover and crossfades.
   let f2 = '';
   if (wg && wg.frames > 1) f2 = `${WG_BASE}${wg.slug}/frame-2.svg`;
-  else if (ex.imgKey) f2 = `${GIF_CDN}/${ex.imgKey}/1.jpg`;
+  else if (ex.imgKey) f2 = exPhotoURL(ex, 1 - photoFrame(ex.imgKey));
   else if (!wg && !EXERCISE_GIFS[ex.id] && ex.img?.src2) f2 = _creditedSrc(ex, 1);
   return `<span data-m="${ex.groups?.[0] || 'core'}" class="ex-thumb${wg ? ' is-wg' : ex.imgKey ? ' is-photo' : ''}"${f2 ? ` data-f2="${f2}"` : ''}><img src="${src}" alt="" loading="lazy"
     onerror="exThumbGone(this)"></span>`;

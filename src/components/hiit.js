@@ -184,7 +184,7 @@ function heroHTML(w, t) {
   const stat = (v, l) => `<div><b>${v}</b><span>${l}</span></div>`;
   const alt = other && !new_ && !none ? sessionOf(w, other.d) : null, late = other && other.day < t;
   const l = done ? h.logs.find((x) => x.date === localDateStr() && x.type === s.name) : null;
-  return `<section class="card today-card${pic ? ' has-photo' : ''}"><div class="today-top">${pic ? photoLayer(exPhotoURL(pic, 0), pic.name) : ''}
+  return `<section class="card today-card${pic ? ' has-photo' : ''}"><div class="today-top">${pic ? photoLayer(exPhotoURL(pic), pic.name) : ''}
     <div class="today-id"><div class="today-when">${done ? '<span class="today-done">✓ Completed</span>' : new_ ? 'HIIT, your first session' : `HIIT, ${DAYS[t]}`}</div><h1 class="hero-title">${s ? s.name : 'Rest day'}</h1></div></div>
   <div class="today-body">${show ? `<div class="today-stats">${stat(minsOf(show), 'min')}${stat(show.moves.length, 'moves')}${stat(show.rounds, show.rounds === 1 ? 'round' : 'rounds')}</div>${changedHTML(show)}
     <button class="btn ${start} btn-lg w100" onclick="hiitStart(${w}, ${at.d})">Start</button><div class="hiit-under"><button class="sec-link" onclick="hiitDay(${w}, ${at.d})">See the moves</button></div>`
