@@ -21,7 +21,8 @@ import './components/activity.js';
 import { renderPast, schedulePast } from './components/past.js';
 import { renderAnalytics, scheduleAnalyticsCharts } from './components/analytics.js';
 import { renderHIIT, scheduleHIITCharts, hiitLoads } from './components/hiit.js';
-import { challengeLoads } from './components/challenges.js';
+import { challengeLoads, renderChallenges } from './components/challenges.js';
+import { takeFeat } from './components/feats.js';
 import { setExtraLoads } from './components/session-view.js';
 import { renderTimer, scheduleTimerPage, resumeTimer } from './components/interval-timer.js';
 import { renderProject500, scheduleP500Page } from './components/project500.js';
@@ -175,6 +176,7 @@ const PAGE_META = {
   calisthenics: { label: 'Calisthenics', icon: '🤸' },
   hiit:         { label: 'HIIT',         icon: '🔥' },
   stretch:      { label: 'Stretch',      icon: '🧘' },
+  challenges:   { label: 'Challenges',   icon: '🏆' },
   games:        { label: 'Games',        icon: '🎯' },
   timer:        { label: 'Timer',        icon: '⏲' },
   run:          { label: 'Activity Tracker', icon: '📍' },
@@ -205,7 +207,7 @@ const HUBS = [
   // Their first page (train.js, log.js, progress.js) lists them, and the sidebar groups them.
   { id: 'train',    label: 'Train',    icon: 'dumbbell', groups: [
       { label: '', pages: ['train','workout'] },
-      { label: 'Something else', pages: ['bodymap','overload','run','hiit','calisthenics','stations','stretch','games'] },
+      { label: 'Something else', pages: ['bodymap','overload','run','hiit','calisthenics','stations','stretch','challenges','games'] },
       { label: 'Your plan', pages: ['schedule','coach','programs','myplans','project500'] },
       { label: 'Look up and time', pages: ['library','timer'] },
     ] },
@@ -241,6 +243,7 @@ const PAGES = {
   calisthenics: { render: renderCalisthenics },
   hiit:         { render: renderHIIT         },
   stretch:      { render: renderStretch      },
+  challenges:   { render: renderChallenges   },
   games:        { render: renderGames        },
   timer:        { render: renderTimer        },
   run:          { render: renderRunTracker   },
@@ -331,7 +334,7 @@ let _at = { i: 0, page: 'dashboard' };
 const _ys = {};                      // how far down each entry was
 try { history.scrollRestoration = 'manual'; } catch { /* it stays the browser's */ }
 const _put = (how, e) => { _at = e; try { history[how](e, '', `#${e.page}`); } catch { /* a browser that has had enough of them */ } };
-const OVER = '.modal-overlay:not(.is-leaving), #hiit-on, #stretch-on, #run-on, .gm-lu:not(.is-shut), #play-on, #arc-on, #story-on, .session-summary-toast, #rt-lock, .sidebar.open, body.session-active #active-session-overlay';
+const OVER = '.modal-overlay:not(.is-leaving), #hiit-on, #stretch-on, #run-on, .gm-lu:not(.is-shut), #play-on, #feat-on, #arc-on, #story-on, .session-summary-toast, #rt-lock, .sidebar.open, body.session-active #active-session-overlay';
 // What is open over the page, the one on top last. An activity opened from the
 // list on Activities, or a station, counts too: it is a screen of its own.
 function layers() {
@@ -425,7 +428,7 @@ window.addEventListener('hashchange', () => {
 // answers the questions first.
 let _link = null;
 function takeLink() {
-  const code = location.hash.startsWith('#add=') ? codeIn(location.hash) : /^#play=[\w-]{8,60}$/.test(location.hash) ? location.hash : null;
+  const code = location.hash.startsWith('#add=') ? codeIn(location.hash) : /^#(play|feat)=[\w-]{8,60}$/.test(location.hash) ? location.hash : null;
   if (!code) return false;
   _link = code;
   try { history.replaceState(_at, '', location.pathname + location.search); } catch { /* it stays in the address */ }
@@ -435,7 +438,7 @@ function showLink() {
   if (!_link || !state.onboarded || !state.program) return;
   const code = _link; _link = null;
   if (document.body.classList.contains('session-on')) { toast('Finish your workout, then open that link again'); return; }
-  if (code[0] === '#') { if (!takeDare(code)) toast('That link is damaged or incomplete. Ask for it again.', { type: 'danger' }); return; }
+  if (code[0] === '#') { if (!takeFeat(code) && !takeDare(code)) toast('That link is damaged or incomplete. Ask for it again.', { type: 'danger' }); return; }
   openShared(code).then((ok) => { if (!ok) toast('That link is damaged or incomplete. Ask for it again.', { type: 'danger' }); });
 }
 
@@ -461,6 +464,7 @@ const PAGE_LABELS = {
   sleep:        'Sleep',
   body:         'Body & Metrics',
   history:      'Workouts',     past:         'Activities',
+  challenges:   'Challenges',
   achievements: 'Rank & Awards', analytics:    'Analytics',
   progress:     'Progress',     settings:     'Settings',
   myplans:      'My plans',     review:       'In review',

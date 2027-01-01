@@ -23,6 +23,7 @@ import { reviewSpec } from './review.js';
 import { routeSpec } from './run-tracker.js';
 import { routeOf } from './vault.js';
 import { walkNow } from './games.js';
+import { featCard } from './feats.js';
 import { fmtTime } from '../engine/project500.js';
 import { exRowHTML } from './session-view.js';
 import { kitUse } from './stations.js';
@@ -281,11 +282,20 @@ export async function medalSpec(b) {
 // ── GAMES ──────────────────────────────────────────────────────────────────
 function gameSpec(id) {
   const s = (state.sessions || []).find((x) => x?.game && (!id || x.id === id)); if (!s) return null;
+  if (s.game.k === 'feat') return featSpec(s);
   const g = s.game, deck = g.k === 'deck', what = deck ? (g.n === 52 ? 'A full deck' : g.all ? `${g.n} cards` : `${g.turn} of ${g.n} cards`) : `${g.n} minutes of dice`, timed = deck && g.all, big = timed ? fmtTime(g.sec) : g.reps.toLocaleString(), l = (s.exercises || []).map((e) => [nameOf(e.exId), String((e.sets || []).reduce((a, x) => a + (x.reps || 0), 0))]).slice(0, 4);
   return { name: 'game', title: 'Share your game', opts: {}, sticker: () => 860, text: () => `${what}: ${timed ? big : `${big} reps`}.\n${l.map(([n, r]) => `${r} ${n}`).join('\n')}`,
     draw: (p) => card(p, { title: what, sub: short(s.date), stats: deck ? [timed ? ['Reps', g.reps.toLocaleString()] : ['Time', fmtTime(g.sec)], ['Level', { easy: 'Easier', std: 'Standard', hard: 'Harder' }[g.lv]]] : [['Rolls', String(g.turn)], ['Level', { easy: 'Easier', std: 'Standard', hard: 'Harder' }[g.lv]]] }, (r) => {
       let y = hero(p, r, big, timed ? 'start to finish' : 'reps', { px: 320 }) + 60;
       for (const [n, v] of l) { if (y > r.y + r.h) break; p.text(v, r.x, y, { px: 46, w: 700, color: p.fire }); p.text(n, r.x + 150, y, { px: 42, w: 600, max: r.w - 150 }); y += 74; }
+    }) };
+}
+function featSpec(s) {
+  const c = featCard(s.game); if (!c) return null; const l = (s.exercises || []).map((e) => [nameOf(e.exId), (e.sets || []).reduce((a, x) => a + (x.reps || 0), 0)]).filter(([, n]) => n).slice(0, 6);
+  return { name: 'challenge', title: 'Share your challenge', opts: {}, sticker: () => 860, text: () => `${c.title}: ${c.big} ${c.unit}.\n${l.map(([n, r]) => `${r} ${n}`).join('\n')}`.trim(),
+    draw: (p) => card(p, { title: c.title, sub: short(s.date), stats: [s.game.reps ? ['Reps', s.game.reps.toLocaleString()] : ['Time', fmtTime(s.game.sec)], ...(c.level ? [['Level', c.level]] : [])] }, (r) => {
+      let y = hero(p, r, c.big, c.unit, { px: 320 }) + 60;
+      for (const [n, v] of l) { if (y > r.y + r.h) break; p.text(String(v), r.x, y, { px: 46, w: 700, color: p.fire }); p.text(n, r.x + 150, y, { px: 42, w: 600, max: r.w - 150 }); y += 74; }
     }) };
 }
 function journeySpec() {

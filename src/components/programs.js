@@ -1,5 +1,5 @@
 // ═══════════════════════════════════════════
-//   FITNESS FORGE — Programs and challenges
+//   FITNESS FORGE — Programs
 //   Train → Programs: the one you are on, or three that suit you, then all of
 //   them as rows. One opens in a sheet: what it is for, its weeks, its sessions.
 //   A person's own plans (my-plans.js) run through the same page.
@@ -20,10 +20,8 @@ import { WEEK, mondayOf, offOn, runDay, runDays } from '../engine/week-plan.js';
 import { breakNow } from '../engine/checkin.js';
 import { liftTrends } from '../engine/lifts.js';
 import { dayChipsHTML } from './pages.js';
-import { challengesHTML } from './challenges.js';
 import { looseRow } from './when.js';
 
-let _tab = 'programs';        // programs | challenges
 let _cats = new Set();        // categories, any number; none is all
 let _query = '';
 let _days = 'all';
@@ -87,7 +85,7 @@ const _snap = () => { const { goalProgram, heldProgram, when } = state; return (
 window.programCarryOn = () => {
   const x = held(), back = _snap(), was = active(); if (!x) return;
   window.closeSheet?.('program'); state.heldProgram = null; if (was) keepHeld(was);
-  state.goalProgram = { ...x.h, main: true, back: Date.now() }; clearMoves('on'); save(); cue('start'); _tab = 'programs'; rerender(); window.scrollTo(0, 0);
+  state.goalProgram = { ...x.h, main: true, back: Date.now() }; clearMoves('on'); save(); cue('start'); rerender(); window.scrollTo(0, 0);
   toast(`${x.prog.name}, week ${x.p.week}`, { action: { label: 'Undo', fn: back } });
 };
 let _on = null, _loose = false;
@@ -197,15 +195,13 @@ const catChips = () => [{ id: 'all', label: 'All' }, ...PROGRAM_CATEGORIES].map(
 
 const following = () => { const gp = active(), prog = gp && getProgram(gp.id), p = prog && progress(gp, prog); return !!p && p.done < p.total; };
 export function renderPrograms() {
-  const tab = (id, label) => `<button class="seg-btn${_tab === id ? ' active' : ''}" aria-pressed="${_tab === id}" onclick="programsTab('${id}')">${label}</button>`;
   return `${pageHeader('Programs')}
-  <div class="one-of pg-tabs" role="group" aria-label="What to show">${tab('programs', 'Programs')}${tab('challenges', 'Challenges')}</div>
-  ${_tab === 'challenges' ? challengesHTML() : `${activeHTML()}${heldHTML()}${following() ? '' : forYouHTML()}
+  ${activeHTML()}${heldHTML()}${following() ? '' : forYouHTML()}
   <h2 class="sec-head">All programs</h2>
   <div class="lib-top"><input type="search" class="lib-search" id="pg-search" value="${attr(_query)}" placeholder="Search, like pull-up or 5K" aria-label="Search programs" autocomplete="off" autocapitalize="off" autocorrect="off" enterkeyhint="search" oninput="programSearch(this.value)"><button class="btn btn-secondary lib-filter-btn" id="pg-filter-btn" aria-haspopup="dialog" onclick="programFilters()">${filterBtn()}</button></div>
   <div class="chip-line" id="pg-cats" role="group" aria-label="Kind of program">${catChips()}</div>
   <div class="pg-on" id="pg-on">${chosen()}</div>
-  <div id="pg-results">${catalogHTML()}</div>`}`;
+  <div id="pg-results">${catalogHTML()}</div>`;
 }
 function rerender() {
   const el = document.getElementById('page-programs');
@@ -229,7 +225,6 @@ window.programAvailable = (value) => { _available = !!value; cue('select'); redr
 window.programFilter = (cat) => { if (cat === 'all') _cats.clear(); else if (!_cats.delete(cat)) _cats.add(cat); keepFocus(redrawList); };
 window.programMore = (cat) => { _more.add(cat); redrawList(); };
 window.programResetFilters = () => { _query = ''; _days = 'all'; _available = false; _cats.clear(); rerender(); };
-window.programsTab = (t) => { _tab = t === 'challenges' ? t : 'programs'; rerender(); };
 
 // ── ONE PROGRAM ─────────────────────────────────────────────────────────────
 const easyWeeks = (prog) => Array.from({ length: prog.weeks }, (_, i) => i + 1).filter((w) => prescribedSession(prog, 0, w).deload);
@@ -294,7 +289,7 @@ window.programStart = (id) => {
   if (state.heldProgram?.id === id) state.heldProgram = null;
   if (was && was.id !== id) keepHeld(was);
   state.goalProgram = { id, startedAt: Date.now(), done: [], main: true }; clearMoves('on');
-  save(); cue('start'); _tab = 'programs';
+  save(); cue('start');
   rerender(); window.scrollTo(0, 0);
   const old = was && getProgram(was.id);
   toast(`${prog.name} started`, old ? { action: { label: 'Undo', fn: back } } : {});

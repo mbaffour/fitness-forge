@@ -1,17 +1,18 @@
 // ═══════════════════════════════════════════
 //   FITNESS FORGE — Daily challenges
-//   Train → Programs → Challenges, the line on Today, and the sheet a day is
-//   done in: sets through the day, or a hold with a clock. The amounts come
+//   Train → Challenges: the page (right now, every day, big totals: the other
+//   two are feats.js), the line on Today, and the sheet a day is done in: sets through the day, or a hold with a clock. The amounts come
 //   from engine/challenge.js. A day missed waits; nothing starts again.
 // ═══════════════════════════════════════════
 
 import { state, save, getOwnedItems, localDateStr } from '../store.js';
 import { EXERCISES, EQUIP_ITEMS, hurtOf } from '../data/exercises.js';
-import { CHALLENGES, getChallenge } from '../data/programs.js';
+import { CHALLENGES, getChallenge } from '../data/challenges.js';
+import { featsHTML, totalsHTML, totalRowHTML } from './feats.js';
 import * as X from '../engine/challenge.js';
 import { hurtLabel } from '../engine/hurts.js';
 import { _internals } from '../engine/gamify.js';
-import { toast, sheet, icon, sure, dayWord } from './ui.js';
+import { pageHeader, toast, sheet, icon, sure, dayWord } from './ui.js';
 import { cue, speak, acquireWakeLock, releaseWakeLock } from './feedback.js';
 import { exThumbHTML } from './modal.js';
 import { exRowHTML } from './session-view.js';
@@ -48,6 +49,18 @@ const redraw = () => window.refreshCurrentPage?.();
 const undoTo = (b) => ({ label: 'Undo', fn: () => { state.challenge = b.ch; state.challengesPast = b.past; save(); redraw(); } });
 const copy = () => JSON.parse(JSON.stringify({ ch: state.challenge, past: past() }));
 
+// ── THE PAGE ────────────────────────────────────────────────────────────────
+const TABS = [['now', 'Right now'], ['daily', 'Every day'], ['totals', 'Big totals']];
+let _tab = null;             // until one is picked: what is going, else right now
+const tabNow = () => _tab || (state.challenge ? 'daily' : state.play?.totals?.length ? 'totals' : 'now');
+export function renderChallenges() {
+  const t = tabNow();
+  return `${pageHeader('Challenges')}<div class="one-of" role="group" aria-label="What kind">${TABS.map(([k, l]) => `<button class="seg-btn${k === t ? ' active' : ''}" aria-pressed="${k === t}" onclick="challengeTab('${k}')">${l}</button>`).join('')}</div>
+  <div id="ch-body">${t === 'now' ? featsHTML() : t === 'daily' ? dailyHTML() : totalsHTML()}</div>`;
+}
+const rerender = () => { const p = document.getElementById('page-challenges'); if (p) p.innerHTML = renderChallenges(); };
+window.challengeTab = (k) => { _tab = k; cue('select'); rerender(); document.querySelector('#page-challenges .one-of .active')?.focus({ preventScroll: true }); };
+
 // ── THE ONE BEING DONE ──────────────────────────────────────────────────────
 const dotsHTML = ({ c, i, over }) => `<div class="ch-dots" role="img" aria-label="${i} of ${c.days} days done">${Array.from({ length: c.days }, (_, k) => `<i class="${k < i ? 'is-done' : k === i && !over ? 'is-now' : ''}"></i>`).join('')}</div>`;
 function nowHTML() {
@@ -72,22 +85,23 @@ function endHTML(c, ch) {
     <button class="btn btn-fire btn-lg w100" onclick="challengeEnd(true)">Save it</button><div class="ch-acts"><button class="sec-link" onclick="challengeEnd()">Skip this</button></div>`;
 }
 const factOf = (c) => `${c.days} days${X.counted(c) ? `, up to ${said(c, X.targetOf(c, c.days - 1, X.scaleFor(c, bestOf(c))))}` : ''}`;
-export function challengesHTML() {
+function dailyHTML() {
   const n = nowHTML(), ac = state.challenge, l = CHALLENGES.map((c) => [missing(c), c]).sort((a, b) => !!a[0].length - !!b[0].length), did = past().filter((x) => getChallenge(x.id));
-  return `${n || '<p class="page-sub ch-lead">One small thing a day, a little more each time. Done in as many sets as you like.</p>'}
+  return `${n || '<p class="dim ch-lead">One small thing a day, a little more each time. Done in as many sets as you like.</p>'}
   ${n ? '<h2 class="sec-head">All challenges</h2>' : ''}<section class="card list-card">${l.map(([no, c]) => `<button class="log-row" onclick="challengeOpen('${c.id}')">${pic(c)}<span class="ex-row-main"><span class="ex-row-name">${c.name}</span><span class="ex-row-sub">${no.length ? `Needs ${no.map((i) => ITEM[i] || i).join(' and ')}` : factOf(c)}</span></span>${ac?.id === c.id ? '<span class="tag">Yours now</span>' : did.some((x) => x.id === c.id && x.over) ? '<span class="tag">✓ Done</span>' : icon('chevron-right')}</button>`).join('')}</section>
   ${did.length ? `<h2 class="sec-head">Behind you</h2><section class="card list-card">${did.map((x) => { const c = getChallenge(x.id), sum = x.log.reduce((a, d) => a + d.n, 0); return `<div class="log-row">${pic(c)}<span class="ex-row-main"><span class="ex-row-name">${c.name}</span><span class="ex-row-sub">${[x.over ? 'Finished' : `${x.log.length} of ${c.days} days`, X.counted(c) ? total(c, sum) : ''].filter(Boolean).join(' · ')}</span>${x.best && x.after ? `<span class="ex-row-sub">In one go: ${x.best}, then ${x.after}</span>` : ''}</span><span class="ex-row-n">${dayWord(localDateStr(new Date(x.at)))}</span></div>`; }).join('')}</section>` : ''}`;
 }
 
 // ── ON TODAY ────────────────────────────────────────────────────────────────
-/** One row, below the day's workout. Quiet after two weeks without a day done. */
-export function challengeRowHTML() {
+/** Rows below the day's workout: the daily one, quiet after two weeks without a day done, and a total. */
+export const challengeRowHTML = () => dailyRowHTML() + totalRowHTML();
+function dailyRowHTML() {
   const x = now(); if (!x) return ''; const { c, ch, i, over, want, part, did } = x, last = ch.log.at(-1)?.d;
   if (!did && !over && Date.now() - (last ? Date.parse(`${last}T12:00:00`) : ch.startedAt) > 14 * 864e5) return '';
   const hurt = !did && !over && sore(c), sub = over ? 'All done. See how it went' : did ? 'Done for today' : hurt ? `Waiting until your ${hurtLabel(hurt).toLowerCase()} is better` : X.counted(c) ? `${part ? `${part} of ` : ''}${said(c, want)}` : `Today: ${said(c, 1)}`;
   return `<button class="ex-row" onclick="${over || did || hurt || !X.counted(c) ? 'challengeGo()' : 'challengeDo()'}">${pic(c)}<span class="ex-row-main"><span class="ex-row-name">${c.name}, day ${over ? c.days : did ? i : i + 1}</span><span class="ex-row-sub">${sub}</span></span>${did || over ? '<span class="hiit-tick" role="img" aria-label="Done">✓</span>' : icon('chevron-right')}</button>`;
 }
-window.challengeGo = () => { window.navigate('programs'); window.programsTab('challenges'); };
+window.challengeGo = (tab = 'daily') => { _tab = TABS.some(([k]) => k === tab) ? tab : 'daily'; window.navigate('challenges'); rerender(); };
 
 // ── ABOUT ONE, AND STARTING IT ──────────────────────────────────────────────
 let _n = null;               // the number being asked for: { id, v }
@@ -125,7 +139,7 @@ window.challengeStart = async (id) => {
   if (x && !x.over && x.i && !await sure(`Stop ${x.c.name}? You are ${plural(x.i, 'day')} in. They stay in your list.`, 'Start the new one')) return;
   const b = copy(); shelve(); window.closeSheet('challenge');
   state.challenge = { id, startedAt: Date.now(), best: v, k: X.scaleFor(c, v), log: [], part: null }; save(); cue('start');
-  if (document.getElementById('page-programs')?.classList.contains('active')) window.programsTab('challenges'); else redraw(); window.scrollTo(0, 0);
+  _tab = 'daily'; redraw(); window.scrollTo(0, 0);
   toast(`${c.name} started`, { action: undoTo(b) });
 };
 window.challengeQuit = () => { if (!state.challenge) return; const b = copy(); window.closeSheet('challenge'); shelve(); state.challenge = null; save(); redraw(); toast('Challenge stopped', { action: undoTo(b) }); };

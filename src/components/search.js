@@ -8,7 +8,8 @@
 
 import { state, everySession } from '../store.js';
 import { EXERCISES } from '../data/exercises.js';
-import { PROGRAMS, CHALLENGES } from '../data/programs.js';
+import { PROGRAMS } from '../data/programs.js';
+import { CHALLENGES, FEATS, TOTALS } from '../data/challenges.js';
 import { COACH_GOALS } from '../data/coach-goals.js';
 import { ROUTINES } from '../engine/stretch.js';
 import { QUICK } from '../engine/arcade.js';
@@ -41,7 +42,7 @@ const PLACES = [
   ['Schedule', 'This week and next', 'calendar days week plan', () => nav('schedule'), 'calendar', 'schedule'],
   ['Coach', 'Pick a muscle, a look or an ability', 'goal aesthetic plan trainer', () => nav('coach'), 'target', 'coach'],
   ['Programs', 'Finished plans to follow', 'plan routine', () => nav('programs'), 'map', 'programs'],
-  ['Challenges', 'A little every day', '30 day daily', () => window.challengeGo(), 'trophy'],
+  ['Challenges', 'For right now, every day, or a whole month', '30 day daily fun dare feat total bored quick', () => nav('challenges'), 'trophy', 'challenges'],
   ['My plans', 'Build your own week', 'custom routine create split builder', () => nav('myplans'), 'clipboard-list', 'myplans'],
   ['Project 500', 'A year towards the Army Fitness Test', 'aft army military', () => nav('project500'), 'medal', 'project500'],
   ['Library', 'Every exercise and how to do it', 'exercises form video demo', () => nav('library'), 'library', 'library'],
@@ -115,7 +116,9 @@ const e = (kind, title, sub, alias, go, ic) => ({ kind, title, sub, alias, go, i
 const fixed = () => (_fixed ||= [
   ...PLACES.map(([t, s, a, go, ic]) => e('go', t, s, a, go, ic)),
   ...COACH_GOALS.map((g) => e('plan', g.name, `Coach · ${g.line}`, `coach goal ${g.id}`, () => window.coachPick(g.id), 'target')),
-  ...PROGRAMS.map((p) => e('plan', p.name, `Program · ${p.weeks} weeks`, `program ${p.cat} ${p.goal || ''}`, () => { nav('programs'); window.programsTab('programs'); window.programOpen(p.id); }, 'map')),
+  ...PROGRAMS.map((p) => e('plan', p.name, `Program · ${p.weeks} weeks`, `program ${p.cat} ${p.goal || ''}`, () => { nav('programs'); window.programOpen(p.id); }, 'map')),
+  ...FEATS.map((f) => e('plan', f.name, 'Challenge for right now', `challenge feat dare quick ${[f.id1, ...(f.moves || []).map(([id]) => id)].map((id) => EXERCISES[id]?.name || '').join(' ')}`, () => { window.challengeGo('now'); window.featOpen(f.id); }, 'trophy')),
+  ...TOTALS.map((t) => e('plan', t.name, `Challenge · ${t.days} days`, `challenge total month ${t.unit}`, () => { window.challengeGo('totals'); window.totalOpen(t.id); }, 'trophy')),
   ...CHALLENGES.map((c) => e('plan', c.name, `Challenge · ${c.days} days`, `challenge ${EXERCISES[c.exId]?.name || ''}`, () => { window.challengeGo(); window.challengeOpen(c.id); }, 'trophy')),
   ...ROUTINES.map((r) => e('plan', r.name, `Stretch · ${r.note}`, 'stretch routine mobility', () => { nav('stretch'); window.stretchOpen(r.id); }, 'person-arms-spread')),
   ...CATALOG.map((s) => e('kit', s.label, 'What it can do', `station equipment ${s.blurb}`, () => window.stationGo(s.id), 'wrench')),
@@ -175,6 +178,6 @@ window.searchGo = (i) => { const r = R[i]; if (!r) return; window.closeSheet('se
 document.addEventListener('keydown', (ev) => {
   const slash = ev.key === '/' && !ev.ctrlKey && !ev.metaKey && !ev.altKey, k = (ev.ctrlKey || ev.metaKey) && !ev.shiftKey && !ev.altKey && ev.key.toLowerCase() === 'k';
   if (!slash && !k || ev.defaultPrevented || !document.getElementById('sidebar') || ev.target.closest?.('input, textarea, select, [contenteditable]')) return;
-  if (document.body.classList.contains('session-active') || document.querySelector('.modal-overlay:not(.is-leaving), #hiit-on, #stretch-on, #run-on, #play-on, #arc-on, .gm-lu:not(.is-shut), .session-summary-toast')) return;
+  if (document.body.classList.contains('session-active') || document.querySelector('.modal-overlay:not(.is-leaving), #hiit-on, #stretch-on, #run-on, #play-on, #feat-on, #arc-on, .gm-lu:not(.is-shut), .session-summary-toast')) return;
   ev.preventDefault(); window.searchOpen();
 });
