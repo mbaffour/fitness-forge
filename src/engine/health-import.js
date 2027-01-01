@@ -129,12 +129,12 @@ const appleKind = (t) => { const k = String(t || '').replace('HKWorkoutActivityT
 const stravaKind = (t) => own(STRAVA, String(t || '').toLowerCase().replace(/[^a-z]/g, '')) || A('Custom', words(String(t || 'Workout')));
 
 // One shape for every source. Null when it could not have happened.
-function workout({ kind, start, sec, distM, hr, kcal, climbM, name, indoor, from, file }) {
+function workout({ kind, start, sec, distM, hr, kcal, climbM, watts, name, indoor, from, file }) {
   if (!(within(start, Date.UTC(1990, 0, 1), Date.now() + 864e5))) return null;
   if (!(sec >= 60 && sec <= 5 * 86400)) return null;
   const d = within(distM, 1, 2e6);
   return { ...kind, start, sec: Math.round(sec), distM: d ? Math.round(d) : null, hr: within(Math.round(hr), 30, 250), kcal: within(Math.round(kcal), 1, 20000),
-           climbM: within(Math.round(climbM), 1, 20000), name: String(name || '').trim().slice(0, 120), indoor: !!indoor, from, file: file || null };
+           climbM: within(Math.round(climbM), 1, 20000), ...(within(Math.round(watts), 1, 2000) ? { watts: Math.round(watts) } : {}), name: String(name || '').trim().slice(0, 120), indoor: !!indoor, from, file: file || null };
 }
 
 // ── APPLE HEALTH ─────────────────────────────────────────────────────────────
@@ -283,7 +283,7 @@ export async function parseStrava(rows, fileStart = async () => null) {
   const head = rows[0].map((h) => h.trim().toLowerCase());
   const all = (n) => head.reduce((l, h, i) => (h === n ? [...l, i] : l), []);
   const col = (n) => all(n)[0] ?? -1;
-  const at = { date: col('activity date'), name: col('activity name'), type: col('activity type'), file: col('filename'), hr: col('average heart rate'), kcal: col('calories'), climb: col('elevation gain') };
+  const at = { date: col('activity date'), name: col('activity name'), type: col('activity type'), file: col('filename'), hr: col('average heart rate'), kcal: col('calories'), climb: col('elevation gain'), watts: col('average watts') };
   const move = all('moving time'), took = all('elapsed time'), dist = all('distance');
   if (at.date < 0 || at.type < 0 || !took.length) throw new Error('strava-columns');
   const val = (r, i) => (i < 0 ? NaN : num(String(r[i] ?? '').replace(/,(?=\d{3}\b)/g, '').replace(',', '.')));
@@ -312,7 +312,7 @@ export async function parseStrava(rows, fileStart = async () => null) {
   }
   return items.map((x) => {
     const kind = stravaKind(x.r[at.type]);
-    return workout({ kind, start: clock(x.f), sec: x.sec, distM: x.d.length ? Math.max(...x.d) * scale : NaN, hr: val(x.r, at.hr), kcal: val(x.r, at.kcal), climbM: val(x.r, at.climb),
+    return workout({ kind, start: clock(x.f), sec: x.sec, distM: x.d.length ? Math.max(...x.d) * scale : NaN, hr: val(x.r, at.hr), kcal: val(x.r, at.kcal), climbM: val(x.r, at.climb), watts: val(x.r, at.watts),
       name: at.name >= 0 ? x.r[at.name] : '', indoor: /virtual/i.test(x.r[at.type]), from: 'strava', file: at.file >= 0 ? String(x.r[at.file] || '').trim() : null });
   }).filter(Boolean);
 }
@@ -394,7 +394,7 @@ export function splitsOf(raw, splitM) {
 // logged here, and the same export gets imported twice. All three are the same
 // workout seen again.
 const startOf = (e) => Date.parse(e?.date);
-const exact = (e) => !!e?.from || ['gps', 'track', 'treadmill'].includes(e?.source);
+const exact = (e) => !!e?.from || ['gps', 'track', 'treadmill', 'indoor'].includes(e?.source);
 const near = (a, b, tol) => a > 0 && b > 0 && Math.abs(a - b) <= tol * Math.max(a, b);
 
 /** Split workouts into new ones and ones the log already has. */

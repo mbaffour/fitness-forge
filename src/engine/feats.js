@@ -128,14 +128,14 @@ export function readDare(text) {
 export const MOST = 3;                  // at once
 const MI = 1609.344, LB = 2.2046226218;
 /** The goals on offer, as they are kept: metres, pounds, seconds, or a count. */
-export const goalsOf = (t, { km = false, kg = false, yd = false } = {}) => (t.unit === 'water' ? t.sizes.map((n) => n * (yd && t.of === 'swim' ? 0.9144 : 1)) : t.unit === 'dist' ? (km ? t.km : t.sizes).map((n) => Math.round(n * (km ? 1000 : MI))) : t.unit === 'weight' ? (kg ? t.kg : t.sizes).map((n) => Math.round(n * (kg ? LB : 1))) : t.of === 'holds' ? t.sizes.map((n) => n * 60) : t.sizes.slice());
+export const goalsOf = (t, { km = false, kg = false, yd = false } = {}) => (t.unit === 'water' ? t.sizes.map((n) => n * (yd && t.of === 'swim' ? 0.9144 : 1)) : t.unit === 'height' ? (km ? t.m : t.sizes).map((n) => (km ? n : n / 3.28084)) : t.unit === 'dist' ? (km ? t.km : t.sizes).map((n) => Math.round(n * (km ? 1000 : MI))) : t.unit === 'weight' ? (kg ? t.kg : t.sizes).map((n) => Math.round(n * (kg ? LB : 1))) : t.of === 'holds' ? t.sizes.map((n) => n * 60) : t.sizes.slice());
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const plus = (d, n) => new Date(Date.parse(`${d}T12:00:00Z`) + n * 864e5).toISOString().slice(0, 10);
 export const lastDay = (x) => plus(x.startedAt, x.days - 1);
 export const daysLeft = (x, today) => Math.round((Date.parse(`${lastDay(x)}T12:00:00Z`) - Date.parse(`${today}T12:00:00Z`)) / 864e5) + 1;
 export function cleanTotals(v, today) {
   const seen = new Set();
-  return (Array.isArray(v) ? v : []).map((x) => { const t = x && typeof x === 'object' && getTotal(x.id), goal = Number(x?.goal); if (!t || seen.has(t.id) || !DAY.test(x.startedAt) || !Number.isFinite(Date.parse(x.startedAt)) || x.startedAt > today || !(goal > 0) || goal > 1e8) return null; seen.add(t.id); return { id: t.id, goal: Math.round(goal), days: Math.min(120, Math.max(t.days, int(x.days, 120))), startedAt: x.startedAt }; }).filter(Boolean).slice(0, MOST);
+  return (Array.isArray(v) ? v : []).map((x) => { const t = x && typeof x === 'object' && getTotal(x.id), goal = Number(x?.goal); if (!t || seen.has(t.id) || !DAY.test(x.startedAt) || !Number.isFinite(Date.parse(x.startedAt)) || x.startedAt > today || !(goal > 0) || goal > 1e8) return null; seen.add(t.id); return { id: t.id, goal: ['height', 'water'].includes(getTotal(x.id).unit) ? Math.round(goal * 10) / 10 : Math.round(goal), days: Math.min(120, Math.max(t.days, int(x.days, 120))), startedAt: x.startedAt }; }).filter(Boolean).slice(0, MOST);
 }
 /** Where one stands: how much, whether it is there, and whether the days are over. */
 export function standing(x, n, today) { const left = daysLeft(x, today), done = n >= x.goal; return { n, done, left: Math.max(0, left), over: !done && left <= 0, pct: Math.min(100, Math.floor((100 * n) / x.goal)) }; }

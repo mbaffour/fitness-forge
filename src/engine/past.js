@@ -66,6 +66,12 @@ export function inWorkouts(sessions) {
   return out;
 }
 
+// Metres climbed, and watts on average, when there is a number to believe.
+export const climbOf = (e) => { const m = pos(e?.climbM) || pos(e?.elevGainFt) / 3.28084; return m <= 20000 ? m : 0; };
+export const wattsOf = (e) => { const w = pos(e?.watts); return w <= 2000 ? Math.round(w) : 0; };
+// On a machine or a trainer, where the distance is what the machine says.
+export const isInside = (e) => e?.source === 'treadmill' || e?.source === 'indoor' || ['Indoor', 'Treadmill'].includes(e?.surface);
+
 // Everything done, newest first. `log` and `id` find the entry again.
 // `exact`: its time is known to the second.
 export function pastList({ cardioLog = [], activityLog = [], gym = [] } = {}) {
@@ -74,9 +80,9 @@ export function pastList({ cardioLog = [], activityLog = [], gym = [] } = {}) {
     const t = Date.parse(e?.date);
     if (!Number.isFinite(t)) continue;
     const kind = kindOf(e), what = own(NAME, e.activity === 'ride' ? 'bike' : e.activity) || own(NAME, e.type) || said(String(e.type || '')) || 'Cardio';
-    const sec = pos(e.timeSec) || pos(e.durationSeconds) || Math.round(pos(e.durationMinutes) * 60), tracked = ['gps', 'track', 'treadmill'].includes(e.source) && pos(e.timeSec) > 0;
+    const sec = pos(e.timeSec) || pos(e.durationSeconds) || Math.round(pos(e.durationMinutes) * 60), tracked = ['gps', 'track', 'treadmill', 'indoor'].includes(e.source) && pos(e.timeSec) > 0;
     out.push({ log: 'c', id: Number(e.id) || 0, t, kind, key: keyOf(e.type, kind, what), what, name: said(e.title) || what,
-      sec, distM: pos(e.distM) || pos(e.distanceMiles) * MI, tracked, exact: tracked || sec % 60 > 0, timed: true, entry: e });
+      sec, distM: pos(e.distM) || pos(e.distanceMiles) * MI, tracked, exact: tracked || sec % 60 > 0, timed: true, climbM: climbOf(e), watts: kind === 'ride' ? wattsOf(e) : 0, inside: isInside(e), entry: e });
   }
   for (const e of Array.isArray(activityLog) ? activityLog : []) {
     const day = /^\d{4}-\d{2}-\d{2}$/.test(e?.date), t = pos(e?.start) || (day ? new Date(`${e.date}T12:00:00`).getTime() : NaN);
@@ -110,8 +116,8 @@ export function byWeek(list, now = Date.now(), n = 12) {
 export function bestsOf(list) {
   return mostDone(list).filter((g) => g.n > 1).map((g) => {
     const mine = list.filter((x) => x.key === g.key), top = (k) => mine.reduce((a, x) => (x[k] > (a?.[k] || 0) ? x : a), null);
-    const least = g.key === 'swim' ? 380 : 1950, fast = isWater(g.key) ? mine.filter((x) => x.distM >= least && x.sec > 0).reduce((a, x) => (!a || x.sec / x.distM < a.sec / a.distM ? x : a), null) : null;
-    return { ...g, far: top('distM'), long: top('sec'), fast };
+    const least = g.key === 'swim' ? 380 : 1950, fast = g.key === 'ride' ? mine.filter((x) => x.distM >= 15000 && x.sec > 0 && !x.inside).reduce((a, x) => (!a || x.sec / x.distM < a.sec / a.distM ? x : a), null) : isWater(g.key) ? mine.filter((x) => x.distM >= least && x.sec > 0).reduce((a, x) => (!a || x.sec / x.distM < a.sec / a.distM ? x : a), null) : null;
+    return { ...g, far: top('distM'), long: top('sec'), fast, climb: mine.filter((x) => x.climbM >= 50).length > 1 ? top('climbM') : null, watts: mine.filter((x) => x.watts && x.sec >= 1200).reduce((a, x) => (!a || x.watts > a.watts ? x : a), null) };
   }).filter((g) => g.far || g.long);
 }
 

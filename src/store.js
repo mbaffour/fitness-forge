@@ -788,6 +788,7 @@ export function swimUnit() { const u = state.settings?.swimUnit; return u === 'y
 const _inPool = (e) => cleanPool(e?.pool)?.unit || swimUnit();
 export function waterSay(key, m, e = null) { return waterFar(key, m, _inPool(e), !!e && !(Number(e.distM) > 0)); }
 export function waterRate(key, secPerM, e = null) { return waterPace(key, secPerM, _inPool(e)); }
+export function climbSay(m) { return _km() ? `${Math.round(m).toLocaleString('en-US')} m` : `${Math.round(m * 3.28084).toLocaleString('en-US')} ft`; }
 export function toDisplayDist(mi) {
   const n = Number(mi);
   if (!Number.isFinite(n) || n <= 0) return null;
@@ -1167,7 +1168,7 @@ export function addImported({ workouts = [], body = [], sleep = [], rhr = [], ma
       cardio.push({ id: _uid(), date: new Date(w.start).toISOString(), type: w.type, ...(w.activity ? { activity: w.activity } : {}),
         distanceMiles: w.distM ? Math.round((w.distM / 1609.344) * 1000) / 1000 : null, distM: w.distM || 0,
         durationMinutes: Math.round(w.sec / 6) / 10, durationSeconds: w.sec, timeSec: w.sec, avgHR: w.hr || null, from: w.from,
-        ...(w.indoor && w.activity ? { surface: 'Indoor' } : {}), ...(w.climbM ? { elevGainFt: Math.round(w.climbM * 3.28084) } : {}),
+        ...(w.indoor && w.activity ? { surface: 'Indoor' } : {}), ...(w.climbM ? { elevGainFt: Math.round(w.climbM * 3.28084) } : {}), ...(w.watts && w.activity === 'ride' ? { watts: w.watts } : {}),
         ...(route ? { source: 'gps', surface: 'Outdoor', route, splits: w.splits || [], splitM: w.splitM || 0 } : {}), notes: name });
     } else {
       const e = { type: w.type, durationMin: Math.round(w.sec / 60), date: localDateStr(new Date(w.start)), start: w.start, distance: w.distM ? Math.round(w.distM / 16.09344) / 100 : null,

@@ -45,7 +45,7 @@ export const ACTIVITIES = [
   { id: 'run',  label: 'Run',  icon: '🏃', type: 'run',  maxMps: 11, accel: 0.8, sources: ['gps', 'track', 'treadmill'], show: 'pace',  gpx: 'running', tcx: 'Running' },
   { id: 'walk', label: 'Walk', icon: '🚶', type: 'walk', maxMps: 11, accel: 0.8, sources: ['gps', 'track', 'treadmill'], show: 'pace',  gpx: 'walking', tcx: 'Other' },
   { id: 'hike', label: 'Hike', icon: '🥾', type: 'hike', maxMps: 11, accel: 0.8, sources: ['gps'],                       show: 'pace',  gpx: 'hiking',  tcx: 'Other' },
-  { id: 'ride', label: 'Ride', icon: '🚴', type: 'bike', maxMps: 25, accel: 1.5, sources: ['gps'],                       show: 'speed', gpx: 'cycling', tcx: 'Biking' },
+  { id: 'ride', label: 'Ride', icon: '🚴', type: 'bike', maxMps: 25, accel: 1.5, sources: ['gps', 'indoor'],                     show: 'speed', gpx: 'cycling', tcx: 'Biking' },
 ];
 export const activityOf = (id) => ACTIVITIES.find((a) => a.id === id) || ACTIVITIES[0];
 export const distancesFor = (act) => (act === 'ride' ? RIDE_DISTANCES : DISTANCES);
@@ -62,7 +62,7 @@ export function haversine(a, b) {
 
 // ── RUN STATE ────────────────────────────────────────────────────────────────
 // goal: { kind: 'distance', m, id? } | { kind: 'time', sec } | { kind: 'open' }
-// source: 'gps' | 'track' | 'treadmill'
+// source: 'gps' | 'track' | 'treadmill' | 'indoor' (a bike that stands still: the clock only)
 export function createRun({ source = 'gps', activity = 'run', goal = { kind: 'open' }, splitM = M_PER_MI, lapM = 400, speedMps = 0, incline = 0, autoFinish = true, now }) {
   const act = activityOf(activity);
   return {
@@ -88,7 +88,7 @@ export function createRun({ source = 'gps', activity = 'run', goal = { kind: 'op
 // it cannot be carried on.
 const fin = Number.isFinite, pairs = (l, n) => (Array.isArray(l) ? l.filter((p) => Array.isArray(p) && p.length >= n && p.every(fin)) : []);
 export function cleanRun(r, now) {
-  if (!r || typeof r !== 'object' || !fin(r.t0) || r.t0 > now + 6e4 || !['gps', 'track', 'treadmill'].includes(r.source)) return null;
+  if (!r || typeof r !== 'object' || !fin(r.t0) || r.t0 > now + 6e4 || !['gps', 'track', 'treadmill', 'indoor'].includes(r.source)) return null;
   if (![r.route, r.splits, r.hist, r.laps].every(Array.isArray)) return null;
   const n = createRun({ source: r.source, activity: r.activity, splitM: fin(r.splitM) && r.splitM >= 50 ? r.splitM : undefined, lapM: fin(r.lapM) ? r.lapM : 400, now: r.t0 }), num = (v, d = 0, hi = 1e7) => (fin(v) ? Math.max(0, Math.min(hi, v)) : d);
   const ed = (l) => l.filter((x) => fin(x?.e) && fin(x?.d)).map((x) => ({ ...(fin(x.n) ? { n: x.n } : {}), e: x.e, d: x.d }));
@@ -838,7 +838,7 @@ ${points.join('\n')}
     <Activity Sport="${activityOf(rec.activity).tcx}">
       <Id>${iso(rec.startMs)}</Id>
 ${laps.join('\n')}
-      <Notes>${xml([rec.name, rec.activity && rec.activity !== 'run' ? activityOf(rec.activity).label : '', rec.source === 'treadmill' ? 'Treadmill' : rec.source === 'track' ? 'Track' : '', rec.notes].filter(Boolean).join(' · '))}</Notes>
+      <Notes>${xml([rec.name, rec.activity && rec.activity !== 'run' ? activityOf(rec.activity).label : '', rec.source === 'treadmill' ? 'Treadmill' : rec.source === 'track' ? 'Track' : rec.source === 'indoor' ? 'Indoors' : '', rec.notes].filter(Boolean).join(' · '))}</Notes>
     </Activity>
   </Activities>
 </TrainingCenterDatabase>

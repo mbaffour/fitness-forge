@@ -16,12 +16,12 @@
 // device plumbing: geolocation, wake lock, voice, and a draft so a reload or a
 // killed tab does not lose the run.
 
-import { state, save, addCardioEntry, distUnitLabel, localDateStr, waterSay, waterRate } from '../store.js';
+import { state, save, addCardioEntry, distUnitLabel, localDateStr, waterSay, waterRate, climbSay } from '../store.js';
 import * as T from '../engine/run-tracker.js';
 import { fmtTime, parseTime } from '../engine/project500.js';
 import { pageHeader, segGroup, sectionHead, toast, tickMask, icon, spanWord, sure } from './ui.js';
 import { routeOf, loadRoutes, shelveRoutes } from './vault.js';
-import { routeAt, hardWord, HARD, gearFor, pastList, isWater, cleanPool, lengthsOf } from '../engine/past.js';
+import { routeAt, hardWord, HARD, gearFor, pastList, isWater, cleanPool, lengthsOf, climbOf, wattsOf } from '../engine/past.js';
 import { openPicture, deliver, shade, heading, numbers } from './photo-share.js';
 import { initRouteChart } from './charts.js';
 import { cue, acquireWakeLock, releaseWakeLock, reducedMotion } from './feedback.js';
@@ -38,7 +38,7 @@ const toMps = (v) => (Number(v) || 0) * unitM() / 3600;
 const fromMps = (mps) => Math.round((mps * 3600 / unitM()) * 10) / 10;
 
 // ── SETTINGS (persisted in settings.run) ─────────────────────────────────────
-const SOURCES = [{ id: 'gps', label: 'Outside' }, { id: 'treadmill', label: 'Treadmill' }, { id: 'track', label: 'Track' }];
+const SOURCES = [{ id: 'gps', label: 'Outside' }, { id: 'treadmill', label: 'Treadmill' }, { id: 'track', label: 'Track' }, { id: 'indoor', label: 'Indoors' }];
 const GOALS = [{ id: 'distance', label: 'Distance' }, { id: 'time', label: 'Time' }, { id: 'open', label: 'Open' }, { id: 'intervals', label: 'Intervals' }, { id: 'chase', label: 'Chase' }];
 // Ready-made sets. The first is where someone new to it starts.
 const min = (n) => ({ sec: n * 60 }), IV = (reps, work, rest, warm = 300, cool = 300) => ({ reps, work, rest, warm, cool });
@@ -52,6 +52,7 @@ const timeTxt = (sec) => (sec % 60 ? (sec < 120 ? `${sec} sec` : fmtTime(sec)) :
 const sizeTxt = (x) => (x.m ? (x.m === 1609 ? '1 mile' : x.m >= 1000 && x.m % 500 === 0 ? `${x.m / 1000} km` : `${x.m} m`) : timeTxt(x.sec));
 const ivText = (g) => `${g.warm ? `${timeTxt(g.warm)} warm-up, ` : ''}${g.reps} × ${sizeTxt(g.work)} with ${sizeTxt(g.rest)} easy between${g.cool ? `, ${timeTxt(g.cool)} cool-down` : ''}`;
 const sameIv = (a, b) => JSON.stringify(T.cleanIntervals(a)) === JSON.stringify(T.cleanIntervals(b));
+const farthest = (act) => (act === 'ride' ? 400000 : 100000);
 function cfg() {
   const c = state.settings.run && typeof state.settings.run === 'object' ? state.settings.run : {};
   if (!T.ACTIVITIES.some((a) => a.id === c.activity)) c.activity = 'run';
@@ -59,7 +60,7 @@ function cfg() {
   if (!act.sources.includes(c.source)) c.source = 'gps';
   if (!GOALS.some((g) => g.id === c.goal)) c.goal = 'distance';
   if (!T.distancesFor(c.activity).some((d) => d.id === c.dist) && c.dist !== 'custom') c.dist = c.activity === 'ride' ? 'r10mi' : '1mi';
-  if (!(c.customM > 50 && c.customM < 100000)) c.customM = 3000;
+  if (!(c.customM > 50 && c.customM <= farthest(c.activity))) c.customM = 3000;
   if (!(c.timeSec >= 60 && c.timeSec <= 6 * 3600)) c.timeSec = 1200;
   if (!(c.lapM >= 100 && c.lapM <= 2000)) c.lapM = 400;
   if (!(c.speed > 0 && c.speed <= 12)) c.speed = 3.0;          // m/s, ≈ 6.7 mph
@@ -73,6 +74,8 @@ function cfg() {
   c.iv = T.cleanIntervals(c.iv || IV_SETS.run[0][1]);
   if (!T.CHASE_MIN.includes(c.chaseMin)) c.chaseMin = 20;
   if (c.goal === 'chase' && c.source === 'track') c.goal = 'open';   // laps cannot tell who was quicker when
+  // A bike that stands still has a clock and nothing else to go by.
+  if (c.source === 'indoor') { if (!['time', 'open', 'intervals'].includes(c.goal)) c.goal = 'time'; if (c.iv.work.m || c.iv.rest.m) c.iv = T.cleanIntervals(ivSets(c.activity)[0][1]); }
   state.settings.run = c;
   return c;
 }
@@ -128,6 +131,7 @@ function clearDraft() { try { localStorage.removeItem(DRAFT); } catch { /* nothi
   if (HARD.some(([k]) => k === m.hard)) META.hard = m.hard;
   if (typeof m.notes === 'string') META.notes = m.notes.replace(/[<>"]/g, '').slice(0, 300);
   if (m.gear === null || Number.isFinite(m.gear)) META.gear = m.gear;
+  for (const k of ['farM', 'watts']) if (Number.isFinite(m[k]) && m[k] > 0) META[k] = m[k];
   // Left alone for hours it is over: it ended when it was last heard from, and
   // waits to be saved. Nothing recorded is thrown away for being old.
   const at = Number.isFinite(d.at) ? d.at : r.t0 + r.pausedMs + ((r.hist.at(-1)?.e || r.laps.at(-1) || 0) * 1000);
@@ -324,13 +328,13 @@ function setupHTML() {
   const act = T.activityOf(c.activity);
   const best = goal.kind === 'distance' && goal.id ? B[T.bestKey(goal.id, c.source, c.activity)] : null;
   const plan = c.source === 'track' && goal.kind === 'distance' ? T.trackPlan(goal.m, c.lapM) : null;
-  const tracked = (state.cardioLog || []).filter((e) => e && ['gps', 'track', 'treadmill'].includes(e.source) && e.timeSec > 0);
+  const tracked = (state.cardioLog || []).filter((e) => e && ['gps', 'track', 'treadmill', 'indoor'].includes(e.source) && e.timeSec > 0);
   const recent = tracked.slice(0, 3);
   return `
 <div class="card rt-setup">
   ${segGroup(T.ACTIVITIES.map((a) => ({ id: a.id, label: a.label })), c.activity, "rtSet('activity','%')")}
   ${act.sources.length > 1 ? segGroup(SOURCES.filter((x) => act.sources.includes(x.id)), c.source, "rtSet('source','%')") : ''}
-  <div class="rt-goals">${segGroup(GOALS.filter((g) => g.id !== 'chase' || c.source !== 'track').map((g) => (g.id === 'open' ? { ...g, label: 'No goal' } : g)), c.goal, "rtSet('goal','%')")}</div>
+  <div class="rt-goals">${segGroup(GOALS.filter((g) => (c.source === 'indoor' ? !['distance', 'chase'].includes(g.id) : g.id !== 'chase' || c.source !== 'track')).map((g) => (g.id === 'open' ? { ...g, label: 'No goal' } : g)), c.goal, "rtSet('goal','%')")}</div>
   ${c.goal === 'distance' ? `<div class="rt-chips is-row">${T.distancesFor(c.activity).map((d) => { const b = B[T.bestKey(d.id, c.source, c.activity)]; return `<button class="rt-chip ${c.dist === d.id ? 'is-on' : ''}" onclick="rtSet('dist','${d.id}')"><b>${esc(d.label)}</b>${b ? `<span class="mono fs10">best ${fmtTime(b.sec)}</span>` : ''}</button>`; }).join('')}
     <button class="rt-chip ${c.dist === 'custom' ? 'is-on' : ''}" onclick="rtSet('dist','custom')"><b>Custom</b></button></div>
     ${c.dist === 'custom' ? `<label class="rt-field">Distance (${u()})<input id="rt-custom" class="p5-in" type="number" inputmode="decimal" step="0.01" min="0.05" value="${fmtDist(c.customM)}" onchange="rtCustom(this.value)"></label>` : ''}` : ''}
@@ -343,9 +347,9 @@ function setupHTML() {
     ${plan ? `<p class="muted fs12">${plan.extra ? `${esc(goalLabel(goal))} = ${plan.laps} lap${plan.laps === 1 ? '' : 's'} + <b>${plan.extra} m</b> past the start line. Tap <b>Lap</b> each time you pass the line and <b>Finish</b> at the mark.` : `${esc(goalLabel(goal))} = exactly ${plan.laps} lap${plan.laps === 1 ? '' : 's'} — the last Lap tap finishes it.`}</p>` : c.goal === 'intervals' ? '<p class="muted fs12">Tap <b>Next</b> at the end of each rep. Rests in minutes end by themselves.</p>' : '<p class="muted fs12">Tap <b>Lap</b> each time you pass the line.</p>'}` : ''}
   ${c.source === 'treadmill' ? `<div class="rt-two"><label class="rt-field">Speed (${speedUnit()})<input class="p5-in" id="rt-s-speed" type="number" inputmode="decimal" min="0.5" max="30" step="0.1" value="${fromMps(c.speed)}" onchange="rtSpeedSet(this.value)"></label><label class="rt-field">Incline (%)<input class="p5-in" id="rt-s-incl" type="number" inputmode="decimal" min="-3" max="40" step="0.5" value="${c.incline}" onchange="rtInclineSet(this.value)"></label></div>` : ''}
   <button class="btn btn-fire btn-lg rt-start" onclick="rtStart()">Start ${esc(goal.kind === 'open' ? act.label.toLowerCase() : `${goalLabel(goal)} ${act.label.toLowerCase()}`)}</button>
-  <p class="dim fs13 rt-note">${c.source === 'gps' ? 'Keep the screen on while you are out: a locked phone stops measuring.' : c.source === 'treadmill' ? 'Change the speed here when you change it on the machine. At the end you can enter what it showed.' : 'Tap once each time you pass the line.'}</p>
+  <p class="dim fs13 rt-note">${c.source === 'gps' ? 'Keep the screen on while you are out: a locked phone stops measuring.' : c.source === 'treadmill' ? 'Change the speed here when you change it on the machine. At the end you can enter what it showed.' : c.source === 'indoor' ? 'It goes by the clock. At the end you can enter the distance and the power the bike showed.' : 'Tap once each time you pass the line.'}</p>
   ${(() => {
-    const o = [['voice', c.goal === 'intervals' || c.goal === 'chase' ? 'Say each change' : 'Speak splits', true], ['autoFinish', 'Stop at the goal', c.goal === 'distance' || c.goal === 'time'], ['autoPause', 'Pause when I stop', c.source === 'gps' && c.goal !== 'intervals' && c.goal !== 'chase'], ['mapTiles', 'Show routes on a map', c.source === 'gps', 'From OpenStreetMap, which then sees the area you were in']].filter((x) => x[2]), on = o.filter(([k]) => c[k]).map(([, l]) => l.toLowerCase());
+    const o = [['voice', c.goal === 'intervals' || c.goal === 'chase' ? 'Say each change' : 'Speak splits', c.source !== 'indoor' || c.goal === 'intervals'], ['autoFinish', 'Stop at the goal', c.goal === 'distance' || c.goal === 'time'], ['autoPause', 'Pause when I stop', c.source === 'gps' && c.goal !== 'intervals' && c.goal !== 'chase'], ['mapTiles', 'Show routes on a map', c.source === 'gps', 'From OpenStreetMap, which then sees the area you were in']].filter((x) => x[2]), on = o.filter(([k]) => c[k]).map(([, l]) => l.toLowerCase());
     return `<details class="rt-more"${_opts ? ' open' : ''} ontoggle="rtOpts(this.open)"><summary><span>Options</span><em>${c.goal === 'distance' && act.show === 'pace' && c.pacing === 'pace' && c.paceSec ? `${fmtTime(c.paceSec)}/${u()}, ` : ''}${on.length ? on.join(', ') : 'all off'}</em>${icon('chevron-right')}</summary>
   ${c.goal === 'distance' && act.show === 'pace' ? `<div class="snd-row rt-pacing"><div class="snd-name">Pacing</div>${segGroup([{ id: 'none', label: 'None' }, { id: 'pace', label: 'Target pace' }, ...(best ? [{ id: 'best', label: `Race my best (${fmtTime(best.sec)})` }] : [])], c.pacing === 'best' && !best ? 'none' : c.pacing, "rtSet('pacing','%')")}</div>
   ${c.pacing === 'pace' ? `<label class="rt-field">Target pace (m:ss per ${u()})<input class="p5-in" inputmode="numeric" data-mss placeholder="7:30" value="${c.paceSec ? fmtTime(c.paceSec) : ''}" onchange="rtPace(this.value)"></label>` : ''}` : ''}
@@ -354,13 +358,13 @@ ${o.map(([k, l, , note]) => `<div class="snd-row"><div><div class="snd-name">${l
   })()}
 </div>
 ${Object.keys(B).length ? `${sectionHead('Your bests')}<div class="card rt-bests">${Object.entries(B).map(([k, b]) => { const [id, src, a] = k.split(':'); const A = T.activityOf(a || 'run'); return `<div><span class="label">${A.id === 'run' ? '' : `${A.label}, `}${esc(T.ALL_DISTANCES.find((d) => d.id === id)?.label || id)} · ${srcLabel(src)}</span><b class="mono">${fmtTime(b.sec)}</b></div>`; }).join('')}</div>` : ''}
-${recent.length ? `${sectionHead('Recent')}<div class="card rt-recent">${recent.map((e) => `<button class="rt-recent-row" onclick="pastOpen('c', ${Number(e.id) || 0})"><span>${T.activityOf(actOfEntry(e)).icon} ${esc(new Date(e.date).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' }))}</span><span class="mono">${fmtDist(entryDistM(e))} ${u()}</span><span class="mono">${fmtTime(e.timeSec)}</span><span class="muted fs11">${srcLabel(e.source)}</span></button>`).join('')}</div>` : ''}
+${recent.length ? `${sectionHead('Recent')}<div class="card rt-recent">${recent.map((e) => `<button class="rt-recent-row" onclick="pastOpen('c', ${Number(e.id) || 0})"><span>${T.activityOf(actOfEntry(e)).icon} ${esc(new Date(e.date).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' }))}</span><span class="mono">${entryDistM(e) ? `${fmtDist(entryDistM(e))} ${u()}` : ''}</span><span class="mono">${fmtTime(e.timeSec)}</span><span class="muted fs11">${srcLabel(e.source)}</span></button>`).join('')}</div>` : ''}
 <button class="btn btn-secondary w100" onclick="navigate('past')">All your activities and their map</button>`;
 }
 
 function ivHTML(c) {
   const g = c.iv, opt = (list, now) => `${list.some((x) => JSON.stringify(x) === JSON.stringify(now)) ? '' : `<option selected value='${JSON.stringify(now)}'>${sizeTxt(now)}</option>`}${list.map((x) => `<option value='${JSON.stringify(x)}'${JSON.stringify(x) === JSON.stringify(now) ? ' selected' : ''}>${sizeTxt(x)}</option>`).join('')}`;
-  const S = (l) => l.map((sec) => ({ sec })), M = (l) => l.map((m) => ({ m })), easy = (k, l) => `<label class="rt-field">${l}<select class="input" onchange="rtIv('${k}', this.value)">${[...new Set([0, 180, 300, 600, 900, g[k]])].sort((a, b) => a - b).map((v) => `<option value="${v}"${v === g[k] ? ' selected' : ''}>${v ? timeTxt(v) : 'None'}</option>`).join('')}</select></label>`;
+  const S = (l) => l.map((sec) => ({ sec })), M = (l) => (c.source === 'indoor' ? [] : l).map((m) => ({ m })), easy = (k, l) => `<label class="rt-field">${l}<select class="input" onchange="rtIv('${k}', this.value)">${[...new Set([0, 180, 300, 600, 900, g[k]])].sort((a, b) => a - b).map((v) => `<option value="${v}"${v === g[k] ? ' selected' : ''}>${v ? timeTxt(v) : 'None'}</option>`).join('')}</select></label>`;
   return `<div class="rt-chips">${ivSets(c.activity).map(([l, v], i) => `<button class="rt-chip ${sameIv(v, g) ? 'is-on' : ''}" onclick="rtIv('set', ${i})"><b>${l}</b></button>`).join('')}</div>
   <div class="rt-iv"><div class="rt-field">Times<div class="pl-step"><button aria-label="Fewer" onclick="rtIv('reps', ${g.reps - 1})" ${g.reps <= 1 ? 'disabled' : ''}>−</button><b>${g.reps}</b><button aria-label="More" onclick="rtIv('reps', ${g.reps + 1})" ${g.reps >= 50 ? 'disabled' : ''}>+</button></div></div>
   <label class="rt-field">Hard<select class="input" onchange="rtIv('work', this.value)">${opt([...M([100, 200, 400, 600, 800, 1000, 1609, 2000]), ...S([20, 30, 45, 60, 90, 120, 180, 240, 300, 480, 600])], g.work)}</select></label>
@@ -380,23 +384,23 @@ window.rtIv = (k, v) => {
 export function startCardHTML() {
   if (PHASE !== 'setup') {
     const a = T.activityOf(META?.activity || 'run').label, over = PHASE === 'done';
-    return `<section class="card pa-start"><div class="card-head"><h2>${over ? `${a} finished, not saved yet` : `${a} in progress`}</h2></div>${over ? `<p class="pg-lead">${fmtDist(T.result(RUN).distM)} ${u()} in ${fmtTime(T.result(RUN).sec)}</p>` : ''}<button class="btn btn-fire btn-lg w100" onclick="rtOpen()">${over ? 'Save it' : 'Back to it'}</button><button class="btn btn-secondary btn-lg w100" onclick="logActivity()">Log an activity</button></section>`;
+    return `<section class="card pa-start"><div class="card-head"><h2>${over ? `${a} finished, not saved yet` : `${a} in progress`}</h2></div>${over ? `<p class="pg-lead">${RUN.source === 'indoor' ? '' : `${fmtDist(T.result(RUN).distM)} ${u()} in `}${fmtTime(T.result(RUN).sec)}</p>` : ''}<button class="btn btn-fire btn-lg w100" onclick="rtOpen()">${over ? 'Save it' : 'Back to it'}</button><button class="btn btn-secondary btn-lg w100" onclick="logActivity()">Log an activity</button></section>`;
   }
-  const c = cfg(), goal = goalOf(c), act = T.activityOf(c.activity), how = { gps: 'GPS', track: `Laps of ${c.lapM} m`, treadmill: `Treadmill at ${fromMps(c.speed)} ${speedUnit()}` }[c.source];
+  const c = cfg(), goal = goalOf(c), act = T.activityOf(c.activity), how = { gps: 'GPS', indoor: 'Indoors, by the clock', track: `Laps of ${c.lapM} m`, treadmill: `Treadmill at ${fromMps(c.speed)} ${speedUnit()}` }[c.source];
   return `<section class="card pa-start"><div class="card-head"><h2>Start one now</h2><button class="sec-link" onclick="navigate('run')">Change goal</button></div>
   <div class="snd-chips" role="group" aria-label="Activity">${T.ACTIVITIES.map((a) => `<button class="seg-btn${a.id === c.activity ? ' active' : ''}" aria-pressed="${a.id === c.activity}" onclick="rtSet('activity','${a.id}')">${a.label}</button>`).join('')}</div>
   <p class="dim fs13">${how}${c.source === 'gps' ? '. Keep the screen on while you are out' : ''}</p>
   <div class="pa-two"><button class="btn btn-fire btn-lg" onclick="rtQuick()">Start ${esc(goal.kind === 'open' ? act.label.toLowerCase() : `${goalLabel(goal)} ${act.label.toLowerCase()}`)}</button><button class="btn btn-secondary btn-lg" onclick="logActivity()">Log an activity</button></div></section>`;
 }
 const entryDistM = (e) => (Number(e.distM) > 0 ? Number(e.distM) : (Number(e.distanceMiles) || 0) * MI);
-const srcLabel = (s) => (s === 'gps' ? 'GPS' : s === 'track' ? 'track' : 'treadmill');
-const runName = (goal, source, act = 'run') => `${goal && goal.kind !== 'open' ? `${goalLabel(goal)} ` : ''}${T.activityOf(act).label.toLowerCase()}${source === 'treadmill' ? ' (treadmill)' : source === 'track' ? ' (track)' : ''}`;
-const climbTxt = (m) => (imperial() ? `${Math.round(m * 3.28084)} ft` : `${Math.round(m)} m`);
+const srcLabel = (s) => (s === 'gps' ? 'GPS' : s === 'indoor' ? 'indoors' : s === 'track' ? 'track' : 'treadmill');
+const runName = (goal, source, act = 'run') => `${goal && goal.kind !== 'open' ? `${goalLabel(goal)} ` : ''}${T.activityOf(act).label.toLowerCase()}${source === 'treadmill' ? ' (treadmill)' : source === 'track' ? ' (track)' : source === 'indoor' ? ' (indoors)' : ''}`;
+const climbTxt = climbSay;
 
 const DOING = { run: 'Running', walk: 'Walking', hike: 'Hiking', ride: 'Riding' };
 function runHTML() {
   const g = META?.goal || { kind: 'open' }, act = T.activityOf(META?.activity), live = PHASE === 'running', C = (2 * Math.PI * 108).toFixed(1);
-  const track = META?.source === 'track', tread = META?.source === 'treadmill', steps = live && !!RUN?.steps && !g.chase;
+  const track = META?.source === 'track', tread = META?.source === 'treadmill', inn = META?.source === 'indoor', steps = live && !!RUN?.steps && !g.chase;
   const vs = g.chase ? 'Got away' : steps ? 'Next' : RUN?.reached ? (g.kind === 'distance' ? goalLabel(g, act.id) : 'Goal') : META?.target ? 'Against target' : g.kind === 'distance' ? 'To go' : g.kind === 'time' ? 'Time left' : 'Last split';
   const belt = (k, less, more, id, by) => `<div class="ro-belt"><button data-belt="${k}" data-by="-${by}" aria-label="${less}">−</button><b id="${id}"></b><button data-belt="${k}" data-by="${by}" aria-label="${more}">+</button></div>`;
   return `<header class="ro-top"><button class="ro-btn" onclick="rtAway()" aria-label="${live ? 'Put away, still recording' : 'Cancel'}">${live ? icon('chevron-right') : '✕'}</button><span class="ro-name"><b>${esc(goalLabel(g, act.id).replace(/^Open /, '').replace(/^./, (x) => x.toUpperCase()))}</b><small id="rt-gps"></small></span>${live ? `<button class="ro-btn" id="rt-lock-btn" onclick="rtLock()" aria-label="Pocket screen: black, and takes no taps">${icon('lock')}</button>` : '<span class="ro-btn"></span>'}</header>
@@ -405,7 +409,7 @@ function runHTML() {
     <svg viewBox="0 0 240 240" class="rt-ring" aria-hidden="true">${tickMask('rt-ticks')}<g mask="url(#rt-ticks)"><circle cx="120" cy="120" r="108" class="it-track"/><circle cx="120" cy="120" r="108" class="rt-arc" transform="rotate(-90 120 120)" style="stroke-dasharray:${C};stroke-dashoffset:${C}"/></g></svg>
     <div class="rt-dial-in"><div class="rt-state" id="rt-state"></div><div class="rt-dist" id="rt-dist">0.00</div><div class="rt-unit" id="rt-unit">${u()}</div><div class="rt-time" id="rt-time">0:00</div></div>
   </div>
-  ${live ? `<div class="ro-stats"><div><b id="rt-pace">—</b><span>${act.show === 'speed' ? 'Speed now' : 'Pace now'}</span></div><div><b id="rt-avg">—</b><span>Average</span></div><div><b id="rt-vs">—</b><span id="rt-vs-l">${esc(vs)}</span></div></div>` : ''}
+  ${live && inn ? (steps || g.kind === 'time' && !RUN?.reached ? `<div class="ro-stats"><div><b id="rt-vs">—</b><span id="rt-vs-l">${vs}</span></div></div>` : '') : live ? `<div class="ro-stats"><div><b id="rt-pace">—</b><span>${act.show === 'speed' ? 'Speed now' : 'Pace now'}</span></div><div><b id="rt-avg">—</b><span>Average</span></div><div><b id="rt-vs">—</b><span id="rt-vs-l">${esc(vs)}</span></div></div>` : ''}
   ${live && tread ? `<div class="ro-belts">${belt('speed', 'Slower', 'Faster', 'rt-belt', 0.1)}${belt('incline', 'Less incline', 'More incline', 'rt-incl', 0.5)}</div><div class="snd-chips" id="rt-speeds" role="group" aria-label="Back to an earlier speed"></div>` : ''}
   <div id="rt-find"></div>
 </div>
@@ -421,11 +425,12 @@ function paint() {
     const e = T.elapsed(RUN, now);
     const paused = RUN.pausedAt != null;
     const g = RUN.goal;
-    titleMirror(`${fmtDist(RUN.dist)} ${u()} · ${fmtTime(e)}`);
-    mini({ txt: `${T.activityOf(RUN.activity).icon} ${fmtDist(RUN.dist)} ${u()} · ${fmtTime(e)}` });
+    const inn = RUN.source === 'indoor', far = inn ? '' : `${fmtDist(RUN.dist)} ${u()} · `;
+    titleMirror(`${far}${fmtTime(e)}`);
+    mini({ txt: `${T.activityOf(RUN.activity).icon} ${far}${fmtTime(e)}` });
     if (document.getElementById('rt-lock')) {
       const l = T.stepLeft(RUN, now), put = (id, v) => { const el = document.getElementById(id); if (el.textContent !== v) el.textContent = v; };
-      put('rt-lock-d', `${fmtDist(RUN.dist)} ${u()}`); put('rt-lock-t', fmtTime(e)); put('rt-lock-s', paused ? 'Paused' : l && RUN.goal.chase && l.st.k !== 'work' ? 'Easy, and listen' : l ? `${l.st.k === 'work' ? `Rep ${l.st.n} of ${RUN.goal.reps}` : { warm: 'Warm-up', rest: 'Easy', cool: 'Cool-down' }[l.st.k]}, ${l.sec != null ? fmtTime(Math.ceil(l.sec)) : `${Math.round(l.m)} m`}` : rateOf(RUN.activity, T.currentPace(RUN, now)));
+      put('rt-lock-d', inn ? fmtTime(e) : `${fmtDist(RUN.dist)} ${u()}`); put('rt-lock-t', inn ? '' : fmtTime(e)); put('rt-lock-s', paused ? 'Paused' : l && RUN.goal.chase && l.st.k !== 'work' ? 'Easy, and listen' : l ? `${l.st.k === 'work' ? `Rep ${l.st.n} of ${RUN.goal.reps}` : { warm: 'Warm-up', rest: 'Easy', cool: 'Cool-down' }[l.st.k]}, ${l.sec != null ? fmtTime(Math.ceil(l.sec)) : `${Math.round(l.m)} m`}` : inn ? '' : rateOf(RUN.activity, T.currentPace(RUN, now)));
     }
     const root = document.getElementById('rt-run');
     if (!root) return;
@@ -435,8 +440,9 @@ function paint() {
     if (left && !calm) {
       const st = left.st;
       set('rt-dist', left.sec != null ? fmtTime(Math.ceil(left.sec)) : RUN.source === 'track' ? sizeTxt(st) : `${Math.round(left.m)}`); set('rt-unit', left.sec != null ? 'left' : RUN.source === 'track' ? 'tap Next at the line' : 'metres left');
-      set('rt-time', `${fmtDist(RUN.dist)} ${u()} · ${fmtTime(e)}`);
-    } else { set('rt-dist', fmtDist(RUN.dist)); set('rt-unit', u()); set('rt-time', fmtTime(e)); }
+      set('rt-time', `${far}${fmtTime(e)}${inn ? ' in all' : ''}`);
+    } else if (inn) { set('rt-dist', fmtTime(e)); set('rt-unit', ''); set('rt-time', ''); }
+    else { set('rt-dist', fmtDist(RUN.dist)); set('rt-unit', u()); set('rt-time', fmtTime(e)); }
     set('rt-state', paused ? (RUN.hold ? 'Waiting for you' : 'Paused') : calm ? 'Easy, and listen' : left && RUN.goal.chase ? 'They are behind you' : left ? { warm: 'Warm-up', cool: 'Cool-down', rest: 'Easy', work: `Rep ${left.st.n} of ${RUN.goal.reps}` }[left.st.k] : RUN.source === 'gps' && RUN.fixes.used === 0 ? 'Set off' : DOING[RUN.activity] || 'Running');
     set('rt-pace', rateOf(RUN.activity, T.currentPace(RUN, now)));
     set('rt-avg', RUN.dist > 20 ? rateOf(RUN.activity, e / RUN.dist) : '—');
@@ -447,12 +453,12 @@ function paint() {
     else if (g.kind === 'distance') set('rt-vs', `${fmtDist(Math.max(0, g.m - RUN.dist))} ${u()}`);
     else if (g.kind === 'time') set('rt-vs', fmtTime(Math.max(0, g.sec - e)));
     else set('rt-vs', RUN.splits.length ? fmtTime(T.splitTimes(RUN).at(-1)) : '—');
-    const frac = calm ? e / (g.mins * 60) : left ? 1 - (left.sec ?? left.m) / (left.st.sec || left.st.m) : g.kind === 'distance' ? RUN.dist / g.m : g.kind === 'time' ? e / g.sec : (RUN.dist % unitM()) / unitM();
+    const frac = calm ? e / (g.mins * 60) : left ? 1 - (left.sec ?? left.m) / (left.st.sec || left.st.m) : g.kind === 'distance' ? RUN.dist / g.m : g.kind === 'time' ? e / g.sec : inn ? (e % 60) / 60 : (RUN.dist % unitM()) / unitM();
     const arc = root.querySelector('.rt-arc'); const C = 2 * Math.PI * 108;
     if (arc) arc.style.strokeDashoffset = String(C * (1 - Math.max(0, Math.min(1, frac))));
     root.classList.toggle('is-paused', paused);
     const pb = document.getElementById('rt-pause'); if (pb) { const t = paused ? 'Resume' : 'Pause'; if (pb.textContent !== t) { pb.textContent = t; pb.classList.toggle('btn-fire', paused); pb.classList.toggle('btn-secondary', !paused); } }
-    const gps = document.getElementById('rt-gps'); if (gps) set('rt-gps', RUN.source !== 'gps' ? { track: `Laps of ${RUN.lapM} m`, treadmill: 'Treadmill' }[RUN.source] : GPS.err ? 'GPS lost' : GPS.acc == null ? 'Finding GPS' : `GPS ${GPS.acc <= 12 ? 'good' : GPS.acc <= 25 ? 'fair' : 'weak'}, ±${Math.round(GPS.acc)} m`);
+    const gps = document.getElementById('rt-gps'); if (gps) set('rt-gps', RUN.source !== 'gps' ? { track: `Laps of ${RUN.lapM} m`, treadmill: 'Treadmill', indoor: 'Indoors' }[RUN.source] : GPS.err ? 'GPS lost' : GPS.acc == null ? 'Finding GPS' : `GPS ${GPS.acc <= 12 ? 'good' : GPS.acc <= 25 ? 'fair' : 'weak'}, ±${Math.round(GPS.acc)} m`);
     if (RUN.source === 'treadmill') {
       set('rt-belt', `${fromMps(RUN.speed.mps)} ${speedUnit()}`);
       const climb = T.beltAt(RUN, e).climb;
@@ -509,17 +515,18 @@ function mountCharts() {
 
 // Finished, not saved yet. Everything typed here is kept in the draft at once.
 function doneHTML() {
-  const r = T.result(RUN), pr = isPR(r), act = T.activityOf(RUN.activity), prev = META.best, goal = r.goalSec || r.sec, name = act.label.toLowerCase(), tread = RUN.source === 'treadmill';
+  const r = T.result(RUN), pr = isPR(r), act = T.activityOf(RUN.activity), prev = META.best, goal = r.goalSec || r.sec, name = act.label.toLowerCase(), tread = RUN.source === 'treadmill', inn = RUN.source === 'indoor';
   const p500 = state.p500 && state.p500.status !== 'setup' && act.id === 'run' && META.goal.id === '2mi' && r.goalDone;
   const climb = r.climbM >= 1 ? r.climbM : T.routeClimb(RUN.route), shoes = (state.gear || []).filter((g) => !g.done && g.use.includes(act.id)), worn = META.gear === undefined ? gearFor(state.gear, act.id)?.id : META.gear;
   const line = pr ? `<p class="rt-pr">New best: ${esc(goalLabel(META.goal, act.id))} in ${fmtTime(goal)}${prev ? `, ${fmtTime(prev - goal)} faster` : ''}</p>` : META.goal.kind === 'distance' && r.goalDone ? `<p class="dim fs14">${esc(goalLabel(META.goal, act.id))} in ${fmtTime(goal)}${prev ? `. Your best is ${fmtTime(prev)}` : ''}</p>` : '';
   const stat = (v, l) => `<div><b>${v}</b><span>${l}</span></div>`;
   return `<header class="ro-top"><button class="ro-btn" onclick="rtAway()" aria-label="Save it later">${icon('chevron-right')}</button><span class="ro-name"><b>${act.label} finished</b><small>Not saved yet</small></span><button class="btn btn-ghost btn-sm" onclick="rtThrow()">Discard</button></header>
 <div class="ro-body ro-done${pr ? ' is-pr' : ''}">
-  <div class="ro-sum"><p class="big-n">${fmtDist(r.distM)}<small>${u()}</small></p><p class="big-n">${fmtTime(r.sec)}</p></div>
+  <div class="ro-sum">${inn ? '' : `<p class="big-n">${fmtDist(r.distM)}<small>${u()}</small></p>`}<p class="big-n">${fmtTime(r.sec)}</p></div>
   ${line}${RUN.source === 'gps' && r.distM < 30 ? `<p class="dim fs14">GPS measured no distance. Once it is saved you can type it in with Edit.</p>` : ''}
-  <div class="ro-stats">${stat(rateOf(act.id, r.paceSecPerM), act.show === 'speed' ? 'Average speed' : 'Average pace')}${climb ? stat(climbTxt(climb), 'Climbed') : ''}${r.stopSec ? stat(fmtTime(r.stopSec), 'Standing still') : ''}</div>
+  <div class="ro-stats">${inn ? '' : stat(rateOf(act.id, r.paceSecPerM), act.show === 'speed' ? 'Average speed' : 'Average pace')}${climb ? stat(climbTxt(climb), 'Climbed') : ''}${r.stopSec ? stat(fmtTime(r.stopSec), 'Standing still') : ''}</div>
   ${tread ? `<label class="rt-field rt-wide">What the treadmill showed (${u()})<input id="rt-cal" class="p5-in" type="number" inputmode="decimal" step="0.01" min="0.01" value="${fmtDist(r.distM)}" onchange="rtCalibrate()"></label>` : ''}
+  ${inn ? `<h3 class="brief-h">What the bike showed, if you like</h3><div class="rt-two"><label class="rt-field">Distance (${u()})<input id="rt-far" class="p5-in" type="number" inputmode="decimal" step="0.01" min="0" placeholder="Not needed" value="${Number(META.farM) > 0 ? fmtDist(META.farM) : ''}" oninput="rtNote('farM', this.value)"></label><label class="rt-field">Average power (watts)<input id="rt-watts" class="p5-in" type="number" inputmode="numeric" min="0" placeholder="Not needed" value="${Number(META.watts) > 0 ? Number(META.watts) : ''}" oninput="rtNote('watts', this.value)"></label></div>` : ''}
   <h3 class="brief-h">How hard was it?</h3><div class="snd-chips" role="group" aria-label="How hard was it?">${HARD.map(([k, l]) => `<button class="seg-btn${META.hard === k ? ' active' : ''}" aria-pressed="${META.hard === k}" onclick="rtHard('${k}')">${l}</button>`).join('')}</div>
   ${shoes.length ? `<label class="rt-field rt-wide">${act.id === 'ride' ? 'Bike' : 'Shoes'}<select class="input" id="rt-gear" onchange="rtNote('gear', this.value)">${shoes.map((g) => `<option value="${Number(g.id)}"${g.id === worn ? ' selected' : ''}>${esc(g.name)}</option>`).join('')}<option value=""${worn ? '' : ' selected'}>None</option></select></label>` : ''}
   <label class="rt-field rt-wide">Notes<input id="rt-notes" class="p5-in" maxlength="300" placeholder="Route, weather, how it felt" value="${esc(META.notes || '')}" oninput="rtNote('notes', this.value)"></label>
@@ -541,16 +548,16 @@ export function viewHTML(x) {
   const splits = (Array.isArray(e.splits) ? e.splits : []).map(Number).filter((v) => v > 0).map((v, i) => ({ n: i + 1, e: (acc += v) }));
   const g = e.goal, goal = g?.kind === 'intervals' ? T.cleanIntervals(g) : (g?.kind === 'distance' && Number(g.m) > 0) || (g?.kind === 'time' && Number(g.sec) > 0) ? g : { kind: 'open' }, reps = cleanReps(e.reps);
   const stat = (l, v) => (v ? `<div><b>${esc(v)}</b><span>${l}</span></div>` : '');
-  const n = (v) => (Number(v) > 0 ? Math.round(Number(v)) : 0), feet = act !== 'other', wet = isWater(x.key), pool = x.key === 'swim' ? cleanPool(e.pool) : null, climb = Number(e.climbM) || Number(e.elevGainFt) / 3.28084 || 0;
+  const n = (v) => (Number(v) > 0 ? Math.round(Number(v)) : 0), feet = act !== 'other', wet = isWater(x.key), pool = x.key === 'swim' ? cleanPool(e.pool) : null, climb = climbOf(e);
   return `
 <div class="card rt-done">
   <div class="label">${esc(e.title ? x.name : goal.kind === 'open' || e.goalSec ? x.name : `${goalLabel(goal, act)} ${x.name.toLowerCase()}`)}${x.tracked ? ` · ${srcLabel(e.source)}` : ''} · ${esc(new Date(x.t).toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric', ...(x.timed ? { hour: 'numeric', minute: '2-digit' } : {}) }))}${e.calibrated ? ' · matched to the machine' : ''}</div>
   <div class="ro-sum">${distM ? `<p class="big-n">${wet ? waterSay(x.key, distM, e).replace(/ (.*)/, '<small>$1</small>') : `${fmtDist(distM)}<small>${u()}</small>`}</p>` : ''}${sec || !distM ? `<p class="big-n">${sec ? (x.exact ? fmtTime(sec) : spanWord(sec / 60)) : '—'}</p>` : ''}</div>
   <div class="ro-stats">
     ${wet && distM && sec ? stat(...waterRate(x.key, sec / distM, e).split('/').reverse().map((v, i) => (i ? v : `Each ${v}`))) : ''}${pool && distM ? stat('Lengths', `${lengthsOf(distM, pool)} of ${pool.len} ${pool.unit}`) : ''}${feet && distM && sec ? (T.activityOf(act).show === 'speed' ? '' : stat('Average pace', fmtPace(sec / distM))) + stat('Average speed', `${fromMps(distM / sec).toFixed(1)} ${speedUnit()}`) : ''}${Number(e.goalSec) > 0 && goal.kind === 'distance' ? stat(goalLabel(goal, act), fmtTime(Number(e.goalSec))) : ''}
-    ${stat('Climb', climb >= 1 && climbTxt(climb))}${stat('Stopped', Number(e.stopSec) > 0 && fmtTime(Number(e.stopSec)))}${stat('Average heart rate', n(e.avgHR || e.hr) && `${n(e.avgHR || e.hr)} bpm`)}${stat('Highest heart rate', n(e.maxHR) && `${n(e.maxHR)} bpm`)}${stat('Cadence', n(e.cadence) && `${n(e.cadence)} a minute`)}${stat('Energy', n(e.calories) && `${n(e.calories)} kcal`)}${stat(act === 'ride' ? 'Bike' : 'Shoes', gearName(e.gear))}${stat('How hard', hardWord(e.intensity))}${stat('Effort', n(e.rpe) && `${Math.min(10, n(e.rpe))} of 10`)}${stat('Where', !x.tracked && feet && ['Outdoor', 'Treadmill', 'Track', 'Indoor'].includes(e.surface) && e.surface)}
+    ${stat('Average power', wattsOf(e) && `${wattsOf(e)} W`)}${stat('Climb', climb >= 1 && climbTxt(climb))}${stat('Stopped', Number(e.stopSec) > 0 && fmtTime(Number(e.stopSec)))}${stat('Average heart rate', n(e.avgHR || e.hr) && `${n(e.avgHR || e.hr)} bpm`)}${stat('Highest heart rate', n(e.maxHR) && `${n(e.maxHR)} bpm`)}${stat('Cadence', n(e.cadence) && `${n(e.cadence)} a minute`)}${stat('Energy', n(e.calories) && `${n(e.calories)} kcal`)}${stat(act === 'ride' ? 'Bike' : 'Shoes', gearName(e.gear))}${stat('How hard', hardWord(e.intensity))}${stat('Effort', n(e.rpe) && `${Math.min(10, n(e.rpe))} of 10`)}${stat('Where', !x.tracked && feet && ['Outdoor', 'Treadmill', 'Track', 'Indoor'].includes(e.surface) && e.surface)}
   </div>
-  ${route.length > 1 ? mapBlock([route], x.name) : !x.tracked ? '' : `<p class="muted fs12">${e.source === 'gps' ? (e.routeKept ? 'Its map is not on this device.' : 'Its map was not kept. If it is on Strava or in a GPX file, importing that adds the map back.') : `No map: ${e.source === 'treadmill' ? 'this was on a treadmill' : e.source === 'track' ? 'this was counted in laps' : 'only activities recorded with GPS have one'}.`}</p>`}
+  ${route.length > 1 ? mapBlock([route], x.name) : !x.tracked ? '' : `<p class="muted fs12">${e.source === 'gps' ? (e.routeKept ? 'Its map is not on this device.' : 'Its map was not kept. If it is on Strava or in a GPX file, importing that adds the map back.') : `No map: ${e.source === 'indoor' ? 'this was indoors' : e.source === 'treadmill' ? 'this was on a treadmill' : e.source === 'track' ? 'this was counted in laps' : 'only activities recorded with GPS have one'}.`}</p>`}
   ${chartsHTML(route, act)}
   ${reps.length ? `<div class="rt-splits">${repsHTML(reps, act, goal.chase)}</div>` : splits.length ? `<div class="rt-splits">${splitsHTML({ source: e.source, splitM, lapM: splitM, splits })}</div>` : ''}
   ${e.notes ? `<p class="fs13">${esc(e.notes)}</p>` : ''}
@@ -686,7 +693,7 @@ window.rtSet = (k, v) => {
   else return;
   cfg(); save(); cue('select'); redraw();
 };
-window.rtCustom = (v) => { const n = Number(v); if (!(n > 0)) return; const m = n * unitM(); if (m < 50 || m > 100000) return toast('Pick a distance between 50 m and 100 km.', { type: 'danger' }); cfg().customM = Math.round(m); save(); render(); };
+window.rtCustom = (v) => { const n = Number(v); if (!(n > 0)) return; const m = n * unitM(); if (m < 50 || m > farthest(cfg().activity)) return toast(`Pick a distance between 50 m and ${farthest(cfg().activity) / 1000} km.`, { type: 'danger' }); cfg().customM = Math.round(m); save(); render(); };
 window.rtPace = (v) => { const s = parseTime(v); if (s == null || s < 120 || s > 1800) return toast('Pace as m:ss, e.g. 7:30', { type: 'danger' }); cfg().paceSec = s; save(); render(); };
 window.rtSpeedSet = (v) => { const c = cfg(), n = Number(v); if (n > 0) c.speed = Math.max(toMps(0.5), Math.min(12, toMps(Math.round(n * 10) / 10))); save(); render(); };
 window.rtInclineSet = (v) => { const c = cfg(), n = Number(v); if (v !== '' && Number.isFinite(n)) c.incline = Math.max(-3, Math.min(40, Math.round(n * 2) / 2)); save(); render(); };
@@ -757,7 +764,7 @@ window.rtOn = () => {
   PHASE = 'running'; if (RUN.source === 'gps') watchGPS(); acquireWakeLock(); startLoop(); cue('go'); say('Carry on'); saveDraft(true); render();
 };
 window.rtHard = (k) => { if (!META || !HARD.some(([x]) => x === k)) return; META.hard = META.hard === k ? null : k; cue('select'); document.querySelectorAll('#run-on .snd-chips .seg-btn').forEach((b, i) => { const on = HARD[i]?.[0] === META.hard; b.classList.toggle('active', on); b.setAttribute('aria-pressed', on); }); saveDraft(true); };
-window.rtNote = (k, v) => { if (!META) return; if (k === 'gear') META.gear = v ? Number(v) : null; else META.notes = String(v).replace(/[<>"]/g, '').slice(0, 300); saveDraft(true); };
+window.rtNote = (k, v) => { if (!META) return; if (k === 'gear') META.gear = v ? Number(v) : null; else if (k === 'farM') META.farM = Math.max(0, Number(v) || 0) * unitM(); else if (k === 'watts') META.watts = Math.max(0, Math.round(Number(v) || 0)); else META.notes = String(v).replace(/[<>"]/g, '').slice(0, 300); saveDraft(true); };
 window.rtThrow = async () => { const was = RUN; if (PHASE !== 'done') return; if (await sure(`Discard this ${T.activityOf(RUN.activity).label.toLowerCase()}? It is not kept anywhere.`, 'Discard') && RUN === was) window.rtDiscard(); };
 window.rtDiscard = () => {
   if (PHASE !== 'running' && PHASE !== 'done') return;
@@ -766,8 +773,14 @@ window.rtDiscard = () => {
 window.rtCancel = () => { if (PHASE === 'locating' || PHASE === 'countdown') { reset(); render(); } };
 window.rtSave = () => {
   if (PHASE !== 'done' || !RUN || !window.rtCalibrate()) return;
-  const r = T.result(RUN);
+  const r = T.result(RUN), inn = RUN.source === 'indoor';
   if (!(r.sec > 0)) return toast('Nothing to save yet.', { type: 'danger' });
+  if (inn) {
+    const say = (t, id) => { toast(t, { type: 'danger' }); document.getElementById(id)?.focus(); };
+    if (META.farM / r.sec > 40) return say('That is too far for the time. Check the distance.', 'rt-far');
+    if (META.watts > 2000) return say('Average power goes up to 2,000 watts.', 'rt-watts');
+    if (META.farM > 0) r.distM = Math.round(META.farM * 10) / 10;
+  }
   const notes = META.notes || '';
   const route = RUN.source === 'gps' ? T.simplify(RUN.route, 3, 300, T.chartEvery(RUN.dist)) : undefined;
   const tread = RUN.source === 'treadmill';
@@ -776,7 +789,7 @@ window.rtSave = () => {
     distM: r.distM, durationMinutes: r.sec / 60, timeSec: r.sec, splits: r.splits, splitM: RUN.splitM, source: RUN.source,
     ...(tread && r.climbM >= 1 ? { climbM: r.climbM, elevGainFt: Math.round(r.climbM * 3.28084) } : {}),
     ...(tread && RUN.cal ? { calibrated: Math.round(RUN.cal.k * 10000) / 10000 } : {}),
-    surface: RUN.source === 'gps' ? 'Outdoor' : RUN.source === 'track' ? 'Track' : 'Treadmill',
+    surface: RUN.source === 'gps' ? 'Outdoor' : RUN.source === 'track' ? 'Track' : inn ? 'Indoor' : 'Treadmill', ...(inn && META.watts > 0 ? { watts: META.watts } : {}),
     goal: META.goal.kind === 'distance' ? { kind: 'distance', id: META.goal.id || null, m: Math.round(META.goal.m) } : META.goal.kind === 'time' ? { kind: 'time', sec: META.goal.sec } : META.goal.kind === 'intervals' ? META.goal : { kind: 'open' },
     goalDone: r.goalDone, ...(r.goalSec ? { goalSec: r.goalSec } : {}), ...(META.hard ? { intensity: META.hard } : {}), ...(META.gear !== undefined ? { gear: META.gear } : {}), ...(r.reps?.length ? { reps: r.reps } : {}), ...(r.stopSec ? { stopSec: r.stopSec } : {}), ...(!tread && T.routeClimb(route) ? { climbM: T.routeClimb(route), elevGainFt: Math.round(T.routeClimb(route) * 3.28084) } : {}), ...(route && route.length > 1 ? { route } : {}), notes });
   const p = state.p500;
@@ -836,9 +849,9 @@ function photoData(mode, kind = 'all', entry = null) {
   if (!e && PHASE === 'done' && RUN) { const r = T.result(RUN); act = RUN.activity || 'run'; goal = META.goal; sec = r.sec; distM = r.distM; route = RUN.source === 'gps' ? RUN.route : []; when = META.startedISO; src = RUN.source; }
   else { if (!e) return null; act = actOfEntry(e); goal = e.goal || { kind: 'open' }; sec = Number(e.timeSec); distM = entryDistM(e); route = routeOf(e) || []; when = e.date; src = e.source; }
   const A = T.activityOf(act);
-  return { mode, routes: route.length > 1 ? [route] : [], title: `${goal.kind === 'distance' ? `${goalLabel(goal)} ` : ''}${A.label}${src === 'treadmill' ? ' · treadmill' : src === 'track' ? ' · track' : ''}`,
+  return { mode, routes: route.length > 1 ? [route] : [], title: `${goal.kind === 'distance' ? `${goalLabel(goal)} ` : ''}${A.label}${src === 'treadmill' ? ' · treadmill' : src === 'track' ? ' · track' : src === 'indoor' ? ' · indoors' : ''}`,
            when: new Date(when).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' }), sub: '',
-           stats: [['Distance', `${fmtDist(distM)} ${unitWord}`], ['Time', fmtTime(sec)], A.show === 'speed' ? ['Avg speed', distM > 0 && sec > 0 ? `${fromMps(distM / sec).toFixed(1)} ${speedUnit()}` : '—'] : ['Avg pace', fmtPace(distM > 0 ? sec / distM : null)]] };
+           stats: !distM ? [['Time', fmtTime(sec)], ...(wattsOf(e) ? [['Avg power', `${wattsOf(e)} W`]] : [])] : [['Distance', `${fmtDist(distM)} ${unitWord}`], ['Time', fmtTime(sec)], A.show === 'speed' ? ['Avg speed', distM > 0 && sec > 0 ? `${fromMps(distM / sec).toFixed(1)} ${speedUnit()}` : '—'] : ['Avg pace', fmtPace(distM > 0 ? sec / distM : null)]] };
 }
 
 function drawRoutes(p, d) {

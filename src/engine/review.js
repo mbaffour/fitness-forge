@@ -6,7 +6,7 @@
 
 import { EXERCISES, regionOf, isStretch } from '../data/exercises.js';
 import { loads } from './recovery.js';
-import { inWorkouts } from './past.js';
+import { inWorkouts, climbOf } from './past.js';
 import { estimateOneRepMax } from './overload.js';
 
 const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
@@ -37,8 +37,9 @@ function totals(data, from, to) {
   let sets = 0, reps = 0;
   for (const s of sessions) if (s.workoutType !== 'mobility') for (const e of s.exercises || []) for (const x of working(e)) { if (!x.drop) sets++; if (!x.timed) reps += num(x.reps); }
   const miles = cardio.reduce((a, c) => a + (num(c.distM) > 0 ? num(c.distM) / 1609.344 : num(c.distanceMiles)), 0) + inWorkouts(sessions).reduce((a, c) => a + num(c.distanceMiles), 0);
+  const climbM = cardio.reduce((a, c) => a + climbOf(c), 0);
   const minutes = logs.reduce((a, l) => a + Math.min(300, num(l.duration)), 0) + cardio.reduce((a, c) => a + Math.min(600, num(c.durationMinutes)), 0) + active.reduce((a, c) => a + Math.min(600, num(c.durationMin)), 0) + hiit.reduce((a, h) => a + Math.min(240, num(h.mins)), 0);
-  return { days: days.size, workouts: logs.length, active: cardio.length + active.length + hiit.length, minutes: Math.round(minutes), volume: logs.reduce((a, l) => a + num(l.totalVolume), 0), sets, reps, miles, sessions, logs, dayset: days };
+  return { days: days.size, workouts: logs.length, active: cardio.length + active.length + hiit.length, minutes: Math.round(minutes), volume: logs.reduce((a, l) => a + num(l.totalVolume), 0), sets, reps, miles, climbM, sessions, logs, dayset: days };
 }
 
 // → null when nothing was done in the period. `through` is the last day to
@@ -111,6 +112,6 @@ export function storyOf(r, moves = []) {
   if (r.climb) out.push({ k: 'climb', ...r.climb, records: r.records.length });
   if (r.favourite?.times >= 4) out.push({ k: 'often', ...r.favourite, others: r.lifts.filter((l) => l.id !== r.favourite.id).slice(0, 3) });
   const far = moves.filter((m) => m.distM > 0 && m.sec > 0);
-  if (far.length > 1) out.push({ k: 'moves', n: far.length, distM: far.reduce((a, m) => a + m.distM, 0), long: far.reduce((a, m) => (m.distM > a.distM ? m : a)), kinds: [...new Set(far.map((m) => m.kind))] });
+  if (far.length > 1) out.push({ k: 'moves', n: far.length, distM: far.reduce((a, m) => a + m.distM, 0), climbM: r.now.climbM || 0, long: far.reduce((a, m) => (m.distM > a.distM ? m : a)), kinds: [...new Set(far.map((m) => m.kind))] });
   return [...out, { k: 'end' }];
 }

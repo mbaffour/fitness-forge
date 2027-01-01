@@ -105,6 +105,7 @@ if (process.argv[1]?.endsWith('test-import.mjs')) {
   const H2 = 'Activity ID,Activity Date,Activity Name,Activity Type,Elapsed Time,Distance,Max Heart Rate,Filename,Elapsed Time,Moving Time,Distance,Elevation Gain,Average Heart Rate,Calories'.split(',');
   const two = await H.parseStrava([H2, ['1', 'Jan 5, 2026, 11:00:00 PM', 'Evening Run', 'Run', '1900', '5.02', '177', 'activities/1.gpx', '1900.0', '1830.0', '5020.5', '30.2', '151', '311'], ['2', 'Jan 6, 2026, 12:05:00\u202fAM', 'Swim', 'Swim', '1800', '1500', '', '', '1800', '1700', '1500', '', '', ''], ['3', 'nonsense', 'x', 'Run', '1', '1', '', '', '', '', '', '', '', '']]);
   eq([two.length, two[0].start, two[0].sec, two[0].distM, two[0].hr, two[0].climbM], [2, t0, 1830, 5021, 151, 30], 'two distance columns: metres win, moving time wins, UTC');
+  const pw = (w) => ['1', 'Jan 5, 2026, 11:00:00 PM', 'Loop', 'Ride', '3600', '30', '', '', '3600', '3500', '30000', '200', '140', '700', w], [p1, p2, p3] = await H.parseStrava([[...H2, 'Average Watts'], pw('187.6'), pw(''), pw('99999')]); eq([p1.watts, 'watts' in p2, 'watts' in p3], [188, false, false], 'power, where the file has it');
   eq([two[1].type, two[1].distM, two[1].start], ['swim', 1500, Date.UTC(2026, 0, 6, 0, 5)], 'swim, 12 AM');
   const H1 = ['Activity ID', 'Activity Date', 'Activity Name', 'Activity Type', 'Elapsed Time', 'Distance'];
   const row = (d) => ['1', '3 Apr 2026, 07:15:00', 'Run', 'Trail Run', '1800', d];

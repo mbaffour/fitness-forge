@@ -7,7 +7,7 @@
 // ═══════════════════════════════════════════
 
 import { state, save, addActivityEntry, addCardioEntry, localDateStr, distUnitLabel, swimUnit, waterSay, waterRate, cleanText } from '../store.js';
-import { pastList, mostDone, gearFor, HARD, cleanPool, lengthsOf, isWater, waterUnit } from '../engine/past.js';
+import { pastList, mostDone, gearFor, HARD, isInside, wattsOf, cleanPool, lengthsOf, isWater, waterUnit } from '../engine/past.js';
 import { M_PER_MI } from '../engine/run-tracker.js';
 import { parseTime, fmtTime } from '../engine/project500.js';
 import { rateText } from './run-tracker.js';
@@ -42,29 +42,30 @@ function choices(list) {
 // [id, what it is, where it is kept, lowest, highest]
 const NUMS = {
   hr: ['Average heart rate', null, 30, 250], mhr: ['Highest heart rate', 'maxHR', 30, 250], cad: ['Steps a minute', 'cadence', 20, 250],
-  elev: ['Climb', 'elevGainFt', 0, 30000], rpe: ['Effort, 1 to 10', 'rpe', 1, 10], cal: ['Calories', 'calories', 0, 20000],
+  watts: ['Average power (watts)', 'watts', 1, 2000], elev: ['Climb', 'elevGainFt', 0, 30000], rpe: ['Effort, 1 to 10', 'rpe', 1, 10], cal: ['Calories', 'calories', 0, 20000],
 };
 const keyFor = (id, log) => (id === 'hr' ? (log === 'c' ? 'avgHR' : 'hr') : NUMS[id][1]);
 const feet = () => (distUnitLabel() === 'km' ? 3.28084 : 1);
-const shows = ({ log, kind }) => (log === 'c' ? ['hr', 'mhr', ...(FOOT.includes(kind) ? ['cad', 'elev'] : []), 'rpe'] : ['hr', 'rpe', 'cal']);
+const shows = ({ log, kind }) => (log === 'c' ? ['hr', 'mhr', ...(FOOT.includes(kind) ? ['cad', 'elev'] : []), ...(kind === 'ride' ? ['watts'] : []), 'rpe'] : ['hr', 'rpe', 'cal']);
 export function moreHTML(p, w, e = {}) {
-  const put = (id) => { const v = Number(e[keyFor(id, w.log)]); return v > 0 ? Math.round(id === 'elev' ? v / feet() : v) : ''; };
+  const put = (id) => { if (id === 'watts') return wattsOf(e) || ''; const v = Number(e[keyFor(id, w.log)]); return v > 0 ? Math.round(id === 'elev' ? v / feet() : v) : ''; };
   const name = (id) => (id === 'elev' ? `Climb (${distUnitLabel() === 'km' ? 'm' : 'ft'})` : id === 'cad' && w.kind === 'ride' ? 'Turns a minute' : NUMS[id][0]);
   const gear = FOOT.includes(w.kind) && w.log === 'c' ? (state.gear || []).filter((g) => (!g.done || g.id === e.gear) && (g.kind === 'bike') === (w.kind === 'ride')) : [];
   const places = [['Outdoor', 'Outside'], ...(w.kind === 'ride' ? [] : [['Treadmill', 'Treadmill'], ['Track', 'Track']]), ['Indoor', 'Indoors']];
-  return `${w.log === 'c' && FOOT.includes(w.kind) && !w.tracked ? field('Where', `<select class="input" id="${p}-where">${opt([['', 'Not said'], ...places], places.some(([k]) => k === e.surface) ? e.surface : '')}</select>`) : ''}
-    ${shows(w).map((id) => field(name(id), `<input class="input" id="${p}-${id}" type="number" inputmode="numeric" min="0" value="${put(id)}"${id === 'cal' && !put(id) ? ' placeholder="Worked out"' : ''}>`)).join('')}
+  return `${w.log === 'c' && FOOT.includes(w.kind) && !w.tracked && !w.main ? field('Where', `<select class="input" id="${p}-where">${opt([['', 'Not said'], ...places], places.some(([k]) => k === e.surface) ? e.surface : '')}</select>`) : ''}
+    ${shows(w).filter((id) => !w.main?.includes(id)).map((id) => field(name(id), `<input class="input" id="${p}-${id}" type="number" inputmode="numeric" min="0" value="${put(id)}"${id === 'cal' && !put(id) ? ' placeholder="Worked out"' : ''}>`)).join('')}
     ${gear.length ? field(w.kind === 'ride' ? 'Bike' : 'Shoes', `<select class="input" id="${p}-gear">${opt([['', 'None'], ...gear.map((g) => [g.id, g.name])], e.gear || '')}</select>`) : ''}
     ${w.log === 'c' && !w.tracked ? field('Splits, with a space between', `<input class="input" id="${p}-splits" inputmode="text" autocomplete="off" placeholder="8:10 8:05 7:58" value="${(Array.isArray(e.splits) ? e.splits : []).map(Number).filter((v) => v > 0).map((v) => fmtTime(v)).join(' ')}">`, ' is-wide') : ''}
     ${field('Notes', `<textarea class="input" id="${p}-notes" rows="2" maxlength="500">${esc(e.notes || '')}</textarea>`, ' is-wide')}`;
 }
+const wattsField = (p, v) => field(NUMS.watts[0], `<input class="input la-big" id="${p}-watts" type="number" inputmode="numeric" min="0" placeholder="Not needed" value="${esc(v || '')}">`, ' is-wide');
 /** What was typed under More, as the fields of an entry; or { bad, id }. */
 export function readMore(p, w) {
   const out = {}, el = (id) => document.getElementById(`${p}-${id}`);
   for (const id of shows(w)) {
     const raw = el(id)?.value.trim(); if (raw === undefined) continue;
     const [name, , lo, hi] = NUMS[id], v = Number(raw), k = id === 'elev' ? feet() : 1;
-    if (raw !== '' && !(v * k >= lo && v * k <= hi)) return { bad: id === 'elev' ? 'That is more climb than one activity can have.' : `${name.replace(', 1 to 10', '')} goes from ${lo.toLocaleString()} to ${hi.toLocaleString()}.`, id: `${p}-${id}` };
+    if (raw !== '' && !(v * k >= lo && v * k <= hi)) return { bad: id === 'elev' ? 'That is more climb than one activity can have.' : `${name.replace(/, 1 to 10| \(watts\)/, '')} goes from ${lo.toLocaleString()} to ${hi.toLocaleString()}.`, id: `${p}-${id}` };
     out[keyFor(id, w.log)] = raw === '' ? null : Math.round(v * k);
   }
   if (el('where')) out.surface = el('where').value || null;
@@ -85,18 +86,21 @@ const cur = () => L.list[L.i];
 const FEW = 5;
 
 window.logActivity = (key = null, day = '') => {
-  const list = choices(pastList(state)), at = list.findIndex((t) => t.key === key);
-  L = { list, i: Math.max(0, at), all: at >= FEW, v: { hard: 'Moderate', ...(day ? { day } : {}) }, own: new Set(), more: false };
+  const did = pastList(state), list = choices(did), at = list.findIndex((t) => t.key === key);
+  L = { list, rides: did.filter((x) => x.key === 'ride' && x.log === 'c'), i: Math.max(0, at), all: at >= FEW, v: { hard: 'Moderate', ...(day ? { day } : {}) }, own: new Set(), more: false };
   fill();
   sheet({ id: 'act-log', title: 'Log an activity', body: '<div id="la-root"></div>', foot: '<button class="btn btn-fire btn-lg w100" id="la-save" onclick="logActivitySave()"></button>', onClose: () => { L = null; } });
   draw();
 };
+// A ride on a trainer starts from the last one on a trainer, not from the road.
+const lastOf = (t) => (t.key === 'ride' && t.last && L.own.has('where') ? L.rides.find((x) => x.inside === (L.v.where === 'Indoor')) : t.last);
 // The last one like it fills in what has not been typed over.
 function fill() {
-  const t = cur(), x = t.last, e = x?.entry || {}, wet = isWater(t.key);
+  if (!L.own.has('where')) L.v.where = cur().last ? (isInside(cur().last.entry) ? 'Indoor' : cur().last.tracked ? 'Outdoor' : cur().last.entry.surface || '') : '';
+  const t = cur(), x = lastOf(t), e = x?.entry || {}, wet = isWater(t.key);
   if (t.key === 'swim' && !L.own.has('pool')) { const p = x ? cleanPool(e.pool) : cleanPool({ len: 25, unit: swimUnit() }), known = !x || e.pool !== undefined; L.v.pool = known ? poolKey(p) : `${swimUnit()}25`; L.v.plen = p?.len || ''; L.v.punit = p?.unit || swimUnit(); }
   const d = x?.distM && t.dist ? x.distM / unitOf(t, L.v)[0] : 0, near = wet && !(Number(e.distM) > 0) ? 25 : 1;
-  const was = { min: x?.sec ? (wet ? Math.floor(x.sec / 60) : Math.round(x.sec / 60)) : '', dist: !d ? '' : wet ? Math.round(d / near) * near : +d.toFixed(2), ...(wet ? { sec: x?.sec % 60 || '' } : {}), hard: HARD.some(([k]) => k === e.intensity) ? e.intensity : 'Moderate', where: x && !x.tracked ? e.surface || '' : '' };
+  const was = { min: x?.sec ? (wet ? Math.floor(x.sec / 60) : Math.round(x.sec / 60)) : '', dist: !d ? '' : wet ? Math.round(d / near) * near : +d.toFixed(2), ...(wet ? { sec: x?.sec % 60 || '' } : {}), hard: HARD.some(([k]) => k === e.intensity) ? e.intensity : 'Moderate' };
   for (const [k, v] of Object.entries(was)) if (!L.own.has(k)) L.v[k] = v;
   laps();
 }
@@ -108,17 +112,18 @@ function laps(from = 'dist') {
 }
 function draw() {
   const t = cur(), v = L.v, today = localDateStr(), n = L.all ? L.list.length : Math.min(L.list.length, Math.max(FEW, L.i + 1));
-  const w = { log: t.log, kind: t.key }, x = t.last, swim = t.key === 'swim', wet = isWater(t.key), pool = swim && poolOf(v), far = unitOf(t, v)[1];
+  const ride = t.key === 'ride' && t.log === 'c', inn = ride && v.where === 'Indoor', w = { log: t.log, kind: t.key, ...(ride ? { main: ['where', ...(inn ? ['watts'] : [])] } : {}) }, x = lastOf(t), swim = t.key === 'swim', wet = isWater(t.key), pool = swim && poolOf(v), far = unitOf(t, v)[1];
   const secs = `<input class="input${t.key === 'row' ? ' la-big' : ''}" id="la-sec" type="number" inputmode="numeric" min="0" max="59" placeholder="0" value="${esc(v.sec || '')}">`;
   document.getElementById('la-root').innerHTML = `<div class="la-form" oninput="logTouch(event)" onchange="logTouch(event)">
     <div class="snd-chips" role="group" aria-label="What it was">${L.list.slice(0, n).map((c, i) => `<button class="seg-btn${i === L.i ? ' active' : ''}" aria-pressed="${i === L.i}" onclick="logType(${i})">${esc(c.label)}</button>`).join('')}${n < L.list.length ? '<button class="sec-link la-all" onclick="logTypes()">More kinds</button>' : ''}</div>
     ${swim ? `<h3 class="brief-h">Where</h3><div class="snd-chips la-pool" role="group" aria-label="Where">${POOLS.map(([k, l]) => `<button class="seg-btn${k === v.pool ? ' active' : ''}" aria-pressed="${k === v.pool}" onclick="logPool('${k}')">${l}</button>`).join('')}</div>` : ''}
+    ${ride ? `<h3 class="brief-h">Where</h3><div class="snd-chips la-where" role="group" aria-label="Where"><input type="hidden" id="la-where" value="${inn ? 'Indoor' : 'Outdoor'}">${[['Outdoor', 'Outside'], ['Indoor', 'Indoors']].map(([k, l]) => `<button class="seg-btn${inn === (k === 'Indoor') ? ' active' : ''}" aria-pressed="${inn === (k === 'Indoor')}" onclick="logWhere('${k}')">${l}</button>`).join('')}</div>` : ''}
     <div class="pa-form la-main">
     ${t.ask ? field('What it was', `<input class="input" id="la-name" maxlength="40" value="${esc(v.name || '')}" placeholder="Climbing" enterkeyhint="next">`, ' is-wide') : ''}
     ${swim && v.pool === 'own' ? field('Length of the pool', `<input class="input" id="la-plen" type="number" inputmode="decimal" min="5" max="200" placeholder="20" value="${esc(v.plen || '')}">`) + field('In', `<select class="input" id="la-punit">${opt([['m', 'Metres'], ['yd', 'Yards']], v.punit)}</select>`) : ''}
     ${field('Minutes', `<input class="input la-big" id="la-min" type="number" inputmode="decimal" min="1" placeholder="30" value="${esc(v.min)}">`, swim ? ' is-wide' : '')}${t.key === 'row' ? field('Seconds', secs) : ''}
     ${swim && v.pool !== 'open' ? field('Lengths', `<input class="input la-big" id="la-laps" type="number" inputmode="decimal" min="0" placeholder="40" value="${esc(v.laps || '')}">`) : ''}
-    ${t.dist ? field(`Distance (${far})`, `<input class="input la-big" id="la-dist" type="number" inputmode="decimal" min="0" step="${wet ? 1 : 0.01}" placeholder="Not needed" value="${esc(v.dist)}">`, t.key === 'row' ? ' is-wide' : '') : ''}</div>
+    ${t.dist ? field(`Distance (${far})`, `<input class="input la-big" id="la-dist" type="number" inputmode="decimal" min="0" step="${wet ? 1 : 0.01}" placeholder="Not needed" value="${esc(v.dist)}">`, t.key === 'row' ? ' is-wide' : '') : ''}${inn ? wattsField('la', v.watts) : ''}</div>
     <p class="dim fs13 la-pace" id="la-pace"></p>
     <h3 class="brief-h">How hard it was</h3>
     <div class="snd-chips la-hard" role="group" aria-label="How hard it was">${HARD.map(([k, l], i) => `<button class="seg-btn${k === v.hard ? ' active' : ''}" aria-pressed="${k === v.hard}" onclick="logHard(${i})">${l}</button>`).join('')}</div>
@@ -133,7 +138,7 @@ function draw() {
   document.getElementById('la-save').textContent = `Save ${t.ask ? 'it' : t.own || /^[A-Z]{2}/.test(t.label) ? t.label : t.label.toLowerCase()}`;
   says(x);
 }
-function says(x = cur().last) {
+function says(x = lastOf(cur())) {
   const v = L.v, t = cur(), min = Number(v.min) || 0, sec = min * 60 + (Number(v.sec) || 0), m = (Number(v.dist) || 0) * unitOf(t, v)[0], filled = x && ['min', 'dist'].some((k) => v[k] && !L.own.has(k));
   const pace = FOOT.includes(t.key) && m > 0 && sec > 0 ? rateText(t.key, sec / m) : isWater(t.key) && m > 0 && sec > 0 ? waterRate(t.key, sec / m, { pool: poolOf(v) }) : '';
   document.getElementById('la-pace').textContent = [pace && `That is ${pace}`, filled && `Filled in from last time, ${/^(Today|Yesterday)$/.test(dayWord(x.t)) ? dayWord(x.t).toLowerCase() : dayWord(x.t)}`].filter(Boolean).join('. ');
@@ -145,9 +150,11 @@ window.logTouch = (ev) => {
   if (k === 'laps') { L.own.add('dist'); laps('laps'); } else if (k === 'dist') laps(); else if (k === 'plen' || k === 'punit') { L.own.add('pool'); laps(L.own.has('laps') ? 'laps' : 'dist'); if (ev.type === 'change' && k === 'punit') draw(); } document.getElementById('la-bad').textContent = ''; says();
 };
 window.logPool = (k) => { if (!L) return; L.v.pool = k; L.own.add('pool'); laps(L.own.has('laps') ? 'laps' : 'dist'); cue('select'); draw(); document.querySelector('.la-pool .active')?.focus({ preventScroll: true }); if (k === 'own' && !L.v.plen) document.getElementById('la-plen')?.focus(); };
+window.logWhere = (k) => { if (!L) return; L.v.where = k; L.own.add('where'); fill(); cue('select'); draw(); document.querySelector('.la-where .active')?.focus({ preventScroll: true }); };
 window.logType = (i) => { if (!L?.list[i]) return; const was = cur().key; L.i = i;
   // 1,500 m in the pool is not 1,500 miles on the road.
   if (was !== cur().key && (isWater(was) || isWater(cur().key))) for (const k of ['dist', 'laps', 'sec']) { L.own.delete(k); delete L.v[k]; }
+  if (was !== cur().key && [was, cur().key].includes('ride')) L.own.delete('where');
   if (!cur().dist) for (const k of ['dist', 'sec']) { L.own.delete(k); delete L.v[k]; } fill(); cue('select'); draw(); document.querySelector('#la-root .seg-btn.active')?.focus({ preventScroll: true }); if (cur().ask) document.getElementById('la-name').focus(); };
 window.logTypes = () => { L.all = true; draw(); document.querySelectorAll('#la-root .snd-chips:first-child .seg-btn')[FEW]?.focus({ preventScroll: true }); };
 window.logHard = (i) => { L.v.hard = HARD[i][0]; L.own.add('hard'); cue('select'); document.querySelectorAll('.la-hard .seg-btn').forEach((b, k) => { b.classList.toggle('active', k === i); b.setAttribute('aria-pressed', k === i); }); };
