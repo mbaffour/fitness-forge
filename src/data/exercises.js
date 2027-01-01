@@ -764,6 +764,14 @@ export const hurtOf = (id) => _hurt(id);
 // A plan is for months and a sore knee is not: plans are written as if nothing
 // hurt, and each day is fitted to it afterwards.
 export function calmly(fn) { const was = _hurt; _hurt = () => null; try { return fn(); } finally { _hurt = was; } }
+// Somebody of 60 or more who is new to this (isGentle() in the generator): what
+// asks for balance, a jump or a hang is never what comes next, and the last
+// thing offered in place of another. They can still pick it themselves.
+const UNSTEADY = /lunge|split squat|pistol|jump|\bhop|bound|sprint|burpee|(single|one)[- ]leg|cossack|curtsy|snatch|handstand|pike|nordic|dragon|v-up|l-sit|side plank|get.?up|muscle.?up|archer|(single|one)[- ]arm push/i;
+let _soft = false;
+export function setSoft(on) { _soft = !!on; }
+export const isSoft = () => _soft;
+export const tooWild = (x) => _soft && UNSTEADY.test(x?.name || '');
 export const ownPrefOf = (id) => (Object.hasOwn(_prefs, id) ? _prefs[id] : null);
 export const prefOf = (id) => (_hurt(id) ? 'never' : ownPrefOf(id));
 
@@ -922,6 +930,7 @@ export function rankedForGroup(list, groupId) {
   return list
     .filter((ex) => isStrengthExercise(ex) && prefOf(ex.id) !== 'never')
     .sort((a, b) =>
+      tooWild(a) - tooWild(b) ||
       stapleRank(a, groupId) - stapleRank(b, groupId) ||
       (prefOf(a.id) === 'more' ? 0 : 1) - (prefOf(b.id) === 'more' ? 0 : 1) ||
       stapleAt(a.id, groupId) - stapleAt(b.id, groupId) ||

@@ -6,7 +6,7 @@
 //   Pure (tools/test-ladders.mjs).
 // ═══════════════════════════════════════════
 
-import { EXERCISES, exerciseAvailable, isTimedMove, prefOf, hurtOf } from '../data/exercises.js';
+import { EXERCISES, exerciseAvailable, isTimedMove, prefOf, hurtOf, isSoft } from '../data/exercises.js';
 
 // Easiest first. [exercise, how many in every set mean it is time for the next]:
 // reps, a side where it is one-sided, or seconds for a hold.
@@ -29,14 +29,24 @@ const AT = new Map();
 for (const [name, steps] of Object.entries(LADDERS)) steps.forEach(([id, pass], at) => AT.set(id, { name, at, pass, steps }));
 export const placeOf = (id) => AT.get(id) || (Object.hasOwn(BESIDE, id) ? AT.get(BESIDE[id]) : null) || null;
 
+// For somebody of 60 or more who is new to it: shorter ones, that end before
+// balance, a hang or the whole weight on one leg is asked for. A judgement too.
+export const SOFT = { push: ['wg_wall_push_up', 'fx_Incline_Push_Up', 'wg_knee_push_up', 'pushup'], close: ['fx_Incline_Push_Up_Close_Grip', 'fx_Push_Ups___Close_Triceps_Position'], squat: ['squat_bw', 'stepup'], hips: ['hipthrust_bw'], pull: ['wg_doorway_row', 'inverted_row'], hold: ['plank'], core: ['deadbug', 'fx_Reverse_Crunch'] };
+// From one that is not on it, only down: to the last of it that is easier.
+function softSteps(id, p, by) {
+  const l = SOFT[p.name] || [], i = l.indexOf(id); if (i >= 0) return by > 0 ? l.slice(i + 1) : l.slice(0, i).reverse();
+  return by > 0 ? [] : l.filter((x) => (placeOf(x)?.at ?? p.at) < p.at).reverse();
+}
+
 // The nearest one up (by = 1) or down (-1) that can be done: with this kit, not
 // ruled out, not on something sore. Without `owned`, only what needs no more
 // than the one it follows. `skip` is what the session has already.
 export function stepFrom(id, by, { owned = null, skip = [] } = {}) {
   const p = placeOf(id); if (!p) return null;
   const kit = new Set(owned || EXERCISES[id]?.requires || []);
-  for (let i = p.at + by; i >= 0 && i < p.steps.length; i += by) {
-    const to = p.steps[i][0], x = EXERCISES[to];
+  const way = isSoft() ? softSteps(id, p, by) : (by > 0 ? p.steps.slice(p.at + 1) : p.steps.slice(0, p.at).reverse()).map(([x]) => x);
+  for (const to of way) {
+    const x = EXERCISES[to];
     if (x && to !== id && exerciseAvailable(x, kit, to) && prefOf(to) !== 'never' && !hurtOf(to)) return skip.includes(to) ? null : to;
   }
   return null;

@@ -4,7 +4,7 @@
 //   or manual builder. Zero hardcoded values.
 // ═══════════════════════════════════════════
 
-import { EXERCISES, upsertExercise, removeExercise, EQUIP_ITEMS, goalsOf, setExercisePrefs, setHurtTest, regionOf, helpedMove, bandMove } from './data/exercises.js';
+import { EXERCISES, upsertExercise, removeExercise, EQUIP_ITEMS, goalsOf, setExercisePrefs, setHurtTest, setSoft, regionOf, helpedMove, bandMove } from './data/exercises.js';
 import { cleanHurts, hurtTest } from './engine/hurts.js';
 import { calcMacros, calcBMR, calcTDEE, whyNoDeficit } from './engine/bmr.js';
 import { learnBurn, stepBurn, useBurn, cleanBurn, BURN } from './engine/energy.js';
@@ -194,7 +194,7 @@ function _weekGoals() {
 export function save() {
   try { _weekGoals(); } catch (e) { console.error('Weekly goal:', e); }
   try { _p500(); } catch (e) { console.error('Project 500:', e); }   // it must never stop a save
-  setLoadUnit(state.settings?.weightUnit);
+  setLoadUnit(state.settings?.weightUnit); setSoft(state.profile?.level === 'beginner' && Number(state.profile?.age) >= 60);
   try {
     const text = JSON.stringify(state); savedChars = text.length; localStorage.setItem(KEY, text);
     window.dispatchEvent?.(new CustomEvent('forge:saved'));
@@ -449,7 +449,7 @@ for (const [id, ex] of Object.entries(state.customExercises || {})) upsertExerci
 setExercisePrefs(state.exPrefs);
 state.hurts = cleanHurts(state.hurts); setHurtTest(hurtTest(state.hurts));
 setOwnPlans(state.myPlans);
-setLoadUnit(state.settings?.weightUnit);
+setLoadUnit(state.settings?.weightUnit); setSoft(state.profile?.level === 'beginner' && Number(state.profile?.age) >= 60);
 setEased(() => state.eased);
 
 // ── WHAT THE PERSON WANTS SUGGESTED ──
