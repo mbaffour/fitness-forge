@@ -1271,7 +1271,7 @@ export function addCardioEntry(entry) {
 // filed under yesterday.
 export function localDateStr(d = new Date()) {
   const dt = d instanceof Date ? d : new Date(d);
-  return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+  return `${String(dt.getFullYear()).padStart(4, '0')}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
 }
 
 // A finite number in [0, max], rounded to `dp` decimals; anything else is 0.

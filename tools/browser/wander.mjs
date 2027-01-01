@@ -31,7 +31,7 @@ async function walk(seed) {
     const [t, wide] = await p.evaluate(() => [document.body.innerText, document.documentElement.scrollWidth > innerWidth + 1]); if (BAD.test(t)) say(`says ${t.match(BAD)[0]}`); if (wide) say('too wide'); if (!t.trim()) say('blank');
   }
   await out(); const save = await p.evaluate(() => localStorage.getItem('fitness_forge_v1') || ''); let s = null; try { s = JSON.parse(save); } catch { /* below */ } ok(s && !/"(undefined|NaN|\[object)/.test(save), `${seed}: the save is whole`);
-  await p.reload(); await wait(p, 900); for (const g of pages) { await go(p, g); const t = await p.evaluate((x) => document.getElementById(`page-${x}`).innerText, g); ok(t.trim() && !BAD.test(t), `${seed}: ${g} after it all`); }
+  await p.reload(); await wait(p, 900); for (const g of pages) { await go(p, g); const t = await p.evaluate((x) => document.getElementById(`page-${x}`).innerText, g); ok(t.trim() && !BAD.test(t), `${seed}: ${g} after it all: ${BAD.exec(t)?.[0] || (t.trim() ? '' : 'blank')}`); }
   await p.context().close();
 }
 for (let i = 0; i < seeds.length; i += 2) await Promise.all(seeds.slice(i, i + 2).map((x) => walk(x).catch((e) => ok(false, `${x}: ${e.message.slice(0, 200)}`))));

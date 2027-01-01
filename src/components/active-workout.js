@@ -698,6 +698,8 @@ function _pastHTML() {
   return `<div class="sx-past-row"><label>Day<input type="date" class="input" value="${p.day}" max="${localDateStr()}" onchange="sessionPast(this.value)"></label><label>Minutes<input type="number" class="input" inputmode="numeric" min="1" max="600" placeholder="about ${estMinutes(sessionState.exercises.map((e) => ({ id: e.exId, sets: e.targetSets })))}" value="${p.min || ''}" onchange="sessionPast(null, this.value)"></label></div>
   <p class="dim fs13">${sessionState.edit ? 'The day it was done, and how long it took.' : p.day === localDateStr() ? `Done earlier today. Rest timers are off. <button class="set-link" onclick="sessionPast('')">I am doing it now</button>` : `Saved under ${new Date(`${p.day}T12:00:00`).toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' })}. Rest timers are off. <button class="set-link" onclick="sessionPast('')">It is today’s</button>`}</p>`;
 }
+// Enter goes from the weight to the reps, and logs from there.
+window.toReps = (i) => { const r = document.getElementById(`ri-${i}`); if (r) { r.focus(); r.select?.(); } else window.logSet(i); };
 window.firstTipDone = () => { state.settings.firstTip = true; save(); document.getElementById('sx-first')?.remove(); };
 window.sessionPast = (day, min) => {
   if (!sessionState) return;
@@ -705,7 +707,7 @@ window.sessionPast = (day, min) => {
   sessionState.past = _cleanPast({ day: day ?? now?.day, min: min ?? now?.min });
   if (sessionState.past) stopRestTimer();
   startTimer();   // the header shows the day at once
-  const el = document.getElementById('sx-past'); if (el) el.innerHTML = _pastHTML();
+  const el = document.getElementById('sx-past'); if (el) { const at = [...el.querySelectorAll('input')].indexOf(document.activeElement); el.innerHTML = _pastHTML(); if (at >= 0) el.querySelectorAll('input')[at]?.focus(); }
   _saveDraft();
 };
 
@@ -817,7 +819,7 @@ function renderExerciseBlock(ex, exIdx) {
     <div class="set-grid">
       ${dropping ? '<span class="set-num set-d" aria-label="Drop set">D</span>' : `<button class="warmup-toggle" id="wu-${exIdx}" data-n="${doneSets + 1}" aria-pressed="false" title="Mark as a warm-up (left out of volume and records)" aria-label="Set ${doneSets + 1} of ${ex.exName}, mark as warm-up" onclick="toggleWarmup(${exIdx})">${doneSets + 1}</button>`}
       ${dropping ? `<button class="set-link" onclick="dropSet(${exIdx}, false)">Cancel</button>` : `<span class="set-prevcell">${prevSets.length ? '<span class="sr-only">Last time </span>' : ''}${prevCell(doneSets)}</span>`}
-      ${band ? _bandField(`wi-${exIdx}`, nextB, `Band, set ${doneSets + 1}, ${ex.exName}`) : isBodyweight ? '' : `<input type="text" autocomplete="off" class="set-input" id="wi-${exIdx}" placeholder="${toDisplayWeight(suggestion.weight) || ''}" min="0" step="${weightInputStep()}" value="${nextW}" aria-label="${help ? 'Help' : 'Weight'} in ${weightUnitLabel()}, set ${doneSets + 1}, ${ex.exName}" inputmode="decimal" onkeydown="if(event.key==='Enter')logSet(${exIdx})">`}
+      ${band ? _bandField(`wi-${exIdx}`, nextB, `Band, set ${doneSets + 1}, ${ex.exName}`) : isBodyweight ? '' : `<input type="text" autocomplete="off" class="set-input" id="wi-${exIdx}" placeholder="${toDisplayWeight(suggestion.weight) || ''}" min="0" step="${weightInputStep()}" value="${nextW}" aria-label="${help ? 'Help' : 'Weight'} in ${weightUnitLabel()}, set ${doneSets + 1}, ${ex.exName}" inputmode="decimal" enterkeyhint="next" onkeydown="if(event.key==='Enter')toReps(${exIdx})">`}
       <input type="text" autocomplete="off" class="set-input" id="ri-${exIdx}" placeholder="${ex.timed ? '30' : (suggestion.reps || ex.targetReps.split('–')[0] || 8)}" min="1" step="1" value="${nextR}" aria-label="${ex.timed ? 'Seconds' : 'Reps'}, set ${doneSets + 1}, ${ex.exName}" inputmode="numeric" onkeydown="if(event.key==='Enter')logSet(${exIdx})">
       <button class="btn-log-set" aria-label="Log set ${doneSets + 1}, ${ex.exName}" onclick="logSet(${exIdx})">✓</button>
     </div>
