@@ -369,6 +369,13 @@ function closeTop() {
   else (el.contains(document.activeElement) ? document.activeElement : el).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
   return !layers().includes(el);
 }
+// Escape closes what is on top, also once the focus has gone from it (a tap on
+// nothing does that), and the end of a workout, which has no key of its own.
+// Asked on the way down, so the key that closes one does not take the next along.
+window.addEventListener('keydown', (e) => {
+  const el = e.key === 'Escape' && e.isTrusted ? layers().at(-1) : null; if (!(el instanceof Element) || el.matches('#active-session-overlay, #rt-lock') || (el.contains(document.activeElement) && !el.matches('.session-summary-toast'))) return;
+  e.preventDefault(); e.stopPropagation(); closeTop();
+}, true);
 const _stay = () => _put('pushState', { i: _at.i + 1, page: currentPage, over: true });
 window.addEventListener('popstate', (e) => {
   const to = e.state && { ...e.state, page: nowAt(e.state.page) }; if (!to || !isPage(to.page)) return;    // typed into the address: hashchange has it
