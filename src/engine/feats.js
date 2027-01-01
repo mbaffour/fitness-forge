@@ -93,6 +93,20 @@ export function cleanBests(v, now = Date.now()) {
   return out;
 }
 
+/** The best there is in the workouts that are left, once one has gone. */
+export function bestFrom(sessions, f, lv) {
+  let b = null; for (const s of sessions) { const g = s?.game; if (g?.k !== 'feat' || g.id !== f.id || g.lv !== lv || !g.all || !g.v) continue; const at = Date.parse(s.date) || 1; b = { ...(!b || better(f, g.v, b.v) ? { v: g.v, at } : b), n: (b?.n || 0) + 1 }; }
+  return b;
+}
+
+// ── IN TURNS ────────────────────────────────────────────────────────────────
+export const MOST_MATES = 7;            // and the one whose phone it is
+/** Who came where: [{ who, v, place }], best first. No score at all comes last, the same score shares its place. */
+export function ranking(f, scores) {
+  const l = scores.map((v, who) => ({ who, v: v || 0 })).sort((a, b) => (!a.v || !b.v ? !a.v - !b.v : lessIsMore(f) ? a.v - b.v : b.v - a.v) || a.who - b.who);
+  return l.map((x, i) => ({ ...x, place: l.findIndex((y) => y.v === x.v) + 1 })).map((x, _, all) => ({ ...x, place: x.v ? x.place : all.length }));
+}
+
 // ── A DARE, IN A LINK ───────────────────────────────────────────────────────
 export const dareOf = (g) => `#feat=${g.id}-${g.lv}-${g.v}`;
 export function readDare(text) {

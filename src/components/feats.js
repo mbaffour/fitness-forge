@@ -4,7 +4,7 @@
 //   screen that runs it (#feat-on), and the totals that fill from the log. The
 //   rules are engine/feats.js; one that is done is kept as an ordinary workout.
 // ═══════════════════════════════════════════
-import { state, everyCardio, everyMove, everySession, save, saveOk, logSession, updateStreak, localDateStr, distUnitLabel, weightUnitLabel, formatWeight, getOwnedItems } from '../store.js';
+import { state, cleanText, everyCardio, everyMove, everySession, save, saveOk, logSession, updateStreak, localDateStr, distUnitLabel, weightUnitLabel, formatWeight, getOwnedItems } from '../store.js';
 import { EXERCISES, EQUIP_ITEMS, cardioOf, hurtOf, ownPrefOf, isStretch, isTimedMove, targetsOf, parentOf } from '../data/exercises.js';
 import { FEATS, TOTALS, getChallenge, getFeat, getTotal } from '../data/challenges.js';
 import * as F from '../engine/feats.js';
@@ -23,6 +23,7 @@ import { cue, speak, acquireWakeLock, releaseWakeLock } from './feedback.js';
 
 const KEY = 'fitness_forge_active_feat', today = () => localDateStr(), { collectDays, isActive } = _internals;
 const ROPE = 'fx_Rope_Jumping';      // timed, and the opposite of holding still
+const esc = (x) => String(x ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
 const nameOf = (id) => EXERCISES[id]?.name || id, plural = (n, w) => `${n.toLocaleString()} ${w}${n === 1 ? '' : 's'}`;
 const ITEM = Object.fromEntries(EQUIP_ITEMS.map((i) => [i.id, i.label.toLowerCase()]));
 const play = () => (state.play ||= {});
@@ -63,7 +64,7 @@ function openBody(f) {
     ${f.steps ? `<p class="dim fs14">In rounds of ${f.steps.map((n) => F.stepsOf({ ...f, steps: [n] }, lv)[0].reps).join(', ')}.</p>` : f.pile ? `<p class="dim fs14">Six rounds. Each one goes one move further down the list.</p>` : f.kind === 'time' && f.rounds > 1 ? `<p class="dim fs14">${f.rounds} rounds of ${f.moves.map(([id], i) => `${F.stepsOf(f, lv)[i].reps} ${nameOf(id)}`).join(', ')}.</p>` : ''}
     <p class="dim fs14">${HOW[f.kind]}</p>${b ? `<p class="ft-best">Your best: <b>${score(f, b.v)}</b><span>${b.n > 1 ? `done ${b.n} times` : 'done once'}</span></p>` : ''}`;
 }
-window.featOpen = (id) => { const f = getFeat(id); if (!f) return; if (_dare && _dare.id !== id) _dare = null; sheet({ id: 'feat', title: f.name, width: 520, body: openBody(f), foot: `<button class="btn btn-fire btn-lg w100" onclick="featStart('${id}')">Start</button>` }); };
+window.featOpen = (id) => { const f = getFeat(id); if (!f) return; if (_dare && _dare.id !== id) _dare = null; sheet({ id: 'feat', title: f.name, width: 520, body: openBody(f), foot: `<div class="sure-acts"><button class="btn btn-secondary btn-lg" onclick="featMates('${id}')">With others</button><button class="btn btn-fire btn-lg" onclick="featStart('${id}')">Start</button></div>` }); };
 window.featLevel = (id, lv) => { if (!F.LEVELS.some(([k]) => k === lv)) return; _lv = lv; if (_dare && _dare.lv !== lv) _dare = null; cue('select'); const b = document.querySelector('#feat .modal-body'), f = getFeat(id); if (b && f) { b.innerHTML = openBody(f); b.querySelector('.seg-btn.active')?.focus({ preventScroll: true }); } };
 export function takeFeat(code) { const d = F.readDare(code); if (!d) return false; _dare = d; if (F.hasLevels(getFeat(d.id))) _lv = d.lv; window.challengeGo('now'); window.featOpen(d.id); return true; }
 
@@ -71,19 +72,20 @@ export function takeFeat(code) { const d = F.readDare(code); if (!d) return fals
 // NOW { id, lv, turn, spent, from, dare } and for the ones without steps
 // { t0, n } : when it began, taps. R: { ask } when the last number is asked,
 // { over } once it is kept.
-let NOW = null, R = null, _iv = 0, _calls = [], _said = -1, _tap = 0, _n = 0;
+// P { f, lv, names, i, scores, calls }: people taking turns with one phone.
+let NOW = null, R = null, P = null, _iv = 0, _calls = [], _said = -1, _tap = 0, _n = 0;
 const step = (f) => ['time', 'amrap', 'climb'].includes(f.kind), F_ = () => getFeat(NOW?.id);
 function going() { if (NOW) return step(F_()) ? NOW : null; try { return F.cleanGoing(JSON.parse(localStorage.getItem(KEY) || 'null')); } catch { return null; } }
-const keep = () => { try { if (NOW && step(F_())) localStorage.setItem(KEY, JSON.stringify({ ...NOW, spent: spent(), from: null })); else localStorage.removeItem(KEY); } catch { /* it goes on */ } };
+const keep = () => { try { if (P) return; if (NOW && step(F_())) localStorage.setItem(KEY, JSON.stringify({ ...NOW, spent: spent(), from: null })); else localStorage.removeItem(KEY); } catch { /* it goes on */ } };
 const spent = () => (NOW.spent || 0) + (NOW.from ? Math.max(0, Date.now() - NOW.from) : 0), sec = () => Math.floor(spent() / 1000), ready = () => Math.ceil((NOW.from - Date.now()) / 1000);
 const el = () => document.getElementById('feat-on');
-const begin = (f) => { NOW = { id: f.id, lv: F.levelOf(f, levelNow()), turn: 0, n: 0, spent: 0, from: null, ...(_dare?.id === f.id ? { dare: _dare.dare } : {}) }; _dare = null; R = null; _said = -1; _calls = f.kind === 'call' ? F.callsOf(f, Math.floor(Math.random() * 4294967296)) : []; };
+const begin = (f) => { NOW = { id: f.id, lv: F.levelOf(f, levelNow()), turn: 0, n: 0, spent: 0, from: null, ...(_dare?.id === f.id ? { dare: _dare.dare } : {}) }; _dare = null; R = null; _said = -1; _calls = f.kind === 'call' ? P?.calls || F.callsOf(f, Math.floor(Math.random() * 4294967296)) : []; };
 window.featStart = async (id) => {
   const f = getFeat(id); if (!f) return; if (document.body.classList.contains('session-on')) { toast('Finish your workout first'); return; }
   const g = going(); if (g?.turn && !await sure(`Throw away ${getFeat(g.id).name}? You paused it ${plural(g.turn, 'step')} in.`, 'Throw away')) return;
-  window.closeSheet('feat'); begin(f); show();
+  window.closeSheet('feat'); P = null; begin(f); show();
 };
-window.featOn = () => { const g = going(); if (!g) return; if (document.body.classList.contains('session-on')) { toast('Finish your workout first'); return; } NOW = { n: 0, ...g }; R = null; _said = -1; show(); };
+window.featOn = () => { const g = going(); if (!g) return; P = null; if (document.body.classList.contains('session-on')) { toast('Finish your workout first'); return; } NOW = { n: 0, ...g }; R = null; _said = -1; show(); };
 window.featDrop = async () => { const g = going(); if (g?.turn && !await sure('Throw this one away? Nothing from it is kept.', 'Throw away')) return; NOW = null; keep(); redraw(); };
 function show() {
   if (el()) return; const f = F_(), box = document.createElement('div'); box.id = 'feat-on'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', f.name); box._back = document.activeElement;
@@ -92,7 +94,7 @@ function show() {
 }
 function shut() { const b = el(); if (!b) return; clearInterval(_iv); document.removeEventListener('keydown', keys, true); releaseWakeLock(); document.body.style.overflow = ''; b.remove(); redraw(); if (b._back?.isConnected) b._back.focus?.({ preventScroll: true }); }
 window.featPause = () => {
-  if (!NOW) { shut(); return; } const f = F_(); if (R?.ask) { window.featKeep(); return; } if (step(f)) { NOW.spent = spent(); NOW.from = null; keep(); } else NOW = null; R = null; shut();
+  if (P) { partyLeave(); return; } if (!NOW) { shut(); return; } const f = F_(); if (R?.ask) { window.featKeep(); return; } if (step(f)) { NOW.spent = spent(); NOW.from = null; keep(); } else NOW = null; R = null; shut();
 };
 function keys(e) {
   if (document.querySelector('.modal-overlay:not(.is-leaving)')) return; const b = el(); if (!b) return;
@@ -110,16 +112,16 @@ function tick() {
   if (f.kind === 'amrap' && s >= f.mins * 60) { cue('alarm'); const t = F.stepAt(f, NOW.turn); ask(0, t.reps - 1, `How many ${nameOf(t.id)} of these ${t.reps} did you get?`); }
   else if (f.kind === 'max' && f.sec && s >= f.sec) { cue('alarm'); ask(NOW.n, 999, 'How many did you get?'); }
   else if (f.kind === 'climb') { const m = Math.floor(s / 60); if (m > NOW.turn) { cue('alarm'); end(NOW.turn); } else if (_said !== m) { _said = m; if (m) { cue('go'); draw(); } } }
-  else if (f.kind === 'hold') { const b = best(f); if (b && s === b.v + 1 && _said !== s) { _said = s; cue('milestone'); speak('That is your best.'); const n = document.getElementById('ft-note'); if (n) n.textContent = 'A new best. Keep going.'; } }
+  else if (f.kind === 'hold') { const b = P ? partyBest() && { v: partyBest() } : best(f); if (b && s === b.v + 1 && _said !== s) { _said = s; cue('milestone'); speak(P ? 'That is the lead.' : 'That is your best.'); const n = document.getElementById('ft-note'); if (n) n.textContent = P ? 'In the lead. Keep going.' : 'A new best. Keep going.'; } }
   else if (f.kind === 'call') { if (s >= f.sec) { cue('finish'); end(f.sec); return; } const i = _calls.findLastIndex((x) => x.t <= spent() / 1000); if (i !== _said && i >= 0) { _said = i; const d = _calls[i].down, w = callWord(f, d), b = document.getElementById('ft-call'); cue(d ? 'rest' : 'go'); speak(w); announce(w); if (b) { b.textContent = w; b.classList.toggle('is-down', d); } } }
 }
 const callWord = (f, hold) => (f.rest === 'down' ? (hold ? 'Up' : 'Down') : hold ? 'Down' : 'Up');
 function draw() {
   const b = el(); if (!b || !NOW) return; const f = F_(), wait = yet(), s = F.stepAt(f, NOW.turn, NOW.lv), stepsN = f.kind === 'time' ? F.stepsOf(f, NOW.lv).length : 0, rest = f.kind === 'climb' && !wait && resting();
-  const bar = f.kind === 'time' ? NOW.turn / stepsN : null, beat = NOW.dare || best(f, NOW.lv)?.v;
-  const top = `<header class="gp-top"><button class="btn btn-ghost" onclick="featPause()">${step(f) ? 'Pause' : 'Leave'}</button><b id="ft-clock">${wait ? `Ready ${ready()}` : clockText(f)}</b>${step(f) ? '<button class="btn btn-ghost" onclick="featEnd()">Finish</button>' : '<span class="ft-gap"></span>'}</header>${bar == null ? '' : `<div class="gp-bar" role="progressbar" aria-label="Done" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(bar * 100)}"><i style="width:${(bar * 100).toFixed(1)}%"></i></div>`}`;
-  const goal = beat ? `${score(f, beat)} to beat` : '';
-  const note = f.kind === 'time' ? [s.of > 1 ? `Round ${s.round} of ${s.of}` : `${NOW.turn + 1} of ${stepsN}`, goal] : f.kind === 'amrap' ? [`Round ${s.round}`, `${reps(f)} reps so far`, goal] : f.kind === 'climb' ? [rest ? `${NOW.turn} done, rest` : `Minute ${NOW.turn + 1}`, goal] : [goal || 'Your first at this one'];
+  const bar = f.kind === 'time' ? NOW.turn / stepsN : null, beat = P ? partyBest() : NOW.dare || best(f, NOW.lv)?.v;
+  const top = `<header class="gp-top"><button class="btn btn-ghost" onclick="featPause()">${step(f) && !P ? 'Pause' : 'Leave'}</button><b id="ft-clock">${wait ? `Ready ${ready()}` : clockText(f)}</b>${step(f) ? '<button class="btn btn-ghost" onclick="featEnd()">Finish</button>' : '<span class="ft-gap"></span>'}</header>${bar == null ? '' : `<div class="gp-bar" role="progressbar" aria-label="Done" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(bar * 100)}"><i style="width:${(bar * 100).toFixed(1)}%"></i></div>`}`;
+  const goal = beat ? `${score(f, beat)} to beat` : '', first = P ? `${P.names[P.i]}${P.i ? '' : ' first'}` : 'Your first at this one';
+  const note = f.kind === 'time' ? [s.of > 1 ? `Round ${s.round} of ${s.of}` : `${NOW.turn + 1} of ${stepsN}`, goal] : f.kind === 'amrap' ? [`Round ${s.round}`, `${reps(f)} reps so far`, goal] : f.kind === 'climb' ? [rest ? `${NOW.turn} done, rest` : `Minute ${NOW.turn + 1}`, goal] : [P && P.i ? P.names[P.i] : '', goal || first];
   const card = (n, sub, extra = '') => `<div class="gcard gp-card"><div class="gp-pic">${loopHTML(s.id)}</div><div class="gp-do" aria-live="polite">${n}<span>${sub}</span>${extra}</div></div>`;
   let mid, foot; const how = `<button class="btn btn-secondary btn-lg" onclick="openExDetail('${s.id}')">How to</button>`, main = (t, fn, off = false) => `<button class="btn btn-fire btn-lg" id="ft-next" onclick="${fn}" ${off ? 'disabled' : ''}>${t}</button>`;
   if (step(f)) { mid = card(`<b>${rest ? F.stepAt(f, NOW.turn).reps : s.reps}</b>`, rest ? `${nameOf(s.id)}, next minute` : nameOf(s.id)); foot = how + main(rest ? 'Rest' : f.kind === 'time' && NOW.turn === stepsN - 1 ? 'Done, that is all' : 'Done', 'featNext()', wait || rest); }
@@ -140,7 +142,7 @@ window.featNext = () => {
 window.featTap = (by = 1) => { if (!NOW || R || yet()) return; if (by > 0 && Date.now() - _tap < 250) return; _tap = Date.now(); NOW.n = Math.max(0, Math.min(999, NOW.n + by)); cue(by > 0 ? 'setDone' : 'select'); const n = document.querySelector('#ft-pad b'), l = document.getElementById('ft-less'); if (n) n.textContent = NOW.n; if (l) l.disabled = !NOW.n; if (NOW.n && NOW.n % 10 === 0) speak(String(NOW.n)); };
 window.featStop = () => { const f = F_(); if (!NOW || R || yet()) return; if (f.kind === 'max') { ask(NOW.n, 999, 'How many did you get?'); return; } const s = sec(); if (s < 1) return; end(s); };
 window.featEnd = async () => {
-  const f = F_(); if (!NOW || R) return; if (!NOW.turn) { NOW = null; keep(); shut(); return; }
+  const f = F_(); if (!NOW || R) return; if (!NOW.turn) { if (P) { partyScore(0); return; } NOW = null; keep(); shut(); return; }
   if (await sure(f.kind === 'climb' ? 'Finish here? The minutes you made count.' : f.kind === 'time' ? 'Finish here? What you did is kept as a workout, without a time.' : 'Finish here? The reps so far count.', 'Finish') && NOW && !R) end(f.kind === 'climb' ? NOW.turn : f.kind === 'amrap' ? reps(f) : 0, f.kind !== 'time');
 };
 // The number only they know: reps nobody tapped, or how far into the last round.
@@ -150,16 +152,16 @@ function ask(v, top, q) {
 }
 const askHTML = () => `<button aria-label="Fewer" onclick="featBy(-1)" ${_n <= 0 ? 'disabled' : ''}>−</button><b>${_n}<small>reps</small></b><button aria-label="More" onclick="featBy(1)" ${_n >= R.top ? 'disabled' : ''}>+</button>`;
 window.featBy = (by) => { if (!R?.ask) return; _n = Math.max(0, Math.min(R.top, _n + by)); cue('select'); const b = document.getElementById('ft-ask'); b.innerHTML = askHTML(); (b.querySelector(`button:${by < 0 ? 'first' : 'last'}-child:not(:disabled)`) || b.querySelector('button:not(:disabled)'))?.focus({ preventScroll: true }); };
-window.featKeep = () => { const f = F_(); if (!R?.ask) return; if (f.kind === 'max') NOW.n = _n; else NOW.extra = _n; const v = f.kind === 'max' ? _n : reps(f, _n); if (!v) { R = null; NOW = null; keep(); shut(); return; } end(v); };
+window.featKeep = () => { const f = F_(); if (!R?.ask) return; if (f.kind === 'max') NOW.n = _n; else NOW.extra = _n; const v = f.kind === 'max' ? _n : reps(f, _n); if (!v) { if (P) { partyScore(0); return; } R = null; NOW = null; keep(); shut(); return; } end(v); };
 
 function end(v, all = true) {
-  const f = F_(), s = Math.max(1, Math.round(spent() / 1000)); if (!v && all) { NOW = null; R = null; keep(); shut(); return; }
+  const f = F_(), s = Math.max(1, Math.round(spent() / 1000)); if (P && (P.i || (!v && all))) { partyScore(all ? v : 0); return; } if (!v && all) { NOW = null; R = null; keep(); shut(); return; }
   const tally = f.kind === 'hold' ? [] : f.kind === 'max' ? [{ id: f.id1, reps: v }] : f.kind === 'call' ? [{ id: f.id1, reps: Math.max(1, _calls.filter((x) => !x.down && x.t <= v).length) }] : F.tallyOf(f, NOW.turn, NOW.lv, NOW.extra || 0);
   const game = F.cleanDone({ k: 'feat', id: f.id, lv: NOW.lv, v, sec: f.kind === 'max' && f.sec ? Math.min(s, f.sec) : s, reps: tally.reduce((a, x) => a + x.reps, 0), all }), key = F.keyOf(f, NOW.lv), was = bests()[key] ? { ...bests()[key] } : null, won = all && was && F.better(f, v, was.v), streak = { ...state.streak };
   const session = { workoutId: `feat-${f.id}`, workoutLabel: f.name, workoutType: 'strength', date: new Date().toISOString(), durationMinutes: Math.max(1, Math.round(game.sec / 60)), totalVolume: 0, prExIds: [], notes: '', game,
     exercises: f.kind === 'hold' ? [{ exId: f.id1, exName: nameOf(f.id1), muscle: EXERCISES[f.id1].muscle || '', targetSets: 1, targetReps: `${v}s`, timed: true, sets: [{ weight: 0, reps: 0, seconds: v, timed: true, completed: true }] }] : tally.map(({ id, reps: n }) => { const sets = asSets(n, id); return { exId: id, exName: nameOf(id), muscle: EXERCISES[id].muscle || '', targetSets: sets.length, targetReps: String(sets[0]), timed: false, sets: sets.map((r) => ({ weight: 0, reps: r, completed: true })) }; }) };
   if (all) bests()[key] = was ? { ...(won ? { v, at: Date.now() } : was), n: was.n + 1 } : { v, at: Date.now(), n: 1 };
-  logSession(session); updateStreak(); const kept = saveOk(); R = { over: true, f, g: game, was, dare: NOW.dare || 0, tally, date: session.date, streak, key, kept }; NOW = null; keep(); clearInterval(_iv); cue(won ? 'pr' : 'finish'); overHTML(won);
+  logSession(session); updateStreak(); const kept = saveOk(); if (P) { NOW = null; partyScore(all ? v : 0, won); return; } R = { over: true, f, g: game, was, dare: NOW.dare || 0, tally, date: session.date, streak, key, kept }; NOW = null; keep(); clearInterval(_iv); cue(won ? 'pr' : 'finish'); overHTML(won);
 }
 function overHTML(won) {
   const b = el(); if (!b) return; const { f, g, was, dare, tally, kept } = R, gap = (a, c) => (F.unitOf(f) === 'time' ? fmtTime(Math.abs(a - c)) : score(f, Math.abs(a - c)));
@@ -171,7 +173,7 @@ function overHTML(won) {
     <footer class="gp-foot"><button class="btn btn-secondary btn-lg" onclick="featAgain()">Again</button><button class="btn btn-fire btn-lg" onclick="featClose()">Done</button></footer>`;
   b.querySelector('h2').focus({ preventScroll: true });
 }
-window.featClose = () => { R = null; shut(); };
+window.featClose = () => { R = null; P = null; shut(); };
 window.featAgain = () => { const o = R; if (!o?.over) return; window.featClose(); _lv = F.hasLevels(o.f) ? o.g.lv : _lv; begin(o.f); show(); };
 window.featUnsave = () => {
   const o = R; if (!o?.over) return; const was = [state.sessions, state.workoutLog, state.streak, { ...bests() }];
@@ -184,8 +186,45 @@ window.featSend = async () => {
   try { await navigator.clipboard.writeText(`${text} ${url}`); toast('Link copied'); } catch { sheet({ id: 'link-copy', title: 'Copy this link', body: `<textarea class="input" rows="4" readonly aria-label="Link" onfocus="this.select()">${text} ${url}</textarea>` }); }
 };
 window.featShare = () => { const s = R?.over && state.sessions.find((x) => x.date === R.date); if (s) window.shareOpen?.('game', s.id); };
+// ── WITH OTHERS ─────────────────────────────────────────────────────────────
+// One phone, passed round: the same for everybody, the same calls too. The
+// first is the one whose phone it is, and only theirs is kept as a workout.
+let _names = [], _pf = null;
+const you = () => cleanText(state.profile?.name || '', 24).trim() || 'You';
+const matesBody = () => `<p class="pg-lead">One phone, passed round. Everybody does the same, one after the other, and the board says who won.</p>
+  <ol class="ft-who">${[you(), ..._names].map((n, i) => `<li><b>${esc(n)}</b>${i ? `<button class="sec-link" onclick="featMate(${i - 1})" aria-label="Remove ${esc(n)}">Remove</button>` : '<span>goes first</span>'}</li>`).join('')}</ol>
+  ${_names.length < F.MOST_MATES ? `<form class="wk-name" onsubmit="event.preventDefault();featMate(this.elements.n.value)"><input class="input" name="n" id="ft-name" maxlength="24" placeholder="A name" aria-label="A name" autocomplete="off" enterkeyhint="done"><button class="btn btn-secondary">Add</button></form>` : ''}
+  <p class="dim fs14">Yours is saved as a workout. Theirs stay on the board, and nowhere else.</p>`;
+window.featMates = (id) => { const f = getFeat(id); if (!f) return; _pf = f; _names = (play().crew || []).slice(0, F.MOST_MATES); window.closeSheet('feat'); sheet({ id: 'feat-who', title: f.name, width: 520, body: matesBody(), foot: `<button class="btn btn-fire btn-lg w100" id="ft-who-go" onclick="featParty()" ${_names.length ? '' : 'disabled'}>Start</button>` }); };
+window.featMate = (x) => {
+  if (typeof x === 'number') _names.splice(x, 1); else { const n = cleanText(x, 24).trim(); if (!n || _names.length >= F.MOST_MATES) return; if ([you(), ..._names].some((y) => y.toLowerCase() === n.toLowerCase())) { toast('That name is there already'); return; } _names.push(n); }
+  cue('select'); const b = document.querySelector('#feat-who .modal-body'), go = document.getElementById('ft-who-go'); if (!b) return; b.innerHTML = matesBody(); go.disabled = !_names.length; (b.querySelector('#ft-name') || go).focus({ preventScroll: true });
+};
+window.featParty = () => {
+  const f = _pf; if (!f) return; const typed = document.getElementById('ft-name')?.value; if (typed?.trim()) window.featMate(typed); if (!_names.length) return;
+  if (document.body.classList.contains('session-on')) { toast('Finish your workout first'); return; } play().crew = _names.slice(); save(); window.closeSheet('feat-who'); _dare = null;
+  P = { f, lv: F.levelOf(f, levelNow()), names: [you(), ..._names], i: 0, scores: [] }; partyOpen();
+};
+function partyOpen() { P.calls = P.f.kind === 'call' ? F.callsOf(P.f, Math.floor(Math.random() * 4294967296)) : null; begin(P.f); NOW.lv = P.lv; show(); partyTurn(); }
+const partyBest = () => { const l = P.scores.filter(Boolean); return l.length ? (F.lessIsMore(P.f) ? Math.min(...l) : Math.max(...l)) : 0; };
+// Between two people: who is next, and what there is to beat.
+function partyTurn() {
+  const b = el(), f = P.f, top = partyBest(); if (!b) return; R = { wait: true }; NOW = null; const n = P.names[P.i];
+  b.innerHTML = `<header class="gp-top"><button class="btn btn-ghost" onclick="featPause()">Leave</button><span class="ft-gap"></span></header><div class="gp-main gp-over"><p class="dim">${P.i ? 'Pass the phone on' : f.name}</p><h2 class="ft-name" tabindex="-1">${esc(n)}</h2><p>${top ? `${score(f, top)} to beat` : P.i ? 'Nothing to beat yet' : 'You go first'}</p>${P.scores.length ? boardHTML() : ''}</div><footer class="gp-foot"><button class="btn btn-fire btn-lg" onclick="featTurn()">${P.i ? 'I am ready' : 'Start'}</button></footer>`; b.querySelector('h2').focus({ preventScroll: true });
+}
+window.featTurn = () => { if (!P || !R?.wait) return; _dare = null; begin(P.f); NOW.lv = P.lv; NOW.from = Date.now() + 3000; clearInterval(_iv); _iv = setInterval(tick, 100); cue('start'); draw(); };
+const boardHTML = () => `<ol class="ft-board">${F.ranking(P.f, P.scores).map((x) => `<li${x.place === 1 && x.v ? ' class="is-first"' : ''}><i>${x.v ? x.place : '–'}</i><b>${esc(P.names[x.who])}</b><span>${x.v ? score(P.f, x.v) : 'No score'}</span></li>`).join('')}</ol>`;
+function partyScore(v) {
+  clearInterval(_iv); P.scores[P.i] = v; P.i++; if (P.i < P.names.length) { cue('finish'); partyTurn(); return; }
+  const b = el(), l = F.ranking(P.f, P.scores).filter((x) => x.place === 1 && x.v), won = l.map((x) => esc(P.names[x.who])); R = { over: true, party: true }; NOW = null; cue(won.length ? 'pr' : 'finish');
+  const head = !won.length ? 'Nobody, this time' : won.length > 1 ? 'A draw' : won[0] === 'You' ? 'You win' : `${won[0]} wins`;
+  b.innerHTML = `<div class="gp-main gp-over"><p class="dim">${P.f.name}</p><h2 class="ft-name" tabindex="-1">${head}</h2>${won.length > 1 ? `<p>${won.join(' and ')}</p>` : ''}${boardHTML()}</div><footer class="gp-foot"><button class="btn btn-secondary btn-lg" onclick="featRematch()">Again</button><button class="btn btn-fire btn-lg" onclick="featClose()">Done</button></footer>`; b.querySelector('h2').focus({ preventScroll: true });
+}
+window.featRematch = () => { if (!P || !R?.party) return; P.i = 0; P.scores = []; P.calls = P.f.kind === 'call' ? F.callsOf(P.f, Math.floor(Math.random() * 4294967296)) : null; partyTurn(); };
+const partyLeave = async () => { if (P.scores.length && !await sure('Stop here? The board is not kept.', 'Stop')) return; P = null; R = null; NOW = null; shut(); };
+
 /** For the shared picture of one. */
-export const featCard = (g) => { const f = getFeat(g?.id); return f && { title: f.name, big: g.all ? (F.unitOf(f) === 'time' ? fmtTime(g.v) : String(g.v)) : String(g.reps), unit: g.all ? { time: f.kind === 'time' ? 'start to finish' : 'without giving in', minutes: 'minutes' }[F.unitOf(f)] || 'reps' : 'reps', level: F.hasLevels(f) ? F.LEVELS.find(([k]) => k === g.lv)[1] : '' }; };
+export const featCard = (g) => { const f = getFeat(g?.id); return f && { title: f.name, big: g.all ? (F.unitOf(f) === 'time' ? fmtTime(g.v) : String(g.v)) : String(g.reps), unit: g.all && F.unitOf(f) === 'time' ? (f.kind === 'time' ? 'start to finish' : 'without giving in') : `${g.all && F.unitOf(f) === 'minutes' ? 'minute' : 'rep'}${(g.all ? g.v : g.reps) === 1 ? '' : 's'}`, score: g.all ? score(f, g.v) : `${plural(g.reps, 'rep')}, not finished`, level: F.hasLevels(f) ? F.LEVELS.find(([k]) => k === g.lv)[1] : '' }; };
 
 // ── BIG TOTALS ──────────────────────────────────────────────────────────────
 const units = () => ({ km: distUnitLabel() === 'km', kg: weightUnitLabel() === 'kg' });

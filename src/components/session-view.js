@@ -374,7 +374,7 @@ const helped = (x) => Number.isFinite(x.help);
 const oneSet = (id) => (x) => (x.drop ? '↓ ' : '') + (x.band ? `${BANDS[x.band]} × ${x.reps}` : helped(x) ? `${x.reps} (${helpSay(x.help, false)})` : x.timed && cardioOf(id) ? cardioSay(x) : x.timed ? `${x.weight > 0 ? `${carriesOwnWeight(id) ? '+' : ''}${formatWeight(x.weight, false)} × ` : ''}${x.seconds || 0}s` : x.weight > 0 ? `${carriesOwnWeight(id) ? '+' : ''}${formatWeight(x.weight, false)} × ${x.reps}` : `${x.reps}`);
 export const setsText = (id, sets, max = 6) => {
   const l = (sets || []).filter((x) => x?.completed && !x.warmup), t = l.slice(0, max).map(oneSet(id)).join(', '), more = l.length > max ? `, +${l.length - max}` : '';
-  return !l.length ? 'Warm-up only' : l.some((x) => x.weight > 0 || x.timed || x.band) ? t + more : `${t}${more} reps`;
+  return !l.length ? 'Warm-up only' : l.some((x) => x.weight > 0 || x.timed || x.band) ? t + more : `${t}${more} rep${l.length === 1 && Number(l[0].reps) === 1 ? '' : 's'}`;
 };
 
 // The last time it was done: { date, sets }, or null.
