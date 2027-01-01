@@ -19,7 +19,7 @@ export const OVERLOAD_VARIANTS = [
 ];
 
 // Helper: pick exercises by equipment availability + difficulty
-function pick(pool, equip, level, count) {
+function pick(pool, equip, level, count, late = null) {
   const diffMap = { beginner: ['beg'], intermediate: ['beg','int'], advanced: ['beg','int','adv'] };
   const allowed = diffMap[level] || ['beg','int'];
   const owned = toItemSet(equip);
@@ -32,12 +32,24 @@ function pick(pool, equip, level, count) {
   // Never means never while there is anything else to give; liked ones go first
   // two times in three, so a plan still varies.
   const ok = filtered.filter((id) => prefOf(id) !== 'never');
-  const w = (id) => Math.random() + (prefOf(id) === 'more' ? -0.67 : prefOf(id) === 'less' ? 0.67 : 0);
+  const w = (id) => Math.random() + (late?.has(id) ? 2 : 0) + (prefOf(id) === 'more' ? -0.67 : prefOf(id) === 'less' ? 0.67 : 0);
   return (ok.length ? ok : filtered).map((id) => [w(id), id]).sort((a, b) => a[0] - b[0]).map((x) => x[1]).slice(0, count);
 }
 
 // The main lift of a day: one with weight on it, if there is any to be had.
-const pickMain = (pool, equip, level) => pick(pool.filter((id) => EXERCISES[id]?.requires?.length), equip, level, 1)[0] || pick(pool, equip, level, 1)[0];
+const pickMain = (pool, equip, level, late) => pick(pool.filter((id) => EXERCISES[id]?.requires?.length), equip, level, 1, late)[0] || pick(pool, equip, level, 1, late)[0];
+
+// A day in its week: `n`, which one of its kind it is; `week`, what the days
+// before it have, taken last; `keep`, its main lifts, the same in every phase so
+// that there is something to get better at, while the small ones change.
+const ALONE = () => ({ n: 0, week: new Set(), keep: {} });
+// Where there is a bar, whoever wants to get stronger has their main lifts on it.
+const onBar = (pool, equip, level, goal) => { const owned = toItemSet(equip), l = level === 'beginner' || !has(goal, 'get_stronger') ? [] : pool.filter((id) => barred(id) && exerciseAvailable(EXERCISES[id], owned, id)); return l.length ? l : pool; };
+const kept = (at, slot, choose) => (at.keep[slot] !== undefined ? at.keep[slot] : (at.keep[slot] = choose() || null));
+// Three to five reps are for a bar, or for someone's own weight on one. With
+// dumbbells, a cable or a machine it is six to eight.
+const barred = (id) => EXERCISES[id]?.requires?.includes('barbell');
+const lowest = (id, s) => (EXERCISES[id]?.requires?.length && !barred(id) && !/^(pull|chin)up$/.test(id) && Number(/(\d+)\D*$/.exec(s.reps)?.[1]) < 8 ? { ...s, sets: '4', reps: '6–8' } : s);
 
 // Held for time: a rep count makes no sense beside them.
 const HOLDS = { plank: '30–45s', side_plank: '20–30s', hollow: '20–30s', wg_superman_hold: '20–30s', wg_wall_sit: '30–45s' };
@@ -153,7 +165,7 @@ const finish = (list, goal) => list.filter(Boolean).map((e) => (has(goal, 'lose_
 
 // ── WORKOUT BUILDERS ──
 
-function buildLower(equip, level, goal, phase) {
+function buildLower(equip, level, goal, phase, at = ALONE()) {
   const isFat = has(goal, 'lose_fat'), sporty = has(goal, 'athletic');
 
   // Phase determines set/rep scheme
@@ -165,10 +177,11 @@ function buildLower(equip, level, goal, phase) {
   ];
   const s = schemes[phase - 1] || schemes[0];
 
-  const squatPool = ['squat_bb','squat_front','squat_db','squat_bw','bss','hack_squat'];
-  const hingPool  = ['rdl_bb','rdl_db','deadlift','trap_dl','good_morning'];
+  const squatPool = ['squat_bb','squat_front','squat_bw','hack_squat', ...(level === 'beginner' ? ['legpress', 'squat_db'] : toItemSet(equip).has('barbell') ? [] : ['squat_db']), ...(at.n % 2 ? ['bss'] : [])];
+  const hingPool  = ['rdl_bb','rdl_db','deadlift','trap_dl'];
   const accPool   = sporty ? SINGLE_LEG : ['legpress','lunge_db','lunge_bw','lunge_bb','stepup','leg_ext'];
-  const isoPool   = ['legcurl','hipthrust_bb','hipthrust_bw','calfr_bb','calfr_bw','seated_calf','glute_kickback','hip_abduction','hip_adduction'];
+  const hipPool   = ['hipthrust_bb','wg_dumbbell_hip_thrust','hipthrust_bw','hip_abduction','glute_kickback'];
+  const calfPool  = ['calfr_bb','seated_calf','fx_Standing_Dumbbell_Calf_Raise','calfr_bw'];
   const corePool  = ['plank','deadbug','pallof','hollow','legraise'];
 
   const exercises = [];
@@ -179,27 +192,28 @@ function buildLower(equip, level, goal, phase) {
     exercises.push(exRow(equip === 'full_gym' ? 'boxjump' : 'jump_sq', '3', '5', '90s', 'As high as you can, and rest fully in between'));
   }
 
-  const sq = pickMain(squatPool, equip, level);
-  const m1 = mainScheme(sq, s, goal, phase);
-  if (sq) exercises.push(exRow(sq, m1.sets, m1.reps, m1.rest, phase >= 3 ? 'Build toward 1× bodyweight' : 'Focus on depth and control'));
+  const sq = kept(at, 'squat', () => pickMain(onBar(squatPool, equip, level, goal), equip, level, at.week));
+  const hn = kept(at, 'hinge', () => pick(onBar(hingPool, equip, level, goal), equip, level, 1, at.week)[0]);
+  const m1 = lowest(sq, mainScheme(sq, s, goal, phase)), m2 = lowest(hn, mainScheme(hn, s, goal, phase));
+  const mains = [sq && exRow(sq, m1.sets, m1.reps, m1.rest, phase >= 3 ? 'Build toward 1× bodyweight' : 'Focus on depth and control'),
+    hn && exRow(hn, m2.sets, m2.reps, m2.rest, 'Push your hips back until the backs of your legs pull')];
+  // The second leg day of a week starts with the other one.
+  exercises.push(...(at.n % 2 && hn ? mains.reverse() : mains));
 
-  const hn = pick(hingPool, equip, level, 1)[0];
-  const m2 = mainScheme(hn, s, goal, phase);
-  if (hn) exercises.push(exRow(hn, m2.sets, m2.reps, m2.rest, 'Push your hips back until the backs of your legs pull'));
-
-  const acc = pick(accPool.filter((id) => id !== sq), equip, level, isFat ? 2 : 1);
+  const acc = pick(accPool.filter((id) => id !== sq), equip, level, isFat ? 2 : 1, at.week);
   acc.forEach(id => exercises.push(exRow(id, '3', '10–12', '60s', 'Control throughout')));
 
-  const iso = pick(isoPool, equip, level, 2);
-  iso.forEach(id => exercises.push(exRow(id, '3', '12–15', '60s', '')));
+  // Hamstrings one day and glutes the next, and calves on both.
+  const back = (at.n % 2 ? null : pick(['legcurl'], equip, level, 1)[0]) || pickMain(hipPool, equip, level, at.week);
+  for (const id of [back, pickMain(calfPool, equip, level, at.week)]) if (id) exercises.push(exRow(id, '3', '12–15', '60s', ''));
 
-  const core = pick(corePool, equip, level, 1)[0];
+  const core = pick(corePool, equip, level, 1, at.week)[0];
   if (core) exercises.push(exRow(core, '3', core === 'plank' ? '30–45s' : '10–12', '45s', 'Keep your lower back still'));
 
   return finish(exercises, goal);
 }
 
-function buildUpperPush(equip, level, goal, phase) {
+function buildUpperPush(equip, level, goal, phase, at = ALONE()) {
   const schemes = [
     { sets: '3–4', reps: '10–12', rest: '90s' },
     { sets: '4',   reps: '8–10',  rest: '90s' },
@@ -208,7 +222,7 @@ function buildUpperPush(equip, level, goal, phase) {
   ];
   const s = schemes[phase - 1] || schemes[0];
 
-  const chestPool = ['bench_bb','bench_db','incline_bb','incline_db','pushup','pushup_inc','decline_bench','machine_press'];
+  const chestPool = ['bench_bb','bench_db','incline_bb','incline_db','pushup','pushup_inc','machine_press', ...(toItemSet(equip).has('bench') ? [] : ['fx_Dumbbell_Floor_Press'])];
   const pressPool = ['ohp_bb','ohp_db','pushpress','arnold_press'];
   const fliesPool = ['cable_fly','db_fly'];
   const delt      = ['lat_raise','front_raise','rear_delt_fly','upright_row'];
@@ -217,23 +231,23 @@ function buildUpperPush(equip, level, goal, phase) {
   const exercises = [];
 
   // Main chest
-  const ch = pickMain(chestPool, equip, level);
-  const m1 = mainScheme(ch, s, goal, phase);
+  const ch = kept(at, 'chest', () => pickMain(onBar(chestPool, equip, level, goal), equip, level, at.week));
+  const m1 = lowest(ch, mainScheme(ch, s, goal, phase));
   if (ch) exercises.push(exRow(ch, m1.sets, m1.reps, m1.rest, phase >= 3 ? 'Build toward 0.85× bodyweight' : 'Control the descent'));
 
-  // Incline if full gym
+  // A second press at the other angle
   if (equip === 'full_gym' && level !== 'beginner') {
-    const inc = pick(['incline_bb','incline_db'].filter((id) => id !== ch), equip, level, 1)[0];
-    if (inc) exercises.push(exRow(inc, '3', '8–10', '90s', 'A bench at a low slope'));
+    const flat = /^incline/.test(ch), inc = pick(flat ? ['bench_db', 'machine_press', 'bench_bb'] : ['incline_bb', 'incline_db'], equip, level, 1, at.week)[0];
+    if (inc) exercises.push(exRow(inc, '3', '8–10', '90s', flat ? 'Control the descent' : 'A bench at a low slope'));
   }
 
   // Shoulder press
-  const pr = pick(pressPool, equip, level, 1)[0];
-  if (pr) exercises.push(exRow(pr, '3', s.reps, '90s', 'No help from your legs'));
+  const pr = kept(at, 'press', () => pick(onBar(pressPool, equip, level, goal), equip, level, 1, at.week)[0]);
+  if (pr) exercises.push(exRow(pr, '3', lowest(pr, s).reps, '90s', 'No help from your legs'));
 
   // Fly / isolation
   if (level !== 'beginner') {
-    const fl = pick(fliesPool, equip, level, 1)[0];
+    const fl = pick(fliesPool, equip, level, 1, at.week)[0];
     if (fl) exercises.push(exRow(fl, '3', '12–15', '60s', 'Bring your hands together slowly'));
   }
 
@@ -241,13 +255,13 @@ function buildUpperPush(equip, level, goal, phase) {
   if (exerciseAvailable(EXERCISES.lat_raise, toItemSet(equip))) exercises.push(exRow('lat_raise', '3', '12–15', '60s', 'Light, and no swinging'));
 
   // Tricep
-  const tri = pick(triPool, equip, level, has(goal, 'build_muscle') ? 2 : 1);
+  const tri = pick(triPool, equip, level, has(goal, 'build_muscle') ? 2 : 1, at.week);
   tri.forEach(id => exercises.push(exRow(id, '3', '10–12', '60s', '')));
 
   return finish(topUp(exercises, FILL_PUSH, equip, level), goal);
 }
 
-function buildUpperPull(equip, level, goal, phase) {
+function buildUpperPull(equip, level, goal, phase, at = ALONE()) {
   const schemes = [
     { sets: '3–4', reps: '8–10', rest: '2 min' },
     { sets: '4',   reps: '6–8',  rest: '2 min' },
@@ -256,39 +270,53 @@ function buildUpperPull(equip, level, goal, phase) {
   ];
   const s = schemes[phase - 1] || schemes[0];
 
-  const pullPool  = ['pullup','chinup','lat_pull','pullover'];
+  const pullPool  = ['pullup','chinup','lat_pull'];
   const rowPool   = ['row_bb','row_db','row_cable','row_chest','row_tbar','pendlay_row'];
-  const rearPool  = ['face_pull','rear_delt_fly'];
   const curlPool  = ['curl_bb','curl_db','curl_hammer','curl_incline','preacher_curl','cable_curl','concentration_curl','reverse_curl'];
   const shruPool  = ['shrug_bb','shrug_db'];
 
   const exercises = [];
 
-  const pull = pick(pullPool, equip, level, 1)[0];
-  const row1 = pick(rowPool, equip, level, 1)[0];
-  const m1 = mainScheme(pull, s, goal, phase), m2 = mainScheme(row1, s, goal, phase);
+  const pull = kept(at, 'pull', () => pick(pullPool, equip, level, 1, at.week)[0]);
+  const row1 = kept(at, 'row', () => pick(rowPool, equip, level, 1, at.week)[0]);
+  const m1 = lowest(pull, mainScheme(pull, s, goal, phase)), m2 = lowest(row1, mainScheme(row1, s, goal, phase));
   if (pull) exercises.push(exRow(pull, m1.sets, m1.reps, m1.rest, level === 'beginner' ? 'Use lat pulldown if needed' : 'All the way down, all the way up'));
 
   if (row1) exercises.push(exRow(row1, m2.sets, m2.reps, m2 === s ? '90s' : m2.rest, 'Pull your shoulder blades together'));
 
   if (level !== 'beginner') {
-    const row2 = pick(rowPool.filter(r => r !== row1), equip, level, 1)[0];
+    const row2 = pick(rowPool.filter(r => r !== row1), equip, level, 1, at.week)[0];
     if (row2) exercises.push(exRow(row2, '3', '10–12', '90s', 'Pull your elbows back, not your hands'));
   }
+  // Nothing to pull down from: across the chest is the nearest, and never heavy.
+  if (!pull) { const o = pick(['pullover'], equip, level, 1)[0]; if (o) exercises.push(exRow(o, '3', '10–12', '60s', '')); }
 
   if (equip === 'full_gym') {
     exercises.push(exRow('face_pull', '3', '15–20', '60s', 'Pull towards your face, elbows high'));
-  }
+  } else { const r = pick(['rear_delt_fly'], equip, level, 1)[0]; if (r) exercises.push(exRow(r, '3', '12–15', '60s', '')); }
 
   if (has(goal, 'build_muscle') || phase >= 2) {
-    const sh = pick(shruPool, equip, level, 1)[0];
+    const sh = pick(shruPool, equip, level, 1, at.week)[0];
     if (sh) exercises.push(exRow(sh, '3', '12–15', '60s', 'Hold for a second at the top'));
   }
 
-  const curl = pick(curlPool, equip, level, has(goal, 'build_muscle') ? 2 : 1);
+  const curl = pick(curlPool, equip, level, has(goal, 'build_muscle') ? 2 : 1, at.week);
   curl.forEach(id => exercises.push(exRow(id, '3', '10–12', '60s', 'No swinging')));
 
   return finish(topUp(exercises, FILL_PULL, equip, level), goal);
+}
+
+// Both halves of an upper day, in turn, and the arms still on it. Two cut-off
+// lists used to leave it with four presses and no curl.
+const ARMS = { curl: /^(curl_|preacher_curl|cable_curl|concentration_curl|reverse_curl)/, tri: /^(tri_|skull$|cgbench$|dips$)/ };
+function buildUpper(equip, level, goal, phase, at = ALONE()) {
+  const push = buildUpperPush(equip, level, goal, phase, at).filter(Boolean), pull = buildUpperPull(equip, level, goal, phase, at).filter(Boolean);
+  const arm = (l, re) => l.filter((e) => re.test(e.id)).slice(0, 1), rest = (l, re) => l.filter((e) => !re.test(e.id) && !/^shrug/.test(e.id));
+  const tri = arm(push, ARMS.tri), curl = arm(pull, ARMS.curl), P = rest(push, ARMS.tri), Q = rest(pull, ARMS.curl), small = (e) => EXERCISES[e.id].type !== 'compound';
+  // Two presses and two pulls, then one small thing for each side, another one the next time.
+  const side = (l) => { const big = l.filter((e) => !small(e)), press = big.find((e) => e.id === at.keep.press), b = [big[0], press || big[1]].filter((e, i, a) => e && a.indexOf(e) === i), more = l.filter((e) => small(e) && !b.includes(e)); return [b, more[at.n % 2] || more[0] || l.find((e) => !b.includes(e))]; };
+  const [p, ps] = side(P), [q, qs] = side(Q);
+  return [p[0], q[0], p[1], q[1], ps, qs, ...curl, ...tri].filter(Boolean);
 }
 
 function buildFullBody(equip, level, goal, phase) {
@@ -347,13 +375,14 @@ export function buildFullBodyOverload(equip, level, goal, phase, variant, seed =
   let main = 0;
   v.groups.forEach(group => {
     const single = sporty && group === 'quads' && getExercisesForGroup(group, equip, level).filter((e) => SINGLE_LEG.includes(e.id) && !used.has(e.id));
-    const ex = single?.length ? single[Math.floor(Math.random() * single.length)] : pickForGroup(group, equip, level, used, (variant % 3) + phase, seed);
+    const ex = single?.length ? single[Math.floor(Math.random() * single.length)] : pickForGroup(group, equip, level, used, (variant % 3) + (main < 2 ? 0 : phase), seed);
     if (!ex) return;
     used.add(ex.id);
     const isIso = ex.type === 'isolation';
     // The first two loaded compounds of the day are its main lifts.
-    const m = !isIso && main < 2 && !SINGLE_LEG.includes(ex.id) ? mainScheme(ex.id, s, goal, phase) : s;
+    let m = !isIso && main < 2 && !SINGLE_LEG.includes(ex.id) ? mainScheme(ex.id, s, goal, phase) : s;
     if (m !== s) main++;
+    if (!isIso) m = lowest(ex.id, m);
     exercises.push(exRow(
       ex.id,
       isIso ? (has(goal, 'build_muscle') ? '4' : '3') : m.sets,
@@ -444,36 +473,35 @@ function build6DaySplit() {
 // ── PHASE WORKOUT TABLES ──
 
 export function buildPhaseWorkouts(equip, level, goal, splitDays) {
-  const phases = {}, seed = Math.random(), bare = !!lightKit(equip);
+  const phases = {}, keeps = {}, seed = Math.random(), bare = !!lightKit(equip);
   for (let p = 1; p <= 4; p++) {
     const sessions = {};
 
     // Determine which sessions to build based on split structure
     const strengthDays = splitDays.filter(d => d.type === 'strength');
 
-    const nth = {};
+    const nth = {}, week = new Set();
     strengthDays.forEach((d, i) => {
       const label = d.label.toLowerCase();
+      const kind = /push/.test(label) ? 'push' : /pull/.test(label) ? 'pull' : /lower|leg/.test(label) ? 'lower' : /upper/.test(label) ? 'upper' : 'full', n = nth[kind] = (nth[kind] ?? -1) + 1, at = { n, week, keep: (keeps[d.day] ||= {}) };
       let exercises;
       if (bare) {
-        const kind = /push/.test(label) ? 'push' : /pull/.test(label) ? 'pull' : /lower|leg/.test(label) ? 'lower' : /upper/.test(label) ? 'upper' : 'full';
-        exercises = buildNoKit(kind, nth[kind] = (nth[kind] ?? -1) + 1, level, goal, p, equip);
+        exercises = buildNoKit(kind, n, level, goal, p, equip);
       } else if (label.includes('full body')) {
         // Guaranteed full-muscle coverage across the three weekly sessions.
         exercises = buildFullBodyOverload(equip, level, goal, p, i, seed);
       } else if (/lower|leg/.test(label)) {
-        exercises = buildLower(equip, level, goal, p);
+        exercises = buildLower(equip, level, goal, p, at);
       } else if (label.includes('upper push') || label.includes('push')) {
-        exercises = buildUpperPush(equip, level, goal, p);
+        exercises = buildUpperPush(equip, level, goal, p, at);
       } else if (label.includes('upper pull') || label.includes('pull')) {
-        exercises = buildUpperPull(equip, level, goal, p);
+        exercises = buildUpperPull(equip, level, goal, p, at);
       } else if (label.includes('upper')) {
-        // Generic upper: mix push + pull
-        exercises = [...buildUpperPush(equip, level, goal, p).slice(0,4),
-                     ...buildUpperPull(equip, level, goal, p).slice(0,4)];
+        exercises = buildUpper(equip, level, goal, p, at);
       } else {
         exercises = buildFullBody(equip, level, goal, p);
       }
+      for (const e of exercises) if (e) week.add(e.id);
       sessions[d.day] = { label: d.label, exercises };
     });
 
@@ -632,3 +660,12 @@ export const fewReps = (program) => Object.values(program?.phaseWorkouts || {}).
   const p = placeOf(e?.id), top = Number(/(\d+)\D*$/.exec(String(e?.reps))?.[1]);
   return p && p.pass > 8 && !EXERCISES[e.id]?.requires?.length && !isTimedMove(e.id) && top > 0 && top <= 6;
 })));
+
+// What the week of a plan made before v3.128 leaves out altogether: small
+// exercises were drawn by lot, and four days or more could go without calves.
+const GAPS = { calves: 'calves', biceps: 'biceps', triceps: 'triceps', hamstrings: 'the backs of your legs' }, GAPS_UNTIL = Date.UTC(2027, 0, 2);
+export function planGaps(program, phase = 1) {
+  const days = Object.values(program?.phaseWorkouts?.[`phase${phase}`] || {}).filter((d) => Array.isArray(d?.exercises) && d.exercises.length);
+  if (days.length < 4 || !(program.createdAt < GAPS_UNTIL) || lightKit(program.profile?.equipment || 'full_gym')) return [];
+  return Object.keys(GAPS).filter((m) => !days.some((d) => d.exercises.some((e) => EXERCISES[e?.id]?.groups?.[0] === m))).map((m) => GAPS[m]);
+}
