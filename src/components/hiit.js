@@ -18,7 +18,8 @@ import { exThumbHTML, exPhotoURL } from './modal.js';
 import { exRowHTML } from './session-view.js';
 import { openPicker } from './picker.js';
 import { loopHTML } from './games.js';
-import { icon, toast, sure, sheet, photoLayer, tickMask, dayWord } from './ui.js';
+import { presetIntervals } from './run-tracker.js';
+import { icon, toast, sure, sheet, pageHeader, photoLayer, tickMask, dayWord } from './ui.js';
 
 const { PROGRAM, DAYS, weekOf } = Q;
 const PREP = 10, GAP = 60;      // seconds to get ready, and between rounds
@@ -126,14 +127,31 @@ const today = () => (new Date().getDay() + 6) % 7;
 function pageHTML() {
   const h = H(), w = h.currentWeek, t = today(), week = PROGRAM[w], set = setNow(), plan = new Map(weekNow().map((x) => [x.day, x.d]));
   const logs = h.logs.length, mine = h.mine, over = isOver();
-  return `${babyHardHTML()}${healthHardHTML()}${waitingHTML()}${over ? endHTML() : `${heroHTML(w, t)}${offerHTML(set)}
+  return `${babyHardHTML()}${healthHardHTML()}${waitingHTML()}${sitting() ? sitHTML() : over ? endHTML() : `${heroHTML(w, t)}${offerHTML(set)}
   <section class="card list-card"><div class="card-head hiit-h"><h2>This week</h2><button class="sec-link hiit-wk" onclick="hiitWeeks()">Week ${w + 1} of ${PROGRAM.length}, ${week.theme}</button></div>
     ${DAYS.map((_, i) => dayRow(w, i, plan.get(i), i === t)).join('')}</section>`}
-  <section class="card list-card"><button class="pl-from" onclick="hiitSet()"><span><b>How hard, and which days</b><small>${setText(set)}</small></span>${icon('chevron-right')}</button></section>
+  ${sitting() ? '' : `<section class="card list-card"><button class="pl-from" onclick="hiitSet()"><span><b>How hard, and which days</b><small>${setText(set)}</small></span>${icon('chevron-right')}</button></section>`}
   ${mine.length ? `<section class="card list-card"><div class="card-head hiit-h"><h2>Your own</h2></div>${mine.map((o) => { const s = ownSession(o); return `<button class="ex-row" onclick="hiitOwn(${o.id})">${exThumbHTML({ ...EXERCISES[o.moves[0]], id: o.moves[0] })}<span class="ex-row-main"><span class="ex-row-name">${o.name}</span><span class="ex-row-sub">${factsOf(s)}, ${o.work}s on, ${o.rest}s off</span></span>${icon('chevron-right')}</button>`; }).join('')}</section>` : ''}
   <section class="card list-card"><button class="pl-from" onclick="hiitOwn()"><span><b>Build your own</b><small>Any exercises, your own work, rest and rounds</small></span>${icon('chevron-right')}</button>
     <button class="pl-from" onclick="hiitPast()"><span><b>Past sessions</b><small>${logs ? `${plural(logs, 'session')}, ${last()}` : 'Each one you finish is kept here'}</small></span>${icon('chevron-right')}</button></section>`;
 }
+// ── SITTING DOWN ────────────────────────────────────────────────────────────
+// The four weeks are floor moves, so someone who trains sitting down has other
+// ways to do the same: hard and easy on wheels, by the tracker, and a circuit
+// with a band, two pulls or rear-shoulder moves to every press. A judgement.
+const sitting = () => !!state.profile?.seated && PROGRAM.every((_, w) => weekNow(w).every((x) => !sessionOf(w, x.d)?.moves.length));
+const WHEELS = [['Start here', 6, 30, 90], ['Usual', 8, 60, 90], ['Longer', 6, 120, 120]].map(([name, reps, on, off]) => ({ name, iv: { warm: 300, reps, work: { sec: on }, rest: { sec: off }, cool: 300 }, say: `${reps} × ${on < 60 ? `${on} sec` : `${on / 60} min`} hard, ${off < 120 ? `${off} sec` : `${off / 60} min`} easy`, mins: Math.round((600 + reps * on + (reps - 1) * off) / 60) }));
+const SIT = ['band_row', 'band_press', 'wg_banded_face_pull', 'band_lat_raise', 'band_pull_apart', 'band_curl'];
+const sitMoves = () => SIT.filter((id) => EXERCISES[id] && !noOf(id)), sitSession = () => ownSession({ id: 0, name: 'Band circuit', moves: sitMoves(), work: 30, rest: 30, rounds: 2 });
+function sitHTML() {
+  const wheels = state.profile.seated.chair, moves = sitMoves(), band = getOwnedItems().includes('resistance_bands'), s = moves.length > 2 ? sitSession() : null;
+  return `${pageHeader('HIIT')}${wheels ? `<section class="card list-card" id="sit-wheels"><div class="card-head"><h2>On wheels</h2></div><p class="dim fs14">Push hard, then easy, and the tracker says when to change. Five easy minutes before and after.</p>${WHEELS.map((x, i) => `<button class="pl-from" onclick="hiitWheels(${i})"><span><b>${x.name}</b><small>${x.say}, ${x.mins} min</small></span>${icon('chevron-right')}</button>`).join('')}</section>` : ''}
+  ${s ? `<section class="card" id="sit-band"><div class="card-head"><h2>Band circuit</h2></div><p class="dim fs14">${factsOf(s)}, all from your chair. ${band ? 'Pick a band you can move quickly for 30 seconds.' : 'For a resistance band, which is not in your equipment.'}</p>
+    <div class="ex-list">${s.moves.map((m) => exRowHTML({ id: m.id, name: m.name }, { right: `${m.work}s` })).join('')}</div>${band ? `<button class="btn ${NOW ? 'btn-secondary' : 'btn-fire'} btn-lg w100" onclick="hiitSit()">Start</button>` : '<button class="btn btn-secondary btn-lg w100" onclick="equipEdit()">Change your equipment</button>'}</section>` : ''}
+  ${s || wheels ? '<p class="dim fs14 sit-note">Once or twice a week is plenty beside your workouts. Your shoulders do all of it, so stop if they hurt.</p>' : '<section class="card"><p>The sessions here are floor moves, so none fits a chair. Build one below from exercises that do.</p></section>'}`;
+}
+window.hiitWheels = (i) => { const x = WHEELS[i]; if (!x) return; cue('select'); presetIntervals(x.iv, state.settings.run?.activity === 'hand' ? 'hand' : 'push'); };
+window.hiitSit = () => { if (sitMoves().length > 2) begin(sitSession()); };
 const setText = (s) => `${Q.LEVELS[s.lv - 1].name}, ${s.on ? s.on.map((d) => DAYS[d].slice(0, 3)).join(', ') : 'five or six days a week'}${s.low ? ', no jumping' : ''}`;
 // Two in a row that were all out, or easy, are worth a question. It is never changed by itself.
 function offerHTML(set) {

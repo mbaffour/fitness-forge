@@ -8,8 +8,9 @@
 import { state, logWorkout, deleteWorkout, ownedToday, formatWeight, save, setMuscleFeel } from '../store.js';
 import { EXERCISES, getExercisesForItems, isStrengthExercise, rankedForGroup, isTimedMove, regionOf, parentOf, subOf, targetsOf } from '../data/exercises.js';
 import { renderBodyFigures } from './analytics.js';
-import { freshNow, exFacts, kindSay, sessionBriefHTML, sessionStatsHTML, fitNoteHTML, fitToday, forLogger, saveSession, exRowsHTML, load, perHand, muscleTileHTML, recoveryNow, weekNow, needNow, recLegendHTML } from './session-view.js';
+import { freshNow, noLegs, exFacts, kindSay, sessionBriefHTML, sessionStatsHTML, fitNoteHTML, fitToday, forLogger, saveSession, exRowsHTML, load, perHand, muscleTileHTML, recoveryNow, weekNow, needNow, recLegendHTML } from './session-view.js';
 import { byFreshness, readyText, lastText } from '../engine/recovery.js';
+import { LEG_GROUPS } from '../engine/seated.js';
 import { opensAt } from './active-workout.js';
 import { cue, reducedMotion } from './feedback.js';
 import { toast } from './ui.js';
@@ -164,7 +165,7 @@ function freshHTML(recs) {
     <p class="rec-lead">${split ? `${split.muscles.map((id, i) => { const l = GROUP(id).label; return i ? l.toLowerCase() : l; }).join(', ')}.` : 'Every main muscle is still recovering. Rest, walk or stretch today.'}</p>
     ${split ? `<button class="btn btn-fire btn-lg w100" onclick="bodyMapTarget(['${split.muscles.join("','")}'])">Build this session</button>` : `<button class="btn btn-secondary btn-lg w100" onclick="bodyMapMode('stretch')">Stretch instead</button>`}
     <h3 class="brief-h">Or choose muscles, freshest first</h3>
-    <div class="mt-grid">${byFreshness(recs).map((r) => muscleTileHTML(r, r, { tap: 'bodyMapTap', note: r.readyAt ? readyText(r) : lastText(r).replace(/^Trained (.)/, (_, c) => c.toUpperCase()) })).join('')}</div>
+    <div class="mt-grid">${byFreshness(recs).filter((r) => !noLegs() || !LEG_GROUPS.includes(parentOf(r.id))).map((r) => muscleTileHTML(r, r, { tap: 'bodyMapTap', note: r.readyAt ? readyText(r) : lastText(r).replace(/^Trained (.)/, (_, c) => c.toUpperCase()) })).join('')}</div>
     <p class="dim fs13" style="margin-top:12px">An estimate from your logged sets, how hard they were, runs, rides and sports, and the time since.</p>
   </div>`;
 }
