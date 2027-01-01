@@ -49,8 +49,8 @@ const STEPS = [
   },
   {
     id: 'weight',
-    q: 'What is your bodyweight?',
-    sub: 'Used to work out your starting weights and strength benchmarks.',
+    q: 'How much do you weigh, and how old are you?',
+    sub: 'Your starting weights come from both. Leave out what you like.',
     type: 'number',
     placeholder: 'e.g. 180',
     unit: 'lbs',
@@ -155,13 +155,14 @@ export function renderQuiz({ units: own, onDone, onCancel }) {
       ${step.type === 'number' ? `
         <div style="display:flex;align-items:center;gap:12px">
           <input class="input" id="num-input" type="number"
-                 placeholder="${units.weightUnit === 'kg' ? '80' : '180'}" inputmode="decimal" aria-label="${step.q}"
+                 placeholder="${units.weightUnit === 'kg' ? '80' : '180'}" inputmode="decimal" aria-label="Your bodyweight"
                  value="${attr(answers[step.id])}"
                  style="font-size:1.125rem;padding:14px 16px;max-width:180px"
                  oninput="quizOther()" onkeydown="if(event.key==='Enter') { event.preventDefault(); quizNext(); }"/>
           <div class="snd-chips" role="group" aria-label="Unit">${[['lbs', 'lbs'], ['kg', 'kg']].map(([v, l]) => `<button class="seg-btn${units.weightUnit === v ? ' active' : ''}" aria-pressed="${units.weightUnit === v}" onclick="quizUnit('${v}')">${l}</button>`).join('')}</div>
         </div>
         <p class="quiz-other" id="quiz-other">${inOther(answers[step.id])}</p>
+        <label class="quiz-age"><span>Age</span><input class="input" id="age-input" type="number" inputmode="numeric" placeholder="35" value="${attr(answers.age)}" onkeydown="if(event.key==='Enter') { event.preventDefault(); quizNext(); }"/></label>
       ` : ''}
 
       ${currentStep === 0 && !onCancel ? `<div class="quiz-had"><span>Used it before?</span><button class="sec-link" onclick="document.getElementById('quiz-file').click()">I have a backup</button><input type="file" id="quiz-file" accept=".json,application/json" aria-label="Backup file" hidden onchange="quizBackup(this)"></div>` : ''}
@@ -196,9 +197,10 @@ export function renderQuiz({ units: own, onDone, onCancel }) {
     const at = currentStep; clearTimeout(_go); _go = setTimeout(() => { if (currentStep === at) window.quizNext(); }, 220);
   };
 
+  const keepAge = () => { const a = document.querySelector('#age-input'); if (a) answers.age = a.value; };
   window.quizOther = () => { sureOf = null; document.getElementById('quiz-other').textContent = inOther(document.querySelector('#num-input')?.value); document.getElementById('quiz-say').textContent = ''; };
   window.quizMeant = (u) => { const v = document.querySelector('#num-input')?.value; if (u !== units.weightUnit) window.quizUnit(u); sureOf = `${v}${u}`; window.quizNext(); };
-  window.quizUnit = (u) => { answers.weight = document.querySelector('#num-input')?.value || ''; units.weightUnit = u; render(); };
+  window.quizUnit = (u) => { keepAge(); answers.weight = document.querySelector('#num-input')?.value || ''; units.weightUnit = u; render(); };
   window.quizToggle = (id, val) => {
     const cur = answers[id] || [];
     answers[id] = cur.includes(val) ? cur.filter((x) => x !== val) : [...cur, val];
@@ -223,7 +225,7 @@ export function renderQuiz({ units: own, onDone, onCancel }) {
 
   window.quizBack = () => {
     clearTimeout(_go);
-    if (currentStep > 0) { currentStep--; render(); }
+    keepAge(); if (currentStep > 0) { currentStep--; render(); }
   };
 
   // Skip ALL orientation: build a sensible default (bodyweight, works anywhere)
@@ -245,7 +247,7 @@ export function renderQuiz({ units: own, onDone, onCancel }) {
   // Skip an optional text/number step (guest / free mode for the name step).
   window.quizSkip = () => {
     const step = STEPS[currentStep];
-    answers[step.id] = step.type === 'number' ? null : '';
+    answers[step.id] = step.type === 'number' ? null : ''; if (step.type === 'number') { answers.age = null; const a = document.querySelector('#age-input'); if (a) a.value = ''; }
     const inp = document.querySelector('#text-input, #num-input');
     if (inp) inp.value = '';               // Skip means skip, whatever was typed
     if (currentStep < STEPS.length - 1) { currentStep++; render(); }
@@ -263,6 +265,8 @@ export function renderQuiz({ units: own, onDone, onCancel }) {
       answers[step.id] = val || '';
     }
     if (step.type === 'number') {
+      keepAge(); const years = Number(answers.age);
+      if (answers.age && !(years >= 13 && years <= 100)) { shake('Age can be from 13 to 100, or leave it out.'); document.querySelector('#age-input')?.focus(); return; }
       const raw = document.querySelector('#num-input')?.value;
       const val = parseFloat(raw);
       // Optional — blank skips. But a typed value must be a real bodyweight:
@@ -299,6 +303,7 @@ export function renderQuiz({ units: own, onDone, onCancel }) {
         daysPerWeek:  answers.daysPerWeek,
         cardioLevel:  answers.cardioLevel,
         weight:       answers.weight ? Math.round(toLbs(answers.weight)) : null,  // store canonical lbs
+        ...(Number(answers.age) ? { age: Math.round(Number(answers.age)) } : {}),
         weeks:        16,
       };
       done(profile);

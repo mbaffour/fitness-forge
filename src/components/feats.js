@@ -40,18 +40,21 @@ function against(f, own = new Set(getOwnedItems())) {
   const no = ids.find((id) => ownPrefOf(id) === 'never'); return no ? `Has ${nameOf(no)}, which you never want` : '';
 }
 
+// Over 60 a pick of the day does not jump; they are all still on the list.
+const HOPS = /jump|burpee|hop|high knee|skater|star|mountain/i, calm = (l) => { const c = state.profile?.age >= 60 ? l.filter((f) => !F.movesOf(f).some((id) => HOPS.test(nameOf(id)))) : l; return c.length ? c : l; };
+
 // ── THE LIST ────────────────────────────────────────────────────────────────
 const KINDS = [['time', 'Against the clock', 'Get through it, then beat your time'], ['amrap', 'As much as you can', 'The clock is fixed, the reps are up to you'], ['hold', 'How long can you last?', 'Until you cannot, or until the phone wins']];
 const groupOf = (f) => (f.kind === 'time' ? 'time' : f.kind === 'amrap' || f.kind === 'max' ? 'amrap' : 'hold');
 const did = (f) => (F.hasLevels(f) ? F.LEVELS.map(([lv]) => best(f, lv)).find(Boolean) : best(f)) || null;
 const row = (f, no) => { const b = best(f, levelNow()) || did(f); return `<button class="log-row" onclick="featOpen('${f.id}')">${pic(F.movesOf(f)[0])}<span class="ex-row-main"><span class="ex-row-name">${f.name}</span><span class="ex-row-sub">${no || F.sayFeat(f, nameOf, F.levelOf(f, levelNow()))}</span></span>${b ? `<span class="ex-row-n"><b>${score(f, b.v)}</b></span>` : icon('chevron-right')}</button>`; };
 export function featsHTML() {
-  const own = new Set(getOwnedItems()), l = FEATS.map((f) => [f, against(f, own)]), free = l.filter(([, no]) => !no).map(([f]) => f), t = F.featOfDay(today(), free.length ? free : FEATS), n = FEATS.filter(did).length, g = going(), gf = g && getFeat(g.id);
+  const own = new Set(getOwnedItems()), l = FEATS.map((f) => [f, against(f, own)]), free = l.filter(([, no]) => !no).map(([f]) => f), t = F.featOfDay(today(), calm(free.length ? free : FEATS)), n = FEATS.filter(did).length, g = going(), gf = g && getFeat(g.id);
   return `${gf ? `<section class="card ft-day"><div><h2>${gf.name}</h2><p>Paused, ${plural(g.turn, 'step')} done</p></div><div class="today-two"><button class="btn btn-fire btn-lg" onclick="featOn()">Carry on</button><button class="btn btn-secondary btn-lg" onclick="featDrop()">Throw away</button></div></section>` : `<section class="card ft-day">${pic(F.movesOf(t)[0])}<div><span class="ft-of">Today’s pick</span><h2>${t.name}</h2><p>${t.blurb}</p></div><div class="today-two"><button class="btn btn-fire btn-lg" onclick="featOpen('${t.id}')">Take it on</button><button class="btn btn-secondary btn-lg" onclick="featPick()">${icon('shuffle')} Surprise me</button></div></section>`}
   <p class="dim ch-lead">${n ? `You have done ${n} of ${FEATS.length}.` : `${FEATS.length} of them, most with nothing but a floor. Your best is kept.`}</p>
   ${KINDS.map(([k, title, sub]) => `<h2 class="sec-head">${title}</h2><p class="dim fs14 ft-sub">${sub}</p><section class="card list-card">${l.filter(([f]) => groupOf(f) === k).sort((a, b) => !!a[1] - !!b[1]).map(([f, no]) => row(f, no)).join('')}</section>`).join('')}`;
 }
-window.featPick = () => { const own = new Set(getOwnedItems()), l = FEATS.filter((f) => !against(f, own)), fresh = l.filter((f) => !did(f)), from = (fresh.length ? fresh : l.length ? l : FEATS).filter((f) => f.id !== _last); const f = from[Math.floor(Math.random() * from.length)] || l[0]; _last = f.id; cue('roll'); window.featOpen(f.id); };
+window.featPick = () => { const own = new Set(getOwnedItems()), l = calm(FEATS.filter((f) => !against(f, own))), fresh = l.filter((f) => !did(f)), from = (fresh.length ? fresh : l.length ? l : FEATS).filter((f) => f.id !== _last); const f = from[Math.floor(Math.random() * from.length)] || l[0]; _last = f.id; cue('roll'); window.featOpen(f.id); };
 let _last = '', _dare = null;
 
 const HOW = { time: 'The clock runs until the last rep. Rest whenever you need to.', amrap: 'Go round until the time is up. The reps of the round you are in count too.', max: 'Tap the screen for every rep, or just do them and put the number in at the end.', hold: 'Three seconds to get into it, then hold. Press Stop when you come down.', climb: 'Do them, press Done, and rest for what is left of the minute. It is over when a minute is too short.', call: 'Go down and come up when the phone says so, and stay where you are in between. Turn the sound up.' };

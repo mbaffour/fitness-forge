@@ -117,7 +117,7 @@ const itemsOf = (kit) => (/^g\d+$/.test(kit) ? (state.gymProfiles || []).find((x
 const optsOf = (c) => ({ days: c.days, minutes: c.minutes, owned: new Set(itemsOf(c.kit)), level: state.profile?.level || 'intermediate', test: c.test, logged: loggedSets(state.sessions) });
 function begin(id) {
   const g = coachGoal(id), choices = DAY_CHOICES(g, state.profile?.level), c = state.coach?.goal === id ? state.coach : null;
-  const want = c?.days || (g.stretch ? 5 : g.run ? 2 : Math.max(3, state.profile?.daysPerWeek || 3));
+  const want = c?.days || (g.stretch ? 5 : g.run ? 2 : g.gentle ? state.profile?.daysPerWeek || 3 : Math.max(3, state.profile?.daysPerWeek || 3));
   const was = pastOf(id), test = c?.test ?? (g.lift ? null : loggedTest(g, state.sessions, Date.now() - 90 * DAY)) ?? (was && Date.now() - was.endedAt < 90 * DAY ? was.coach.test : null);
   _pick = id; _redo = false;
   _set = { days: choices.reduce((a, d) => (Math.abs(d - want) < Math.abs(a - want) ? d : a)), minutes: c?.minutes || 45, kit: c?.kit || 'mine', test, food: true };

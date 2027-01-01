@@ -1,6 +1,6 @@
 // node tools/test-coach.mjs — the goal coach: every goal × kit × days × time × level, reviews, storage.
 import { EXERCISES, LOCATION_PRESETS, exerciseAvailable, setExercisePrefs, isTimedMove } from '../src/data/exercises.js';
-import { COACH_GOALS, SLOTS, BASE, SOURCES, RUN_STEPS, RUN_WEEKS, coachGoal } from '../src/data/coach-goals.js';
+import { COACH_GOALS, SLOTS, SOFT, BASE, SOURCES, RUN_STEPS, RUN_WEEKS, coachGoal } from '../src/data/coach-goals.js';
 import * as C from '../src/engine/coach.js';
 import { estMinutes } from '../src/engine/session-fit.js';
 
@@ -22,6 +22,11 @@ for (const g of COACH_GOALS) {
 }
 Object.values(BASE).flat(2).forEach((k) => ok(SLOTS[k], `base ${k}`));
 Object.values(SOURCES).forEach((s) => ok(/^https:\/\//.test(s.url) && s.t && s.by, 'a source has a link'));
+
+for (const [k, s] of Object.entries(SOFT)) { ok(SLOTS[k] && s.why, `soft ${k}: a place, with words`); for (const id of s.ids) ok(EXERCISES[id], `soft ${k}: ${id} does not exist`); }
+// The plan for after 60: nobody is asked for a full push-up, a hang, a jump or a bar on the back, and every exercise has its reason.
+{ const g = coachGoal('over60'), no = /^(Push-Up|Pike|Diamond|Pull-Up|Chin-Up|Side Plank|Single.Leg Glute|Barbell|Box Jump|Jump)|Dead Hang|Negative|Towel Row/;
+  for (const p of LOCATION_PRESETS) for (const days of [2, 3]) for (const minutes of [30, 45, 60]) for (const level of ['beginner', 'advanced']) for (const d of C.buildPlan(g, { days, minutes, owned: new Set(p.items), level }).days) { ok(d.exercises.length >= 4, `over60 ${p.id}: ${d.exercises.length}`); for (const e of d.exercises) { ok(!no.test(EXERCISES[e.id].name), `over60 ${p.id}: ${EXERCISES[e.id].name}`); ok(C.whyOf(g, e.id)?.why, `over60: why ${e.id}`); ok(e.sets === 2 && !/^[3-6]–/.test(e.reps) || /row/i.test(EXERCISES[e.id].name), `over60 ${e.id}: ${e.sets} × ${e.reps}`); } } }
 
 // ── every plan ──
 const kits = LOCATION_PRESETS.map((p) => [p.id, new Set(p.items)]);

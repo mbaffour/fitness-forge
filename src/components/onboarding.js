@@ -36,6 +36,7 @@ function planReady(profile, onComplete) {
 <div class="onboard-wrap"><div class="onboard-card rdy"><div class="onboard-body">
   <h1 class="quiz-q">Your plan is ready</h1>
   <p class="quiz-sub">${n} workouts a week ${kit}, about ${estMinutes(list)} minutes each. It gets harder in steps over 16 weeks.</p>
+  ${profile.age >= 60 ? `<button class="rdy-bring is-top" onclick="readyGo('over60')"><span><b>Or one made for after 60</b><small>Two sets of each: out of a chair, steps, balance and bags. Two or three days a week</small></span>${icon('chevron-right')}</button>` : ''}
   <h2 class="rdy-h">Your days</h2>
   ${dayChipsHTML(days, 'readyDay')}
   <p class="rdy-say" id="ready-say" aria-live="polite">Tap a day to move a workout. You can change this any time.</p>
@@ -64,7 +65,7 @@ function planReady(profile, onComplete) {
     document.querySelectorAll('.day-pick button').forEach((b) => b.classList.toggle('is-moving', b.getAttribute('aria-label') === moving));
     say(moving ? `Now tap the day to move ${moving}’s workout to.` : days.includes(d) ? 'Tap a day to move a workout. You can change this any time.' : 'Tap one of your days first, then the day to move it to.');
   };
-  window.readyGo = (start = false) => { state.settings.tourDone = true; onComplete(start === true); if (start === 'bring') window.openImportDialog(); };
+  window.readyGo = (start = false) => { state.settings.tourDone = true; onComplete(start === true); if (start === 'bring') window.openImportDialog(); if (start === 'over60') window.coachPick('over60'); };
   draw(); window.scrollTo(0, 0);
 }
 
