@@ -5,8 +5,9 @@
 //   over the time you choose, the lifts that have stopped, and the days trained.
 // ═══════════════════════════════════════════
 
-import { state, everyMove, everySession, easeLift, formatWeight, toDisplayWeight, weightUnitLabel, distUnitLabel, swimUnit, waterSay, waterRate, climbSay, localDateStr } from '../store.js';
+import { state, everyMove, everySession, easeLift, formatWeight, toDisplayWeight, toStoredWeight, weightUnitLabel, distUnitLabel, swimUnit, waterSay, waterRate, climbSay, localDateStr } from '../store.js';
 import { EXERCISES, goalsOf, bandSay } from '../data/exercises.js';
+import { repTable, implementOf } from '../engine/overload.js';
 import { liftTrends, liftLog } from '../engine/lifts.js';
 import { gradeSignal, liftSignal, weightSignal, runSignal, daysSignal, answers, inTheWay } from '../engine/working.js';
 import { M_PER_MI } from '../engine/run-tracker.js';
@@ -138,6 +139,30 @@ function sportsHTML(s) {
   }).join('');
 }
 
+// ── WHAT COULD I LIFT ──
+// One good set, and what it says about others. From a lift it starts with its record.
+let M = null;
+const maxRows = () => {
+  const t = repTable(toStoredWeight(M.w), M.r, M.impl); if (!t) return '<p class="keep-note">Type a weight, and the reps you did with it, from 1 to 20.</p>';
+  return `<div class="big-n">${formatWeight(Math.round(t.one), false)}<small>${weightUnitLabel()}</small></div><div class="big-sub">${M.r === 1 ? 'Your max' : 'About your max, for one rep'}</div>
+  <table class="max-t"><thead><tr><th scope="col">Reps</th><th scope="col">About</th><th scope="col">Of your max</th></tr></thead><tbody>${t.rows.map((x) => `<tr><th scope="row">${x.reps}</th><td>${formatWeight(x.weight)}</td><td>${x.part}%</td></tr>`).join('')}</tbody></table>
+  <p class="keep-note">A formula, not a test, and rounded to weights there are. The fewer reps your set had, the closer it is.</p>`;
+};
+window.maxOpen = (id = null) => {
+  const ex = Object.hasOwn(EXERCISES, String(id)) ? EXERCISES[id] : null, pr = ex && state.prs?.[id], ok = pr?.weight > 0 && pr.reps >= 1 && pr.reps <= 20;
+  M = { w: ok ? Math.round(toDisplayWeight(pr.weight) * 100) / 100 : 0, r: ok ? pr.reps : 0, impl: ex ? implementOf(id, ex) : 'barbell' };
+  sheet({ id: 'max-sheet', title: 'What could I lift?', body: `${ex ? `<p class="pg-lead">${ex.name}${ok ? ', from your best set' : ''}${perHand(ex) ? '. Weights are for each hand' : ''}</p>` : ''}<div class="pa-form dy-pair max-in"><label class="pa-f"><span>Weight, ${weightUnitLabel()}</span><input class="input" id="max-w" type="text" inputmode="decimal" value="${M.w || ''}" oninput="maxSet('w', this.value)"></label><label class="pa-f"><span>Reps</span><input class="input" id="max-r" type="text" inputmode="numeric" value="${M.r || ''}" oninput="maxSet('r', this.value)"></label></div><div id="max-out" aria-live="polite">${maxRows()}</div>` });
+};
+window.maxSet = (k, v) => { if (!M || !['w', 'r'].includes(k)) return; const n = Number(String(v).replace(',', '.')); M[k] = n > 0 && n <= (k === 'w' ? 2000 : 20) ? (k === 'r' ? Math.round(n) : n) : 0; document.getElementById('max-out').innerHTML = maxRows(); };
+
+// The three lifts of a meet, for someone who does all of them.
+const MEET = ['squat_bb', 'bench_bb', 'deadlift'];
+function totalHTML(live) {
+  const l = MEET.map((id) => live.find((t) => t.id === id && t.by === 'load')); if (l.some((t) => !t)) return '';
+  const now = l.reduce((a, t) => a + t.now, 0), was = l.reduce((a, t) => a + t.was, 0), d = Math.round(toDisplayWeight(now)) - Math.round(toDisplayWeight(was));
+  return `<div class="ex-row lt-row lt-total"><span class="ex-row-main"><span class="ex-row-name">The three together</span><span class="ex-row-sub">Squat, bench press and deadlift</span></span><span class="ex-row-n lt-n">${formatWeight(now)}<span class="${d > 0 ? 'up' : ''}">${d ? `${d > 0 ? '+' : '−'}${Math.abs(d)} ${weightUnitLabel()}` : 'level'}</span></span></div>`;
+}
+
 // Challenges done more than once: the best, and what it was the first time.
 function featsHTML(from) {
   const l = featRows(from).slice(0, 6); if (!l.length) return '';
@@ -161,7 +186,7 @@ export function renderProgress() {
   const cutting = !s.care && s.goals.includes('lose_fat') && s.weight?.pct <= -1, stuck = br?.away || cutting ? [] : live.filter((t) => t.stuck && !easedAt(t.id)).slice(0, 3), n = _all ? live.length : Math.min(8, live.length);
   setTimeout(() => { const g = document.querySelector('#page-progress .hm-wrap'); if (g) g.scrollLeft = g.scrollWidth; }, 0);
   const lifts = live.length ? `${stuck.length ? `<section class="card list-card"><div class="card-head rv-h"><h2>Not moving</h2></div>${stuck.map((t) => `<button class="ex-row" onclick="liftStuck('${t.id}')">${exThumbHTML({ ...EXERCISES[t.id], id: t.id })}<span class="ex-row-main"><span class="ex-row-name">${EXERCISES[t.id].name}</span><span class="ex-row-sub">No better for ${plural(t.stuck, 'week')}</span></span><span class="lt-do">What to do</span></button>`).join('')}</section>` : ''}
-<section class="card list-card"><div class="card-head rv-h"><h2>Your lifts</h2><span>${live.some((t) => t.by === 'load') ? wordHTML('max', 'Estimated max') : ''}</span></div>${live.slice(0, n).map(rowHTML).join('')}
+<section class="card list-card"><div class="card-head rv-h"><h2>Your lifts</h2><span>${live.some((t) => t.by === 'load') ? wordHTML('max', 'Estimated max') : ''}</span></div>${totalHTML(live)}${live.slice(0, n).map(rowHTML).join('')}
   ${live.length > n ? `<button class="btn btn-secondary w100 lt-more" onclick="progAll()">All ${live.length} lifts</button>` : ''}</section>`
     : (state.sessions || []).some((x) => !x?.game) ? `<section class="card"><p>${all.length ? 'Nothing you did twice in the last six weeks.' : 'Do the same lift twice and it shows here, with which way it is going.'}</p></section>` : '';
   const feats = featsHTML(from), moves = movesHTML(s) + sportsHTML(s), runner = Math.max(s.moves[0]?.s.n || 0, s.sports[0]?.s.n || 0) > (state.sessions || []).filter((x) => Date.parse(x?.date) >= from).length;

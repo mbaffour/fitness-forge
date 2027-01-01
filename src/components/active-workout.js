@@ -405,7 +405,7 @@ export function opensAt(e, ctx = null) {
   const had = (state.sessions || []).map((x) => x?.exercises?.find?.((y) => y?.exId === e.id)?.sets?.filter((y) => y?.completed && !y.warmup && !y.drop) || []).find((l) => l.length) || [];
   if (_band(ex)) { const s = _suggest(ex, ctx), way = _band(ex), b = had.map((x) => x.band).filter(Boolean); return { w: s.weight || 0, top: s.weight || 0, reps: s.reps, band: true, cold: !!s.isColdStart, up: b.length > 0 && b.every((x) => (s.weight - x) * way > 0) }; }
   const last = Math.max(0, ...had.map((x) => x.weight || 0)), s = _suggest(ex, ctx), top = s.isBodyweight ? 0 : Number(_loadable(ex, s.weight, last)) || 0, w = _stepped(ex) && top ? _setAt(ex, top, 0) : top;
-  return { w, top, reps: s.reps, added: !!s.added, ...(s.help ? { help: true } : {}), ...(s.hold ? { hold: true } : {}), body: !!s.isBodyweight, cold: !!s.isColdStart, up: last > 0 && top > last + 0.01 };
+  return { w, top, reps: s.reps, added: !!s.added, ...(s.help ? { help: true } : {}), ...(s.hold ? { hold: true } : {}), body: !!s.isBodyweight, cold: !!s.isColdStart || !!s.conv, up: !s.conv && last > 0 && top > last + 0.01 };
 }
 // Sets that differ (SET_HOW): what set i weighs, on plates they have.
 const _stepped = (ex) => !ex.prescribed && (ex.how === 'up' || ex.how === 'top');
@@ -746,7 +746,7 @@ function renderExerciseBlock(ex, exIdx) {
   // kind that was, and takes as many reps as it takes.
   const dropping = !!ex.dropNext && !!lastSet, before = dropping ? [...ex.sets].reverse().find((x) => x.completed && !x.warmup) : null;
   // A first-time weight is a guess; the set just done says how good a one.
-  const fixed = !dropping && lastSet && suggestion.isColdStart && !isBodyweight && !own && !help && !band && !ex.timed && !ex.prescribed && !_stepped(ex) ? correctStart(ex.exId, lastSet, ex.targetReps) : null;
+  const fixed = !dropping && lastSet && (suggestion.isColdStart || suggestion.conv) && !isBodyweight && !own && !help && !band && !ex.timed && !ex.prescribed && !_stepped(ex) ? correctStart(ex.exId, lastSet, ex.targetReps) : null;
   const heavy = _loadable(ex, suggestion.weight, Math.max(0, ...prevSets.map((x) => x.weight || 0))), stepped = _stepped(ex) && !isBodyweight, sure = _doneSets(ex);
   // Every set still to do, from the one being done.
   const steps = []; if (stepped) for (let i = sure, l = lastSet?.weight; i < Math.max(ex.targetSets, sure + 1); i++) { l = _setAt(ex, heavy, i, l); steps.push(l); }

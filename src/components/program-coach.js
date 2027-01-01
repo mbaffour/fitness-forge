@@ -19,6 +19,7 @@ export function programSuggestion(exId, reps, sessions, profile, context = null,
     })),
   })).filter(s => s.exercises.some(e => e.exId === exId && e.sets.length && !cutShort(e, e.sets)));
   const suggestion = suggestNextSet(exId, reps, history, profile, context.programProgression || fallbackMode);
+  if (suggestion.conv && !context.programDeload) return suggestion;   // the reps changed, so last time's weight says nothing as it is
   const last = history[0]?.exercises.find(e => e.exId === exId);
   const lastLoad = last?.sets.length ? Math.max(...last.sets.map(s => s.weight || 0)) : null;
   if (EXERCISES[exId]?.timed && !context.programDeload) return {
@@ -27,7 +28,7 @@ export function programSuggestion(exId, reps, sessions, profile, context = null,
     rationale: 'Hold it well for the whole time before you go heavier.',
   };
   if (context.programDeload) return {
-    ...suggestion, weight: suggestion.isBodyweight ? null : lastLoad ?? suggestion.weight,
+    ...suggestion, weight: suggestion.isBodyweight ? null : (suggestion.conv ? suggestion.weight : lastLoad) ?? suggestion.weight,
     reps: parseInt(reps) || suggestion.reps,
     rationale: 'An easier week: fewer sets, the same weight, and stop with 3 or 4 reps left.',
   };

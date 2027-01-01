@@ -382,7 +382,7 @@ function ageFactor(age) {
 }
 
 // Inverse Epley: the load you can move for `reps` given a 1RM.
-const loadForReps = (oneRm, reps) => oneRm / (1 + Math.max(1, reps) / 30);
+export const loadForReps = (oneRm, reps) => oneRm / (1 + Math.max(1, reps) / 30);
 
 const barOf = () => stored(_kg ? 20 : 45);        // an empty olympic bar — you cannot load less
 const lightBarOf = () => stored(_kg ? 7.5 : 15);   // lightest EZ / fixed / training bar
@@ -494,6 +494,7 @@ export function suggestNextSet(exId, targetRepsStr, sessions, profile, scheme = 
 const GAP_REPS = 25;
 function _withOwn(s, own, exId, impl, targetRepsStr, sessions, profile) {
   const u = unitName(), say = (v) => `${v} ${u}`, { min } = parseRepRange(targetRepsStr), lo = own[0], hi = own.at(-1), is = shown(s.weight);
+  if (s.conv) { const v = own.reduce((a, b) => (Math.abs(b - is) < Math.abs(a - is) ? b : a)); return { ...s, weight: stored(v) }; }
   if (s.isColdStart) {
     _free = true; const want = shown(coldStartWeight(exId, profile, min) || 0); _free = false;
     return want && lo > want * 1.3 ? { ...s, own: 'heavy', rationale: `Your lightest is ${say(lo)}, which may be a lot for this one. Do what you can well, or swap it.` } : want && hi < want * 0.75 ? { ...s, own: 'light', rationale: `Your heaviest is ${say(hi)}. If it is easy, do more reps or lower it slowly.` } : s;
@@ -511,6 +512,23 @@ function _withOwn(s, own, exId, impl, targetRepsStr, sessions, profile) {
   if (w === lo && is === w && s.down) return { ...s, own: 'low', reps: Math.max(1, best), rationale: `${say(lo)} is your lightest. Fewer reps, done well.` };
   return s;
 }
+// ── WHEN THE REPS CHANGE ──
+// Tens last time and fives today (a new phase, another plan, a heavy and a light
+// day of one lift) are not the same weight. The last day for about the same reps
+// counts, if there is one in a month; else the weight is worked out from what
+// was lifted by the usual formula, a rep or two short of the limit. Farther than
+// a fifth heavier it does not go, and more than twelve reps say little about a
+// heavy set. 8% between two ranges, and the month, are judgements.
+const _mid = (r) => (r.min + r.max) / 2, _apart = (a, b) => { const q = (1 + a / 30) / (1 + b / 30); return Math.max(q, 1 / q); };
+const _work = (e) => { const l = toJudge(e, e.sets.filter((x) => x.completed)), top = Math.max(0, ...l.map((x) => x.weight || 0)), at = l.filter((x) => (x.weight || 0) >= top * 0.98); return { top, reps: at.reduce((a, x) => a + (x.reps || 0), 0) / (at.length || 1) }; };
+function _otherReps(e, want) {
+  const { top, reps } = _work(e); if (!(top > 0) || !(reps > 0) || (reps >= want.min - 1 && reps <= want.max + 1)) return false;
+  return /\d/.test(String(e.targetReps ?? '')) ? _apart(_mid(parseRepRange(e.targetReps)), _mid(want)) > 1.08 : _apart(reps, reps < want.min ? want.min : want.max) > 1.12;
+}
+function _convert(e, want, impl) {
+  const { top, reps } = _work(e), one = top * (1 + Math.min(12, reps) / 30), up = reps > want.max, r = up ? want.max + 1 : want.min + 2, to = nearestOn(Math.min(top * 1.2, loadForReps(one, r)), impl, top);
+  return (up ? to > top : to < top) ? { weight: to, up } : null;
+}
 function _next(exId, targetRepsStr, sessions, profile, scheme, now) {
   const exType  = classifyExercise(exId);
   const isBodyweight = exType === 'bodyweight';
@@ -520,11 +538,15 @@ function _next(exId, targetRepsStr, sessions, profile, scheme, now) {
   // Sessions with working sets of this exercise, most recent first. Warm-ups
   // and drop sets are left out: a warm-up at 70% for three reps used to count
   // as a working set that missed its target, and asked for a lighter weight.
-  const relevant = sessions
+  let relevant = sessions
     .filter(s => !s.game && s.exercises?.some(e => e.exId === exId))   // reps out of a deck of cards are no guide to a set
     .map(s => ({ ...s, exercises: s.exercises.filter(e => e.exId === exId).map(e => ({ ...e, sets: (e.sets || []).filter(x => x && !x.warmup && !x.drop && !x.timed) })) }))
     .filter(s => s.exercises.some(e => e.sets.some(x => x.completed) && !cutShort(e, e.sets.filter(x => x.completed))))
-    .slice(0, 5);
+    .slice(0, 12);
+  const want = { min: targetMin, max: targetMax }, other = (s) => _otherReps(s.exercises[0], want), alike = isBodyweight || scheme === 'none' ? relevant : relevant.filter((s) => !other(s));
+  const swapped = relevant.length > 0 && alike[0] !== relevant[0] && !(alike.length && Date.parse(relevant[0].date) - Date.parse(alike[0].date) < 28 * 864e5);
+  const conv = swapped ? _convert(relevant[0].exercises[0], want, implementOf(exId, EXERCISES[exId])) : null;
+  relevant = (swapped ? relevant : alike).slice(0, 5);
 
   if (!relevant.length) {
     // Cold start
@@ -589,9 +611,11 @@ function _next(exId, targetRepsStr, sessions, profile, scheme, now) {
     return { weight: isBodyweight ? null : lastTopWeight, reps, rationale: 'Same as last time.', isBodyweight, quiet: true, ...(isBodyweight ? { bestReps: reps } : {}) };
   }
 
+  const from = conv?.weight ?? lastTopWeight;
+
   // Chosen on a lift that had stopped moving: 10% down once, then the usual way
   // of adding brings it past where it was.
-  if (_eased()?.[exId] > Date.parse(lastSession.date) && !isBodyweight && lastTopWeight > 0) return { weight: stepDown(lastTopWeight, impl, lastTopWeight * 0.9), reps: targetMin, signal: 'BACK', rationale: '10% lighter, as you chose, to build up past it.' };
+  if (_eased()?.[exId] > Date.parse(lastSession.date) && !isBodyweight && lastTopWeight > 0) return { weight: stepDown(from, impl, from * 0.9), reps: targetMin, signal: 'BACK', rationale: '10% lighter, as you chose, to build up past it.' };
 
   // Back after weeks away: a little under where it was left, whatever the last
   // session earned. Strength holds for about three weeks and then slips. How far
@@ -602,8 +626,10 @@ function _next(exId, targetRepsStr, sessions, profile, scheme, now) {
   if (cut < 1) {
     const say = `${away} weeks since last time, so a little ${isBodyweight ? 'less' : 'lighter'} to ease back in.`, best = Math.max(0, ...workingSets.map((x) => x.reps || 0));
     if (isBodyweight) return { weight: null, reps: Math.max(1, Math.round(best * cut)), bestReps: best, signal: 'BACK', rationale: say, isBodyweight: true };
-    if (lastTopWeight > 0) return { weight: stepDown(lastTopWeight, impl, lastTopWeight * cut), reps: targetMin, signal: 'BACK', rationale: say };
+    if (lastTopWeight > 0) return { weight: stepDown(from, impl, from * cut), reps: targetMin, signal: 'BACK', rationale: say };
   }
+
+  if (conv) return { weight: conv.weight, reps: targetMin, conv: true, rationale: `${conv.up ? 'Fewer reps than last time, so heavier' : 'More reps than last time, so lighter'}. Worked out from your ${Math.round(shown(lastTopWeight) * 100) / 100} × ${Math.round(_work(lastExData).reps)}.` };
 
   // The lighter day after a break went well: back to where it was, or half way
   // there after a long one.
@@ -746,6 +772,13 @@ export function correctStart(exId, set, targetRepsStr) {
   if (set.rir >= 4 && set.reps >= min) { const up = Math.min(most, stepUp(w, impl)), two = set.rir >= 5 ? stepUp(up, impl) : up, to = two > most || (own?.length && two > w * 1.4) ? up : two; return to > w + 0.02 && to < w * (own?.length ? 1.6 : Infinity) ? { weight: to, say: `You had ${set.rir >= 5 ? 'five or more' : 'four'} left, so a little heavier.` } : null; }
   if (set.reps < min) { const to = stepDown(w, impl, w * 0.9); return to < w ? { weight: to, say: 'Short of the reps, so a little lighter.' } : null; }
   return null;
+}
+// What one good set says about others: for each number of reps, the nearest
+// weight there is for it, and its part of the max.
+export const MAX_REPS = [1, 2, 3, 4, 5, 6, 8, 10, 12];
+export function repTable(weight, reps, impl = 'barbell') {
+  const one = weight * (reps > 1 ? 1 + reps / 30 : 1); if (!(one > 0) || !(reps >= 1 && reps <= 20)) return null;
+  return { one, rows: MAX_REPS.map((r) => { const w = r === 1 ? one : loadForReps(one, r); return { reps: r, weight: nearestOn(w, impl), part: Math.round((w / one) * 100) }; }) };
 }
 export const carriesOwnWeight = (exId) => isUnloaded(exId);
 

@@ -56,6 +56,7 @@ export function renderTrain() {
   ${card('Look up and time', [
     row(photo('bench_bb'), 'Exercise Library', `${Object.keys(EXERCISES).length.toLocaleString('en-US')} exercises, with how to do each`, to('library')),
     row(mark(icon('book-open')), 'What the words mean', 'Rep, superset, phase and the rest', 'wordOpen()'),
+    row(mark(icon('chart-column')), 'What could I lift?', 'Your max, and the weight for other reps', 'maxOpen()'),
     row(mark(icon('timer')), 'Timer', 'Tabata, EMOM, stopwatch, countdown', to('timer')),
   ])}
   </div>
