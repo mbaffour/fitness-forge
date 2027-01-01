@@ -4,7 +4,7 @@
 //   trained, each written down from here. Below it, a row for every log there is.
 // ═══════════════════════════════════════════
 
-import { state, nutritionDay, logWater, isLowDay, localDateStr, toDisplayWeight, weightUnitLabel, distUnitLabel } from '../store.js';
+import { state, nutritionDay, logWater, isLowDay, noLowDays, localDateStr, toDisplayWeight, weightUnitLabel, distUnitLabel } from '../store.js';
 import { pastList } from '../engine/past.js';
 import { M_PER_MI } from '../engine/run-tracker.js';
 import { weightSummary, seriesFor } from './body-stats.js';
@@ -76,7 +76,7 @@ function allHTML() {
     to('nutrition', 'salad', 'Nutrition', food.length >= 3 ? `About ${n0(avg(food.map((d) => d.calories)))} kcal a day` : 'What you eat, against a goal'),
     to('body', 'scale', 'Body & Metrics', W.now == null ? 'Weight, measurements, anything with a number' : `${n1(W.now)} ${weightUnitLabel()}${W.d30 != null && Math.abs(W.d30) >= 0.1 && Date.now() - W.lastAt < 14 * 864e5 ? `, ${W.d30 < 0 ? 'down' : 'up'} ${n1(Math.abs(W.d30))} in 30 days` : ''}`),
     to('sleep', 'moon', 'Sleep', nights.length >= 3 ? `${spanWord(avg(nights.map((p) => p.y)) * 60)} on average` : 'How long, and how well'),
-    to('fasting', 'timer', 'Fasting', state.fastingLog.length ? many(state.fastingLog.length, 'fast') : fastOn() ? 'Running now' : 'A clock for 16:8 and others, or two low days'),
+    noLowDays() === 'young' && !state.fastingLog.length && !fastOn() ? '' : to('fasting', 'timer', 'Fasting', state.fastingLog.length ? many(state.fastingLog.length, 'fast') : fastOn() ? 'Running now' : 'A clock for 16:8 and others, or two low days'),
   ].join('')}</div></section>`;
 }
 

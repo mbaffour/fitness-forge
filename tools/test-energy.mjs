@@ -1,6 +1,6 @@
 // node tools/test-energy.mjs
 import { learnBurn, stepBurn, cleanBurn, useBurn, BURN } from '../src/engine/energy.js';
-import { calcMacros } from '../src/engine/bmr.js';
+import { calcMacros, leastGoal, whyNoDeficit } from '../src/engine/bmr.js';
 let n = 0, bad = 0; const ok = (c, m) => { n++; if (!c) { bad++; console.log('FAIL', m); } };
 const today = '2026-12-24', key = (i) => new Date(Date.parse(today) - i * 864e5).toISOString().slice(0, 10);
 let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647, gauss = () => Math.sqrt(-2 * Math.log(rnd())) * Math.cos(2 * Math.PI * rnd());
@@ -41,4 +41,7 @@ ok(cleanBurn({ kcal: '<img>', at: 1 }) === null && cleanBurn('x') === null && cl
 ok(useBurn({ kcal: 2400 }, 2600) === 2400 && useBurn({ kcal: 900 }, 2600) === 2600 && useBurn(null, 2600) === 2600 && useBurn({ kcal: 2400 }, null) === null, 'use');
 // However low it goes, the floor holds, and the young and light get no deficit.
 for (let f = 1500; f < 3600; f += 100) for (const sex of ['male', 'female']) { const b = useBurn({ kcal: Math.round(f * 0.61) }, f), m = calcMacros(b, ['lose_fat'], 160, { sex, age: 30, height: 175, weight: 160 }); ok(m.calories >= Math.min(b, sex === 'female' ? 1200 : 1500), `floor ${f}`); ok(calcMacros(b, ['lose_fat'], 100, { sex, age: 16, height: 175, weight: 100 }).calories >= b, 'young'); }
+// The least a goal weight can be.
+{ const a = leastGoal({ age: 28, height: 170, weight: 122 }); ok(a.why === 'light' && Math.abs(a.lbs - 117.87) < 0.05, `170 cm: ${a.lbs}`); const y = leastGoal({ age: 15, height: 165, weight: 125 }); ok(y.why === 'young' && y.lbs === 122.5, 'fifteen'); for (const p of [null, {}, { age: 30 }, { height: 'x' }, { age: 15 }, { height: 1700 }]) ok(leastGoal(p) === null, `nothing to go by: ${JSON.stringify(p)}`);
+  for (let h = 140; h <= 210; h += 5) { const g = leastGoal({ age: 40, height: h, weight: 400 }); ok(whyNoDeficit({ age: 40, height: h, weight: g.lbs }) === 'light' && g.lbs > 75 && g.lbs < 185, `${h} cm: ${g.lbs}`); } }
 console.log(`${n - bad}/${n} passed`); process.exit(bad ? 1 : 0);

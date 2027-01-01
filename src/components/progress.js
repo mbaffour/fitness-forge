@@ -13,7 +13,7 @@ import { gradeSignal, liftSignal, weightSignal, runSignal, daysSignal, answers, 
 import { M_PER_MI } from '../engine/run-tracker.js';
 import { whyNoDeficit } from '../engine/bmr.js';
 import { programProfile } from './program-coach.js';
-import { weightSummary, seriesFor } from './body-stats.js';
+import { weightSummary, careSay, seriesFor } from './body-stats.js';
 import { trainingWeeks } from './analytics.js';
 import { rateText } from './run-tracker.js';
 import { featRows } from './feats.js';
@@ -98,7 +98,7 @@ function sayAnswer(a, s, over) {
   if (a.why === 'doing') return `${days}. What you do has no number that goes up here, so this goes by your days.`;
   if (a.goal === 'athletic' && a.why === 'both') return `${[l && `${lift}${over}`, !m && c && (best || `your hardest climb is ${GRADES[c.s][1][c.now]}, as it was`), m && (best || `your ${KIND[m.kind][0]} are about as fast and as long as before`)].filter(Boolean).join(', and ').replace(/^y/, 'Y')}.`;
   if (a.why === 'either') return 'Log a few workouts, runs or swims and it can be judged.';
-  return `${a.goal === 'lose_fat' ? (s.care === 'young' ? 'Under 18 this looks at your training, not your weight. ' : 'You are already light for your height, so this looks at your training, not your weight. ') : ''}${days}${best || a.why === 'better' ? `. ${(best || lift).replace(/^y/, 'Y')}${over}` : ''}.`;
+  return `${a.goal === 'lose_fat' ? (s.care === 'young' ? 'Under 18 this looks at your training, not your weight. ' : 'You are light for your height, so this looks at your training, not your weight. ') : ''}${days}${best || a.why === 'better' ? `. ${(best || lift).replace(/^y/, 'Y')}${over}` : ''}.`;
 }
 function helpHTML(list, s) {
   const k = inTheWay(list, s), names = s.short.map((x) => regionOf(x.id)?.label.toLowerCase()), foods = (state.nutritionLog || []).filter((d) => d?.calories > 0 && Date.parse(`${d.date}T12:00`) > Date.now() - 28 * D), kcal = foods.reduce((a, d) => a + d.calories, 0) / foods.length;
@@ -119,8 +119,8 @@ function answerHTML(s, over, span) {
   const tiles = [!aim && lift, w && tile(f1(w.now), u, Math.abs(w.change) < 0.05 ? 'same weight' : `${w.change < 0 ? '−' : '+'}${f1(w.change)} ${u}`, way && Math.sign(w.change) === way), waist != null && tile(f1(s.waistNow), u === 'kg' ? 'cm' : 'in', `waist, ${waist < 0 ? '−' : '+'}${f1(waist)}`, waist < 0 && aim), aim && lift,
     s.days && tile(f1(s.days.avg), 'days a week', `goal ${s.days.goal}`, false), m?.s.pace && (m.s.better.includes('pace') || !l) && tile(...(/^([\d:.]+) ?(.*)$/.exec(rateIn(m.kind, m.s.pace.now)) || ['', '', '']).slice(1), faster ? `${paceBy(m.kind, m.s.pace.was, m.s.pace.now)} ${m.s.pace.now < m.s.pace.was ? 'faster' : 'slower'}` : 'same pace', m.s.better.includes('pace')),
     m?.s.power && tile(Math.round(m.s.power.now), 'watts', wattsBy(m.s.power), m.s.better.includes('power'))].filter(Boolean).slice(0, 4);
-  return `<section class="card" id="pr-ans"><div class="card-head"><h2>Is it working?</h2><span>${span}</span></div>
-  ${list.map((a) => `<div class="ans"><h3>${DOING[a.goal]}<b class="is-${a.answer}">${WORD[a.answer]}</b></h3><p>${sayAnswer(a, s, over)}</p></div>`).join('')}
+  return `<section class="card" id="pr-ans"><div class="card-head"><h2>Is it working?</h2><span>${span}</span></div>${careSay(s.W) ? `<p class="bs-care">${careSay(s.W)}</p>` : ''}
+  ${list.map((a) => `<div class="ans"><h3>${a.goal === 'lose_fat' && s.care ? 'Your training' : DOING[a.goal]}<b class="is-${a.answer}">${WORD[a.answer]}</b></h3><p>${sayAnswer(a, s, over)}</p></div>`).join('')}
   ${helpHTML(list, s)}${tiles.length ? `<div class="rv-tiles ans-facts">${tiles.join('')}</div>` : ''}</section>`;
 }
 const wattsBy = (p) => { const d = Math.round(p.now - p.was); return d ? `${d > 0 ? '+' : '−'}${Math.abs(d)} watts` : 'same power'; };

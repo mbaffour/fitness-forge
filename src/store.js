@@ -6,7 +6,7 @@
 
 import { EXERCISES, upsertExercise, removeExercise, EQUIP_ITEMS, goalsOf, setExercisePrefs, setHurtTest, setSoft, regionOf, helpedMove, bandMove } from './data/exercises.js';
 import { cleanHurts, hurtTest } from './engine/hurts.js';
-import { calcMacros, calcBMR, calcTDEE, whyNoDeficit } from './engine/bmr.js';
+import { calcMacros, calcBMR, calcTDEE, whyNoDeficit, leastGoal } from './engine/bmr.js';
 import { learnBurn, stepBurn, useBurn, cleanBurn, BURN } from './engine/energy.js';
 import { sanitizeP500, syncLog } from './engine/project500.js';
 import { setOwnPlans } from './data/programs.js';
@@ -1346,6 +1346,7 @@ export function getTodayNutrition() { return _foodDay(); }
 // and nothing else; someone young, or light already, is never given one.
 export const LOW_KCAL = 500;
 export const noLowDays = () => (state.profile ? whyNoDeficit(_foodProfile()) : null);
+export const goalFloor = () => (state.profile ? leastGoal(_foodProfile()) : null);
 export const isLowDay = (date = localDateStr()) => (state.settings?.fasting52Days || []).includes((new Date(`${date}T12:00`).getDay() + 6) % 7) && !noLowDays();
 const _goalOn = (date) => (isLowDay(date) ? { calories: LOW_KCAL, low: true } : _calcNutritionTarget());
 /** The usual goal, whatever kind of day it is. */
