@@ -1,7 +1,7 @@
 // FITNESS FORGE — Service Worker
 // Cache-first strategy for full offline support
 
-const CACHE = 'forge-v182';
+const CACHE = 'forge-v183';
 
 // Demo loops and clips, kept as they are opened so a gym with no signal still
 // shows the lifts you use. Not in the precache (about 40 MB in all) and not
@@ -110,6 +110,7 @@ const PRECACHE = [
   './src/components/baby.js',
   './src/components/health.js',
   './src/components/cycle.js',
+  './src/components/habits.js',
   './src/components/seated.js',
   './src/components/calendar.js',
   './src/components/paper.js',
@@ -118,6 +119,7 @@ const PRECACHE = [
   './src/engine/baby.js',
   './src/engine/health.js',
   './src/engine/cycle.js',
+  './src/engine/habits.js',
   './src/engine/seated.js',
   './src/engine/paper.js',
   './src/engine/read-workout.js',

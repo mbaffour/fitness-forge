@@ -71,6 +71,7 @@ const PLACES = [
   ['Log a workout you already did', '', 'past earlier yesterday forgot add', w('pastWorkout'), 'clipboard-list'],
   ['Start a run, walk or ride', '', 'go record track', () => window.rtOpen(true), 'person-running'],
   ['Pregnant, or a new baby', 'Workouts that suit you now', 'pregnancy expecting postpartum postnatal birth caesarean c-section breastfeeding mum mom midwife pelvic floor', w('babyOpen'), 'bandage'],
+  ['Habits', 'Things to tick off each day', 'habit tracker daily checklist creatine vitamins supplements routine tick', w('habitsGo'), 'list-checks'],
   ['Period', 'When it starts and ends, beside your training', 'menstrual cycle menstruation tracker pms cramps ovulation hormones missed late', w('cycleOpen'), 'calendar'],
   ['Health conditions', 'High blood pressure, diabetes, asthma or osteoporosis', 'hypertension bp insulin type 1 type 2 blood sugar glucose hypo inhaler wheeze brittle weak bones osteopenia illness medical heart disease doctor', w('healthOpen'), 'heart-pulse'],
   ['Training sitting down', 'A plan for a wheelchair or a chair', 'seated disabled disability paraplegic spinal cord injury amputee chair workout cannot stand', w('seatedOpen'), 'sliders-horizontal'],
