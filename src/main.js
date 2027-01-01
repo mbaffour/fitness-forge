@@ -579,6 +579,7 @@ function buildShell() {
     </div>
 
     <div class="sidebar-body">
+      <button class="skip" onclick="skipToPage()">Skip to the page</button>
       <button class="btn btn-secondary side-add" onclick="addOpen()">${icon('plus')} Add</button>
       <button class="side-find" onclick="searchOpen()">${icon('search')}<span>Search</span></button>
       ${NAV_GROUPS.map(group => {
@@ -973,6 +974,9 @@ document.addEventListener('input', (e) => {
 // Search, then look: scrolling the results puts the keyboard away.
 document.addEventListener('touchmove', (e) => { const el = document.activeElement; if (el?.type === 'search' && e.target !== el) el.blur(); }, { passive: true });
 document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.type === 'search') e.target.blur(); });
+// An Enter that moved the focus must not press the button it moved to as well.
+document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.tagName === 'INPUT' && document.activeElement !== e.target) e.preventDefault(); });
+window.skipToPage = () => { const h = document.querySelector('.page.active h1, .page.active h2, .page.active'); if (h) { h.tabIndex = -1; h.focus(); h.scrollIntoView({ block: 'nearest' }); } };
 // Enter / Space on a patched element does what a click does.
 document.addEventListener('keydown', (e) => {
   if ((e.key !== 'Enter' && e.key !== ' ') || e.defaultPrevented) return;

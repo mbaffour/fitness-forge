@@ -2896,6 +2896,7 @@ body:has(.pic-ov) .forge-toast { z-index: 10001; bottom: calc(100px + env(safe-a
 .sheet-ov { z-index: 10000; } .modal.sheet { display: flex; flex-direction: column; overflow: hidden; } .sheet .modal-head { padding-bottom: 10px; border: 0; } .sheet .modal-body { overflow-y: auto; min-height: 0; padding-top: 4px; } .sheet-foot { flex: none; padding: 12px 20px calc(14px + env(safe-area-inset-bottom, 0px)); border-top: 1px solid var(--border); }
 /* A message goes above an open sheet, clear of its buttons and the keyboard. */
 body:has(.sheet-ov:not(.is-leaving), #ex-modal:not(.is-leaving)) .forge-toast { z-index: 10001; top: calc(8px + env(safe-area-inset-top, 0px)); bottom: auto; } body:has(.sheet-ov) .modal-overlay:not(.sheet-ov):not(.pic-ov) { z-index: 10000; }
+.skip:not(:focus) { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); } .skip { display: block; width: 100%; min-height: 44px; margin-bottom: 8px; border: 0; border-radius: var(--r-md); background: var(--bg-3); color: var(--text); font: 600 .9375rem var(--ff-body); }
 .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .keep-note { margin: 14px 0 0; padding: 12px 14px; border-radius: 12px; background: var(--bg-3); font-size: .875rem; }
 /* One thing worth asking about, on Today */

@@ -19,7 +19,7 @@ const attr = (x) => String(x ?? '').replace(/&/g, '&amp;').replace(/[<>]/g, '').
 const plural = (n, w) => `${n.toLocaleString()} ${w}${n === 1 ? '' : 's'}`;
 const hard = (e) => (e?.sets || []).filter((x) => x?.completed && !x.warmup && !x.drop).length;
 const refresh = () => window.refreshCurrentPage?.();
-const NONE = '2000-01', time = (l) => Date.parse(l.date) || 0;
+const NONE = '2000-01', time = (l) => { const t = Date.parse(l.date) || 0; return t > 0 && t < 41e11 ? t : 0; };   // a year mistyped long ago is no date
 const monthOf = (d) => localDateStr(d).slice(0, 7), monthName = (k) => (k === NONE ? 'No date' : new Date(`${k}-15T12:00`).toLocaleDateString('en-US', { month: 'long', year: 'numeric' }));
 let _q = '', _n = 40, _open = null;   // what is searched for, how many of it, months opened or closed by hand
 
@@ -60,7 +60,7 @@ function listHTML() {
     return `<details class="card list-card hist-m" ${on ? 'open' : ''} ontoggle="histMonth(this, '${k}')"><summary><h2>${monthName(k)}</h2><span>${plural(l.length, 'workout')}${vol ? ` · ${formatWeight(vol)}` : ''}</span></summary><div>${on ? rowsOf(l) : ''}</div></details>`; }).join('')}
   <button class="quiet-danger" onclick="historyClear()">Clear workout history</button>`;
 }
-function months() { const by = new Map(); for (const l of state.workoutLog || []) { const d = new Date(l.date), k = Number.isFinite(d.getTime()) ? monthOf(d) : NONE; if (!by.has(k)) by.set(k, []); by.get(k).push(l); } return by; }
+function months() { const by = new Map(); for (const l of state.workoutLog || []) { const d = new Date(l.date), k = time(l) ? monthOf(d) : NONE; if (!by.has(k)) by.set(k, []); by.get(k).push(l); } return by; }
 function rowsOf(l) { const by = new Map(everySession().map((s) => [s.date, s])); return l.map((x) => logRowHTML(x, { s: by.get(x.date) })).join(''); }
 const redraw = () => { const el = document.getElementById('hist-list'); if (el) el.innerHTML = listHTML(); };
 // A month's rows are made when it is opened, so years of them cost nothing.

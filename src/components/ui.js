@@ -71,6 +71,12 @@ export function sheet({ id, title, body = '', foot = '', width = 480, cls = '', 
     e.preventDefault(); e.stopPropagation(); el._close();
   };
   document.addEventListener('keydown', esc, true);
+  // At a computer, Enter in a field does what the one orange button does.
+  el.addEventListener('keydown', (e) => {
+    const i = e.target; if (e.key !== 'Enter' || e.defaultPrevented || e.isComposing || i.tagName !== 'INPUT' || /^(checkbox|radio|range|color|file|search|button)$/.test(i.type) || i.hasAttribute('onkeydown') || i.form || i.closest('.set-grid') || !matchMedia('(hover: hover) and (pointer: fine)').matches) return;
+    e.preventDefault(); i.blur();   // some fields are only read then
+    const b = [...el.querySelectorAll('.btn-fire')].filter((x) => x.offsetParent && !x.disabled); if (b.length === 1) b[0].click(); if (i.isConnected && !el.classList.contains('is-leaving') && document.activeElement === document.body) i.focus();
+  });
   el.addEventListener('keydown', (e) => {
     if (e.key !== 'Tab') return;
     const f = [...el.querySelectorAll('button, input, select, textarea, a[href], [tabindex]')].filter((x) => !x.disabled && !x.hidden && x.tabIndex >= 0 && x.offsetParent !== null);
@@ -319,4 +325,24 @@ export function startSliders() {
       } catch { /* no pseudo-element animation: it simply appears */ }
     });
   }, true);
+}
+
+// ── DATES TYPED BY HAND ─────────────────────────────────────────────────────
+// A computer says every piece of a date as it is typed (month 1 on the way to
+// 12, the years 0002, 0020, 0202), and does not hold anyone to `max`. So a typed
+// one is told once, when the field is left, and put right first: 26 is 2026, one
+// too late is the last one there can be. One picked from the calendar at once.
+const dayIn = (e) => (e.target?.type === 'date' && e.target.matches?.('input') ? e.target : null), typing = new WeakMap();
+const lastDay = (el) => el.max || `${new Date().getFullYear() + 5}-12-31`, tooLate = (el) => el.value.length > 10 || el.value > lastDay(el);
+function daySettle(el, now) {
+  if (!typing.has(el)) return;
+  const was = typing.get(el), y = Number(el.value.slice(0, -6)), full = `${2000 + y}${el.value.slice(-6)}`; typing.delete(el);
+  if (el.value && y < 100 && full <= lastDay(el)) el.value = full; else if (el.value && tooLate(el)) el.value = lastDay(el); else if (el.value && y < 1970) el.value = was;
+  const tell = () => { if (el.isConnected && el.value !== was) el.dispatchEvent(new Event('change', { bubbles: true })); };
+  if (now) tell(); else setTimeout(tell);   // after the next field has the focus
+}
+if (typeof window !== 'undefined') {
+  for (const k of ['input', 'change']) window.addEventListener(k, (e) => { const el = dayIn(e); if (el && e.isTrusted && typing.has(el)) e.stopImmediatePropagation(); }, true);
+  window.addEventListener('keydown', (e) => { const el = dayIn(e); if (!el) return; if (e.key === 'Enter') daySettle(el, true); else if (/^(\d|Arrow(Up|Down)|Backspace|Delete)$/.test(e.key) && !typing.has(el)) typing.set(el, el.value); }, true);
+  window.addEventListener('focusout', (e) => { const el = dayIn(e); if (el) daySettle(el); }, true);
 }
