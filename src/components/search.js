@@ -74,6 +74,7 @@ const PLACES = [
   ['Time away', 'A holiday, a trip, being ill', 'vacation travel sick hotel pause break off', w('offOpen'), 'luggage'],
   ['What could I lift?', 'Your max, and weights for other reps', 'one rep max 1rm orm calculator percent percentage estimate how much can i', () => window.maxOpen(), 'chart-column'],
   ['No weights plan', 'For weeks of sport, classes or runs', 'turn off workouts plan hide only sport i do not lift stop plan', w('daysSheet'), 'calendar'],
+  ['Time for a workout', 'How long your workouts may take', 'short shorter quick 30 minutes 45 hour busy length duration too long', set('time'), 'timer'],
   ['Training days', 'Which days you train', 'change days week schedule frequency', w('daysSheet'), 'calendar'],
   ['Your equipment', 'What you train with', 'kit gym home dumbbells barbell', w('equipEdit'), 'dumbbell'],
   ['The bands you have', '', 'resistance band colour color strength light heavy own', () => window.bandsOpen(), 'dumbbell'],

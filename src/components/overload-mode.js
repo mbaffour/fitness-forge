@@ -8,6 +8,7 @@
 import { state, save, getOverloadVariant, advanceOverloadVariant } from '../store.js';
 import { EXERCISES, MUSCLE_GROUPS, getExercisesForItems, isStrengthExercise, goalsOf } from '../data/exercises.js';
 import { OVERLOAD_VARIANTS, buildFullBodyOverload } from '../engine/generator.js';
+import { fitWeek, cleanMinutes } from '../engine/session-fit.js';
 import { exListHTML, sessionBriefHTML, sessionStatsHTML, fitNoteHTML, fitToday, forLogger, load } from './session-view.js';
 import { kitNow, kitBarHTML, andList } from './equipment.js';
 import { pageHeader, icon, dayWord } from './ui.js';
@@ -28,10 +29,12 @@ const cardHTML = (fit) => `<section class="card wo-card">
 // The plan is kept so drawing the page again does not deal new exercises.
 let _plan = null;
 function buildPlan(force = false) {
-  const p = state.profile || {}, equip = kitNow(), level = p.level || 'intermediate', goal = goalsOf(p), phase = state.currentPhase || 1, variant = getOverloadVariant();
-  const key = `${[...equip].sort()}|${level}|${goal}|${phase}|${variant}`;
+  const p = state.profile || {}, equip = kitNow(), level = p.level || 'intermediate', goal = goalsOf(p), phase = state.currentPhase || 1, variant = getOverloadVariant(), min = cleanMinutes(p.minutes);
+  const key = `${min}|${[...equip].sort()}|${level}|${goal}|${phase}|${variant}`;
   if (!force && _plan?.key === key) return _plan;
-  return (_plan = { key, variant, label: OVERLOAD_VARIANTS[variant].label, exercises: buildFullBodyOverload(equip, level, goal, phase, variant) });
+  // In less time the three are made shorter together, so that none of them always misses the same.
+  const seed = Math.random(), make = (v) => buildFullBodyOverload(equip, level, goal, phase, v, seed).filter(Boolean);
+  return (_plan = { key, variant, label: OVERLOAD_VARIANTS[variant].label, exercises: min ? fitWeek([0, 1, 2].map(make), min)[variant] : make(variant) });
 }
 const lastOf = (v) => Math.max(0, ...(state.sessions || []).filter((s) => s?.workoutId === `overload-${v}` || s?.workoutId === `equipment-${v}`).map((s) => Date.parse(s.date) || 0));
 // The turn passes when a session is saved, not when it is opened: `at` is when

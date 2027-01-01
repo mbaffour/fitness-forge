@@ -28,6 +28,12 @@ export const DAYS_OPTIONS = [
   { id: 6, label: '6 days', desc: 'Push, pull and legs, twice. For experienced lifters' },
   { id: 'none', label: 'No weights for now', desc: 'I do a sport, classes or runs, and log them here' },
 ];
+export const TIME_OPTIONS = [
+  { id: 30, label: '30 minutes', desc: 'The main lifts, and small ones in turn' },
+  { id: 45, label: '45 minutes', desc: 'Most of it, with shorter rests' },
+  { id: 60, label: 'An hour', desc: 'Nearly everything' },
+  { id: 'any', label: 'As long as it takes', desc: 'About 45 minutes at first, up to an hour and a half later' },
+];
 export const CARDIO_OPTIONS = [
   { id: 'none',     label: 'None',     desc: 'Strength only' },
   { id: 'light',    label: 'Light',    desc: 'Once or twice a week, easy' },

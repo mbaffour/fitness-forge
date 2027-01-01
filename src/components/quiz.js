@@ -1,4 +1,4 @@
-import { GOAL_OPTIONS, LEVEL_OPTIONS, EQUIPMENT_OPTIONS, DAYS_OPTIONS, CARDIO_OPTIONS } from '../data/options.js';
+import { GOAL_OPTIONS, LEVEL_OPTIONS, EQUIPMENT_OPTIONS, DAYS_OPTIONS, TIME_OPTIONS, CARDIO_OPTIONS } from '../data/options.js';
 import { icon } from './icons.js';
 import { goalNotes } from '../engine/bmr.js';
 
@@ -39,6 +39,13 @@ const STEPS = [
     sub: 'Workouts with weights or your own bodyweight. Two good days beat five you skip. You can change it later.',
     type: 'options',
     options: DAYS_OPTIONS,
+  },
+  {
+    id: 'minutes',
+    q: 'How long do you have for a workout?',
+    sub: 'The whole week is made to fit, and the big muscles keep their share. You can change it later.',
+    type: 'options',
+    options: TIME_OPTIONS,
   },
   {
     id: 'cardioLevel',
@@ -223,8 +230,8 @@ export function renderQuiz({ units: own, onDone, onCancel }) {
   };
   window.quizCancel = () => { if (onCancel) onCancel(); };
 
-  // Cardio is asked for the days between the workouts, so not without any.
-  const turn = (d) => { currentStep += d; if (STEPS[currentStep]?.id === 'cardioLevel' && answers.daysPerWeek === 'none') currentStep += d; };
+  // Time, and cardio for the days between, are asked about workouts, so not without any.
+  const turn = (d) => { currentStep += d; while (['minutes', 'cardioLevel'].includes(STEPS[currentStep]?.id) && answers.daysPerWeek === 'none') currentStep += d; };
   window.quizBack = () => {
     clearTimeout(_go);
     keepAge(); if (currentStep > 0) { turn(-1); render(); }
@@ -304,6 +311,7 @@ export function renderQuiz({ units: own, onDone, onCancel }) {
         equipment:    answers.equipment,
         daysPerWeek:  answers.daysPerWeek === 'none' ? 3 : answers.daysPerWeek,
         ...(answers.daysPerWeek === 'none' ? { noPlan: true } : {}),
+        ...([30, 45, 60].includes(answers.minutes) && answers.daysPerWeek !== 'none' ? { minutes: answers.minutes } : {}),
         cardioLevel:  answers.daysPerWeek === 'none' ? 'light' : answers.cardioLevel,
         weight:       answers.weight ? Math.round(toLbs(answers.weight)) : null,  // store canonical lbs
         ...(Number(answers.age) ? { age: Math.round(Number(answers.age)) } : {}),

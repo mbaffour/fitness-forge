@@ -138,7 +138,7 @@ window.planNew = () => {
 window.planNewDay = (name) => { const d = WEEKDAYS.indexOf(name); if (!_new || d < 0) return; const was = shapesOf(_new.on.length), own = _new.on.length && _new.shape === was.length - 1; _new.on = (_new.on.includes(d) ? _new.on.filter((x) => x !== d) : [..._new.on, d]).sort((a, b) => a - b); _new.shape = own && was.length > 1 ? shapesOf(_new.on.length).length - 1 : 0; newDraw(`[aria-label="${name}"]`); };
 window.planNewShape = (i) => { if (_new && shapesOf(_new.on.length)[i]) { _new.shape = i; newDraw('.snd-chips .active'); } };
 window.planNewFill = () => { if (_new) { _new.fill = !_new.fill; newDraw('.switch'); } };
-const filled = (labels) => buildDays(labels, getOwnedItems(), state.profile?.level || 'beginner', goalsOf(state.profile || {})).map(strip);
+const filled = (labels) => buildDays(labels, getOwnedItems(), state.profile?.level || 'beginner', goalsOf(state.profile || {}), state.profile?.minutes).map(strip);
 const strip = (list) => list.filter((e) => has(e.id)).map((e) => ({ id: e.id, sets: parseInt(e.sets) || 3, reps: cleanText(e.reps, 20), ...(e.pair ? { pair: e.pair } : {}), ...(howOf(e.id, e.how) ? { how: e.how } : {}) }));
 window.planFrom = (what) => {
   let p = { name: 'My plan', weeks: 8, easyEvery: 0, progress: 'double', rest: 90, days: ['Day 1', 'Day 2', 'Day 3'].map((label) => ({ label, exercises: [] })) };

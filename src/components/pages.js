@@ -8,7 +8,7 @@ import { logRowHTML } from './history.js';
 import { exPhotoURL, exThumbHTML } from './modal.js';
 import { load, exHeadHTML, exRowsHTML, exListHTML, sessionBriefHTML, tiredHTML, sessionFactsHTML, sessionStatsHTML, fitNoteHTML, fitToday, forLogger, saveSession, easyOfferHTML, backHTML, backNow, muscleTileHTML, recoveryNow, weekNow } from './session-view.js';
 import { restAfter, restSay } from './active-workout.js';
-import { estMinutes, setsOf, pairsIn } from '../engine/session-fit.js';
+import { estMinutes, setsOf, pairsIn, cleanMinutes, fitPhases } from '../engine/session-fit.js';
 import { WEEK, dayIndex, todayPlan, phaseOfWeek, keyOf, offOn, weekSlots, startWeek } from '../engine/week-plan.js';
 import { breakNow } from '../engine/checkin.js';
 import { freshSplit, byFreshness } from '../engine/recovery.js';
@@ -87,7 +87,7 @@ function oldPlanHTML() {
 window.oldPlanNo = (what = 'bareAsked') => { if (what === 'gapAsked') state.settings.gapAsked = true; else state.settings.bareAsked = true; save(); window.refreshCurrentPage?.(); };
 window.oldPlanNew = () => {
   const p = state.program, pr = state.profile, before = p.phaseWorkouts;
-  p.phaseWorkouts = buildPhaseWorkouts(pr.equipment, pr.level || 'beginner', goalsOf(pr), p.splitDays || []); save(); cue('select'); window.refreshCurrentPage?.();
+  p.phaseWorkouts = buildPhaseWorkouts(pr.equipment, pr.level || 'beginner', goalsOf(pr), p.splitDays || [], pr.minutes); save(); cue('select'); window.refreshCurrentPage?.();
   toast('Workouts updated', { action: { label: 'Undo', fn: () => { p.phaseWorkouts = before; save(); window.refreshCurrentPage?.(); } } });
 };
 function planNoteHTML() {
@@ -96,12 +96,24 @@ function planNoteHTML() {
   if (p.ended) return `<section class="card nudge" id="plan-ended"><div><h2>That was all ${total} weeks</h2><p>Start again with new exercises, or pick something to work towards.</p></div><div class="nudge-acts"><button class="btn btn-secondary" onclick="planRenew()">Start a new ${total} weeks</button><button class="sec-link" onclick="navigate('coach')">See the goals</button></div></section>`;
   return ph > 1 && ph === state.currentPhase && phaseOfWeek(w - 1, total) < ph ? `<p class="phase-note"><b>New phase, ${PHASE_NAMES[ph - 1].toLowerCase()}.</b> ${({ none: PHASE_BARE, bands: PHASE_BANDS, kettlebell: PHASE_BELL }[lightKit(state.profile?.equipment || 'full_gym')] || PHASE_SAYS)[ph - 1]}</p>` : '';
 }
-const _planCopy = () => JSON.parse(JSON.stringify({ when: state.when, program: state.program, currentPhase: state.currentPhase, currentWeek: state.currentWeek, d: state.profile.daysPerWeek }));
-const _planUndo = (b) => ({ label: 'Undo', fn: () => { const { d, ...x } = b; Object.assign(state, x); state.profile.daysPerWeek = d; save(); window.refreshCurrentPage?.(); } });
+const _planCopy = () => JSON.parse(JSON.stringify({ when: state.when, program: state.program, currentPhase: state.currentPhase, currentWeek: state.currentWeek, d: state.profile.daysPerWeek, m: state.profile.minutes ?? null }));
+const _planUndo = (b) => ({ label: 'Undo', fn: () => { const { d, m, ...x } = b; Object.assign(state, x); state.profile.daysPerWeek = d; state.profile.minutes = m; save(); window.refreshCurrentPage?.(); } });
 window.planRenew = () => {
   const b = _planCopy(), days = (state.program.splitDays || []).filter((d) => d.type === 'strength').map((d) => d.day);
   setProgram(generateProgram({ ...state.profile, daysPerWeek: days.length, weeks: state.program.totalWeeks })); setPlanDays(days, 0);
   window.refreshCurrentPage?.(); toast('New plan, week 1', { action: _planUndo(b) });
+};
+
+// ── HOW LONG ──
+// Less time than before shortens the workouts there are, so nothing they chose
+// or know is swapped; more time needs new ones.
+window.planTime = (n) => {
+  const m = cleanMinutes(n), pr = state.profile, p = state.program, was = cleanMinutes(pr?.minutes); if (!pr || !p) return;
+  window.closeSheet('set-time'); window.closeAdjustToday?.(); if (m === was) return;
+  const b = _planCopy(), t = todayMods().minutes; pr.minutes = m; setTodayMods({ minutes: null, short: false });
+  p.phaseWorkouts = m && (!was || m < was) ? fitPhases(p.phaseWorkouts, m) : buildPhaseWorkouts(pr.equipment || 'full_gym', pr.level || 'beginner', goalsOf(pr), p.splitDays || [], m);
+  save(); cue('select'); window.refreshCurrentPage?.(); const undo = _planUndo(b);
+  toast(m ? `Workouts of about ${m} minutes now` : 'Workouts as long as they take', { action: { ...undo, fn: () => { setTodayMods({ minutes: t }); undo.fn(); } } });
 };
 
 // ── WHICH DAYS ──

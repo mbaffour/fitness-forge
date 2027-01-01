@@ -10,7 +10,7 @@ async function visit({ hash = '', main = 'hold', locale = 'en-US', state = null,
   await p.goto(`${URL_}/index.html${hash}`, { waitUntil: 'commit' }); await p.waitForSelector('.quiz-q, .page.active', { timeout: 20000 }); return p;
 }
 const pick = async (p, ...l) => { for (const t of l) { await p.locator('.option-btn', { hasText: t }).first().click(); await wait(p, 330); } }, tap = async (p, t) => { await p.locator('button', { hasText: t }).first().click(); await wait(p, 120); };
-const answer = async (p) => { await p.fill('#text-input', 'Ada "Q" O’Neil'); await tap(p, 'Continue'); await pick(p, 'Get stronger', 'Build muscle'); await tap(p, 'Continue'); await pick(p, 'Intermediate', 'Dumbbells only', '3 days', 'Light'); };
+const answer = async (p) => { await p.fill('#text-input', 'Ada "Q" O’Neil'); await tap(p, 'Continue'); await pick(p, 'Get stronger', 'Build muscle'); await tap(p, 'Continue'); await pick(p, 'Intermediate', 'Dumbbells only', '3 days', 'As long as it takes', 'Light'); };
 const q = (p) => txt(p, '.quiz-q'), up = (p) => p.waitForFunction(() => window.setTheme);
 const early = async () => {
   const p = await visit(); ok(/call you/.test(await q(p)) && !await p.evaluate(() => window.setTheme), 'asks before the app is here'); ok(await p.locator('.onboard-logo svg').count() === 1, 'icons, no emoji'); await answer(p); ok(/do you weigh/.test(await q(p)), await q(p)); await p.fill('#num-input', '180'); await shot(p, 'st-quiz'); await tap(p, 'Build my plan');
