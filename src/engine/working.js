@@ -29,11 +29,13 @@ export function weightSignal(trend, { from = 0, now = Date.now() } = {}) {
  * Runs (or rides, or walks), [{ t, sec, distM }]: the pace of those about as
  * long as each other, the distance in a week, and the longest one.
  */
+// With a pack, pace is held against the same weight, give or take a tenth.
+const alike = (a = 0, b = 0) => Math.abs((a || 0) - (b || 0)) <= Math.max(a || 0, b || 0) * 0.1;
 export function runSignal(list, { from = 0, now = Date.now(), least = 400 } = {}) {
   // One without a distance (a bike that stands still) counts by its time.
   const l = list.filter((x) => x.t >= from && x.t <= now && x.sec > 60 && (x.distM >= least || (!(x.distM > 0) && x.sec >= 600))).sort((a, b) => a.t - b.t), measured = l.filter((x) => x.distM > 0); if (l.length < 4) return null;
   const span = Math.max(l[0].t, from), weeks = (now - span) / WK; if (weeks < 3 || now - l.at(-1).t > 21 * D) return null;
-  let set = []; for (const x of measured) { const s = measured.filter((y) => !y.inside === !x.inside && Math.abs(y.distM / x.distM - 1) <= 0.12); if (s.length > set.length) set = s; }
+  let set = []; for (const x of measured) { const s = measured.filter((y) => !y.inside === !x.inside && alike(x.pack, y.pack) && Math.abs(y.distM / x.distM - 1) <= 0.12); if (s.length > set.length) set = s; }
   const half = Math.min(4, weeks / 2), first = l.filter((x) => x.t < span + half * WK), last = l.filter((x) => x.t > now - half * WK), add = (a, k) => a.reduce((n, x) => n + (x[k] || 0), 0) / half, sum = (a) => add(a, 'distM'), far = (a) => Math.max(0, ...a.map((x) => x.distM));
   const k = Math.min(3, set.length >> 1), rate = (a) => mid(a.map((x) => x.sec / x.distM));
   const pace = k >= 2 ? { distM: mid(set.map((x) => x.distM)), was: rate(set.slice(0, k)), now: rate(set.slice(-k)), points: set.map((x) => ({ t: x.t, v: x.distM / x.sec })) } : null;
@@ -43,8 +45,9 @@ export function runSignal(list, { from = 0, now = Date.now(), least = 400 } = {}
   // Beats for each metre, on the same lot as the pace.
   const beats = set.map((x) => ({ t: x.t, v: beatsPerM(x) })).filter((x) => x.v > 0), b = Math.min(3, beats.length >> 1), per = (a) => mid(a.map((x) => x.v)), beat = pace && b >= 2 ? { distM: pace.distM, was: per(beats.slice(0, b)), now: per(beats.slice(-b)), points: beats.map((x) => ({ t: x.t, v: x.v })) } : null;
   const week = { was: sum(first), now: sum(last) }, long = { was: far(first), now: far(last) }, time = { was: add(first, 'sec'), now: add(last, 'sec') }, times = { was: first.length / half, now: last.length / half }, climb = { was: add(first, 'climbM'), now: add(last, 'climbM') };
-  const better = [power && power.now >= power.was * 1.02 && 'power', !measured.length && time.now > time.was * 1.1 && 'time', pace && pace.now < pace.was * 0.985 && 'pace', beat && beat.now <= beat.was * 0.97 && 'beat', week.now > week.was * 1.1 && 'week', long.now > long.was * 1.1 && 'long'].filter(Boolean);
-  return { n: l.length, far: measured.length, pace, beat, power, week, long, time, times, climb, better };
+  const top = (a) => Math.max(0, ...a.map((x) => x.pack || 0)), loaded = l.filter((x) => x.pack > 0), pack = loaded.length >= 2 ? { was: top(first), now: top(last), points: loaded.map((x) => ({ t: x.t, v: x.pack })) } : null;
+  const better = [pack && pack.was > 0 && pack.now > pack.was * 1.04 && 'pack', power && power.now >= power.was * 1.02 && 'power', !measured.length && time.now > time.was * 1.1 && 'time', pace && pace.now < pace.was * 0.985 && 'pace', beat && beat.now <= beat.was * 0.97 && 'beat', week.now > week.was * 1.1 && 'week', long.now > long.was * 1.1 && 'long'].filter(Boolean);
+  return { n: l.length, far: measured.length, pack, pace, beat, power, week, long, time, times, climb, better };
 }
 
 /**

@@ -6,18 +6,19 @@
 // ═══════════════════════════════════════════
 import { haversine, viewPath } from './run-tracker.js';
 import { cardioOf } from '../data/exercises.js';
+import { packOf } from './ruck.js';
 
 const MI = 1609.344;
-const KIND = { run: 'run', walk: 'walk', hike: 'hike', bike: 'ride', ride: 'ride', push: 'push', hand: 'hand', Running: 'run', Walking: 'walk', Hiking: 'hike', Cycling: 'ride' };
+const KIND = { run: 'run', walk: 'walk', ruck: 'walk', hike: 'hike', bike: 'ride', ride: 'ride', push: 'push', hand: 'hand', Running: 'run', Walking: 'walk', Hiking: 'hike', Cycling: 'ride' };
 export const KINDS = [['run', 'Run'], ['walk', 'Walk'], ['hike', 'Hike'], ['ride', 'Ride'], ['push', 'Wheelchair push'], ['hand', 'Hand cycle ride'], ['other', 'Other']];
 // What goes by speed and power rather than by pace.
 export const isPedal = (kind) => kind === 'ride' || kind === 'hand';
 // Before they had a kind of their own they were kept by name.
-const NAMED = { 'wheelchair push': 'push', 'hand cycling': 'hand' };
+const NAMED = { 'wheelchair push': 'push', 'hand cycling': 'hand', ruck: 'walk', rucking: 'walk', 'ruck march': 'walk' };
 // How hard it was, as it is kept and as it is said.
 export const HARD = [['Low', 'Easy'], ['Moderate', 'Moderate'], ['High', 'Hard'], ['Max', 'All out']];
 export const hardWord = (v) => HARD.find(([k]) => k === v)?.[1] || '';
-const NAME = { run: 'Run', walk: 'Walk', hike: 'Hike', bike: 'Ride', push: 'Wheelchair push', hand: 'Hand cycle ride', swim: 'Swim', row: 'Row', elliptical: 'Elliptical', jumprope: 'Jump rope', other: 'Cardio',
+const NAME = { run: 'Run', walk: 'Walk', ruck: 'Ruck', hike: 'Hike', bike: 'Ride', push: 'Wheelchair push', hand: 'Hand cycle ride', swim: 'Swim', row: 'Row', elliptical: 'Elliptical', jumprope: 'Jump rope', other: 'Cardio',
   Running: 'Run', Walking: 'Walk', Hiking: 'Hike', Cycling: 'Ride', Swimming: 'Swim', Rowing: 'Row' };
 // ── IN THE WATER ────────────────────────────────────────────────────────────
 // A swim is metres or yards and a pace for 100 of them, a row is metres and a
@@ -91,6 +92,10 @@ export const wattsOf = (e) => { const w = pos(e?.watts); return w <= 2000 ? Math
 export const heartOf = (e) => { const h = pos(e?.avgHR) || pos(e?.hr); return h >= 30 && h <= 250 ? Math.round(h) : 0; };
 export const isInside = (e) => e?.source === 'treadmill' || e?.source === 'indoor' || ['Indoor', 'Treadmill'].includes(e?.surface);
 
+// A walk with a pack is a walk wherever walks are counted (its `kind`), and a
+// thing of its own wherever they are compared (its `key`).
+const RUCK = /^ruck(ing| march)?$/i;
+
 // Everything done, newest first. `log` and `id` find the entry again.
 // `exact`: its time is known to the second.
 export function pastList({ cardioLog = [], activityLog = [], gym = [] } = {}) {
@@ -100,15 +105,15 @@ export function pastList({ cardioLog = [], activityLog = [], gym = [] } = {}) {
     if (!Number.isFinite(t)) continue;
     const kind = kindOf(e), what = own(NAME, e.activity === 'ride' ? 'bike' : e.activity) || own(NAME, e.type) || said(String(e.type || '')) || 'Cardio';
     const sec = pos(e.timeSec) || pos(e.durationSeconds) || Math.round(pos(e.durationMinutes) * 60), tracked = ['gps', 'track', 'treadmill', 'indoor'].includes(e.source) && pos(e.timeSec) > 0;
-    out.push({ log: 'c', id: Number(e.id) || 0, t, kind, key: keyOf(e.type, kind, what), what, name: said(e.title) || what,
+    out.push({ log: 'c', id: Number(e.id) || 0, t, kind, key: e.activity === 'ruck' ? 'ruck' : keyOf(e.type, kind, what), pack: kind === 'hike' || e.activity === 'ruck' ? packOf(e) : 0, what, name: said(e.title) || what,
       sec, distM: pos(e.distM) || pos(e.distanceMiles) * MI, tracked, exact: tracked || sec % 60 > 0, timed: true, climbM: climbOf(e), watts: isPedal(kind) ? wattsOf(e) : 0, inside: isInside(e), hr: heartOf(e), entry: e });
   }
   for (const e of Array.isArray(activityLog) ? activityLog : []) {
     const day = /^\d{4}-\d{2}-\d{2}$/.test(e?.date), t = pos(e?.start) || (day ? new Date(`${e.date}T12:00:00`).getTime() : NaN);
     if (!Number.isFinite(t)) continue;
     const first = said(String(e.notes || '').split(' · ')[0]);
-    const kind = own(KIND, e.type) || (e.type === 'Custom' && own(NAMED, first.toLowerCase())) || 'other', what = e.type === 'Custom' ? (kind !== 'other' ? NAME[kind] : first || 'Activity') : own(NAME, e.type) || said(String(e.type || '')) || 'Activity';
-    out.push({ log: 'a', id: Number(e.id) || 0, t, kind, key: keyOf(e.type, kind, what), what, name: said(e.title) || what,
+    const kind = own(KIND, e.type) || (e.type === 'Custom' && own(NAMED, first.toLowerCase())) || 'other', what = e.type === 'Custom' ? (RUCK.test(first) ? 'Ruck' : kind !== 'other' ? NAME[kind] : first || 'Activity') : own(NAME, e.type) || said(String(e.type || '')) || 'Activity';
+    out.push({ log: 'a', id: Number(e.id) || 0, t, kind, key: what === 'Ruck' ? 'ruck' : keyOf(e.type, kind, what), pack: what === 'Ruck' ? packOf(e) : 0, what, name: said(e.title) || what,
       sec: pos(e.sec) || pos(e.durationMin) * 60, distM: pos(e.distM) || pos(e.distance) * MI, tracked: false, exact: pos(e.sec) % 60 > 0, timed: pos(e.start) > 0, grade: isClimb(what) ? cleanGrade(e.grade) : null, entry: e });
   }
   if (gym.length) for (const x of pastList({ cardioLog: gym })) out.push({ ...x, log: 'w', within: x.entry.within });
@@ -150,7 +155,7 @@ export function bestsOf(list) {
   return mostDone(list).filter((g) => g.n > 1).map((g) => {
     const mine = list.filter((x) => x.key === g.key), top = (k) => mine.reduce((a, x) => (x[k] > (a?.[k] || 0) ? x : a), null);
     const least = g.key === 'swim' ? 380 : 1950, fast = isPedal(g.key) ? mine.filter((x) => x.distM >= 15000 && x.sec > 0 && !x.inside).reduce((a, x) => (!a || x.sec / x.distM < a.sec / a.distM ? x : a), null) : isWater(g.key) ? mine.filter((x) => x.distM >= least && x.sec > 0).reduce((a, x) => (!a || x.sec / x.distM < a.sec / a.distM ? x : a), null) : null;
-    return { ...g, far: top('distM'), long: top('sec'), grade: mine.filter((x) => x.grade).reduce((a, x) => (!a || (x.grade.s === a.grade.s && gradeAt(x.grade) > gradeAt(a.grade)) ? x : a), null), fast, climb: mine.filter((x) => x.climbM >= 50).length > 1 ? top('climbM') : null, watts: mine.filter((x) => x.watts && x.sec >= 1200).reduce((a, x) => (!a || x.watts > a.watts ? x : a), null) };
+    return { ...g, far: top('distM'), long: top('sec'), grade: mine.filter((x) => x.grade).reduce((a, x) => (!a || (x.grade.s === a.grade.s && gradeAt(x.grade) > gradeAt(a.grade)) ? x : a), null), fast, climb: mine.filter((x) => x.climbM >= 50).length > 1 ? top('climbM') : null, pack: g.key === 'ruck' ? top('pack') : null, watts: mine.filter((x) => x.watts && x.sec >= 1200).reduce((a, x) => (!a || x.watts > a.watts ? x : a), null) };
   }).filter((g) => g.far || g.long);
 }
 

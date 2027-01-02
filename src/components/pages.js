@@ -145,7 +145,7 @@ window.usualLog = (i = dayIndex(new Date())) => { const u = _usual()[i]; window.
 // What Today and Train say when no workout is planned: what is usual on this day.
 function _noneDay() {
   const i = dayIndex(new Date()), u = _usual()[i], gps = u && ['run', 'walk', 'hike', 'ride', 'push', 'hand'].includes(u.kind), B = (c, l, f) => `<button class="btn btn-${c} btn-lg" onclick="${f}">${l}</button>`;
-  return { u, title: u ? esc(u.what) : 'Nothing planned', note: u ? `You did this on ${_usualSay(u, i)}.` : 'Do what you feel like, and log it here.', cta: `<div class="today-two">${gps ? B('fire', 'Start it', `rtSet('activity','${u.kind}');navigate('run')`) + B('secondary', 'Log it after', 'usualLog()') : B('fire', u ? 'Log it' : 'Log an activity', 'usualLog()') + B('secondary', 'Something else', u ? 'logActivity()' : "navigate('train')")}</div>` };
+  return { u, title: u ? esc(u.what) : 'Nothing planned', note: u ? `You did this on ${_usualSay(u, i)}.` : 'Do what you feel like, and log it here.', cta: `<div class="today-two">${gps ? B('fire', 'Start it', `rtSet('activity','${u.key === 'ruck' ? 'ruck' : u.kind}');navigate('run')`) + B('secondary', 'Log it after', 'usualLog()') : B('fire', u ? 'Log it' : 'Log an activity', 'usualLog()') + B('secondary', 'Something else', u ? 'logActivity()' : "navigate('train')")}</div>` };
 }
 const _daysSay = () => {
   const now = (state.program.splitDays || []).filter((d) => d.type === 'strength').length, n = _days.length;

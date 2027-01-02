@@ -9,6 +9,7 @@
 //   most of it back within two to three days.
 // ═══════════════════════════════════════════
 
+import { packOf } from './ruck.js';
 import { REGIONS, subOf, isStretch, cardioOf } from '../data/exercises.js';
 
 const HOUR = 36e5;
@@ -41,7 +42,8 @@ const CARDIO = [
   // First, or a hand cycle would be taken for a bike.
   [/wheelchair|hand ?cycl|^(push|hand)? ?(push|hand)$/i, { shoulders: 1, triceps: 0.8, chest: 0.6, back: 0.4, biceps: 0.3 }],
   [/run|jog|sprint|treadmill|tempo/i, { quads: 0.8, calves: 1, hamstrings: 0.7, glutes: 0.5 }],
-  [/hik|ruck|stair/i,                 { quads: 0.6, calves: 0.6, glutes: 0.6 }],
+  [/\bruck/i,                         { quads: 0.6, calves: 0.6, glutes: 0.6, traps: 0.3, lower_back: 0.3 }],
+  [/hik|stair/i,                      { quads: 0.6, calves: 0.6, glutes: 0.6 }],
   [/bike|cycl|ride|spin/i,            { quads: 0.7, glutes: 0.4, hamstrings: 0.3 }],
   [/\brow/i,                           { back: 0.7, quads: 0.5, hamstrings: 0.4 }],
   [/swim/i,                           { back: 0.6, shoulders: 0.6 }],
@@ -54,6 +56,8 @@ const CARDIO = [
   [/\bski|snowboard|skat/i,           { quads: 0.7, glutes: 0.5, hamstrings: 0.3, adductors: 0.4 }],
   [/danc/i,                           { calves: 0.5, quads: 0.4 }],
 ];
+// What is carried makes it harder; by how much is a judgement.
+const carried = (e) => { const p = packOf(e); return p ? Math.min(1.6, 0.9 + p / 100) : 1; };
 // How hard an activity was, as the person logged it.
 const HARD = { Low: 0.6, Moderate: 1, High: 1.25, Max: 1.5 };
 
@@ -99,7 +103,7 @@ export function loads({ sessions = [], cardioLog = [], activityLog = [], extra =
     const map = CARDIO.find(([re]) => re.test(kind))?.[1];
     if (t == null || !map || !(min > 0)) continue;
     const h = Object.hasOwn(HARD, c.intensity) ? HARD[c.intensity] : 1, load = {};
-    for (const [g, k] of Object.entries(map)) load[g] = k * h * (min / 10);
+    for (const [g, k] of Object.entries(map)) load[g] = k * h * carried(c) * (min / 10);
     out.push({ t, load, lifted: false, day: isDay(c.date) });
   }
   for (const a of activityLog || []) {
@@ -107,7 +111,7 @@ export function loads({ sessions = [], cardioLog = [], activityLog = [], extra =
     const map = CARDIO.find(([re]) => re.test(name))?.[1];
     if (t == null || !map || !(min > 0)) continue;
     const k = Object.hasOwn(HARD, a.intensity) ? HARD[a.intensity] : 1, load = {};
-    for (const [g, x] of Object.entries(map)) load[g] = x * k * (min / 10);
+    for (const [g, x] of Object.entries(map)) load[g] = x * k * carried(a) * (min / 10);
     out.push({ t, load, lifted: false, day: isDay(a.date) });
   }
   // HIIT and daily challenges, already counted as hard sets of each exercise.

@@ -44,7 +44,7 @@ function together(s, all) {
   const lbs = sum((d) => d.volume); if (lbs >= 500) put('dumbbell', 'Weight lifted', formatWeight(Math.round(lbs)), likeOf(lbs));
   const min = sum((d) => Math.min(1440, d.moveMin)); if (min >= 30) put('timer', 'Moving', long(min), stretch(min));
   const held = F.tell(all, 'holds', s); if (held && held.n >= 60) put('plank', 'Holding still', held.n >= 7200 ? plural(held.n / 3600, 'hour') : `${num(held.n / 60)} min`, F.asLong(held.n));
-  const at = new Map(); for (const x of everyMove()) if (x.distM > 0 && on(localDateStr(new Date(x.t)))) { const g = isWater(x.key) ? x.key : ['run', 'walk', 'hike'].includes(x.key) ? 'foot' : ['ride', 'push', 'hand'].includes(x.key) ? 'wheel' : ''; if (g) at.set(g, (at.get(g) || 0) + x.distM); }
+  const at = new Map(); for (const x of everyMove()) if (x.distM > 0 && on(localDateStr(new Date(x.t)))) { const g = isWater(x.key) ? x.key : ['run', 'walk', 'hike', 'ruck'].includes(x.key) ? 'foot' : ['ride', 'push', 'hand'].includes(x.key) ? 'wheel' : ''; if (g) at.set(g, (at.get(g) || 0) + x.distM); }
   const dist = (m) => { const v = toDisplayDist(m / 1609.344); return `${v >= 100 ? num(v) : Math.round(v * 10) / 10} ${distUnitLabel()}`; };
   for (const [g, ic, name] of [['foot', 'person-running', 'On foot'], ['wheel', 'person-cycling', 'On wheels'], ['swim', 'person-swimming', 'Swimming'], ['row', 'sailboat', 'Rowing']]) if (at.get(g) >= 100) put(ic, name, isWater(g) ? waterSay(g, at.get(g)) : dist(at.get(g)), F.asFar(at.get(g), g === 'swim'));
   return out.join('');

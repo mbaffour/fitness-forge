@@ -28,6 +28,7 @@ export const WORDS = {
   amrap: ['AMRAP', 'As many rounds, or reps, as possible before the time is up.'],
   zone2: ['Zone 2', 'Easy cardio: you breathe harder, and can still talk in whole sentences.'],
   pace: ['Pace and splits', 'Pace is the time one mile or kilometre takes you. A split is the time of each one, so you can see where you were quick.'],
+  ruck: ['Ruck', 'A walk with a weighted pack on your back. It is harder work than the same walk without one.'],
   macros: ['Macros', 'Protein, carbs and fat: the three parts of food that carry calories. Protein is the one that matters most for keeping and building muscle.'],
   deficit: ['Deficit', 'Eating less than your body uses in a day, which is how weight comes off.'],
   fast: ['16:8 and 5:2', 'Ways of fasting. 16:8 is sixteen hours without food and eight in which you eat. 5:2 is five usual days a week and two with very little.'],
