@@ -55,7 +55,7 @@ window.arcOpen = (k) => {
   el.innerHTML = `<header class="gp-top"><button class="btn btn-ghost" onclick="arcClose()">Close</button><h2 class="ar-name" tabindex="-1">${A.QUICK[k].name}</h2><span class="ar-top" id="ar-top"></span></header><div class="ar-rest" id="ar-rest" hidden></div><div class="gp-main ar-main" id="ar-main"></div>`;
   document.body.append(el); document.body.style.overflow = 'hidden';
   document.addEventListener('keydown', keys, true); el.addEventListener('pointerdown', down); el.addEventListener('pointerup', up);
-  if (!KEEP[k] || MORE[k]?.dead?.(KEEP[k])) fresh(k); draw(); el.querySelector('h2').focus({ preventScroll: true });
+  if (!KEEP[k] || MORE[k]?.dead?.(KEEP[k])) { if (!KEEP[k] && MORE[k]?.load) KEEP[k] = MORE[k].load() || undefined; if (!KEEP[k] || MORE[k]?.dead?.(KEEP[k])) fresh(k); } draw(); el.querySelector('h2').focus({ preventScroll: true });
   rest(); _iv = setInterval(rest, 250); cue('select');
 };
 function shut() {
@@ -66,7 +66,7 @@ function shut() {
   if (_back?.isConnected) _back.focus?.({ preventScroll: true });
 }
 window.arcClose = shut;
-window.arcadeForget = () => { shut(); for (const k of Object.keys(KEEP)) delete KEEP[k]; localStorage.removeItem(KEY); };
+window.arcadeForget = () => { shut(); for (const k of Object.keys(KEEP)) delete KEEP[k]; for (const o of Object.values(MORE)) o.forget?.(); localStorage.removeItem(KEY); };
 function fresh(k) { hold(); _end = null; delete KEEP[k]; KEEP[k] = START[k](); }
 const top = (t) => { const el = document.getElementById('ar-top'); if (el) el.textContent = t; };
 function draw() {
@@ -87,16 +87,18 @@ function rest() {
 
 // ── OVER ────────────────────────────────────────────────────────────────────
 function finish(v, say = '') {
-  const k = _k, q = Q(), was = q.best[k], won = A.beats(k, v, was); if (won) { q.best[k] = v; save(); }
+  const k = _k, q = Q(), was = q.best[k], won = v != null && A.beats(k, v, was); if (won) { q.best[k] = v; save(); }
   hold(); delete KEEP[k]; if (k === 'double') localStorage.removeItem(KEY);
   _end = { v, was, won, say, move: q.moves && !inWorkout() ? forfeit() : '' }; cue(won && was != null ? 'pr' : 'finish'); draw(); document.querySelector('#ar-main h2')?.focus({ preventScroll: true });
 }
 function forfeit() { const p = state.play, l = p.moves.slice(0, 4).filter((id) => prefOf(id) !== 'never'); if (!l.length) return ''; const id = l[Math.floor(r() * l.length)], n = repsFor(6 + Math.floor(r() * 4), id, p.lv); return `${n} × ${(EXERCISES[id]?.name || '').toLowerCase()}`; }
 function overHTML() {
-  const e = _end, line = e.won ? (e.was == null ? 'Your first. Now there is one to beat.' : `Your best yet. Before: ${A.sayScore(_k, e.was)}`) : `Your best is ${A.sayScore(_k, e.was)}`;
+  const e = _end; if (e.v == null) return `<h2 tabindex="-1" class="ar-score">${e.say || 'Not this time'}</h2><p>${e.was == null ? '' : `Your best is ${A.sayScore(_k, e.was)}`}</p>${e.move ? `<p class="ar-move">First: <b>${e.move}</b></p>` : ''}${footHTML(e)}`;
+  const line = e.won ? (e.was == null ? 'Your first. Now there is one to beat.' : `Your best yet. Before: ${A.sayScore(_k, e.was)}`) : `Your best is ${A.sayScore(_k, e.was)}`;
   return `${e.say ? `<p class="dim">${e.say}</p>` : ''}<h2 tabindex="-1" class="ar-score">${A.sayScore(_k, e.v)}</h2><p>${line}</p>${e.move ? `<p class="ar-move">First: <b>${e.move}</b></p>` : ''}
-  <div class="gp-foot"><button class="btn btn-secondary btn-lg" onclick="arcClose()">Done</button><button class="btn btn-fire btn-lg" onclick="arcAgain()">${e.move ? 'Did them, again' : 'Again'}</button></div>`;
+  ${footHTML(e)}`;
 }
+const footHTML = (e) => `<div class="gp-foot"><button class="btn btn-secondary btn-lg" onclick="arcClose()">Done</button><button class="btn btn-fire btn-lg" onclick="arcAgain()">${e.move ? 'Did them, again' : 'Again'}</button></div>`;
 window.arcAgain = () => { if (!_k) return; fresh(_k); draw(); top(''); document.querySelector('#arc-on .ar-name')?.focus({ preventScroll: true }); };
 
 // ── HANDS ON ────────────────────────────────────────────────────────────────
@@ -134,6 +136,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) still
 // ── EACH ONE ────────────────────────────────────────────────────────────────
 const THINGS = [['ff-kettlebell', 'Kettlebell'], ['ff-barbell', 'Barbell'], ['dumbbell', 'Dumbbell'], ['ff-bench', 'Bench'], ['ff-rings', 'Rings'], ['ff-med-ball', 'Medicine ball'], ['boxing-glove', 'Boxing glove'], ['stairs-arrow-up-right', 'Stairs']];
 const PADS = ['Orange', 'Green', 'Blue', 'Yellow'], ROWS = ['qwertyuiop', 'asdfghjkl', 'zxcvbnm'];
+export { ROWS };
 const groups = MUSCLE_GROUPS.map((g) => g.id), label = (id) => MUSCLE_GROUPS.find((g) => g.id === id)?.label || id;
 // The drawings light up the muscles at work, so the photo asks and the drawing answers.
 let _pool = null;

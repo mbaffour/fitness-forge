@@ -17,6 +17,8 @@ import { exThumbHTML, exPhotoURL } from './modal.js';
 import { quickHTML } from './arcade.js';
 import './arcade-action.js';
 import './arcade-boards.js';
+import './arcade-puzzles.js';
+import './arcade-words.js';
 import { pageHeader, sectionHead, sheet, sure, toast, icon } from './ui.js';
 import { cue, speak, setting, ring, acquireWakeLock, releaseWakeLock, reducedMotion } from './feedback.js';
 
@@ -36,7 +38,7 @@ const SUIT = {
   club: 'M12 2a4.3 4.3 0 0 0-3.7 6.5A4.3 4.3 0 1 0 11 16.3c-.1 2-.9 4.2-2.5 5.7h7c-1.6-1.5-2.4-3.7-2.5-5.7a4.3 4.3 0 1 0 2.7-7.8A4.3 4.3 0 0 0 12 2Z',
   diamond: 'M12 2 20 12 12 22 4 12Z',
 };
-const suitSVG = (i) => `<svg class="gsuit is-${G.SUITS[i]}" viewBox="0 0 24 24" aria-hidden="true"><path d="${SUIT[G.SUITS[i]]}"/></svg>`;
+export const suitSVG = (i) => `<svg class="gsuit is-${G.SUITS[i]}" viewBox="0 0 24 24" aria-hidden="true"><path d="${SUIT[G.SUITS[i]]}"/></svg>`;
 const PIPS = [[], [4], [2, 6], [2, 4, 6], [0, 2, 6, 8], [0, 2, 4, 6, 8], [0, 2, 3, 5, 6, 8]];
 const dieSVG = (n, cls = '') => `<svg class="gdie ${cls}" viewBox="0 0 60 60" role="img" aria-label="${n}"><rect x="1" y="1" width="58" height="58" rx="13"/>${PIPS[n].map((p) => `<circle cx="${15 + (p % 3) * 15}" cy="${15 + Math.floor(p / 3) * 15}" r="5.2"/>`).join('')}</svg>`;
 const chips = (list, now, fn, label) => `<div class="snd-chips" role="group" aria-label="${label}">${list.map(([v, l]) => `<button class="seg-btn${v === now ? ' active' : ''}" aria-pressed="${v === now}" onclick="${fn}(${typeof v === 'number' ? v : `'${v}'`})">${l}</button>`).join('')}</div>`;

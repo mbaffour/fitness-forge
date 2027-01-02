@@ -7,30 +7,39 @@
 import { rng, seedOf, shuffle } from './games.js';
 
 // better: 'hi' a high number wins, 'lo' a low one.
-// set: where it stands in the list. rest: short enough to be dealt in a rest.
+// set: where it stands in the list. also: what else someone may search for. rest: short enough to be dealt in a rest.
 export const SETS = [['fast', 'Quick hands and eyes'], ['think', 'Puzzles'], ['words', 'Words and questions'], ['two', 'For two, or against the phone']];
 export const QUICK = {
-  bricks: { set: 'fast', name: 'Break the wall', say: 'Keep the ball going, clear the plates', better: 'hi', unit: 'plate' },
-  stack:  { set: 'fast', rest: 1, name: 'Stack the plates', say: 'Tap when it is right above', better: 'hi', unit: 'plate' },
-  ball:   { set: 'fast', rest: 1, name: 'Keep it up', say: 'Tap to lift the ball through the racks', better: 'hi', unit: 'rack' },
-  gym:    { set: 'fast', rest: 1, name: 'Busy gym', say: 'Three lanes, and something in the way', better: 'hi', unit: 'row' },
-  rope:   { set: 'fast', name: 'Long rope', say: 'Pick up plates, do not trip on the rope', better: 'hi', unit: 'plate' },
-  hands:  { set: 'fast', rest: 1, name: 'Quick hands', say: 'Tap when it says go', better: 'lo', unit: 'ms' },
-  pairs:  { set: 'think', name: 'Pairs', say: 'Find the two that match', better: 'lo', unit: 'turn' },
-  echo:   { set: 'think', rest: 1, name: 'Echo', say: 'Repeat what it plays, one longer each time', better: 'hi', unit: 'round' },
-  double: { set: 'think', name: 'Double up', say: 'Slide equal weights together', better: 'hi', unit: 'point' },
-  word:   { set: 'words', name: 'Word of the day', say: 'Five letters, six tries, all about training', better: null },
+  bricks: { set: 'fast', also: 'brick breaker paddle', name: 'Break the wall', say: 'Keep the ball going, clear the plates', better: 'hi', unit: 'plate' },
+  stack:  { set: 'fast', also: 'tower', rest: 1, name: 'Stack the plates', say: 'Tap when it is right above', better: 'hi', unit: 'plate' },
+  ball:   { set: 'fast', also: 'bounce tap', rest: 1, name: 'Keep it up', say: 'Tap to lift the ball through the racks', better: 'hi', unit: 'rack' },
+  gym:    { set: 'fast', also: 'dodge lanes runner', rest: 1, name: 'Busy gym', say: 'Three lanes, and something in the way', better: 'hi', unit: 'row' },
+  rope:   { set: 'fast', also: 'snake', name: 'Long rope', say: 'Pick up plates, do not trip on the rope', better: 'hi', unit: 'plate' },
+  hands:  { set: 'fast', also: 'reaction', rest: 1, name: 'Quick hands', say: 'Tap when it says go', better: 'lo', unit: 'ms' },
+  sudoku: { set: 'think', also: 'numbers', name: 'Small sudoku', say: 'Six by six, always one answer', better: 'lo', unit: 'time' },
+  mines:  { set: 'think', also: 'minesweeper bombs', name: 'Wet floor', say: 'Find the puddles without a step in one', better: 'lo', unit: 'time' },
+  tiles:  { set: 'think', also: 'sliding puzzle 15', name: 'Fifteen', say: 'Slide the tiles into order', better: 'lo', unit: 'move' },
+  flood:  { set: 'think', also: 'flood fill colour', name: 'One color', say: 'Take the board, a color at a time', better: 'lo', unit: 'turn' },
+  cards:  { set: 'think', also: 'klondike patience cards', name: 'Solitaire', say: 'Put all the cards up', better: 'lo', unit: 'move' },
+  pairs:  { set: 'think', also: 'memory', name: 'Pairs', say: 'Find the two that match', better: 'lo', unit: 'turn' },
+  echo:   { set: 'think', also: 'memory sounds', rest: 1, name: 'Echo', say: 'Repeat what it plays, one longer each time', better: 'hi', unit: 'round' },
+  double: { set: 'think', also: '2048', name: 'Double up', say: 'Slide equal weights together', better: 'hi', unit: 'point' },
+  word:   { set: 'words', also: 'five letter', name: 'Word of the day', say: 'Five letters, six tries, all about training', better: null },
+  letters:{ set: 'words', also: 'hangman', rest: 1, name: 'Missing letters', say: 'Guess it before the plates are off', better: 'hi', unit: 'word' },
+  ladder: { set: 'words', also: 'word ladder', name: 'One letter', say: 'From one word to another, a letter at a time', better: 'lo', unit: 'extra step' },
+  mixed:  { set: 'words', also: 'anagram scramble', rest: 1, name: 'Mixed up', say: 'Put the letters right, sixty seconds', better: 'hi', unit: 'word' },
+  ink:    { set: 'words', also: 'stroop colour', rest: 1, name: 'Color or word', say: 'Tap what you see, not what you read', better: 'hi', unit: 'right', plain: 1 },
   protein:{ set: 'words', rest: 1, name: 'More protein?', say: 'Two foods, one question', better: 'hi', unit: 'in a row' },
   muscle: { set: 'words', name: 'What does it train?', say: 'Ten exercises, four answers each', better: 'hi', unit: 'of 10' },
-  ttt:    { set: 'two', rest: 1, name: 'Tic-tac-toe', say: 'Three in a row', better: null },
-  four:   { set: 'two', name: 'Four in a row', say: 'Drop them in, join four', better: null },
-  reversi:{ set: 'two', name: 'Reversi', say: 'Close them in and they are yours', better: null },
+  ttt:    { set: 'two', also: 'noughts and crosses xo', rest: 1, name: 'Tic-tac-toe', say: 'Three in a row', better: null },
+  four:   { set: 'two', also: 'connect', name: 'Four in a row', say: 'Drop them in, join four', better: null },
+  reversi:{ set: 'two', also: 'discs flip', name: 'Reversi', say: 'Close them in and they are yours', better: null },
 };
 /** One for a rest, not the one just played. */
 export const dealRest = (r, was = '') => { const l = Object.keys(QUICK).filter((k) => QUICK[k].rest && k !== was); return l[Math.floor(r() * l.length)]; };
 export const isQuick = (k) => Object.hasOwn(QUICK, k);
 export const beats = (k, v, best) => !!QUICK[k].better && (best == null || (QUICK[k].better === 'lo' ? v < best : v > best));
-export function sayScore(k, v) { const u = QUICK[k].unit; return u === 'ms' ? `${v} ms` : /^(in a row|of 10)$/.test(u) ? `${v} ${u}` : `${v.toLocaleString('en')} ${u}${v === 1 ? '' : 's'}`; }
+export function sayScore(k, v) { const u = QUICK[k].unit; return u === 'time' ? `${Math.floor(v / 60)}:${String(v % 60).padStart(2, '0')}` : QUICK[k].plain ? `${v} ${u}` : u === 'ms' ? `${v} ms` : /^(in a row|of 10)$/.test(u) ? `${v} ${u}` : `${v.toLocaleString('en')} ${u}${v === 1 ? '' : 's'}`; }
 /** What is stored: { best: { id: number }, word: { day, tries } }, whatever was there. */
 export function cleanQuick(q) {
   const o = q && typeof q === 'object' && !Array.isArray(q) ? q : {}, best = {};

@@ -134,7 +134,7 @@ const fixed = () => (_fixed ||= [
   ...CHALLENGES.map((c) => e('plan', c.name, `Challenge · ${c.days} days`, `challenge ${EXERCISES[c.exId]?.name || ''}`, () => { window.challengeGo(); window.challengeOpen(c.id); }, 'trophy')),
   ...ROUTINES.map((r) => e('plan', r.name, `Stretch · ${r.note}`, 'stretch routine mobility', () => { nav('stretch'); window.stretchOpen(r.id); }, 'person-arms-spread')),
   ...CATALOG.map((s) => e('kit', s.label, 'What it can do', `station equipment ${s.blurb}`, () => window.stationGo(s.id), 'wrench')),
-  ...Object.entries(QUICK).map(([k, g]) => e('kit', g.name, `Quick game · ${g.say}`, 'game play', () => window.arcOpen(k), 'sparkles')),
+  ...Object.entries(QUICK).map(([k, g]) => e('kit', g.name, `Quick game · ${g.say}`, `game play ${g.also || ''}`, () => window.arcOpen(k), 'sparkles')),
   ...['Tabata', 'EMOM', 'AMRAP', 'Intervals', 'Stopwatch', 'Countdown'].map((t) => e('go', t, 'Timer', 'timer clock', () => { nav('timer'); window.itMode(t.toLowerCase()); }, 'timer')),
   ...Object.entries(WORDS).map(([k, [t, say]]) => e('word', t, say, `mean what is ${k}`, () => window.wordOpen(k), 'book-open')),
 ]);
