@@ -5,6 +5,7 @@
 //   A person's own plans (my-plans.js) run through the same page.
 // ═══════════════════════════════════════════
 
+import { nowAt } from '../engine/zones.js';
 import { state, save, clearMoves, setWhen, getOwnedItems, formatWeight, localDateStr } from '../store.js';
 import { EXERCISES, EQUIP_ITEMS, goalsOf } from '../data/exercises.js';
 import { PROGRAMS, PROGRAM_CATEGORIES, getProgram } from '../data/programs.js';
@@ -327,7 +328,7 @@ export const runNow = () => { const n = nextSession(); return n && { on: n.on, d
 // This week and the next as they will fall: sessions in order on the days left.
 export function runWeeks() {
   const nx = nextSession(); if (!nx) return null;
-  const gp = active(), { prog } = nx, when = state.when, mon = mondayOf(Date.now()), by = new Map(runSessions(gp).map((s) => [localDateStr(s.date), s])), queue = [];
+  const gp = active(), { prog } = nx, when = state.when, mon = mondayOf(nowAt()), by = new Map(runSessions(gp).map((s) => [localDateStr(s.date), s])), queue = [];
   for (let w = nx.week; w <= prog.weeks; w++) prog.sessions.forEach((_, i) => { if (!isDone(gp, w, i)) queue.push({ w, i }); });
   const key = (m, i) => { const d = new Date(`${m}T12:00:00`); d.setDate(d.getDate() + i); return localDateStr(d); }, m2 = key(mon, 7);
   const item = (k) => { const q = queue.shift(); if (!q) return null; const s = prescribedSession(prog, q.i, q.w, trainingProfile()), there = k ? offOn(when, k)?.items || null : null, list = fitToday(s.exercises, { plan: true, there }).list; return { ...q, label: s.label, facts: `${plural(list.length, 'exercise')}, ${estMinutes(list)} min` }; };

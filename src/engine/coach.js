@@ -14,6 +14,7 @@
 //   state.coachPast = [{ coach, plan, done, endedAt }], goals put aside, newest first.
 // ═══════════════════════════════════════════
 
+import { nowAt, here } from './zones.js';
 import { EXERCISES, exerciseAvailable, prefOf, calmly, isTimedMove } from '../data/exercises.js';
 import { SLOTS, SOFT, SEATED, SEATED_BASE, SEATED_LEGS, BASE, coachGoal, RUN_STEPS, RUN_WEEKS, HALF_WEEKS } from '../data/coach-goals.js';
 import { estMinutes } from './session-fit.js';
@@ -60,7 +61,7 @@ export function loggedSets(sessions, now = Date.now()) {
 // Sets a week in a plan, a muscle that only helps counting half.
 export function planSets(days, now = Date.now()) {
   const ex = days.flatMap((d) => d.exercises);
-  return ex.length ? weekSets([{ date: new Date(now).toISOString(), exercises: ex.map((e) => ({ exId: e.id, sets: Array(e.sets).fill({ completed: true }) })) }], now - 1000) : {};
+  return ex.length ? weekSets([{ date: new Date(now).toISOString(), exercises: ex.map((e) => ({ exId: e.id, sets: Array(e.sets).fill({ completed: true }) })) }], -Infinity) : {};
 }
 
 // ── THE STAGE OF AN ABILITY ─────────────────────────────────────────────────
@@ -273,15 +274,15 @@ export function loggedTest(goal, sessions, since = 0) {
 const NOTE = /^(Changed to|Back after|Picked up|New stage|Runs:|You did not|The strength part|An easier week, then|.{1,80} (starts lighter|instead of))/;
 export const isReview = (x) => !!x && (!!x.of || !NOTE.test(x.text || ''));
 const shift = (key, n) => { const [y, m, d] = key.split('-').map(Number); return keyOf(new Date(y, m - 1, d + n, 12)); };
-export function weeksDue(c, sessions, { now = Date.now(), planned = 3, when = null } = {}) {
+export function weeksDue(c, sessions, { now = nowAt(), planned = 3, when = null } = {}) {
   const this_ = mondayOf(now), last = (c.log || []).at(-1);
-  let m = c.judged ? shift(c.judged, 7) : last ? shift(mondayOf(last.at), 7) : mondayOf(c.startedAt);
+  let m = c.judged ? shift(c.judged, 7) : last ? shift(mondayOf(here(last.at)), 7) : mondayOf(here(c.startedAt));
   if (m < shift(this_, -28)) m = shift(this_, -28);
   const out = [];
   for (; m <= this_; m = shift(m, 7)) {
-    const end = shift(m, 7), inIt = (t) => { const k = keyOf(t); return k >= m && k < end; }, done = (sessions || []).filter((s) => inIt(s.date));
+    const end = shift(m, 7), inIt = (t) => { const k = keyOf(typeof t === 'number' ? here(t) : t); return k >= m && k < end; }, done = (sessions || []).filter((s) => inIt(s.date));
     if (m === this_ && done.length < planned) break;
-    const soft = (inIt(c.startedAt) && dayIndex(c.startedAt) > 0) || (Number.isFinite(c.back) && inIt(c.back)) || (c.log || []).some((x) => !isReview(x) && /^(Changed|Back|Picked)/.test(x.text) && inIt(x.at)) || restDays(when, m, 7) > 0;
+    const soft = (inIt(c.startedAt) && dayIndex(here(c.startedAt)) > 0) || (Number.isFinite(c.back) && inIt(c.back)) || (c.log || []).some((x) => !isReview(x) && /^(Changed|Back|Picked)/.test(x.text) && inIt(x.at)) || restDays(when, m, 7) > 0;
     out.push({ monday: m, done, over: m < this_, soft: soft && done.length < planned });
   }
   return out;

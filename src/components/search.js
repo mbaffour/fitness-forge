@@ -6,7 +6,7 @@
 //   A new page or setting gets a line in PLACES, with the words people use for it.
 // ═══════════════════════════════════════════
 
-import { wasAt } from '../engine/zones.js';
+import { wasAt, nowAt } from '../engine/zones.js';
 import { state, everySession } from '../store.js';
 import { EXERCISES } from '../data/exercises.js';
 import { PROGRAMS } from '../data/programs.js';
@@ -62,7 +62,7 @@ const PLACES = [
   ['Analytics', 'Charts of your training', 'graphs stats statistics volume radar', () => nav('analytics'), 'chart-column', 'analytics'],
   ['In review', 'A month or a year', 'recap summary wrapped', () => nav('review'), 'calendar', 'review'],
   ['Fun numbers', 'How many push-ups and squats, and how high', 'fun metrics count total pushups squats reps lifetime stats eiffel tower', () => nav('fun'), 'mountain-snow', 'fun'],
-  ['Your year', 'Told one thing at a time', 'wrapped recap story best of the year new year', () => { const d = new Date(), y = d.getFullYear() - (d.getMonth() ? 0 : 1); window.reviewOpen(String(y)); }, 'calendar'],
+  ['Your year', 'Told one thing at a time', 'wrapped recap story best of the year new year', () => { const d = new Date(nowAt()), y = d.getFullYear() - (d.getMonth() ? 0 : 1); window.reviewOpen(String(y)); }, 'calendar'],
   ['Share', 'Pictures of what you did', 'photo instagram story post sticker', () => nav('share'), 'image', 'share'],
   ['Rank & Awards', 'Level, streaks and medals', 'badges xp achievements titles points', () => nav('achievements'), 'medal', 'achievements'],
   ['Settings', 'Everything you can change', 'options preferences profile', () => nav('settings'), 'settings', 'settings'],
@@ -88,6 +88,7 @@ const PLACES = [
   ['Meet day', 'Three tries at squat, bench press and deadlift', 'powerlifting competition opener attempt attempts total', () => window.meetOpen(), 'trophy'],
   ['What could I lift?', 'Your max, and weights for other reps', 'one rep max 1rm orm calculator percent percentage estimate how much can i', () => window.maxOpen(), 'chart-column'],
   ['No weights plan', 'For weeks of sport, classes or runs', 'turn off workouts plan hide only sport i do not lift stop plan', w('daysSheet'), 'calendar'],
+  ['Your day begins', 'Until then it still counts for the day before', 'night shift nights late midnight past after day start starts begin reset rollover new day shift worker nurse', set('day'), 'moon'],
   ['Time for a workout', 'How long your workouts may take', 'short shorter quick 30 minutes 45 hour busy length duration too long', set('time'), 'timer'],
   ['Training days', 'Which days you train', 'change days week schedule frequency', w('daysSheet'), 'calendar'],
   ['Your equipment', 'What you train with', 'kit gym home dumbbells barbell', w('equipEdit'), 'dumbbell'],

@@ -6,7 +6,7 @@
 //   by the files that know them. The dialog and canvas are photo-share.js.
 // ═══════════════════════════════════════════
 
-import { wasAt } from '../engine/zones.js';
+import { wasAt, nowAt } from '../engine/zones.js';
 import { state, everySession, formatWeight, weightUnitLabel, toDisplayWeight, localDateStr, climbSay, displayName, distUnitLabel } from '../store.js';
 import { EXERCISES, cardioOf, isTimedMove, targetsOf } from '../data/exercises.js';
 import { ICONS } from '../data/icons.js';
@@ -34,7 +34,7 @@ import { cue } from './feedback.js';
 
 const DAY = 864e5, { collectDays, isLit, isActive, addDays } = _internals;
 const plural = (n, w) => `${n.toLocaleString()} ${w}${n === 1 ? '' : 's'}`;
-const short = (d) => wasAt(d).toLocaleDateString([], { month: 'short', day: 'numeric', ...(wasAt(d).getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }) });
+const short = (d) => wasAt(d).toLocaleDateString([], { month: 'short', day: 'numeric', ...(wasAt(d).getFullYear() === new Date(nowAt()).getFullYear() ? {} : { year: 'numeric' }) });
 const nameOf = (id) => EXERCISES[id]?.name || '';
 
 // ── DRAWING ─────────────────────────────────────────────────────────────────
@@ -336,7 +336,7 @@ function journeySpec() {
 // ── THE PAGE ────────────────────────────────────────────────────────────────
 const lastActivity = () => (state.cardioLog || []).find((e) => e?.timeSec > 0 && e.activity) || null;
 const lastRecord = () => records().sort((a, b) => new Date(b[1].date) - new Date(a[1].date))[0]?.[0] || null;
-const month = () => { const d = new Date(), m = (x) => `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}`; return d.getDate() < 6 ? m(new Date(d.getFullYear(), d.getMonth() - 1, 1)) : m(d); };
+const month = () => { const d = new Date(nowAt()), m = (x) => `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}`; return d.getDate() < 6 ? m(new Date(d.getFullYear(), d.getMonth() - 1, 1)) : m(d); };
 // id → [heading, what it is, () => spec]
 const THINGS = {
   workout: ['Now', 'Last workout', () => { const s = (state.sessions || [])[0]; return s ? workoutSpec(s) : null; }],
@@ -350,7 +350,7 @@ const THINGS = {
   strength: ['Records', 'Strength score', () => strengthSpec()],
   goal: ['Over time', 'My goal', () => goalSpec()],
   month: ['Over time', 'The month', () => reviewSpec(month())],
-  year: ['Over time', 'The year', () => { const d = new Date(); return (d.getMonth() ? null : reviewSpec(String(d.getFullYear() - 1))) || reviewSpec(String(d.getFullYear())); }],
+  year: ['Over time', 'The year', () => { const d = new Date(nowAt()); return (d.getMonth() ? null : reviewSpec(String(d.getFullYear() - 1))) || reviewSpec(String(d.getFullYear())); }],
   calendar: ['Over time', 'Calendar', () => calendarSpec()],
   shape: ['Graphs', 'Your shape', () => shapeSpec()],
   film: ['Graphs', 'Muscles by week', () => filmSpec()],

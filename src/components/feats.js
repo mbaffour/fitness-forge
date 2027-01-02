@@ -4,7 +4,7 @@
 //   screen that runs it (#feat-on), and the totals that fill from the log. The
 //   rules are engine/feats.js; one that is done is kept as an ordinary workout.
 // ═══════════════════════════════════════════
-import { wasAt } from '../engine/zones.js';
+import { clockAt } from '../engine/zones.js';
 import { state, cleanText, everyCardio, everyMove, everySession, save, saveOk, logSession, updateStreak, localDateStr, distUnitLabel, swimUnit, waterSay, climbSay, weightUnitLabel, formatWeight, getOwnedItems } from '../store.js';
 import { EXERCISES, EQUIP_ITEMS, cardioOf, hurtOf, ownPrefOf, isStretch, isTimedMove, targetsOf, parentOf } from '../data/exercises.js';
 import { FEATS, TOTALS, getChallenge, getFeat, getTotal, ownFeats } from '../data/challenges.js';
@@ -288,7 +288,7 @@ function countFor(t, x) {
     case 'weekends': return new Set(days().filter(([, d]) => isActive(d)).map(([k]) => { const d = new Date(`${k}T12:00`), w = d.getDay(); if (w !== 0 && w !== 6) return null; d.setDate(d.getDate() - (w === 0 ? 1 : 0)); return localDateStr(d); }).filter(Boolean)).size;
     case 'muscles': { const m = new Set(); for (const s of sess()) for (const e of s.exercises || []) if (sets(e).length && EXERCISES[e.exId] && !isStretch(e.exId)) for (const g of targetsOf({ id: e.exId, ...EXERCISES[e.exId] })) m.add(g === 'obliques' ? 'core' : parentOf(g)); return m.size; }
     case 'fresh': { const old = new Set(), now = new Set(); for (const s of everySession()) for (const e of s?.exercises || []) if (sets(e).length) { const k = localDateStr(s.date); if (k < from) old.add(e.exId); else if (k <= to) now.add(e.exId); } return [...now].filter((id) => !old.has(id)).length; }
-    case 'early': return (state.workoutLog || []).filter((w) => on(w?.date) && w.type !== 'mobility' && w.type !== 'rest' && wasAt(w.date).getHours() < 8 && wasAt(w.date).getHours() >= 3).length;
+    case 'early': return (state.workoutLog || []).filter((w) => on(w?.date) && w.type !== 'mobility' && w.type !== 'rest' && clockAt(w.date).getHours() < 8 && clockAt(w.date).getHours() >= 3).length;
     case 'kinds': { const k = new Set(everyMove().filter((e) => on(localDateStr(new Date(e.t)))).map((e) => e.key || e.kind)); for (const [, d] of days()) { if (d.strength) k.add('lifting'); if (d.mobility) k.add('stretch'); if (d.hiit) k.add('hiit'); } return k.size; }
     case 'stretch': return sum(days().map(([, d]) => d.mobility));
     case 'nights': { const by = new Map(); for (const s of state.sleepLog || []) if (on(s?.date)) by.set(s.date, (by.get(s.date) || 0) + (Number(s.durationHours) || 0)); return [...by.values()].filter((h) => h >= 7).length; }

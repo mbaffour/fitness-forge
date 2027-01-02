@@ -4,6 +4,7 @@
 //   month. A night is written down, and put right, in one sheet.
 // ═══════════════════════════════════════════
 
+import { nowAt } from '../engine/zones.js';
 import { state, save, addSleepEntry, updateSleepEntry, removeSleepEntry, localDateStr, cleanText } from '../store.js';
 import { initDailyChart } from './charts.js';
 import { pageHeader, sheet, toast, dayWord, clockWord, spanWord } from './ui.js';
@@ -16,17 +17,21 @@ const refresh = () => window.refreshCurrentPage?.();
 const goalH = () => { const n = Number(state.settings.sleepGoal); return n >= 4 && n <= 12 ? n : 8; };
 const mins = (e) => Math.round((Number(e.durationHours) || 0) * 60);
 // A night belongs to the day it ended on.
-const nightWord = (d) => (d === localDateStr() ? 'Last night' : dayWord(d) || 'No date');
+// One that began in the morning or later is no night.
+const byLight = (e) => { const h = parseInt(e?.bedtime, 10); return h >= 5 && h < 17; };
+const nightWord = (d, e) => (d === localDateStr() ? (byLight(e) ? 'Today' : 'Last night') : dayWord(d) || 'No date');
 const timesText = (e) => (e.bedtime && e.wakeTime ? `${clockWord(e.bedtime)} to ${clockWord(e.wakeTime)}` : '');
 const feelText = (e) => FEELINGS[Math.round(e.feeling) - 1] || (e.from === 'apple' ? 'From Apple Health' : '');
-const daysBack = (n) => { const d = new Date(); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() - n); return localDateStr(d); };
+const daysBack = (n) => { const d = new Date(nowAt()); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() - n); return localDateStr(d); };
 let _open = {};       // months opened or closed by hand
 
 // Usual times are the middle one of the last fourteen, so one late night does not
-// move them. Bedtimes run past midnight: before noon counts as the night before.
+// move them. Bedtimes run past midnight, and someone on nights goes to bed in the morning.
 function usual(key) {
-  const l = state.sleepLog.filter((e) => e[key] && mins(e) >= 120).slice(0, 14).map((e) => { const [h, m] = e[key].split(':').map(Number), t = h * 60 + m; return key === 'bedtime' && t < 720 ? t + 1440 : t; }).sort((a, b) => a - b);
+  const l = state.sleepLog.filter((e) => e[key] && mins(e) >= 120).slice(0, 14).map((e) => { const [h, m] = e[key].split(':').map(Number); return h * 60 + m; }).sort((a, b) => a - b);
   if (!l.length) return null;
+  // A clock is round: count on from the end of the longest stretch nobody goes to bed in.
+  const gap = l.map((t, i) => (i ? t - l[i - 1] : t + 1440 - l.at(-1))), cut = gap.indexOf(Math.max(...gap)); l.push(...l.splice(0, cut).map((t) => t + 1440));
   const t = (Math.round(l[Math.floor((l.length - 1) / 2)] / 5) * 5) % 1440;
   return `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`;
 }
@@ -41,20 +46,20 @@ export function renderSleep() {
   const all = byDay(), two = fortnight(all), n = two.filter((d) => d.v).length, done = e.date === localDateStr() && !e.nap, naps = log.filter((x) => x.nap && x !== e && x.date === e.date).reduce((a, x) => a + mins(x), 0);
   return `${pageHeader('Sleep')}
 <div class="dy-cols"><div class="dy-col">
-<section class="card dy-hero"><div class="dy-when"><h2>${e.nap ? 'A nap' : nightWord(e.date)}</h2>${Number.isFinite(e.score) ? `<span class="tag">Score ${Math.round(e.score)}</span>` : ''}</div>
+<section class="card dy-hero"><div class="dy-when"><h2>${e.nap ? 'A nap' : nightWord(e.date, e)}</h2>${Number.isFinite(e.score) ? `<span class="tag">Score ${Math.round(e.score)}</span>` : ''}</div>
   <div class="big-n">${spanWord(mins(e))}</div><p>${[timesText(e), feelText(e), naps ? `and a nap of ${spanWord(naps)}` : ''].filter(Boolean).join(' · ')}</p>
-  ${done ? `<button class="btn btn-secondary btn-lg w100" onclick="sleepEdit(${e.id})">Edit last night</button><div class="sl-more"><button class="sec-link" onclick="sleepEdit()">Another night</button><button class="sec-link" onclick="sleepEdit(null, { nap: true })">Log a nap</button></div>` : '<button class="btn btn-fire btn-lg w100" onclick="sleepEdit()">Log sleep</button><div class="sl-more"><button class="sec-link" onclick="sleepEdit(null, { nap: true })">Log a nap</button></div>'}</section>
+  ${done ? `<button class="btn btn-secondary btn-lg w100" onclick="sleepEdit(${e.id})">${byLight(e) ? 'Edit' : 'Edit last night'}</button><div class="sl-more"><button class="sec-link" onclick="sleepEdit()">Another night</button><button class="sec-link" onclick="sleepEdit(null, { nap: true })">Log a nap</button></div>` : '<button class="btn btn-fire btn-lg w100" onclick="sleepEdit()">Log sleep</button><div class="sl-more"><button class="sec-link" onclick="sleepEdit(null, { nap: true })">Log a nap</button></div>'}</section>
 ${n >= 3 ? factsHTML(all, two) : ''}</div>
 ${n >= 3 ? `<section class="card dy-chart"><div class="card-head"><h2>Fourteen nights</h2><button class="sec-link" onclick="sleepGoal()">Goal ${spanWord(goalH() * 60)}</button></div><div class="chart-wrap"><canvas id="sleep-chart" role="img" aria-label="Hours slept, last fourteen nights"></canvas></div></section>` : ''}</div>
 ${monthsHTML()}`;
 }
 function factsHTML(all, two) {
   const had = two.filter((d) => d.v), avg = had.reduce((a, d) => a + d.v, 0) / had.length * 60, bed = usual('bedtime');
-  const week = had.filter((d) => d.date >= daysBack((new Date().getDay() + 6) % 7)), off = Math.round(week.reduce((a, d) => a + d.v * 60 - goalH() * 60, 0) / 5) * 5;
+  const week = had.filter((d) => d.date >= daysBack((new Date(nowAt()).getDay() + 6) % 7)), off = Math.round(week.reduce((a, d) => a + d.v * 60 - goalH() * 60, 0) / 5) * 5;
   const facts = [[spanWord(avg), state.sleepLog.some((e) => e.nap && e.date >= two[0].date) ? 'Average a day, with naps' : 'Average a night'], bed && [clockWord(bed), 'Usual bedtime'], week.length && [Math.abs(off) < 15 ? 'On goal' : `${spanWord(Math.abs(off))} ${off < 0 ? 'under' : 'over'}`, `Goal, ${week.length} ${week.length === 1 ? 'night' : 'nights'} this week`]].filter(Boolean);
   return `<section class="card dy-facts">${facts.map(([v, l]) => `<div><b>${v}</b><span>${l}</span></div>`).join('')}</section>`;
 }
-const rowHTML = (e) => `<button class="ex-row" onclick="sleepEdit(${e.id})"><span class="ex-row-main"><span class="ex-row-name">${e.nap ? `Nap, ${nightWord(e.date) === 'Last night' ? 'today' : nightWord(e.date).replace('Yesterday', 'yesterday')}` : nightWord(e.date)}</span><span class="ex-row-sub">${[timesText(e), feelText(e)].filter(Boolean).join(' · ') || 'Times not known'}</span>${e.notes ? `<span class="ex-row-sub log-note">${esc(e.notes)}</span>` : ''}</span><span class="ex-row-n"><b>${mins(e) ? spanWord(mins(e)) : '–'}</b></span></button>`;
+const rowHTML = (e) => `<button class="ex-row" onclick="sleepEdit(${e.id})"><span class="ex-row-main"><span class="ex-row-name">${e.nap ? `Nap, ${nightWord(e.date) === 'Last night' ? 'today' : nightWord(e.date).replace('Yesterday', 'yesterday')}` : nightWord(e.date, e)}</span><span class="ex-row-sub">${[timesText(e), feelText(e)].filter(Boolean).join(' · ') || 'Times not known'}</span>${e.notes ? `<span class="ex-row-sub log-note">${esc(e.notes)}</span>` : ''}</span><span class="ex-row-n"><b>${mins(e) ? spanWord(mins(e)) : '–'}</b></span></button>`;
 function months() { const by = new Map(); for (const e of state.sleepLog) { const k = e.date ? e.date.slice(0, 7) : ''; if (!by.has(k)) by.set(k, []); by.get(k).push(e); } return by; }
 function monthsHTML() {
   return [...months()].map(([k, l], i) => { const on = _open[k] ?? i < 1, had = l.filter((e) => !e.nap && mins(e)), n = l.filter((e) => !e.nap).length;

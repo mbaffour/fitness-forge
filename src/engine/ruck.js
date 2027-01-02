@@ -4,6 +4,7 @@
 //   little farther, never both, about once a week. Pure; tools/test-ruck.mjs.
 // ═══════════════════════════════════════════
 
+import { nowAt } from './zones.js';
 const D = 864e5;
 // Each was opened and read. The first three are written for soldiers.
 export const SOURCES = [
@@ -23,7 +24,7 @@ export const packOf = (e) => { const n = Number(e?.pack); return n > 0 && n <= M
  * → null without one, or { last, days, soon, often, both, next }
  *   next: { how: 'more', pack, distM } | { how: 'same' | 'less' }
  */
-export function nextRuck(list, { now = Date.now(), step = 5 } = {}) {
+export function nextRuck(list, { now = nowAt(), step = 5 } = {}) {
   const l = (list || []).filter((x) => x?.pack > 0 && x.t <= now).sort((a, b) => b.t - a.t), last = l[0]; if (!last) return null;
   const day = (t) => { const d = new Date(t); return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / D; }, days = day(now) - day(last.t);
   const before = l.slice(1).filter((x) => x.t > last.t - 42 * D), top = (k) => Math.max(0, ...before.map((x) => x[k] || 0));

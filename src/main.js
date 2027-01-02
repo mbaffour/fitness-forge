@@ -1,3 +1,4 @@
+import { nowAt as timeNow } from './engine/zones.js';
 import { renderOnboarding, renderBuilder } from './components/onboarding.js';
 import { startIconizer, startHolds, startSliders, icon, toast } from './components/ui.js';
 import {
@@ -516,7 +517,7 @@ function _buildStatsStrip() {
   // sleep entry without one used to render "Sleep: undefined/100".
   // What someone does not log is not held up to them on every page: food shows
   // in a week that has some, a night for two days.
-  const since = (n) => localDateStr(new Date(Date.now() - n * 864e5)), eats = state.nutritionLog.some((d) => d?.date >= since(6) && (d.calories > 0 || d.entries?.length));
+  const since = (n) => localDateStr(new Date(timeNow() - n * 864e5)), eats = state.nutritionLog.some((d) => d?.date >= since(6) && (d.calories > 0 || d.entries?.length));
   const lastSleep = state.sleepLog.find(e => Number.isFinite(e?.score) && e.date >= since(1));
   const lead = gamifyEnabled() ? leadStreak() : null, fast = state.activeFast;
   let fastLabel = 'Not fasting';

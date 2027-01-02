@@ -14,7 +14,7 @@
 //   • Never raise running volume and intensity in the same week.
 //   • Missed sessions are moved only where they do not stack hard work.
 
-import { wasAt } from './zones.js';
+import { wasAt, nowAt } from './zones.js';
 import { makeICS } from './ics.js';
 import { P500, DAY_TEMPLATES, WEEK_TEMPLATE, CFT, RUN_LEVELS } from '../data/project500.js';
 import { AFT, TABLES, tableKey, validateRows } from '../data/aft-standards.js';
@@ -75,7 +75,7 @@ const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
 
 // ── PROGRAM STATE ────────────────────────────────────────────────────────────
 // The Monday on or after a date — the default start.
-export function nextMonday(from = ymd(new Date())) { return weekdayIdx(from) === 0 ? from : addDays(mondayOf(from), 7); }
+export function nextMonday(from = ymd(new Date(nowAt()))) { return weekdayIdx(from) === 0 ? from : addDays(mondayOf(from), 7); }
 
 // Nothing personal is assumed: the scoring category starts unset and is filled
 // from the person's own profile or choice; targets are theirs to set.

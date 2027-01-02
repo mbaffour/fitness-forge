@@ -4,7 +4,7 @@
 //   long walk along a real trail. The rules are engine/games.js; what is played
 //   is kept as an ordinary workout, so muscles, streaks and XP follow.
 // ═══════════════════════════════════════════
-import { wasAt } from '../engine/zones.js';
+import { wasAt, nowAt } from '../engine/zones.js';
 import { state, everyCardio, save, saveOk, logSession, updateStreak, localDateStr, distUnitLabel, ownedToday } from '../store.js';
 import { EXERCISES, parentOf, targetsOf, isStretch, isTimedMove, isStrengthExercise, getExercisesForItems, rankedForGroup, prefOf } from '../data/exercises.js';
 import { EXERCISE_LOOPS, LOOP_BASE } from '../data/exercise-media.js';
@@ -294,7 +294,7 @@ function walkHTML(p) {
 let _allStops = false;
 window.playStops = () => { _allStops = !_allStops; redraw(); };
 window.playWalk = (id) => {
-  const t = trailOf(id); if (!t) return; const year = `${new Date().getFullYear()}-01-01`, m = tripsSince(year).reduce((a, x) => a + x.m, 0);
+  const t = trailOf(id); if (!t) return; const year = `${new Date(nowAt()).getFullYear()}-01-01`, m = tripsSince(year).reduce((a, x) => a + x.m, 0);
   sheet({ id: 'play-walk', title: t.name, body: `<p>${t.where}. ${t.line}.</p><p class="dim fs14">${t.stops.length} places, ${dist(t.stops.at(-1)[1], 0)} from ${t.stops[0][0]} to ${t.stops.at(-1)[0]}. Rides do not count: this one is on foot.</p>${m > 400 ? `<p class="dim fs14">You have covered ${dist(m)} on foot this year.</p>` : ''}`,
     foot: `<div class="pic-foot">${m > 400 ? `<button class="btn btn-secondary btn-lg" onclick="playWalkGo('${id}', '${year}')">Count this year</button>` : ''}<button class="btn btn-fire btn-lg" onclick="playWalkGo('${id}')">Set off today</button></div>` });
 };

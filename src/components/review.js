@@ -4,7 +4,7 @@
 //   engine/review.js.
 // ═══════════════════════════════════════════
 
-import { wasAt } from '../engine/zones.js';
+import { wasAt, nowAt } from '../engine/zones.js';
 import { state, everyMove, everySession, formatWeight, weightUnitLabel, toDisplayDist, distUnitLabel, localDateStr, easyNow, climbSay } from '../store.js';
 import { review, periodOf, periodsWith, STORY_DAYS } from '../engine/review.js';
 import { exRowHTML } from './session-view.js';
@@ -113,7 +113,7 @@ export function reviewSpec(id) {
 }
 
 // On Today in the first week of a new month (or year), about the one before.
-export function reviewNudgeHTML(now = new Date()) {
+export function reviewNudgeHTML(now = new Date(nowAt())) {
   const y = now.getMonth() === 0; if (now.getDate() > (y ? 21 : 7) || easyNow()) return '';   // a year is worth asking about a little longer
   const id = periodOf(localDateStr(now).slice(0, 7)).prev, show = y ? id.slice(0, 4) : id;
   let seen = ''; try { seen = localStorage.getItem('forge_review_seen') || ''; } catch { /* shown again */ }

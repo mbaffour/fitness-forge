@@ -5,7 +5,7 @@
 //   wants to watch — all plotted on a time axis.
 // ═══════════════════════════════════════════
 
-import { here, there } from '../engine/zones.js';
+import { here, there, nowAt } from '../engine/zones.js';
 import { photosCardHTML } from './photos.js';
 import {
   state, save, addBodyCheckIn, updateBodyCheckIn, deleteBodyCheckIn, setGoalWeight,
@@ -73,7 +73,7 @@ const localKey = (ms) => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 };
 const noonOf = (key) => parseWhen(key);
-const todayKey = () => localKey(Date.now());
+const todayKey = () => localKey(nowAt());
 
 // One point per local day. Several weigh-ins on one day average; training
 // volume sums. Returns ascending [{x: local-noon ms, y}].

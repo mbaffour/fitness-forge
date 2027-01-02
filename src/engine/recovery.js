@@ -10,7 +10,7 @@
 // ═══════════════════════════════════════════
 
 import { packOf } from './ruck.js';
-import { here } from './zones.js';
+import { here, nowAt } from './zones.js';
 import { REGIONS, subOf, isStretch, cardioOf } from '../data/exercises.js';
 
 const HOUR = 36e5;
@@ -173,10 +173,10 @@ export function readyText(r, now = Date.now()) {
   return days <= 0 ? 'Ready tonight' : days === 1 ? 'Ready tomorrow' : `Ready in ${days} days`;
 }
 
-export function lastText(r, now = Date.now()) {
+export function lastText(r, now) {
   if (!r?.last) return 'Not trained yet';
   const day = (t) => { const d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime(); };
-  const n = Math.round((day(now) - day(r.last)) / (24 * HOUR));
+  const n = Math.round((day(now === undefined ? nowAt() : now) - day(now === undefined ? here(r.last) : r.last)) / (24 * HOUR));
   return n <= 0 ? 'Trained today' : n === 1 ? 'Trained yesterday' : n < 60 ? `Trained ${n} days ago` : 'Not trained lately';
 }
 

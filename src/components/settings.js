@@ -7,7 +7,7 @@
 
 import { wasAt } from '../engine/zones.js';
 import { gymName } from './equipment.js';
-import { state, everySession, save, updateProfile, formatWeight, toDisplayWeight, toStoredWeight, weightUnitLabel, displayName, localDateStr, setGoals, setExPref, cleanText, ownRest, toDisplayDist, distUnitLabel, swimUnit } from '../store.js';
+import { state, everySession, save, updateProfile, formatWeight, toDisplayWeight, toStoredWeight, weightUnitLabel, displayName, localDateStr, setGoals, setExPref, cleanText, ownRest, toDisplayDist, distUnitLabel, swimUnit, dayBegins, setDayBegins } from '../store.js';
 import { deliver, saveCSV } from './photo-share.js';
 import { weeklyGoal } from '../engine/gamify.js';
 import { cleanMinutes } from '../engine/session-fit.js';
@@ -23,7 +23,7 @@ import { heartWords } from './heart.js';
 import { healthWords } from './health.js';
 import { cycleWords } from './cycle.js';
 import { seatedWords } from './seated.js';
-import { icon, pageHeader, toast, sheet, spanWord } from './ui.js';
+import { icon, pageHeader, toast, sheet, spanWord, clockWord } from './ui.js';
 import { keepCardHTML } from './vault.js';
 import { requestNotifyPermission, setting, ALARMS, canRingSilent, applyAudioSettings, ring, hush, cue, speak } from './feedback.js';
 
@@ -92,6 +92,7 @@ ${group('You', [
     row('about', p?.name ? displayName() : 'About you', about(p)),
     row('goals', 'Goals', p ? goalNames(p) : ''),
     row('days', 'Training days', state.when?.none ? 'No weights plan' : p?.daysPerWeek ? `${p.daysPerWeek} a week` : '', 'daysSheet()'),
+    row('day', 'Your day begins', hourWord(dayBegins())),
     p ? row('time', 'Time for a workout', cleanMinutes(p.minutes) ? `${p.minutes} minutes` : 'As long as it takes') : '',
     row('kit', 'Equipment', gymName() || equipLabel(p?.equipment), 'equipEdit()'),
     row('plan', 'Start a new plan'),
@@ -139,6 +140,7 @@ const SHEETS = {
   about: () => open({ row: 'about', id: 'set-about', title: 'About you', body: aboutHTML(), foot: '<button class="btn btn-fire btn-lg w100" onclick="saveBMR()">Save</button>' }),
   goals: () => state.profile && open({ row: 'goals', id: 'set-goals', title: 'Goals', body: `<p class="dim fs14" style="margin-bottom:14px">Pick as many as you like.</p>${_goalsHTML(state.profile)}` }),
   time: () => open({ row: 'time', id: 'set-time', title: 'Time for a workout', body: `<p class="dim fs14" style="margin-bottom:8px">The workouts the app writes for you are made to fit, over the whole week. Programs, goals of the coach and plans you built keep their own length.</p>${choice(TIME_OPTIONS.map((o) => [String(o.id), o.label, o.desc]), String(cleanMinutes(state.profile?.minutes) || 'any'), 'planTime')}` }),
+  day: () => open({ row: 'day', id: 'set-day', title: 'Your day begins', body: `<p class="dim fs14" style="margin-bottom:8px">For nights, late shifts, or a snack past midnight. Until this hour, what you log still counts for the day before.</p>${choice([['0', 'Midnight'], ...[3, 4, 5, 6, 8, 10, 12].map((h) => [String(h), hourWord(h), { 3: 'Up late now and then', 5: 'Home late', 10: 'Nights, asleep in the morning', 12: 'Nights, asleep until the afternoon' }[h]])], String(dayBegins()), 'setDayStart')}<p class="dim fs13" style="margin-top:12px">From today on. Earlier days stay as they are, and so do the times you see.</p>` }),
   plan: () => open({ row: 'plan', id: 'set-plan', title: 'Start a new plan', body: `<p class="dim fs14" style="margin-bottom:8px">It takes the place of the plan on Today. Your history stays.</p>${[['coach', 'Let the coach build one', 'For a muscle, a look or an ability'], ['onboard', 'Answer the questions again', 'Goals, days and equipment, from the start'], ['programs', 'Pick a program', 'Written plans with an end'], ['builder', 'Set it up by hand', 'Choose the split yourself']].map(([go, l, n]) => `<button class="set-go is-two" onclick="closeSheet('set-plan');navigate('${go}')"><span>${l}<small>${n}</small></span>${icon('chevron-right')}</button>`).join('')}` }),
   rest: () => open({ row: 'rest', id: 'set-rest', title: 'Rest between sets', body: `<p class="dim fs14" style="margin-bottom:8px">Starts by itself after each set. An exercise can have its own, from its ⋯ menu.</p>${choice([['0', 'As the plan says', 'Longer after heavy lifts, shorter after small ones. 90 seconds where a plan does not say.'], ...REST.map(([v, l]) => [String(v), `Always ${l}`]), ...(ownRest() && !REST.some(([v]) => v === ownRest()) ? [[String(ownRest()), `Always ${restNow()}`]] : [])], String(ownRest()), 'saveRestSetting')}<p class="dim fs13" style="margin-top:12px">A program from Programs, or one you built, keeps the rest it was made with.</p>` }),
   scheme: () => open({ row: 'scheme', id: 'set-scheme', title: 'Suggested weights', body: choice(SCHEMES, state.settings?.progression || 'double', 'setProgression') }),
@@ -153,6 +155,11 @@ const SHEETS = {
     <h3 class="set-h">As a spreadsheet (CSV)</h3>${[['workouts', 'Workouts, every set'], ['runs', 'Runs and rides'], ['activity', 'Sports and other activity'], ['body', 'Weight and measurements'], ['food', 'Food'], ['sleep', 'Sleep'], ['metrics', 'Your own metrics'], ['habits', 'Habits']].map(([k, l]) => `<button class="set-go" onclick="exportCSV('${k}')"><span>${l}</span>${icon('chevron-right')}</button>`).join('')}` }),
 };
 window.setOpen = (id) => { if (Object.prototype.hasOwnProperty.call(SHEETS, id)) SHEETS[id](); };
+const hourWord = (h) => (h ? clockWord(`${String(h).padStart(2, '0')}:00`) : 'Midnight');
+window.setDayStart = (v) => {
+  const h = Number(v), undo = setDayBegins(h); cue('select'); window.closeSheet('set-day'); window.refreshCurrentPage?.();
+  toast(h ? `Your day begins at ${hourWord(h)}` : 'Your day begins at midnight', { action: { label: 'Undo', fn: () => { undo(); window.refreshCurrentPage?.(); } } });
+};
 window.setDemos = (on) => { state.settings.demos = on; save(); cue('select'); again(); if (on) window.keepAhead?.(); };
 window.setWeekGoal = (v) => { window.setWeeklyGoal(v); cue('select'); window.closeSheet('set-week'); };
 const themesHTML = () => THEMES.map(([kind, list, scene]) => `<h3 class="theme-kind">${kind}</h3><div class="theme-picker">${list.map((t) => themeTile(t, scene)).join('')}</div>`).join('');

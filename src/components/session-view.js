@@ -6,7 +6,7 @@
 //   Full body, Stations and the exercise page.
 // ═══════════════════════════════════════════
 
-import { wasAt } from '../engine/zones.js';
+import { wasAt, nowAt } from '../engine/zones.js';
 import { coachGoal } from '../data/coach-goals.js';
 import { state, babyNow, dawnHolds, everySession, save, todayMods, setTodayMods, easyNow, setEasyWeek, setWeek, getOwnedItems, localDateStr, setExPref, setExNote, saveWorkoutAs, formatWeight, weightUnitLabel, toDisplayWeight, toDisplayDist, distUnitLabel } from '../store.js';
 import { forWhat } from '../engine/hurts.js';
@@ -101,7 +101,7 @@ export const recoveryNow = () => recovery({ sessions: state.sessions, cardioLog:
 
 // This week's sets against a sensible range, furthest behind first.
 export function weekNow() {
-  const m = new Date(); m.setHours(0, 0, 0, 0); m.setDate(m.getDate() - ((m.getDay() + 6) % 7));
+  const m = new Date(nowAt()); m.setHours(0, 0, 0, 0); m.setDate(m.getDate() - ((m.getDay() + 6) % 7));
   return weekProgress({ sessions: state.sessions, profile: state.profile || {}, days: weeklyGoal(), from: m.getTime() }).filter((w) => !noLegs() || !LEG_GROUPS.includes(w.id));
 }
 /** The muscles that are fresh together; no leg day for someone who does not train them. */

@@ -1,4 +1,4 @@
-import { wasAt, there } from '../engine/zones.js';
+import { wasAt, there, nowAt } from '../engine/zones.js';
 import { exThumbHTML } from './modal.js';
 import { roundHTML } from './fun.js';
 import { beside } from '../engine/lifts.js';
@@ -701,7 +701,7 @@ function _cleanPast(p) {
   return { day: p.day, min: min >= 1 && min <= 600 ? min : null };
 }
 function _pastHTML() {
-  const p = sessionState.past, y = new Date(); y.setDate(y.getDate() - 1);
+  const p = sessionState.past, y = new Date(nowAt()); y.setDate(y.getDate() - 1);
   if (!p) return `<button class="set-link" onclick="sessionPast('${localDateStr(y)}')">Did this on another day?</button>`;
   return `<div class="sx-past-row"><label>Day<input type="date" class="input" value="${p.day}" max="${localDateStr()}" onchange="sessionPast(this.value)"></label><label>Minutes<input type="number" class="input" inputmode="numeric" min="1" max="600" placeholder="about ${estMinutes(sessionState.exercises.map((e) => ({ id: e.exId, sets: e.targetSets })))}" value="${p.min || ''}" onchange="sessionPast(null, this.value)"></label></div>
   <p class="dim fs13">${sessionState.edit ? 'The day it was done, and how long it took.' : p.day === localDateStr() ? `Done earlier today. Rest timers are off. <button class="set-link" onclick="sessionPast('')">I am doing it now</button>` : `Saved under ${new Date(`${p.day}T12:00:00`).toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' })}. Rest timers are off. <button class="set-link" onclick="sessionPast('')">It is today’s</button>`}</p>`;

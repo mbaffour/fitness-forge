@@ -5,6 +5,7 @@
 //   engine/week-plan.js. The plan itself is never changed from here.
 // ═══════════════════════════════════════════
 
+import { nowAt } from '../engine/zones.js';
 import { state, setWhen, setWhenWeek, localDateStr } from '../store.js';
 import { LOCATION_PRESETS } from '../data/exercises.js';
 import { WEEK, addOff, dayIndex, doneThisWeek, keyOf, mondayOf, moveDay, offOn, isResting, placesFor } from '../engine/week-plan.js';
@@ -36,7 +37,7 @@ function openMove(title, name) {
 }
 window.moveOpen = (day, week = 0) => {
   const slot = (state.program?.splitDays || []).find((d) => d.day === day); if (!slot) return;
-  _move = { kind: 'plan', day, monday: plus(mondayOf(Date.now()), week ? 7 : 0) }; openMove(`Move ${esc(slot.label)}`, slot.label);
+  _move = { kind: 'plan', day, monday: plus(mondayOf(nowAt()), week ? 7 : 0) }; openMove(`Move ${esc(slot.label)}`, slot.label);
 };
 window.moveRun = (key) => { const r = runNow(); if (!r || !/^\d{4}-\d\d-\d\d$/.test(key)) return; _move = { kind: 'run', key, monday: mondayOf(at(key)) }; openMove(`Move ${say(key)}’s workout`, 'Workout'); };
 window.moveGo = (i) => {
@@ -49,7 +50,7 @@ window.moveSkip = () => {
   const wk = state.when?.weeks?.[m.monday], undo = m.kind === 'plan' ? setWhenWeek(m.monday, { skip: [...new Set([...(wk?.skip || []), m.day])] }) : setWhenWeek(m.monday, { on: (wk?.on || runNow().on).filter((x) => x !== dayIndex(at(m.key))) });
   window.closeSheet('move'); window.closeSheet('sched'); undoable(m.kind === 'plan' ? `${m.name} left out this week` : 'Left out. That session comes next time.', undo);
 };
-window.moveBack = (day, week = 0) => { const monday = plus(mondayOf(Date.now()), week ? 7 : 0); window.closeSheet('sched'); undoable('Back in this week', setWhenWeek(monday, { skip: (state.when?.weeks?.[monday]?.skip || []).filter((d) => d !== day) })); };
+window.moveBack = (day, week = 0) => { const monday = plus(mondayOf(nowAt()), week ? 7 : 0); window.closeSheet('sched'); undoable('Back in this week', setWhenWeek(monday, { skip: (state.when?.weeks?.[monday]?.skip || []).filter((d) => d !== day) })); };
 
 // ── NO FIXED DAYS ──
 export const looseRow = (on, call) => `<div class="snd-row"><div><div class="snd-name">No fixed days</div><div class="snd-note">Workouts come in order, on whatever day you train</div></div><button class="switch" role="switch" aria-checked="${on}" aria-label="No fixed days" onclick="${call}"><i></i></button></div>`;
@@ -61,7 +62,7 @@ const spanText = (o) => (o.from === o.to ? say(o.from, SHORT) : `${say(o.from, S
 const coming = () => (state.when?.off || []).filter((o) => o.to >= localDateStr());
 const goodDates = () => /^\d{4}-\d\d-\d\d$/.test(O.from) && /^\d{4}-\d\d-\d\d$/.test(O.to) && O.to >= O.from && O.to <= plus(O.from, 365) && O.from >= plus(localDateStr(), -21);
 function offBody() {
-  const today = localDateStr(), sunday = plus(mondayOf(Date.now()), 6), chip = (on, label, call) => `<button class="seg-btn${on ? ' active' : ''}" aria-pressed="${on}" onclick="${call}">${label}</button>`, is = (a, z) => O.from === a && O.to === z;
+  const today = localDateStr(), sunday = plus(mondayOf(nowAt()), 6), chip = (on, label, call) => `<button class="seg-btn${on ? ' active' : ''}" aria-pressed="${on}" onclick="${call}">${label}</button>`, is = (a, z) => O.from === a && O.to === z;
   const l = coming();
   return `${l.length ? `<div class="mv-list mv-off">${l.map((o) => `<div class="log-row"><span class="ex-row-main"><span class="ex-row-name">${spanText(o)}</span><span class="ex-row-sub">${o.items ? `Training, ${esc(o.place || 'other kit').toLowerCase()}` : o.place === 'baby' ? 'After the birth, until your check' : 'Not training'}</span></span><button class="btn btn-secondary btn-sm" onclick="offDrop('${o.from}')">Remove</button></div>`).join('')}</div><h3 class="brief-h">Another one</h3>` : ''}
   <div class="snd-chips" role="group" aria-label="When">${chip(is(today, today), 'Today', `offSet('${today}', '${today}')`)}${today < sunday ? chip(is(today, sunday), 'Until Sunday', `offSet('${today}', '${sunday}')`) : ''}${chip(is(plus(sunday, 1), plus(sunday, 7)), 'Next week', `offSet('${plus(sunday, 1)}', '${plus(sunday, 7)}')`)}</div>

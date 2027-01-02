@@ -79,7 +79,7 @@ window.meetSave = () => {
   const exercises = m.lifts.filter((id) => E.bestOf(m.tries[id])).map((id) => ({ exId: id, exName: EXERCISES[id].name, muscle: EXERCISES[id].muscle || '', targetSets: 3, targetReps: '1', timed: false, sets: m.tries[id].filter((t) => t.ok).map((t, i) => ({ setNum: i + 1, weight: Math.round(E.toLbs(t.w, m.u) * 100) / 100, reps: 1, completed: true })) }));
   for (const e of exercises) for (const x of e.sets) { const had = prs[e.exId]?.e1rm > 0; if (detectPR(e.exId, x.weight, 1, state.prs).isPR && recordPR(e.exId, x.weight, 1, when) && had && !prExIds.includes(e.exId)) prExIds.push(e.exId); }
   const missed = m.lifts.flatMap((id) => m.tries[id].filter((t) => !t.ok).map((t) => `${SHORT[id]} ${say(t.w)}`)), notes = [r.whole && m.lifts.length > 1 ? `Total ${say(r.total)}.` : '', missed.length ? `No lift: ${missed.join(', ')}.` : ''].filter(Boolean).join(' ');
-  const day = localDateStr(new Date(when)), past = day !== localDateStr();
+  const day = localDateStr(new Date(when).toISOString()), past = day !== localDateStr();
   state.meet = null;
   logSession({ workoutId: 'meet', workoutLabel: 'Meet', workoutType: 'strength', date: when, durationMinutes: Math.max(1, Math.min(480, Math.round((Date.parse(when) - m.at) / 6e4))), totalVolume: Math.round(exercises.reduce((a, e) => a + e.sets.reduce((b, x) => b + x.weight, 0), 0)), prExIds, notes, exercises, ...(past ? { past: { day, min: 1 } } : {}) });
   if (!past) updateStreak();

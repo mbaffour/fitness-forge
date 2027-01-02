@@ -5,7 +5,7 @@
 //   over the time you choose, the lifts that have stopped, and the days trained.
 // ═══════════════════════════════════════════
 
-import { wasAt } from '../engine/zones.js';
+import { wasAt, nowAt } from '../engine/zones.js';
 import { state, dawnQuiet, everyMove, everySession, easeLift, formatWeight, toDisplayWeight, toStoredWeight, weightUnitLabel, distUnitLabel, swimUnit, waterSay, waterRate, climbSay, localDateStr, foodGoal, onGlp, glpProtein } from '../store.js';
 import { EXERCISES, goalsOf, bandSay } from '../data/exercises.js';
 import { repTable, implementOf } from '../engine/overload.js';
@@ -247,7 +247,7 @@ function dayCounts() {
   return n;
 }
 function heatmapHTML(age) {
-  const n = dayCounts(), today = new Date(), weeks = age > 112 ? 53 : 17; today.setHours(12, 0, 0, 0);
+  const n = dayCounts(), today = new Date(nowAt()), weeks = age > 112 ? 53 : 17; today.setHours(12, 0, 0, 0);
   const key = localDateStr(today), lead = 7 * (weeks - 1) + (today.getDay() + 6) % 7; let cells = '', months = '', on = 0, last = -1;
   for (let i = 0; i < weeks * 7; i++) {
     const d = new Date(today); d.setDate(today.getDate() - lead + i);   // calendar steps: 24 hours is not a day when the clocks change

@@ -2,7 +2,7 @@
 //   FITNESS FORGE — Analytics Dashboard
 // ═══════════════════════════════════════════
 
-import { wasAt } from '../engine/zones.js';
+import { wasAt, nowAt } from '../engine/zones.js';
 import { weekNow } from './session-view.js';
 import { kitUse } from './stations.js';
 import { icon } from './ui.js';
@@ -371,7 +371,7 @@ function _pushPullHTML() {
 }
 
 function _startOfWeek() {
-  const now = new Date();
+  const now = new Date(nowAt());
   const d = new Date(now);
   d.setDate(now.getDate() - (now.getDay() + 6) % 7);   // Monday, like every other week in the app
   d.setHours(0, 0, 0, 0);
@@ -416,7 +416,7 @@ function _computeWeekReport(back = 0) {
 
 function _weekCard() {
   const r = _computeWeekReport(), last = _computeWeekReport(1);
-  const left = 7 - (new Date().getDay() + 6) % 7;            // days left, today included
+  const left = 7 - (new Date(nowAt()).getDay() + 6) % 7;            // days left, today included
   const need = r.goal - r.trained;
   const say = need <= 0 ? 'Weekly goal met' : need <= left ? `${need} more to reach your goal, ${left} day${left === 1 ? '' : 's'} left`
     : `${left} day${left === 1 ? '' : 's'} left this week`;
@@ -499,7 +499,7 @@ function _buildTrendData() {
   const fastingPcts = [];
 
   for (let i = 29; i >= 0; i--) {
-    const d = new Date(); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() - i);
+    const d = new Date(nowAt()); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() - i);
     const dateStr = localDateStr(d);
     const dt = new Date(d);
     labels.push(dt.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }));
