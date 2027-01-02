@@ -6,7 +6,7 @@
 //   by the files that know them. The dialog and canvas are photo-share.js.
 // ═══════════════════════════════════════════
 
-import { state, everySession, formatWeight, weightUnitLabel, toDisplayWeight, localDateStr, displayName, distUnitLabel } from '../store.js';
+import { state, everySession, formatWeight, weightUnitLabel, toDisplayWeight, localDateStr, climbSay, displayName, distUnitLabel } from '../store.js';
 import { EXERCISES, cardioOf, isTimedMove, targetsOf } from '../data/exercises.js';
 import { ICONS } from '../data/icons.js';
 import { medalSrc } from '../data/medals.js';
@@ -27,6 +27,7 @@ import { boardNow, featCard } from './feats.js';
 import { fmtTime } from '../engine/project500.js';
 import { exRowHTML } from './session-view.js';
 import { kitUse } from './stations.js';
+import { countOf, topKind } from './fun.js';
 import { icon, pageHeader, sheet, toast } from './ui.js';
 import { cue } from './feedback.js';
 
@@ -56,8 +57,9 @@ function hero(p, r, value, words, { px = 340, color = p.fire, ic = '' } = {}) {
   if (ic) drawIcon(p, ic, r.x - size * 0.06, r.y + size * 0.16, size * 0.7, color);
   const w = p.text(value, r.x + iw, r.y + size * 0.8, { px: size, min: 90, w: 700, wide: true, color, max: r.w - iw });
   p.ctx.font = p.font(600, 46); const beside = r.w - iw - w - 28 >= p.ctx.measureText(words).width;
-  p.text(words, beside ? r.x + iw + w + 28 : r.x, r.y + (beside ? size * 0.8 : size * 0.8 + 62), { px: 46, w: 600, max: beside ? r.w - iw - w - 28 : r.w });
-  return r.y + (beside ? size * 0.92 : size * 0.8 + 90);
+  const low = /,/.test(value) ? size * 0.1 : 0;   // a comma hangs below the line
+  p.text(words, beside ? r.x + iw + w + 28 : r.x, r.y + (beside ? size * 0.8 : size * 0.8 + 62 + low), { px: 46, w: 600, max: beside ? r.w - iw - w - 28 : r.w });
+  return r.y + (beside ? size * 0.92 : size * 0.8 + 90 + low);
 }
 // A line over time, with its first and last values written on it.
 function line(p, r, pts, say) {
@@ -290,6 +292,17 @@ function gameSpec(id) {
       for (const [n, v] of l) { if (y > r.y + r.h) break; p.text(v, r.x, y, { px: 46, w: 700, color: p.fire }); p.text(n, r.x + 150, y, { px: 42, w: 600, max: r.w - 150 }); y += 74; }
     }) };
 }
+// So many of one thing, and how high that is. `arg` is the kind and the period.
+export function countSpec(arg = '') {
+  const [kind, id] = String(arg).split('|'), x = countOf(kind || topKind(), id || 'all'); if (!x) return null;
+  const n = (v) => Math.round(v).toLocaleString('en-US'), who = x.kind.who ? x.kind.who.replace('Your', 'My').replace('The', 'the') : '';
+  return { name: 'count', title: `Share your ${x.kind.name.toLowerCase()}`, opts: {}, sticker: () => 900, text: () => `${n(x.n)} ${x.kind.name.toLowerCase()}${x.high ? `: ${x.high.say}` : ''}.`,
+    draw: (p) => card(p, { title: x.id === 'all' ? 'So far' : x.name, sub: `On ${plural(x.days, 'day')}`, stats: [['Most in a day', n(x.day.n)], ...(x.set ? [['Most in one set', n(x.set)]] : [])] }, (r) => {
+      let y = hero(p, r, n(x.n), x.kind.name.toLowerCase(), { px: 360 }) + 50; if (!x.high) return;
+      p.text(`${who ? `${who.charAt(0).toUpperCase()}${who.slice(1)} went up` : 'That is'} ${climbSay(x.m)}${who ? '' : ' up'}`, r.x, y, { px: 44, w: 600, max: r.w }); y += 62; p.text(x.high.say, r.x, y, { px: 44, min: 30, color: p.ink2, max: r.w }); y += 46;
+      if (x.high.next && y + 80 < r.y + r.h) { box(p, r.x, y, r.w, 22, 11, p.ink, 0.16); box(p, r.x, y, Math.max(22, r.w * x.high.next.pct / 100), 22, 11, p.fire); p.text(`Next: ${x.high.next.name}`, r.x, y + 70, { px: 34, color: p.ink2, max: r.w }); }
+    }) };
+}
 function featSpec(s) {
   const c = featCard(s.game); if (!c) return null; const l = (s.exercises || []).map((e) => [nameOf(e.exId), (e.sets || []).reduce((a, x) => a + (x.reps || 0), 0)]).filter(([, n]) => n).slice(0, 6);
   return { name: 'challenge', title: 'Share your challenge', opts: {}, sticker: () => 860, text: () => `${c.title}: ${c.big} ${c.unit}.\n${l.map(([n, r]) => `${r} ${n}`).join('\n')}`.trim(),
@@ -331,6 +344,7 @@ const THINGS = {
   activity: ['Now', 'Last run, walk or ride', () => { const e = lastActivity(); return e ? routeSpec('one', e) : null; }],
   lift: ['Records', 'A record', () => { const id = lastRecord(); return id ? liftSpec(id) : null; }],
   board: ['Records', 'All my records', () => boardSpec()],
+  count: ['Records', 'Counted up', (arg) => countSpec(arg)],
   game: ['Records', 'A game', (id) => gameSpec(id)],
   strength: ['Records', 'Strength score', () => strengthSpec()],
   goal: ['Over time', 'My goal', () => goalSpec()],

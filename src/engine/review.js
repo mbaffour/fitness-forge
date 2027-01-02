@@ -49,7 +49,7 @@ export function review(data, id, today = dayKey(new Date())) {
   const p = periodOf(id); if (!p || p.from > today) return null;
   const running = today < p.to, end = running ? add(today, 1) : p.to, q = periodOf(p.prev);
   const a = totals(data, p.from, end);
-  if (!a.days) return null;
+  if (!a.days && !(data.alsoDays || []).some((k) => k >= p.from && k < end)) return null;   // only a daily challenge: no active day, and still something
   let span = 0; for (let k = p.from; k < end && span < 400; k = add(k, 1)) span++;
   const cut = running ? add(q.from, span) : q.to, b = totals(data, q.from, cut < q.to ? cut : q.to);
 
@@ -94,6 +94,7 @@ export function review(data, id, today = dayKey(new Date())) {
 export function periodsWith(data) {
   const months = new Set();
   for (const l of [...(data.workoutLog || []), ...(data.cardioLog || []), ...(data.activityLog || []), ...(data.hiit || [])]) { const k = dayKey(l?.date); if (k && periodOf(k.slice(0, 7))) months.add(k.slice(0, 7)); }
+  for (const k of data.alsoDays || []) if (periodOf(String(k).slice(0, 7))) months.add(k.slice(0, 7));
   const m = [...months].sort().reverse();
   return { months: m, years: [...new Set(m.map((x) => x.slice(0, 4)))] };
 }
@@ -103,7 +104,7 @@ export function periodsWith(data) {
 // says. Only what is good news or plain fact; nothing is compared with a better
 // year, and bodyweight is not in it, since it is made to be shown to others.
 export const STORY_DAYS = 8;   // fewer than this is not a story yet (a judgement)
-export function storyOf(r, moves = [], did = []) {
+export function storyOf(r, moves = [], did = [], took = [], counted = null) {
   if (!r || r.now.days < STORY_DAYS) return [];
   const out = [{ k: 'days', n: r.now.days, on: r.trainedOn, span: r.span, from: r.period.from }], best = r.bars && r.bars.reduce((m, b, i) => (b.n > (r.bars[m]?.n || 0) ? i : m), 0);
   out.push({ k: 'time', minutes: r.now.minutes, bars: r.bars, best, workouts: r.now.workouts, active: r.now.active });
@@ -111,6 +112,9 @@ export function storyOf(r, moves = [], did = []) {
   if (r.muscles.length > 2) out.push({ k: 'muscles', top: r.muscles.slice(0, 3) });
   if (r.climb) out.push({ k: 'climb', ...r.climb, records: r.records.length });
   if (r.favourite?.times >= 4) out.push({ k: 'often', ...r.favourite, others: r.lifts.filter((l) => l.id !== r.favourite.id).slice(0, 3) });
+  if (counted) out.push({ k: 'count', ...counted });
+  // Finished ones, or enough tries of them to be worth a page (a judgement).
+  if (took.some((x) => x.done) || took.reduce((a, x) => a + x.n, 0) >= 3) out.push({ k: 'took', l: took.slice(0, 4), more: Math.max(0, took.length - 4), n: took.length });
   const other = did.filter((x) => x.n > 0); if (other.reduce((a, x) => a + x.n, 0) >= 4 && (other.length > 1 || !moves.length)) out.push({ k: 'did', lift: r.now.workouts > 0, l: other.slice(0, 4), more: Math.max(0, other.length - 4) });
   const far = moves.filter((m) => m.distM > 0 && m.sec > 0);
   if (far.length > 1) out.push({ k: 'moves', n: far.length, distM: far.reduce((a, m) => a + m.distM, 0), climbM: r.now.climbM || 0, long: far.reduce((a, m) => (m.distM > a.distM ? m : a)), kinds: [...new Set(far.map((m) => m.kind))] });

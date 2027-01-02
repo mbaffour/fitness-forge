@@ -180,7 +180,7 @@ function featsHTML(from) {
 
 const lastDay = () => Date.now() - (breakNow(state.sessions)?.away || 0) * D;
 const SUB = 'What has changed, and what to do next';
-const MORE = [['analytics', 'chart-column', 'Analytics', 'How much you do each week, your shape, push and pull'], ['review', 'calendar', 'In review', 'A month or a year beside the one before'], ['body', 'scale', 'Body &amp; Metrics', 'Weight, measurements and photos'], ['share', 'upload', 'Share', 'A picture of any of it'], ['achievements', 'medal', 'Rank &amp; Awards', 'Your level, streaks and medals']];
+const MORE = [['analytics', 'chart-column', 'Analytics', 'How much you do each week, your shape, push and pull'], ['review', 'calendar', 'In review', 'A month or a year beside the one before'], ['fun', 'mountain-snow', 'Fun numbers', 'Every push-up and squat, and what they come to'], ['body', 'scale', 'Body &amp; Metrics', 'Weight, measurements and photos'], ['share', 'upload', 'Share', 'A picture of any of it'], ['achievements', 'medal', 'Rank &amp; Awards', 'Your level, streaks and medals']];
 const moreHTML = () => `<section class="tr-sec"><h2 class="sec-head">Look closer</h2><div class="card list-card">${MORE.map(([p, ic, h, s]) => `<button class="ex-row" onclick="navigate('${p}')"><span class="ex-thumb tr-mark" aria-hidden="true">${icon(ic)}</span><span class="ex-row-main"><span class="ex-row-name">${h}</span><span class="ex-row-sub">${s}</span></span>${icon('chevron-right')}</button>`).join('')}</div></section>`;
 export function renderProgress() {
   const every = [...(state.sessions || []), ...(state.workoutLog || []), ...(state.cardioLog || []), ...(state.activityLog || [])], any = every.length;

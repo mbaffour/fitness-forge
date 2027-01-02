@@ -20,6 +20,7 @@ import { fmtTime } from '../engine/project500.js';
 import { exRowHTML } from './session-view.js';
 import { exThumbHTML } from './modal.js';
 import { loopHTML } from './games.js';
+import { roundHTML } from './fun.js';
 import { sheet, sure, toast, icon, announce } from './ui.js';
 import { cue, speak, acquireWakeLock, releaseWakeLock } from './feedback.js';
 
@@ -181,7 +182,7 @@ function end(v, all = true) {
 function overHTML(won) {
   const b = el(); if (!b) return; const { f, g, was, dare, tally, kept } = R, gap = (a, c) => (F.unitOf(f) === 'time' ? fmtTime(Math.abs(a - c)) : score(f, Math.abs(a - c)));
   const line = !g.all ? `In ${fmtTime(g.sec)}. Finish it for a time.` : dare ? (F.better(f, g.v, dare) ? `You beat them by ${gap(g.v, dare)}` : g.v === dare ? 'Exactly the same as them' : `${gap(g.v, dare)} short of them. Again any time.`) : won ? `Your best yet. Before: ${score(f, was.v)}` : was ? (g.v === was.v ? 'The same as your best' : `Your best is ${score(f, was.v)}`) : f.kind === 'call' && g.v >= f.sec ? 'All the way to the end.' : 'Your first. Now there is one to beat.';
-  b.innerHTML = `<div class="gp-main gp-over"><p class="dim">${f.name}</p><h2 tabindex="-1">${g.all ? score(f, g.v) : plural(g.reps, 'rep')}</h2><p>${line}</p>
+  b.innerHTML = `<div class="gp-main gp-over"><p class="dim">${f.name}</p><h2 tabindex="-1">${g.all ? score(f, g.v) : plural(g.reps, 'rep')}</h2><p>${line}</p>${kept ? roundHTML(everySession().find((s) => s.date === R.date) || {}) : ''}
     ${tally.length > 1 || f.kind === 'call' ? `<div class="gp-tally">${tally.map((x) => `<div class="ex-row">${pic(x.id)}<span class="ex-row-main"><span class="ex-row-name">${nameOf(x.id)}</span></span><span class="ex-row-n"><b>${x.reps}</b></span></div>`).join('')}</div>` : ''}
     <p class="dim fs13" role="status">${kept ? 'Saved to your workouts.' : 'Not saved: storage is full. Back up in Settings.'}</p>
     ${kept ? `<div class="gp-links">${g.all ? '<button class="sec-link" onclick="featSend()">Send this to a friend</button>' : ''}<button class="sec-link" onclick="featShare()">Share a picture</button><button class="sec-link" onclick="featUnsave()">Do not keep it</button></div>` : ''}</div>
@@ -288,7 +289,7 @@ export function totalsHTML() {
   const on = all(), ids = new Set(on.map((o) => o.t.id)), past = cleanPast(state.challengesPast).filter((p) => getTotal(p.id));
   return `${on.map(runningHTML).join('')}<p class="dim ch-lead">${on.length ? `Up to ${F.MOST} at a time.` : 'A big number and some weeks to get there. Just log what you do: it adds itself up.'}</p>
   <section class="card list-card">${TOTALS.filter((t) => !ids.has(t.id)).map((t) => { const g = F.goalsOf(t, units()); return `<button class="log-row" onclick="totalOpen('${t.id}')">${pic2(t)}<span class="ex-row-main"><span class="ex-row-name">${t.name}</span><span class="ex-row-sub">${amount(t, g[0]).replace(/ .*/, '')} to ${amount(t, g[2])}, ${t.days} days</span></span>${past.some((p) => p.id === t.id && p.over) ? '<span class="tag">✓ Done</span>' : icon('chevron-right')}</button>`; }).join('')}</section>
-  ${past.length ? `<h2 class="sec-head">Behind you</h2><section class="card list-card">${past.map((p) => { const t = getTotal(p.id); return `<div class="log-row">${pic2(t)}<span class="ex-row-main"><span class="ex-row-name">${t.name}</span><span class="ex-row-sub">${p.over ? 'Made it' : 'Left there'} · ${new Date(p.at).toLocaleDateString([], { month: 'short', day: 'numeric' })}</span></span></div>`; }).join('')}</section>` : ''}`;
+  ${past.length ? `<h2 class="sec-head">Behind you</h2><section class="card list-card">${past.map((p) => { const t = getTotal(p.id); return `<div class="log-row">${pic2(t)}<span class="ex-row-main"><span class="ex-row-name">${t.name}</span><span class="ex-row-sub">${p.over ? 'Made it' : 'Left there'}${p.got ? `, ${amount(t, p.got)}` : ''} · ${new Date(p.at).toLocaleDateString([], { month: 'short', day: 'numeric' })}</span></span></div>`; }).join('')}</section>` : ''}`;
 }
 let _size = 1;
 function totalBody(t) {
@@ -301,10 +302,24 @@ window.totalOpen = (id) => { const t = getTotal(id); if (!t) return; const on = 
 window.totalSize = (id, i) => { _size = i; cue('select'); const b = document.querySelector('#total .modal-body'), t = getTotal(id); if (b && t) { b.innerHTML = totalBody(t); b.querySelector('.seg-btn.active').focus({ preventScroll: true }); } };
 const snap = () => JSON.parse(JSON.stringify({ t: totals(), p: cleanPast(state.challengesPast) })), undo = (b) => ({ label: 'Undo', fn: () => { play().totals = b.t; state.challengesPast = b.p; save(); redraw(); } });
 window.totalStart = (id) => { const t = getTotal(id), b = snap(), l = play().totals; if (!t || l.length >= F.MOST || l.some((x) => x.id === id)) return; const goal = F.goalsOf(t, units())[_size]; l.push({ id, goal, days: t.days, startedAt: today() }); save(); cue('start'); window.closeSheet('total'); window.challengeGo('totals'); window.scrollTo(0, 0); toast(`${nameFor(t, goal)} started`, { action: undo(b) }); };
-function shelve(id, over) { const b = snap(), o = all().find((v) => v.t.id === id); if (!o) return null; state.challengesPast = [{ id, at: Date.now(), over, best: null, after: null, log: [{ d: today(), n: Math.min(2000, Math.round(o.n)) }] }, ...b.p].slice(0, 60); play().totals = totals().filter((x) => x.id !== id); save(); window.closeSheet('total'); redraw(); return b; }
+// The day a total was reached, which may be well before the title is taken.
+function reachedOn({ t, x, n }) { if (n < x.goal) return today(); let lo = 1, hi = x.days; while (lo < hi) { const m = (lo + hi) >> 1; if (countFor(t, { ...x, days: m }) >= x.goal) hi = m; else lo = m + 1; } return F.lastDay({ ...x, days: lo }); }
+function shelve(id, over) { const b = snap(), o = all().find((v) => v.t.id === id); if (!o) return null; state.challengesPast = [{ id, at: Date.now(), over, best: null, after: null, got: o.n, log: [{ d: over ? reachedOn(o) : today(), n: Math.min(2000, Math.round(o.n)) }] }, ...b.p].slice(0, 60); play().totals = totals().filter((x) => x.id !== id); save(); window.closeSheet('total'); redraw(); return b; }
 window.totalStop = (id) => { const b = shelve(id, false); if (b) toast('Put behind you', { action: undo(b) }); };
 window.totalTake = (id) => { const o = all().find((v) => v.t.id === id); if (!o?.s.done) return; const b = shelve(id, true); cue('achievement'); toast(`“${o.t.reward}” is yours, under Rank & Awards`, { action: undo(b) }); };
 window.totalMore = (id) => { const b = snap(), x = play().totals.find((v) => v.id === id); if (!x) return; x.days = Math.min(120, x.days - F.daysLeft(x, today()) + 1 + 6); save(); cue('start'); redraw(); toast('Seven more days', { action: undo(b) }); };
+
+/** For In review and the story: what was taken on between two days, in words. */
+export function tookOnRows(from, to) {
+  const l = F.tookOn({ sessions: everySession(), daily: [state.challenge, ...cleanPast(state.challengesPast)], made: all().filter((o) => o.s.done).map((o) => ({ id: o.t.id, d: reachedOn(o), got: o.n })) }, from, to);
+  return l.map((x) => {
+    if (x.kind === 'feat') { const f = getFeat(x.id), lv = F.hasLevels(f) && x.lv !== 'std' ? F.LEVELS.find(([k]) => k === x.lv)[1] : '', by = F.unitOf(f) === 'time' ? fmtTime(x.by) : x.by.toLocaleString();
+      return { ...x, name: f.name, pic: pic(F.movesOf(f)[0]), sub: [lv, x.n === 1 ? 'Once' : `${x.n} times`].filter(Boolean).join(', '), val: score(f, x.best), ch: x.up ? (F.lessIsMore(f) ? `${by} faster` : `+${by}`) : '', go: `workoutOpen(${x.t})` }; }
+    if (x.kind === 'total') { const t = getTotal(x.id); return { ...x, name: t.name, pic: pic2(t), sub: 'Made it', val: x.got ? amount(t, x.got) : '✓', ch: '', go: "challengeGo('totals')" }; }
+    const c = getChallenge(x.id), sec = /^seconds/.test(c.unit), some = /moved|session/.test(c.unit) ? '' : sec && x.sum >= 180 ? `${Math.round(x.sum / 60)} min` : `${x.sum.toLocaleString()} ${c.unit}`;
+    return { ...x, name: c.name, pic: c.exId && EXERCISES[c.exId] ? pic(c.exId) : `<span class="ex-thumb log-ic">${c.icon}</span>`, sub: `${x.done ? `Finished, ${plural(x.n, 'day')}` : plural(x.n, 'day')}${x.best && x.after ? `. In one go: ${x.best}, then ${x.after}` : ''}`, val: some || `${x.n}`, ch: '', go: "challengeGo('daily')" };
+  });
+}
 
 /** One row on Today: what is reached first, then the one that ends soonest. */
 export function totalRowHTML() {

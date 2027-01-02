@@ -1,4 +1,5 @@
 import { exThumbHTML } from './modal.js';
+import { roundHTML } from './fun.js';
 import { beside } from '../engine/lifts.js';
 import { exFacts, cardioSay, helpSay, kindSay, feelChanges, equipOf, equipText, lastOf, setsShort, perHand, attr } from './session-view.js';
 import { plateSet, loadFor, PLATE_SIZES, BARS } from '../engine/plates.js';
@@ -2057,7 +2058,7 @@ function showSessionSummary(session, persisted = true, xpBefore = null, lastMin 
   ${vol > 0 ? `<div><b>${formatWeight(vol, false)}</b><span>${weightUnitLabel()}</span></div>` : ''}
 </div>
 ${persisted && lastMin ? `<div class="sum-time"><span>Your last set was ${lastMin} min in.</span><button class="set-link" onclick="sumTime('${session.date}', ${lastMin}, ${dur}, this)">Count ${lastMin} min</button></div>` : ''}
-${persisted && !session.past && session.workoutType !== 'mobility' ? healthAfterHTML() : ''}${persisted ? liftsHTML(session) : ''}
+${persisted && !session.past && session.workoutType !== 'mobility' ? healthAfterHTML() : ''}${persisted && session.workoutType !== 'mobility' ? roundHTML(session) : ''}${persisted ? liftsHTML(session) : ''}
 ${persisted && xpBefore != null ? (() => {
   const G = gamifySummary();
   const gain = Math.max(0, G.xp - xpBefore);
