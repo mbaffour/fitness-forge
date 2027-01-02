@@ -3,7 +3,8 @@
 //   Small ones for a rest day or between two sets, on one full screen
 //   (#arc-on). The rules are engine/arcade.js. They are not training: nothing
 //   here is logged, gives XP or keeps a streak, and only a best is kept.
-//   Others bring themselves in through addGame() (arcade-action.js, arcade-boards.js).
+//   Others bring themselves in through addGame(), and are fetched when one is
+//   opened (LATER): nobody waits for them at the start of a workout.
 // ═══════════════════════════════════════════
 import { state, save, localDateStr, weightUnitLabel } from '../store.js';
 import { EXERCISES, MUSCLE_GROUPS, prefOf, isStrengthExercise } from '../data/exercises.js';
@@ -29,6 +30,15 @@ const soon = (fn, ms) => { const k = _k; _late.push(setTimeout(() => { if (_k ==
 const hold = () => { _late.forEach(clearTimeout); _late = []; clearInterval(_step); _step = 0; cancelAnimationFrame(_raf); _raf = 0; };
 /** What another file adds: { start(), view(g), after?(el, g), key?(e, g), pause?(g) } */
 const MORE = {};
+const LATER = [
+  [['bricks', 'stack', 'ball', 'gym'], () => import('./arcade-action.js')],
+  [['ttt', 'four', 'reversi'], () => import('./arcade-boards.js')],
+  [['sudoku', 'mines', 'tiles', 'flood', 'cards'], () => import('./arcade-puzzles.js')],
+  [['letters', 'ladder', 'mixed', 'ink'], () => import('./arcade-words.js')],
+];
+let _want = '', _warm = 0;
+/** Ahead of a tap, once the list is on screen. */
+const warm = () => { _warm ||= setTimeout(() => LATER.forEach(([, get]) => get().catch(() => { _warm = 0; })), 800); };
 export const addGame = (k, o) => { MORE[k] = o; START[k] = o.start; VIEW[k] = o.view; };
 /** fn(seconds) for every frame until it is put down; a phone that was away does not count. */
 function frames(fn) { let was = performance.now(); const k = _k, go = (t) => { if (_k !== k || !box() || _end) { _raf = 0; return; } _raf = requestAnimationFrame(go); const dt = Math.min(0.034, Math.max(0, (t - was) / 1000)); was = t; fn(dt); }; cancelAnimationFrame(_raf); _raf = requestAnimationFrame(go); }
@@ -39,8 +49,8 @@ export const kit = { KEEP, frames, still, draw: () => draw(), top: (t) => top(t)
 const bestOf = (k) => { const q = Q(); if (k === 'word') { const w = q.word?.day === localDateStr() ? q.word : null, a = A.wordFor(localDateStr()); return !w?.tries.length ? '' : w.tries.at(-1) === a ? `Found in ${w.tries.length}` : w.tries.length > 5 ? 'Tomorrow again' : `${6 - w.tries.length} tries left`; } return q.best[k] == null ? '' : `Best: ${A.sayScore(k, q.best[k])}`; };
 const listHTML = () => `<div class="ar-sets">${A.SETS.map(([s, name]) => `<h3 class="ar-set">${name}</h3><div class="ar-list">${Object.entries(A.QUICK).filter(([, g]) => g.set === s).map(([k, g]) => `<button class="ar-pick" onclick="arcOpen('${k}')"><span class="ar-ic">${icon(ART[k])}</span><span><b>${g.name}</b>${bestOf(k) ? `<small>${bestOf(k)}</small>` : `<small class="ar-what">${g.say}</small>`}</span></button>`).join('')}</div>`).join('')}</div>`;
 const flip = (key, name, note) => `<div class="snd-row"><div><div class="snd-name">${name}</div><div class="snd-note">${note}</div></div><button class="switch" role="switch" aria-checked="${Q()[key]}" aria-label="${name}" onclick="arcSet('${key}', this)"><i></i></button></div>`;
-export const quickHTML = () => `<section class="card" id="ar-card"><h2 class="ar-h">Quick games</h2><p class="dim fs14">For a day off, or between two sets. Just for fun: they do not count as training.</p>${listHTML()}
-  ${flip('between', 'Play while I rest', 'A Play button beside the rest timer. The game stops when the rest is over')}${flip('moves', 'A few reps between games', 'Every new go costs you something small, like 8 squats')}</section>`;
+export const quickHTML = () => { warm(); return `<section class="card" id="ar-card"><h2 class="ar-h">Quick games</h2><p class="dim fs14">For a day off, or between two sets. Just for fun: they do not count as training.</p>${listHTML()}
+  ${flip('between', 'Play while I rest', 'A Play button beside the rest timer. The game stops when the rest is over')}${flip('moves', 'A few reps between games', 'Every new go costs you something small, like 8 squats')}</section>`; };
 window.arcSet = (key, el) => { if (!['between', 'moves'].includes(key)) return; const q = Q(); q[key] = !q[key]; save(); cue('select'); el?.setAttribute('aria-checked', q[key]); };
 /** From the rest bar: one is dealt, and another is a tap away. */
 export const playBetween = () => Q().between;
@@ -49,13 +59,15 @@ window.arcMenu = () => sheet({ id: 'arc-menu', title: 'Quick games', body: listH
 
 // ── THE SCREEN ──────────────────────────────────────────────────────────────
 window.arcOpen = (k) => {
-  if (!A.isQuick(k)) return; window.closeSheet('arc-menu'); if (box()) shut();
+  if (!A.isQuick(k)) return; _want = k;
+  if (!START[k]) return LATER.find(([l]) => l.includes(k))[1]().then(() => { if (_want === k) window.arcOpen(k); }, () => { toast('That game did not load. Try again in a moment'); });
+  window.closeSheet('arc-menu'); if (box()) shut();
   _k = k; _told = false; _end = null; _back = document.activeElement;
   const el = document.createElement('div'); el.id = 'arc-on'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', A.QUICK[k].name);
   el.innerHTML = `<header class="gp-top"><button class="btn btn-ghost" onclick="arcClose()">Close</button><h2 class="ar-name" tabindex="-1">${A.QUICK[k].name}</h2><span class="ar-top" id="ar-top"></span></header><div class="ar-rest" id="ar-rest" hidden></div><div class="gp-main ar-main" id="ar-main"></div>`;
   document.body.append(el); document.body.style.overflow = 'hidden';
   document.addEventListener('keydown', keys, true); el.addEventListener('pointerdown', down); el.addEventListener('pointerup', up);
-  if (!KEEP[k] || MORE[k]?.dead?.(KEEP[k])) fresh(k); draw(); el.querySelector('h2').focus({ preventScroll: true });
+  if (!KEEP[k] || MORE[k]?.dead?.(KEEP[k])) { if (!KEEP[k] && MORE[k]?.load) KEEP[k] = MORE[k].load() || undefined; if (!KEEP[k] || MORE[k]?.dead?.(KEEP[k])) fresh(k); } draw(); el.querySelector('h2').focus({ preventScroll: true });
   rest(); _iv = setInterval(rest, 250); cue('select');
 };
 function shut() {
@@ -66,7 +78,7 @@ function shut() {
   if (_back?.isConnected) _back.focus?.({ preventScroll: true });
 }
 window.arcClose = shut;
-window.arcadeForget = () => { shut(); for (const k of Object.keys(KEEP)) delete KEEP[k]; localStorage.removeItem(KEY); };
+window.arcadeForget = () => { shut(); for (const k of Object.keys(KEEP)) delete KEEP[k]; localStorage.removeItem(KEY); localStorage.removeItem('fitness_forge_active_cards'); };
 function fresh(k) { hold(); _end = null; delete KEEP[k]; KEEP[k] = START[k](); }
 const top = (t) => { const el = document.getElementById('ar-top'); if (el) el.textContent = t; };
 function draw() {
@@ -87,16 +99,18 @@ function rest() {
 
 // ── OVER ────────────────────────────────────────────────────────────────────
 function finish(v, say = '') {
-  const k = _k, q = Q(), was = q.best[k], won = A.beats(k, v, was); if (won) { q.best[k] = v; save(); }
+  const k = _k, q = Q(), was = q.best[k], won = v != null && A.beats(k, v, was); if (won) { q.best[k] = v; save(); }
   hold(); delete KEEP[k]; if (k === 'double') localStorage.removeItem(KEY);
   _end = { v, was, won, say, move: q.moves && !inWorkout() ? forfeit() : '' }; cue(won && was != null ? 'pr' : 'finish'); draw(); document.querySelector('#ar-main h2')?.focus({ preventScroll: true });
 }
 function forfeit() { const p = state.play, l = p.moves.slice(0, 4).filter((id) => prefOf(id) !== 'never'); if (!l.length) return ''; const id = l[Math.floor(r() * l.length)], n = repsFor(6 + Math.floor(r() * 4), id, p.lv); return `${n} × ${(EXERCISES[id]?.name || '').toLowerCase()}`; }
 function overHTML() {
-  const e = _end, line = e.won ? (e.was == null ? 'Your first. Now there is one to beat.' : `Your best yet. Before: ${A.sayScore(_k, e.was)}`) : `Your best is ${A.sayScore(_k, e.was)}`;
+  const e = _end; if (e.v == null) return `<h2 tabindex="-1" class="ar-score">${e.say || 'Not this time'}</h2><p>${e.was == null ? '' : `Your best is ${A.sayScore(_k, e.was)}`}</p>${e.move ? `<p class="ar-move">First: <b>${e.move}</b></p>` : ''}${footHTML(e)}`;
+  const line = e.won ? (e.was == null ? 'Your first. Now there is one to beat.' : `Your best yet. Before: ${A.sayScore(_k, e.was)}`) : `Your best is ${A.sayScore(_k, e.was)}`;
   return `${e.say ? `<p class="dim">${e.say}</p>` : ''}<h2 tabindex="-1" class="ar-score">${A.sayScore(_k, e.v)}</h2><p>${line}</p>${e.move ? `<p class="ar-move">First: <b>${e.move}</b></p>` : ''}
-  <div class="gp-foot"><button class="btn btn-secondary btn-lg" onclick="arcClose()">Done</button><button class="btn btn-fire btn-lg" onclick="arcAgain()">${e.move ? 'Did them, again' : 'Again'}</button></div>`;
+  ${footHTML(e)}`;
 }
+const footHTML = (e) => `<div class="gp-foot"><button class="btn btn-secondary btn-lg" onclick="arcClose()">Done</button><button class="btn btn-fire btn-lg" onclick="arcAgain()">${e.move ? 'Did them, again' : 'Again'}</button></div>`;
 window.arcAgain = () => { if (!_k) return; fresh(_k); draw(); top(''); document.querySelector('#arc-on .ar-name')?.focus({ preventScroll: true }); };
 
 // ── HANDS ON ────────────────────────────────────────────────────────────────
@@ -134,6 +148,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) still
 // ── EACH ONE ────────────────────────────────────────────────────────────────
 const THINGS = [['ff-kettlebell', 'Kettlebell'], ['ff-barbell', 'Barbell'], ['dumbbell', 'Dumbbell'], ['ff-bench', 'Bench'], ['ff-rings', 'Rings'], ['ff-med-ball', 'Medicine ball'], ['boxing-glove', 'Boxing glove'], ['stairs-arrow-up-right', 'Stairs']];
 const PADS = ['Orange', 'Green', 'Blue', 'Yellow'], ROWS = ['qwertyuiop', 'asdfghjkl', 'zxcvbnm'];
+export { ROWS };
 const groups = MUSCLE_GROUPS.map((g) => g.id), label = (id) => MUSCLE_GROUPS.find((g) => g.id === id)?.label || id;
 // The drawings light up the muscles at work, so the photo asks and the drawing answers.
 let _pool = null;

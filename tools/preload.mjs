@@ -18,7 +18,7 @@ const list = `${[...first].map((f) => `  <link rel="modulepreload" href="${f}">`
     if (window.__known) window.__fetchApp();
   </script>`;
 const html = read('index.html'), now = html.replace(/(<!-- preload -->)[\s\S]*?( *<!-- \/preload -->)/, `$1\n${list}\n$2`), sw = read('sw.js');
-const gone = [...seen, ...lazy].filter((f) => !sw.includes(`'./${f}'`));
+const late = new Set([...lazy].flatMap((f) => [...reach(f)])), gone = [...seen, ...late].filter((f) => !sw.includes(`'./${f}'`));
 if (gone.length) { console.log('not in PRECACHE:', gone.join(', ')); process.exitCode = 1; }
 if (process.argv.includes('--check')) { if (now !== html) { console.log('index.html: run node tools/preload.mjs'); process.exitCode = 1; } else console.log(`${seen.size} modules, all listed`); }
 else { fs.writeFileSync(path.join(root, 'index.html'), now); console.log(`${seen.size} modules listed, ${lazy.size} loaded later`); }
