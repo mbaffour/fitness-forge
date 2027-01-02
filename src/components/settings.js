@@ -67,6 +67,8 @@ const textHTML = () => `${choice([...(window.phoneText?.() ? [['0', 'As on this 
   <div style="margin-top:14px">${flip('Stronger contrast', 'Brighter small text and lines around things', window.moreContrast(), `setContrast(${!window.moreContrast()})`)}${flip('Colors easier to tell apart', 'Blue in place of green, for anyone who mixes up red and green', state.settings.colors === 'apart', `setColors(${state.settings.colors !== 'apart'})`)}</div>`;
 /** For someone who mixes up colors; also from the legend of the body map, where it is noticed. */
 window.setColors = (on) => { const was = state.settings.colors, put = (v) => { if (v) state.settings.colors = v; else delete state.settings.colors; save(); window.applyText(); window.refreshCurrentPage?.(); }; put(on ? 'apart' : ''); cue('select'); const b = document.querySelector('#set-text .modal-body'); if (b) { b.innerHTML = textHTML(); b.querySelectorAll('.switch, [role="switch"]')[1]?.focus({ preventScroll: true }); } else toast('Blue is fresh now, orange is recovering', { action: { label: 'Undo', fn: () => put(was) } }); };
+/** What is pressed over and over goes under the thumb of that hand (`.left` in style.css). */
+window.setHand = (v) => { if (v === 'left') state.settings.hand = v; else delete state.settings.hand; save(); window.applyText(); cue('select'); again(); };
 window.setContrast = (on) => { state.settings.contrast = !!on; save(); window.applyText(); cue('select'); const b = document.querySelector('#set-text .modal-body'); if (b) { b.innerHTML = textHTML(); b.querySelector('.switch, [role="switch"]')?.focus({ preventScroll: true }); } };
 window.setText = (v) => { state.settings.textSize = TEXT_SIZES.some(([n]) => n === Number(v)) ? Number(v) : undefined; save(); window.applyText(); cue('select'); const b = document.querySelector('#set-text .modal-body'); if (b) { b.innerHTML = textHTML(); b.querySelector('[aria-checked="true"]')?.focus({ preventScroll: true }); } };
 
@@ -107,8 +109,8 @@ ${group('Workouts', [
     row('heart', 'Heart rate', heartWords(), 'heartOpen()'),
     row('seated', 'Training sitting down', seatedWords(), 'seatedOpen()'),
     picks ? row('picks', 'Exercise choices', String(picks)) : '',
-    flip('Warm-up sets', 'Lighter sets before your first heavy lift for each muscle', S.autoWarmup !== false, `setAutoWarmup(${S.autoWarmup === false})`),
-    flip('Check-ins change my sets', 'Say how a workout was, and your plan gets a set more or fewer', S.autoSets !== false, `setAutoSets(${S.autoSets === false})`),
+    flip('Warm-up sets', 'Lighter ones before the first heavy lift', S.autoWarmup !== false, `setAutoWarmup(${S.autoWarmup === false})`),
+    flip('Check-ins change my sets', 'A set more or fewer, by how it was', S.autoSets !== false, `setAutoSets(${S.autoSets === false})`),
   ].join(''))}
 ${group('App', [
     row('sound', 'Sound and alarms', S.sound === false ? (setting('see') ? 'On the screen' : 'Off') : ALARMS[setting('alarm')]?.name || ''),
@@ -117,10 +119,11 @@ ${group('App', [
     two('Weight', [['lbs', 'lbs'], ['kg', 'kg']], S.weightUnit === 'kg' ? 'kg' : 'lbs', 'setWeightUnit'),
     two('Distance', [['miles', 'mi'], ['km', 'km']], S.distanceUnit === 'km' ? 'km' : 'miles', 'setDistanceUnit'),
     (state.activityLog || []).some((x) => x?.type === 'Swimming') || (state.cardioLog || []).some((x) => x?.type === 'swim') || S.swimUnit ? two('Swimming', [['yd', 'yd'], ['m', 'm']], swimUnit(), 'setSwimUnit') : '',
+    two('Hand you hold it in', [['left', 'Left'], ['right', 'Right']], S.hand === 'left' ? 'left' : 'right', 'setHand'),
     row('words', 'What the words mean', '', 'wordOpen()'),
     row('week', 'Weekly goal', `${weeklyGoal()} day${weeklyGoal() === 1 ? '' : 's'}`),
     flip('Rank and awards', 'Levels, daily goals, medals and streak cards', S.gamify !== false, `setGamify(${S.gamify === false})`),
-    flip('Save demos ahead', 'The animations for your week, so they play with no signal. A few MB the first time', S.demos !== false, `setDemos(${S.demos === false})`),
+    flip('Save demos ahead', 'They play with no signal. A few MB', S.demos !== false, `setDemos(${S.demos === false})`),
     installable() ? row('install', 'Put it on your home screen') : '',
   ].join(''))}
 <section class="set-group"><h2>Your data</h2>${keepCardHTML([

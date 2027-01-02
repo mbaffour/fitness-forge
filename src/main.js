@@ -97,7 +97,7 @@ const _more = window.matchMedia?.('(prefers-contrast: more)');
 window.moreContrast = () => state.settings?.contrast ?? !!_more?.matches;
 window.applyText = () => {
   const own = state.settings?.textSize, n = SIZES.includes(own) ? own : window.phoneText() || 100;
-  document.documentElement.classList.toggle('hi', window.moreContrast()); document.documentElement.classList.toggle('cvd', state.settings?.colors === 'apart');
+  document.documentElement.classList.toggle('hi', window.moreContrast()); document.documentElement.classList.toggle('cvd', state.settings?.colors === 'apart'); document.documentElement.classList.toggle('left', state.settings?.hand === 'left');
   document.documentElement.style.fontSize = n === 100 ? '' : `${n}%`; document.documentElement.classList.toggle('big-text', n > 100);
   try { localStorage.setItem('forge_text', n); } catch { /* it changes a moment after opening */ }
 };
