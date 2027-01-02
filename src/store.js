@@ -105,7 +105,7 @@ const defaultState = {
   meet: null,         // a powerlifting meet being planned or under way (engine/meet.js)
   mates: [],          // [{ name, at, last: { exId: { w, r } | { s } } }], who they train with (mate.js)
   savedWorkouts: [],  // [{ id, name, exercises:[{ id, sets, reps }] }]
-  meals:       [],    // [{ id, name, meal, items:[{ name, calories, protein, carbs, fat }] }], foods logged together in one tap
+  meals:       [],    // [{ id, name, meal, items:[{ name, calories, protein, carbs, fat }], serves?, grams? }], foods logged together in one tap; with `serves` a recipe, logged as one portion
   burn:        null,  // { kcal|null, at, no }: what they burn in a day, learned from food and weight (engine/energy.js); read with burnNow()
   hurts:       {},    // { knee: { t, level: 1|2, ok: [exId] } }: what is sore, and what is left out for it (engine/hurts.js)
   eased:       {},    // { exId: ms }: a stuck lift started again 10% lighter, until it has been done since
@@ -1619,7 +1619,8 @@ function _cleanMeal(m) {
   if (!m || typeof m !== 'object' || !Array.isArray(m.items)) return null;
   const items = m.items.filter((e) => e && typeof e === 'object' && cleanText(e.name, 120).trim()).slice(0, 30).map((e) => { const { meal, ...item } = _foodItem(e); return item; });
   if (!items.length) return null;
-  return { id: Number.isSafeInteger(m.id) ? m.id : _uid(), name: cleanText(m.name, 60).trim() || 'My meal', meal: cleanText(m.meal, 40) || 'Snack', items };
+  const many = Number.isInteger(m.serves) && m.serves > 1 && m.serves <= 50 ? m.serves : 0;     // a recipe: what goes in, for so many portions
+  return { id: Number.isSafeInteger(m.id) ? m.id : _uid(), name: cleanText(m.name, 60).trim() || 'My meal', meal: cleanText(m.meal, 40) || 'Snack', items, ...(many ? { serves: many, ...(Number(m.grams) >= 1 && Number(m.grams) <= 50000 ? { grams: Math.round(Number(m.grams)) } : {}) } : {}) };
 }
 /** Keeps a meal, or replaces the one with its id. → undo, or null when there is nothing to keep. */
 export function saveMeal(meal) {

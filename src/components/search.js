@@ -54,6 +54,7 @@ const PLACES = [
   ['Past workouts', 'Every session, to edit or repeat', 'history log sessions', () => nav('history'), 'clipboard-list', 'history'],
   ['Activities', 'Runs, rides, sports and their maps', 'past cardio history heatmap routes', () => nav('past'), 'map-pin', 'past'],
   ['Foods with a lot of protein', 'For everyone, vegetarian or vegan', 'high protein sources vegan vegetarian plant based diet what to eat tofu tempeh lentils meatless', w('foodRich'), 'salad'],
+  ['Cook something', 'A recipe: what goes in, and your portion', 'recipe recipes cooking cooked homemade home made batch meal prep family pot portion portions servings serving stew soup', () => window.recipeNew(), 'salad'],
   ['Nutrition', 'Food, calories and protein', 'eat meals macros diet water', () => nav('nutrition'), 'salad', 'nutrition'],
   ['Body & Metrics', 'Weight, measurements and anything you follow', 'waist body fat scale resting heart rate steps', () => nav('body'), 'scale', 'body'],
   ['Sleep', 'Nights and naps', 'bed rest hours', () => nav('sleep'), 'moon', 'sleep'],
