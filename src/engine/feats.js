@@ -6,50 +6,77 @@
 //
 //   one going on { id, lv, turn, spent, from, dare? }
 //   one done     { k: 'feat', id, lv, v: the score, sec, reps, all }
+//   one of their own { id: 'own_…', own: true, name, kind: time | amrap | every,
+//                moves: [[id, amount, weight in lbs?]], rounds | steps | mins, gone? }
 //   a best       play.feats['id.lv'] = { v, at, n: how often }
 //   a total      { id, goal, days, startedAt: 'YYYY-MM-DD' }
 // ═══════════════════════════════════════════
-import { FEATS, getFeat, getTotal, getChallenge } from '../data/challenges.js';
-import { rng, seedOf, shuffle } from './games.js';
+import { FEATS, ownFeats, getFeat, getTotal, getChallenge } from '../data/challenges.js';
+import { cardioOf, isTimedMove } from '../data/exercises.js';
+import { asSets, rng, seedOf, shuffle } from './games.js';
 
 export const LEVELS = [['easy', 'Easier', 0.6], ['std', 'As it is', 1], ['hard', 'Harder', 1.4]];
 const LV = LEVELS.map(([k]) => k), times = (lv) => (LEVELS.find(([k]) => k === lv) || LEVELS[1])[2];
 /** Only what is raced against the clock has levels: the others measure themselves. */
-export const hasLevels = (f) => f.kind === 'time';
+export const hasLevels = (f) => f.kind === 'time' && !f.own;
 export const levelOf = (f, lv) => (hasLevels(f) && LV.includes(lv) ? lv : 'std');
-export const movesOf = (f) => (f.moves ? f.moves.map(([id]) => id) : [f.id1]);
+export const movesOf = (f) => (f.moves ? [...new Set(f.moves.map(([id]) => id))] : [f.id1]);
 export const isTimedFeat = (f) => f.kind === 'hold';
 /** A lower score is better only against the clock. */
 export const lessIsMore = (f) => f.kind === 'time';
 export const better = (f, a, b) => (lessIsMore(f) ? a < b : a > b);
 /** What the score is counted in. */
-export const unitOf = (f) => ({ time: 'time', hold: 'time', call: 'time', climb: 'minutes' }[f.kind] || 'reps');
+export const unitOf = (f) => (f.own && f.kind === 'amrap' ? 'rounds' : { time: 'time', hold: 'time', call: 'time', climb: 'minutes', every: 'minutes' }[f.kind] || 'reps');
+/** What an amount of a move is: reps, seconds, or metres for what covers ground. A rope is counted. */
+export const moveUnit = (id) => { const c = cardioOf(id); return c?.far ? 'm' : id !== ROPE && (c || isTimedMove(id)) ? 's' : 'reps'; };
+const ROPE = 'fx_Rope_Jumping', worth = (id, n) => (moveUnit(id) === 'reps' ? n : 1);
+/** One round of their own, as a score: every rep is one, and so is a run or a hold. */
+export const perRound = (f) => f.moves.reduce((a, [id, n]) => a + worth(id, n), 0);
+export const roundsIn = (f, v) => { const p = perRound(f); return [Math.floor(v / p), v % p]; };
 
 const scaled = (n, lv) => Math.max(1, Math.round(n * times(lv)));
+const mine = (id, reps, w, round, of) => ({ id, reps, round, of, unit: moveUnit(id), ...(w ? { w } : {}) });
 /** Every step of one that has an end: [{ id, reps, round, of }]. */
 export function stepsOf(f, lv = 'std') {
   if (f.kind !== 'time') return [];
   const out = [], of = f.pile ? f.moves.length : f.steps ? f.steps.length : f.rounds;
-  for (let r = 0; r < of; r++) for (const [id, n] of f.pile ? f.moves.slice(0, r + 1) : f.moves) out.push({ id, reps: scaled(n * (f.steps ? f.steps[r] : 1), lv), round: r + 1, of });
+  for (let r = 0; r < of; r++) for (const [id, n, w] of f.pile ? f.moves.slice(0, r + 1) : f.moves) out.push(f.own ? mine(id, f.steps && moveUnit(id) === 'reps' ? f.steps[r] : n, w, r + 1, of) : { id, reps: scaled(n * (f.steps ? f.steps[r] : 1), lv), round: r + 1, of });
   return out;
 }
 /** What is to be done at a turn; null when there is no more. */
 export function stepAt(f, turn, lv = 'std') {
   if (f.kind === 'time') return stepsOf(f, lv)[turn] || null;
-  if (f.kind === 'amrap') { const [id, reps] = f.moves[turn % f.moves.length]; return { id, reps, round: Math.floor(turn / f.moves.length) + 1, of: 0 }; }
+  if (f.kind === 'every') { if (turn >= f.mins) return null; const [id, n, w] = f.moves[turn % f.moves.length]; return mine(id, n, w, turn + 1, f.mins); }
+  if (f.kind === 'amrap') { const [id, reps, w] = f.moves[turn % f.moves.length]; return f.own ? mine(id, reps, w, Math.floor(turn / f.moves.length) + 1, 0) : { id, reps, round: Math.floor(turn / f.moves.length) + 1, of: 0 }; }
   if (f.kind === 'climb') return { id: f.id1, reps: f.by * (turn + 1), round: turn + 1, of: 0 };
   return { id: f.id1, reps: 0, round: 1, of: 1 };
 }
 /** The whole of it, added up: [{ id, reps }]. */
-export function tallyOf(f, turn, lv = 'std', extra = 0) {
+export function tallyOf(f, turn, lv = 'std', extra = 0, miss = []) {
   const by = new Map(), put = (id, n) => n > 0 && by.set(id, (by.get(id) || 0) + n);
-  for (let i = 0; i < turn; i++) { const s = stepAt(f, i, lv); if (!s) break; put(s.id, s.reps); }
+  for (let i = 0; i < turn; i++) { const s = stepAt(f, i, lv); if (!s) break; if (!miss.includes(i)) put(s.id, s.reps); }
   if (extra > 0) put(stepAt(f, turn, lv)?.id || movesOf(f)[0], extra);
-  return [...by].map(([id, reps]) => ({ id, reps }));
+  return [...by].map(([id, reps]) => (f.own ? { id, reps, unit: moveUnit(id) } : { id, reps }));
+}
+/** Only the reps of a tally: metres and seconds are not. */
+export const repsIn = (tally) => tally.reduce((a, x) => a + (!x.unit || x.unit === 'reps' ? x.reps : 0), 0);
+/** What one of their own came to, for its score. */
+export const ownScore = (f, turn, extra = 0, miss = []) => (f.kind === 'every' ? Math.max(0, Math.min(turn, f.mins) - miss.length) : Array.from({ length: turn }, (_, i) => stepAt(f, i)).filter(Boolean).reduce((a, s) => a + worth(s.id, s.reps), 0) + extra);
+/** The sets it is kept as: one for each time round, with its weight; `cut` has the seconds a run or a rope took, [[turn, seconds]]. */
+export function setsOfOwn(f, turn, extra = 0, miss = [], cut = []) {
+  const by = new Map(), took = new Map(cut), add = (s, n, i) => {
+    if (!by.has(s.id)) by.set(s.id, []); const c = cardioOf(s.id), timed = !!c || s.unit === 's', sec = c && s.unit !== 's' ? took.get(i) || 0 : n; if (timed && !sec) return;
+    by.get(s.id).push(timed ? { weight: c ? 0 : s.w || 0, reps: 0, seconds: Math.round(sec), timed: true, completed: true, ...(s.unit === 'm' ? { dist: Math.round(n / 1.609344) / 1000 } : {}) } : { weight: s.w || 0, reps: n, completed: true });
+  };
+  for (let i = 0; i < turn; i++) { const s = stepAt(f, i); if (!s) break; if (!miss.includes(i)) add(s, s.reps, i); }
+  const s = extra > 0 && stepAt(f, turn); if (s && s.unit === 'reps' && !cardioOf(s.id)) add(s, extra, turn);
+  // Twenty times five is not twenty sets for a muscle: many small ones are put together.
+  return [...by].filter(([, l]) => l.length).map(([id, l]) => { const all = l.reduce((a, x) => a + x.reps, 0); return { id, sets: l.length > 8 && !l[0].timed && l.every((x) => x.weight === l[0].weight) ? asSets(all, id).map((reps) => ({ ...l[0], reps })) : l }; });
 }
 /** In words, for the list: what it is made of. */
 export function sayFeat(f, nameOf, lv = 'std') {
   const min = (s) => (s % 60 ? `${s} seconds` : `${s / 60} minute${s === 60 ? '' : 's'}`);
+  if (f.own) { const n = `${f.moves.length} move${f.moves.length === 1 ? '' : 's'}`; return f.kind === 'time' ? `${f.steps ? f.steps.join(', ') : f.rounds === 1 ? 'Once through' : `${f.rounds} rounds`}, ${n}` : `${f.kind === 'every' ? 'Every minute for' : 'As many rounds in'} ${f.mins}, ${n}`; }
   if (f.kind === 'time') { const t = tallyOf(f, 999, lv), all = t.reduce((a, x) => a + x.reps, 0); return t.length === 1 ? `${all} × ${nameOf(t[0].id)}` : `${all} reps, ${t.length} moves`; }
   if (f.kind === 'amrap') return `${f.mins} minutes, ${f.moves.length} moves`;
   if (f.kind === 'max') return `${nameOf(f.id1)}, ${f.sec ? min(f.sec) : 'one set'}`;
@@ -72,14 +99,30 @@ export function featOfDay(day, list = FEATS) {
   return shuffle(list, rng(seedOf(`feat ${turn}`)))[((n % list.length) + list.length) % list.length];
 }
 
+// ── THEIR OWN ───────────────────────────────────────────────────────────────
+export const OWN_MOST = 30, OWN_MOVES = 12;
+const AMOUNT = { reps: 500, s: 3600, m: 42200 };
+/** One of their own from anywhere: a save, a link, the page it is made on. Null without a move. */
+export function cleanOwnFeat(x, has = () => true) {
+  if (!x || typeof x !== 'object' || !/^own_[a-z0-9]{2,20}$/.test(x.id) || !['time', 'amrap', 'every'].includes(x.kind) || !Array.isArray(x.moves)) return null;
+  const to = (v, lo, hi, d) => { const n = Math.round(Number(v)); return Number.isFinite(n) && n >= lo ? Math.min(hi, n) : d; };
+  const moves = x.moves.filter((m) => Array.isArray(m) && typeof m[0] === 'string' && /^[A-Za-z0-9][A-Za-z0-9_]{0,63}$/.test(m[0]) && !(m[0] in {}) && has(m[0])).slice(0, OWN_MOVES).map(([id, n, w]) => { const u = moveUnit(id), kg = Number(w); return [id, to(n, 1, AMOUNT[u], u === 'm' ? 400 : u === 's' ? 30 : 10), ...(u !== 'm' && kg > 0 && kg <= 1500 ? [Math.round(kg * 100) / 100] : [])]; });
+  if (!moves.length) return null; const steps = x.kind === 'time' && Array.isArray(x.steps) ? x.steps.slice(0, 20).map((n) => to(n, 1, 200, 0)).filter(Boolean) : [];
+  return { id: x.id, own: true, name: (typeof x.name === 'string' ? x.name : '').replace(/[<>"`\u0000-\u001f\u007f]/g, '').replace(/\s+/g, ' ').trim().slice(0, 40) || 'My workout', kind: x.kind, moves, ...(x.kind !== 'time' ? { mins: to(x.mins, 1, 60, 12) } : steps.length ? { steps } : { rounds: to(x.rounds, 1, 30, 3) }), ...(x.gone === true ? { gone: true } : {}) };
+}
+/** All of them. One taken off the list stays, so what was done with it keeps its name. */
+export function cleanOwnFeats(v) { const ids = new Set(); return (Array.isArray(v) ? v : []).map((x) => cleanOwnFeat(x)).filter((x) => x && !ids.has(x.id) && ids.add(x.id)).slice(0, 120); }
+/** The same work, whatever it is called. */
+export const sameOwn = (a, b) => ['kind', 'moves', 'rounds', 'steps', 'mins'].every((k) => JSON.stringify(a[k] ?? null) === JSON.stringify(b[k] ?? null));
+
 // ── KEEPING ─────────────────────────────────────────────────────────────────
 const int = (v, hi) => { const n = Math.round(Number(v)); return Number.isFinite(n) ? Math.min(hi, Math.max(0, n)) : 0; };
 const TOP = 86400;
 /** From a draft, which can hold anything. Only what goes step by step is picked up again. */
 export function cleanGoing(v, now = Date.now()) {
-  const f = v && typeof v === 'object' && getFeat(v.id); if (!f || !['time', 'amrap', 'climb'].includes(f.kind)) return null;
-  const lv = levelOf(f, v.lv), dare = int(v.dare, TOP), turn = int(v.turn, 999);
-  return { id: f.id, lv, turn: f.kind === 'time' ? Math.min(turn, stepsOf(f, lv).length - 1) : turn, spent: int(v.spent, 6 * 36e5), from: Number.isFinite(v.from) && v.from <= now ? v.from : null, ...(dare ? { dare } : {}) };
+  const f = v && typeof v === 'object' && getFeat(v.id); if (!f || !['time', 'amrap', 'climb', 'every'].includes(f.kind)) return null;
+  const lv = levelOf(f, v.lv), dare = int(v.dare, TOP), turn = int(v.turn, f.kind === 'every' ? f.mins : 999), some = (l) => (Array.isArray(l) ? l : []).slice(0, 999);
+  return { id: f.id, lv, turn: f.kind === 'time' ? Math.min(turn, stepsOf(f, lv).length - 1) : turn, spent: int(v.spent, 6 * 36e5), from: Number.isFinite(v.from) && v.from <= now ? v.from : null, ...(dare ? { dare } : {}), ...(f.own ? { miss: [...new Set(some(v.miss).filter((i) => Number.isInteger(i) && i >= 0 && i < turn))], cut: some(v.cut).filter((x) => Array.isArray(x) && Number.isInteger(x[0]) && x[0] >= 0 && x[0] < turn).map((x) => [x[0], int(x[1], 21600)]), lap: int(v.lap, 6 * 36e5) } : {}) };
 }
 /** What is kept with the workout it became. */
 export function cleanDone(g) {
@@ -89,7 +132,7 @@ export function cleanDone(g) {
 export const keyOf = (f, lv) => `${f.id}.${levelOf(f, lv)}`;
 export function cleanBests(v, now = Date.now()) {
   const out = {}; if (!v || typeof v !== 'object' || Array.isArray(v)) return out;
-  for (const f of FEATS) for (const lv of hasLevels(f) ? LV : ['std']) { const x = Object.hasOwn(v, `${f.id}.${lv}`) && v[`${f.id}.${lv}`], s = x && int(x.v, TOP); if (s) out[`${f.id}.${lv}`] = { v: s, at: Number.isFinite(x.at) && x.at > 0 && x.at <= now ? x.at : now, n: Math.max(1, int(x.n, 9999)) }; }
+  for (const f of [...FEATS, ...ownFeats()]) for (const lv of hasLevels(f) ? LV : ['std']) { const x = Object.hasOwn(v, `${f.id}.${lv}`) && v[`${f.id}.${lv}`], s = x && int(x.v, TOP); if (s) out[`${f.id}.${lv}`] = { v: s, at: Number.isFinite(x.at) && x.at > 0 && x.at <= now ? x.at : now, n: Math.max(1, int(x.n, 9999)) }; }
   return out;
 }
 

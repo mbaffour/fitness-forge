@@ -6,7 +6,10 @@
 // ═══════════════════════════════════════════
 
 import { SET_HOW, howsFor, howOf } from '../engine/overload.js';
-import { state, save, savePlan, deletePlan, clearMoves, addCustomExercise, cleanCustomExercise, cleanText, saveWorkoutAs, getOwnedItems, addLifts, everySession } from '../store.js';
+import { state, save, savePlan, deletePlan, clearMoves, addCustomExercise, cleanCustomExercise, cleanText, saveWorkoutAs, getOwnedItems, addLifts, everySession, formatWeight } from '../store.js';
+import { moveUnit } from '../engine/feats.js';
+import { takeOwn } from './feat-own.js';
+import { dareOwn } from './feats.js';
 import { saySets } from './mate.js';
 import { EXERCISES, isTimedMove, cardioOf, secsOf, isStretch, MUSCLE_GROUPS, PHASE_NAMES, goalsOf } from '../data/exercises.js';
 import { getProgram } from '../data/programs.js';
@@ -494,6 +497,8 @@ export async function openShared(code) {
   if (x.kind === 'plan') x.days = x.days.filter((d) => d.exercises.length);
   if (!lists.some((d) => d.exercises.length)) return false;
   if (x.kind === 'done') return doneShow(x, lost.size);
+  // One against the clock opens where it is done. Short of an exercise it is another workout.
+  if (x.kind === 'feat') return featShow(x, lost.size);
   _got = x;
   const nameOf = (e) => (has(e.id) ? null : cleanText(x.custom[e.id].name, 80));
   const show = (l) => { const known = l.filter((e) => has(e.id)), own = l.filter((e) => !has(e.id)); return exRowsHTML(known.map((e) => ({ ...e, name: EXERCISES[e.id].name }))) + own.map((e) => `<div class="ex-row"><span class="ex-row-main"><span class="ex-row-name">${nameOf(e)}</span><span class="ex-row-sub">Made by the sender</span></span><span class="ex-row-n">${e.sets} × ${attr(e.reps)}</span></div>`).join(''); };
@@ -507,6 +512,15 @@ export async function openShared(code) {
     foot: x.kind === 'plan' ? '<button class="btn btn-fire btn-lg w100" onclick="sharedKeep()">Add to my plans</button>' : '<div class="ph-foot"><button class="btn btn-secondary btn-lg" onclick="sharedStart()">Start now</button><button class="btn btn-fire btn-lg" onclick="sharedKeep()">Save workout</button></div>' });
   return true;
 }
+function featShow(x, lost) {
+  const f = x.feat, unit = { m: ' m', s: ' sec', reps: '' }; _got = x; window.closeSheet('link-paste');
+  sheet({ id: 'shared', title: x.name, width: 560, onClose: () => { _got = null; }, body: `<p class="dim">A workout against the clock someone sent you: ${f.kind === 'time' ? (f.steps ? `rounds of ${f.steps.join(', ')}` : plural(f.rounds, 'round')) : f.kind === 'amrap' ? `as many rounds as you can in ${f.mins} minutes` : `every minute for ${f.mins} minutes`}.${x.v ? ' They left a score to beat.' : ''}</p>
+    <div class="ex-list">${f.moves.map(([id, n, w]) => { const ex = EXERCISES[id]; return `<div class="ex-row">${ex ? exThumbHTML({ ...ex, id }) : ''}<span class="ex-row-main"><span class="ex-row-name">${ex ? ex.name : x.custom[id] ? cleanText(x.custom[id].name, 80) : 'Not in this app'}</span>${w ? `<span class="ex-row-sub">${formatWeight(w)}</span>` : ''}</span><span class="ex-row-n">${f.steps && moveUnit(id) === 'reps' ? '' : `${n}${unit[moveUnit(id)]}`}</span></div>`; }).join('')}</div>
+    ${lost ? '<p class="dim fs13">This version of the app does not have all of its exercises, so it cannot be done here.</p>' : ''}`,
+    foot: lost ? '<button class="btn btn-secondary btn-lg w100" onclick="closeSheet(\'shared\')">Close</button>' : '<button class="btn btn-fire btn-lg w100" onclick="featTake()">Keep it</button>' });
+  return true;
+}
+window.featTake = () => { const x = _got; if (!x?.feat) return; const mine = adopt(x), id = takeOwn({ ...x.feat, moves: x.feat.moves.map(([m, ...r]) => [mine([{ id: m }])[0].id, ...r]) }); if (!id) return; window.closeSheet('shared'); cue('setDone'); dareOwn(id, x.v); };
 // Sets someone wrote down for you while you trained together.
 function doneShow(x, lost) {
   const here = everySession().some((s) => Math.abs(Date.parse(s.date) - x.at) < 6e4), d = new Date(x.at).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' }), n = x.exercises.reduce((a, e) => a + e.sets.length, 0);
