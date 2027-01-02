@@ -175,6 +175,7 @@ export const getChallenge = (id) => CHALLENGES.find((c) => c.id === id) || null;
 //       max     one move, most in `sec` (0: no clock, one go without a rest)
 //       hold    one position, longest wins
 //       climb   minute by minute: `by` more each minute, until one is not done in time
+//       every   only in one of their own: a move at the start of every minute, in turn, for `mins`
 //       call    the phone says down and up, for `sec`; how long you last
 export const FEATS = [
   { id: 'hundred_squats', name: 'The Hundred', kind: 'time', moves: [['squat_bw', 10]], rounds: 10, blurb: 'A hundred squats. Nothing else. See how long it takes.' },
@@ -224,7 +225,9 @@ export const FEATS = [
   { id: 'call_pushup', name: 'Down Means Down', kind: 'call', id1: 'pushup', sec: 90, blurb: 'Push-ups on command. Hold them just above the floor until it lets you up.' },
   { id: 'call_bridge', name: 'Drawbridge', kind: 'call', id1: 'hipthrust_bw', sec: 150, rest: 'down', blurb: 'The bridge goes up when the phone says so, and comes down when it feels like it.' },
 ];
-export const getFeat = (id) => FEATS.find((f) => f.id === id) || null;
+// The ones someone made, kept in play.own; store.js puts them here (engine/feats.js cleans them).
+let OWN = []; export const setOwn = (l) => { OWN = Array.isArray(l) ? l : []; }, ownFeats = () => OWN;
+export const getFeat = (id) => FEATS.find((f) => f.id === id) || OWN.find((f) => f.id === id) || null;
 
 // ── BIG TOTALS ──────────────────────────────────────────────────────────────
 // `of` is what is counted (engine/feats.js), `sizes` a smaller, a usual and a

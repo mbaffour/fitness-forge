@@ -19,7 +19,7 @@ import { recordFrom, recordsIn, liftLog, splitOff } from './engine/lifts.js';
 import { newLifts } from './engine/csv-workouts.js';
 import { cleanGear, cleanPool, gearFor, inWorkouts, kindOf, pastList, waterFar, waterPace } from './engine/past.js';
 import { cleanCoach, cleanPast } from './engine/coach.js';
-import { getFeat } from './data/challenges.js';
+import { getFeat, setOwn } from './data/challenges.js';
 import { cleanPlay, cleanPlayed } from './engine/games.js';
 import { TRAILS } from './data/trails.js';
 import { settlePairs } from './engine/session-fit.js';
@@ -28,7 +28,7 @@ import { cleanMeet } from './engine/meet.js';
 import { cleanCycle } from './engine/cycle.js';
 import { cleanHabits } from './engine/habits.js';
 import { cleanQuick } from './engine/arcade.js';
-import { bestFrom, cleanBests, cleanDone, cleanTotals } from './engine/feats.js';
+import { bestFrom, cleanBests, cleanDone, cleanOwnFeats, cleanTotals } from './engine/feats.js';
 import { cleanPlates, cleanSizes, cleanWeights } from './engine/plates.js';
 
 const KEY = 'fitness_forge_v1';
@@ -250,6 +250,8 @@ function _cleanSets(s) {
     // Before 3.121 the number on the assisted machine was kept as a weight.
     for (const e of s.exercises) for (const x of helpedMove(e.exId) && e.sets || []) { if (x.weight > 0 && x.help == null) x.help = x.weight; if ('help' in x) { x.weight = 0; const h = Number(x.help); if (h >= 0 && h <= 1500) x.help = h; else delete x.help; } } }
 }
+/** The challenges for right now someone made: the one place they are written. */
+export function putOwn(list) { const l = cleanOwnFeats(list); setOwn(l); if (l.length) state.play.own = l; else delete state.play.own; return l; }
 /** One set of someone else's: { w, r }, { h, r } (help), { b, r } (a band) or { s, w? }, or null. */
 export function cleanMateSet(x) {
   const n = (v, hi) => { const k = Math.round(Number(v)); return k >= 1 && k <= hi ? k : 0; }; if (!x || typeof x !== 'object') return null;
@@ -430,7 +432,7 @@ export function cleanSessions(list) {
     state.burn = cleanBurn(state.burn);
     state.coach = cleanCoach(state.coach);
     state.coachPast = cleanPast(state.coachPast, _cleanPlan);
-    { const { quick, feats, totals, crew } = state.play || {}; state.play = cleanPlay(state.play, TRAILS, state.profile?.level); if (quick) state.play.quick = cleanQuick(quick); state.play.feats = cleanBests(feats); state.play.totals = cleanTotals(totals, localDateStr()); state.play.crew = (Array.isArray(crew) ? crew : []).filter((x) => typeof x === 'string').map((x) => cleanText(x, 24).trim()).filter(Boolean).slice(0, 7); }
+    { const { quick, feats, totals, crew, own } = state.play || {}; state.play = cleanPlay(state.play, TRAILS, state.profile?.level); putOwn(own); if (quick) state.play.quick = cleanQuick(quick); state.play.feats = cleanBests(feats); state.play.totals = cleanTotals(totals, localDateStr()); state.play.crew = (Array.isArray(crew) ? crew : []).filter((x) => typeof x === 'string').map((x) => cleanText(x, 24).trim()).filter(Boolean).slice(0, 7); }
     for (const s of state.sessions) if (s?.game) { const g = cleanDone(s.game) || cleanPlayed(s.game); if (g) s.game = g; else delete s.game; }
     const ew = state.easyWeek;
     state.easyWeek = Number.isFinite(ew?.from) && Number.isFinite(ew?.until) && ew.until > ew.from && ew.until - ew.from < 15 * 864e5 ? { from: ew.from, until: ew.until } : null;

@@ -9,7 +9,7 @@
 import { state, everySession } from '../store.js';
 import { EXERCISES } from '../data/exercises.js';
 import { PROGRAMS } from '../data/programs.js';
-import { CHALLENGES, FEATS, TOTALS } from '../data/challenges.js';
+import { CHALLENGES, FEATS, TOTALS, ownFeats } from '../data/challenges.js';
 import { COACH_GOALS } from '../data/coach-goals.js';
 import { ROUTINES } from '../engine/stretch.js';
 import { QUICK } from '../engine/arcade.js';
@@ -43,6 +43,7 @@ const PLACES = [
   ['Coach', 'Pick a muscle, a look or an ability', 'goal aesthetic plan trainer', () => nav('coach'), 'target', 'coach'],
   ['Programs', 'Finished plans to follow', 'plan routine', () => nav('programs'), 'map', 'programs'],
   ['Challenges', 'For right now, every day, or a whole month', '30 day daily fun dare feat total bored quick', () => nav('challenges'), 'trophy', 'challenges'],
+  ['Make a workout for time', 'Rounds for time, as many as you can, or every minute', 'amrap emom metcon wod crossfit circuit own rounds clock functional conditioning', () => { window.challengeGo('now'); window.ownFeat(); }, 'timer'],
   ['My plans', 'Build your own week', 'custom routine create split builder', () => nav('myplans'), 'clipboard-list', 'myplans'],
   ['Project 500', 'A year towards the Army Fitness Test', 'aft army military', () => nav('project500'), 'medal', 'project500'],
   ['Library', 'Every exercise and how to do it', 'exercises form video demo', () => nav('library'), 'library', 'library'],
@@ -139,7 +140,7 @@ const fixed = () => (_fixed ||= [
   ...['Tabata', 'EMOM', 'AMRAP', 'Intervals', 'Stopwatch', 'Countdown'].map((t) => e('go', t, 'Timer', 'timer clock', () => { nav('timer'); window.itMode(t.toLowerCase()); }, 'timer')),
   ...Object.entries(WORDS).map(([k, [t, say]]) => e('word', t, say, `mean what is ${k}`, () => window.wordOpen(k), 'book-open')),
 ]);
-const mine = () => [...(state.myPlans || []).map((p) => e('plan', p.name, 'Your plan', 'my plan own', () => { nav('myplans'); window.planEdit(p.id); }, 'clipboard-list')), ...(state.savedWorkouts || []).map((s) => e('plan', s.name, 'Saved workout', 'saved workout', at('train', 'saved-workouts'), 'save'))];
+const mine = () => [...ownFeats().filter((f) => !f.gone).map((f) => e('plan', f.name, 'Your own, against the clock', 'my challenge for time amrap emom rounds', () => { window.challengeGo('now'); window.featOpen(f.id); }, 'timer')), ...(state.myPlans || []).map((p) => e('plan', p.name, 'Your plan', 'my plan own', () => { nav('myplans'); window.planEdit(p.id); }, 'clipboard-list')), ...(state.savedWorkouts || []).map((s) => e('plan', s.name, 'Saved workout', 'saved workout', at('train', 'saved-workouts'), 'save'))];
 
 const TITLE = { go: 'In the app', ex: 'Exercises', plan: 'Plans', kit: 'Equipment and games', past: 'Your workouts', word: 'What it means', food: 'Food' };
 const day = (d) => { const x = new Date(d); return Number.isFinite(x.getTime()) ? x.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' }) : ''; };

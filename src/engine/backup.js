@@ -98,6 +98,7 @@ export function together(base, more) {
   out.streak = { ...st[0], longest: Math.max(Number(st[0].longest) || 0, Number(st[1].longest) || 0) };
   const cy = joinCycles(base.cycle, more.cycle, '9999-12-31'); if (cy) out.cycle = cy;
   if (base.habits || more.habits) out.habits = joinHabits(base.habits, more.habits, '9999-12-31');
+  const made = [...arr(base.play?.own), ...arr(more.play?.own)], seen = new Set(); if (made.length) out.play = { ...map(out.play), own: made.filter((x) => !seen.has(str(x.id)) && seen.add(str(x.id))), feats: { ...map(more.play?.feats), ...map(base.play?.feats) } };
   if (!out.activeFast) out.activeFast = more.activeFast || null;
   return out;
 }

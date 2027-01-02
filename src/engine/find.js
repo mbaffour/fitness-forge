@@ -9,6 +9,10 @@ import { closest } from './read-workout.js';
 
 export const KINDS = [['all', 'All'], ...MUSCLE_GROUPS.map((g) => [g.id, g.label]), ['stretch', 'Stretches'], ['cardio', 'Cardio']];
 const SAID = { db: 'dumbbell', dbs: 'dumbbell', bb: 'barbell', kb: 'kettlebell', ohp: 'overhead press', rdl: 'romanian deadlift', bw: 'bodyweight', pullup: 'pull up', pullups: 'pull up', chinup: 'chin up', chinups: 'chin up', pushup: 'push up', pushups: 'push up', situp: 'sit up', situps: 'sit up', stepup: 'step up', stepups: 'step up', abs: 'core', legs: 'quads', lats: 'back', pecs: 'chest', delts: 'shoulders', quad: 'quads', tricep: 'triceps', bicep: 'biceps' };
+// What a word alone means to most people, where the order by name would put something else first; and what else some are called.
+const RUN = ['fx_Running_Treadmill', 'fx_Trail_Running_Walking', 'fx_Jogging_Treadmill'], BIKE = ['fx_Bicycling_Stationary', 'fx_Bicycling'], ROPE = ['fx_Rope_Jumping'];
+const LEADS = { run: RUN, running: RUN, jog: ['fx_Jogging_Treadmill', ...RUN], treadmill: RUN, bike: BIKE, 'exercise bike': BIKE, cycling: BIKE, rower: ['fx_Rowing_Stationary'], rowing: ['fx_Rowing_Stationary'], 'jump rope': ROPE, skipping: ROPE, 'double unders': ROPE, 'double under': ROPE, deadlift: ['deadlift'], burpee: ['burpee'], burpees: ['burpee'] };
+const ALSO = { fx_Rope_Jumping: 'jump rope skipping double unders', fx_Bicycling_Stationary: 'exercise bike cycling', fx_Bicycling: 'bike cycling', fx_Rowing_Stationary: 'rower erg rowing machine', fx_Trail_Running_Walking: 'run outside road', fx_Running_Treadmill: 'run' };
 const plain = (t) => ` ${String(t || '').toLowerCase().replace(/[’']/g, '').replace(/[^a-z0-9]+/g, ' ').trim()} `;
 const KIT = { machine: 'machine', cable: 'cable machine', resistance_bands: 'resistance band', pull_up_bar: 'pull up bar bodyweight', rings_trx: 'rings trx', ab_wheel: 'ab wheel' };
 const kindOf = (x) => (isStretch(x) ? 'stretch' : isStrengthExercise(x) ? 'lift' : /roll|smr/i.test(x.name) || equipTags(x.id).includes('foam_roller') ? 'stretch' : 'cardio');
@@ -21,7 +25,7 @@ function index() {
   const list = Object.entries(EXERCISES).map(([id, x]) => ({ ...x, id })), at = new Map();
   for (const g of MUSCLE_GROUPS) rankedForGroup(list.filter((x) => x.groups?.[0] === g.id), g.id).forEach((x, i) => at.set(x.id, i));
   _all = list.map((x) => ({ id: x.id, x, kind: kindOf(x), at: at.get(x.id) ?? 999, name: plain(x.name),
-    hay: plain(`${x.name} ${x.muscle} ${(x.groups || []).join(' ')} ${(x.requires || []).map((r) => KIT[r] || r).join(' ')} ${(x.requires || []).length ? '' : 'bodyweight'} ${equipTags(x.id).join(' ')}`) }));
+    hay: plain(`${x.name} ${x.muscle} ${(x.groups || []).join(' ')} ${(x.requires || []).map((r) => KIT[r] || r).join(' ')} ${(x.requires || []).length ? '' : 'bodyweight'} ${equipTags(x.id).join(' ')} ${ALSO[x.id] || ''}`) }));
   _n = n; return _all;
 }
 export function forgetIndex() { _all = null; _vocab = null; }
@@ -65,7 +69,8 @@ export function findExercises({ q = '', kind = 'all', owned = null, skip = null,
   if (words.length && !rows.length) { const right = words.map((w) => (Object.hasOwn(SAID, w) ? w : respell(w, all))); if (right.join() !== words.join()) { rows = all.filter((r) => fits(r) && right.every((w) => has(r.hay, w))); if (rows.length) { words.splice(0, words.length, ...right); fixed = right.join(' '); } } }
   if (words.length && !rows.length) { const ids = closest(q, EXERCISES, 8).filter((c) => c.score > 0.25).map((c) => c.id); rows = ids.map((id) => all.find((r) => r.id === id)).filter((r) => r && !skip?.has(r.id)); guess = rows.length > 0; }
   // By name, the usual one comes before its rarer versions.
-  const score = (r) => (r.id === first ? -1e6 : 0) + (prefOf(r.id) === 'never' ? 1e5 : 0) + (r.kind === 'lift' || kind === r.kind ? 0 : 5e3) + (kind !== 'all' && r.x.groups?.[0] !== kind && r.kind === 'lift' ? 2e3 : 0)
+  const ask = words.join(' '), lead = Object.hasOwn(LEADS, ask) ? LEADS[ask] : [];
+  const score = (r) => (r.id === first ? -1e6 : lead.includes(r.id) ? -1e5 + lead.indexOf(r.id) : 0) + (prefOf(r.id) === 'never' ? 1e5 : 0) + (r.kind === 'lift' || kind === r.kind ? 0 : 5e3) + (kind !== 'all' && r.x.groups?.[0] !== kind && r.kind === 'lift' ? 2e3 : 0)
     + (words.length ? (words.every((w) => has(r.name, w)) ? 0 : 1e4) + (r.name.startsWith(` ${words[0]}`) ? 0 : 60) + (r.name.trim().split(' ').length - words.length) * 8 + (/^(fx|wg|wgr|ff)_/.test(r.id) ? 150 : 0) + (/ (chains|bands|powerlifting|deficit) /.test(r.name) && !/chain|band|power|defic/.test(q) ? 200 : 0) + ((r.x.requires || []).includes('resistance_bands') && !/band/.test(q) ? 100 : 0) : 0) + (/conditioning/i.test(r.x.muscle || '') ? 400 : 0) + r.at;
   if (!guess) rows = rows.map((r) => [score(r), r]).sort((a, b) => a[0] - b[0] || a[1].x.name.localeCompare(b[1].x.name)).map((x) => x[1]);
   const near = (r) => !kit || exerciseAvailable(r.x, kit, r.id);

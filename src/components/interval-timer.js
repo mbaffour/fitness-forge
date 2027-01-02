@@ -381,6 +381,7 @@ function setupHTML() {
   <div class="it-pre">${presetsHTML(mode, c)}</div>
   <div class="it-fields">${fieldHTML(mode, c)}</div>
   <button class="btn btn-fire btn-lg w100 it-start" onclick="itStart()">${startSay(mode, c)}</button>
+  ${mode === 'amrap' || mode === 'emom' ? `<button class="sec-link it-own" onclick="ownFeatOf('${mode === 'emom' ? 'every' : 'amrap'}')">Put exercises in it</button>` : ''}
 </div>`;
 }
 

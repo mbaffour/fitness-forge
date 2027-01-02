@@ -24,6 +24,7 @@ export const WORDS = {
   hiit: ['HIIT', 'High-intensity interval training: short bursts of hard work with short rests between them.'],
   tabata: ['Tabata', 'A kind of interval: 20 seconds of work, 10 seconds of rest, eight times.'],
   emom: ['EMOM', 'Every minute on the minute: a set number of reps at the start of each minute, and what is left of it is your rest.'],
+  fortime: ['For time', 'A set amount of work, done as quickly as you can with good form. Your time is the score.'],
   amrap: ['AMRAP', 'As many rounds, or reps, as possible before the time is up.'],
   zone2: ['Zone 2', 'Easy cardio: you breathe harder, and can still talk in whole sentences.'],
   pace: ['Pace and splits', 'Pace is the time one mile or kilometre takes you. A split is the time of each one, so you can see where you were quick.'],
