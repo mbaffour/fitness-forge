@@ -9,7 +9,7 @@
 //   a best       play.feats['id.lv'] = { v, at, n: how often }
 //   a total      { id, goal, days, startedAt: 'YYYY-MM-DD' }
 // ═══════════════════════════════════════════
-import { FEATS, getFeat, getTotal } from '../data/challenges.js';
+import { FEATS, getFeat, getTotal, getChallenge } from '../data/challenges.js';
 import { rng, seedOf, shuffle } from './games.js';
 
 export const LEVELS = [['easy', 'Easier', 0.6], ['std', 'As it is', 1], ['hard', 'Harder', 1.4]];
@@ -107,6 +107,32 @@ export function featTries(sessions, from = 0) {
     const lv = levelOf(f, g.lv), k = `${f.id}.${lv}`; if (!m.has(k)) m.set(k, { f, lv, tries: [] }); m.get(k).tries.push({ t, v: g.v });
   }
   return [...m.values()].map((x) => { x.tries.sort((a, b) => a.t - b.t); const first = x.tries[0].v, best = x.tries.reduce((a, y) => (better(x.f, y.v, a) ? y.v : a), first); return { ...x, first, best, better: Math.abs(best - first), last: x.tries.at(-1).t }; }).sort((a, b) => b.last - a.last);
+}
+
+// ── BETWEEN TWO DAYS ────────────────────────────────────────────────────────
+const at0 = (d) => Date.parse(`${d}T00:00`);
+/** What someone took on from `from` up to `to` (not in it), finished first:
+ *  a daily one   { kind: 'daily', id, n: days of it, sum, done, best, after }
+ *  a total made  { kind: 'total', id, d, got }
+ *  one right now { kind: 'feat', id, lv, n, best, t, base: what it was before, up, by }
+ *  `daily` holds the one being done and the ones behind, `made` totals that are
+ *  there and not taken yet. One of these left halfway is not a try. */
+export function tookOn({ sessions = [], daily = [], made = [] }, from, to) {
+  const a = at0(from), b = at0(to), inside = (d) => DAY.test(d) && d >= from && d < to, out = [];
+  for (const x of daily) {
+    const c = getChallenge(x?.id); if (!c || !Array.isArray(x.log)) continue;
+    const l = x.log.filter((y) => inside(y?.d)), last = x.log.reduce((m, y) => (DAY.test(y?.d) && y.d > m ? y.d : m), ''); if (!l.length) continue;
+    const done = (x.over === true || x.log.length >= c.days) && inside(last);
+    out.push({ kind: 'daily', id: c.id, n: l.length, sum: l.reduce((m, y) => m + int(y.n, 2000), 0), done, d: last, best: done && x.best > 0 ? x.best : null, after: done && x.after > 0 ? x.after : null });
+  }
+  for (const x of [...daily.filter((y) => y?.over === true).map((y) => ({ id: y.id, d: y.log?.at?.(-1)?.d, got: y.got })), ...made]) if (getTotal(x.id) && inside(x.d)) out.push({ kind: 'total', id: x.id, d: x.d, got: x.got > 0 ? x.got : null, done: true });
+  for (const x of featTries(sessions.filter((s) => Date.parse(s?.date) < b))) {
+    const l = x.tries.filter((y) => y.t >= a), old = x.tries.filter((y) => y.t < a); if (!l.length) continue;
+    const top = (m) => m.reduce((p, y) => (better(x.f, y.v, p.v) ? y : p)), best = top(l), base = old.length ? top(old).v : l.length > 1 ? l[0].v : null;
+    out.push({ kind: 'feat', id: x.f.id, lv: x.lv, n: l.length, best: best.v, t: best.t, base, up: base != null && better(x.f, best.v, base), by: base == null ? 0 : Math.abs(best.v - base) });
+  }
+  const rank = (x) => (x.done ? 0 : x.kind === 'daily' ? 1 : 2);
+  return out.sort((x, y) => rank(x) - rank(y) || y.n - x.n || 0);
 }
 
 // ── IN TURNS ────────────────────────────────────────────────────────────────

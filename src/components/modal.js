@@ -5,6 +5,7 @@
 
 import { photoFrame } from '../data/photos.js';
 import { loadedHold } from '../engine/overload.js';
+import { kindRowHTML } from './fun.js';
 import { kindSay, exerciseBriefHTML, exerciseYoursHTML, exFacts, equipText, perHand, setsShort, lastOf } from './session-view.js';
 import { muscleFigure } from './analytics.js';
 import { GIF_BASE, EXERCISE_GIFS, GIF_ATTRIBUTION } from '../data/exercise-gifs.js';
@@ -409,7 +410,7 @@ window.exSaveTo = (id, to, at) => {
 };
 
 const _named = (ex) => { const m = ex.musclesFull || {}; return [['Primary', m.primary || []], ['Secondary', m.secondary || []], ['Stabilizers', m.stabilizers || []]]; };
-const youHTML = (ex) => `${exerciseYoursHTML(ex) || '<p class="dim ex-nosteps">Nothing logged yet.</p>'}${state.prs?.[ex.id]?.weight > 0 && ex.requires?.length ? `<button class="btn btn-secondary w100 ex-max" onclick="maxOpen('${ex.id}')">What could I lift for other reps?</button>` : ''}${ex.custom ? `<h3 class="brief-h">Made by you</h3><div class="ex-foot2"><button class="btn btn-secondary" onclick="ownEdit('${ex.id}')">Edit it</button><button class="btn btn-secondary" onclick="ownDelete('${ex.id}')">Delete it</button></div>` : ''}`;
+const youHTML = (ex) => `${exerciseYoursHTML(ex) || '<p class="dim ex-nosteps">Nothing logged yet.</p>'}${kindRowHTML(ex.id)}${state.prs?.[ex.id]?.weight > 0 && ex.requires?.length ? `<button class="btn btn-secondary w100 ex-max" onclick="maxOpen('${ex.id}')">What could I lift for other reps?</button>` : ''}${ex.custom ? `<h3 class="brief-h">Made by you</h3><div class="ex-foot2"><button class="btn btn-secondary" onclick="ownEdit('${ex.id}')">Edit it</button><button class="btn btn-secondary" onclick="ownDelete('${ex.id}')">Delete it</button></div>` : ''}`;
 const _panel = (k, ex) => (k === 'how' ? howHTML(ex, _named(ex)) : k === 'alt' ? altHTML(ex.id) : youHTML(ex));
 
 window.exTab = (k, focus = false) => {

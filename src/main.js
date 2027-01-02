@@ -56,6 +56,7 @@ import './components/words.js';
 import './components/meet.js';
 import './components/search.js';
 import { renderReview } from './components/review.js';
+import { renderFun } from './components/fun.js';
 import { codeIn } from './engine/share-link.js';
 import { renderStretch } from './components/stretch.js';
 import { renderGames, takeDare } from './components/games.js';
@@ -194,6 +195,7 @@ const PAGE_META = {
   past:         { label: 'Activities',   icon: '📍' },
   achievements: { label: 'Rank & Awards', icon: '★' },
   review:       { label: 'In review',    icon: '◷' },
+  fun:          { label: 'Fun numbers',  icon: '↗' },
   share:        { label: 'Share',        icon: '↗' },
   coach:        { label: 'Coach',        icon: '🎯' },
   myplans:      { label: 'My plans',     icon: '✎' },
@@ -218,7 +220,7 @@ const HUBS = [
       { label: '', pages: ['log','history','past','nutrition','body','sleep','fasting'] },
     ] },
   { id: 'progress', label: 'Progress', icon: 'trending-up', groups: [
-      { label: '', pages: ['progress','analytics','review','share','achievements'] },
+      { label: '', pages: ['progress','analytics','review','fun','share','achievements'] },
     ] },
   { id: 'profile',  label: 'Profile',  icon: 'settings', pages: ['settings'] },
 ];
@@ -266,6 +268,7 @@ const PAGES = {
   coach:        { render: renderCoach        },
   myplans:      { render: renderMyPlans      },
   review:       { render: renderReview       },
+  fun:          { render: renderFun          },
   share:        { render: renderShare        },
 };
 
@@ -478,6 +481,7 @@ const PAGE_LABELS = {
   achievements: 'Rank & Awards', analytics:    'Analytics',
   progress:     'Progress',     settings:     'Settings',
   myplans:      'My plans',     review:       'In review',
+  fun:          'Fun numbers',
 };
 
 // ── DRAWER ──

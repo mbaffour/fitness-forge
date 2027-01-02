@@ -89,7 +89,7 @@ export function ease(ch, by) { ch.k = Math.min(4, Math.max(0.05, ch.k * (by < 0 
 export const record = (ch, c, at, after = null) => ({ id: ch.id, at, over: isOver(ch, c), best: ch.best, after, log: ch.log.map(({ d, n }) => ({ d, n })) });
 export function cleanPast(v, now = Date.now()) {
   return (Array.isArray(v) ? v : []).filter((x) => x && typeof x === 'object' && typeof x.id === 'string' && /^[a-z0-9_]{1,40}$/.test(x.id)).slice(0, 60).map((x) => ({
-    id: x.id, at: num(x.at, 1, now, now), over: x.over === true, best: num(x.best, 1, MAX, null), after: num(x.after, 1, MAX, null),
+    id: x.id, at: num(x.at, 1, now, now), over: x.over === true, best: num(x.best, 1, MAX, null), after: num(x.after, 1, MAX, null), ...(Number(x.got) > 0 && Number(x.got) < 1e9 ? { got: Number(x.got) } : {}),
     log: (Array.isArray(x.log) ? x.log : []).filter((l) => l && typeof l === 'object').slice(0, 60).map((l) => ({ d: DAY_RE.test(l.d) ? l.d : null, n: amount(l.n) })),
   }));
 }
