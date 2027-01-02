@@ -5,6 +5,7 @@
 //   map, splits and export. The tracker itself, the map and the numbers are
 //   run-tracker.js; routes past the newest twenty come from vault.js.
 // ═══════════════════════════════════════════
+import { there } from '../engine/zones.js';
 import { packSay } from './ruck.js';
 import { state, everyMove, save, distUnitLabel, swimUnit, waterSay, waterRate, climbSay, cleanText, localDateStr, _calcActivityCalories } from '../store.js';
 import { pastList, byMonth, byWeek, mostDone, bestsOf, areasOf, KINDS, HARD, hardWord, cleanGear, gearDist, isWater, waterUnit, cleanPool, scaleRoute, isClimb, isPedal } from '../engine/past.js';
@@ -176,7 +177,7 @@ window.pastEditSave = async () => {
   if (x.log === 'a') {
     const at = /^\d{2}:\d{2}$/.test(val('pe-at') || '') ? new Date(`${day}T${val('pe-at')}`).getTime() : null;
     if (at > Date.now()) return bad('That time has not come yet.', 'pe-at');
-    if (at !== null && (!x.timed || Math.abs(at - x.t) >= 6e4)) e.start = at; else if (at === null) delete e.start;
+    if (at !== null && (!x.timed || Math.abs(at - x.t) >= 6e4)) e.start = there(at); else if (at === null) delete e.start;
     e.date = day;
     if (setT) { e.durationMin = Math.max(1, Math.round(sec / 60)); if (wet && sec % 60) e.sec = Math.round(sec); else delete e.sec; }
     if (setD) { e.distance = distM ? Math.round(distM / 16.09344) / 100 : null; if (wet && distM) e.distM = distM; else delete e.distM; }
@@ -185,7 +186,7 @@ window.pastEditSave = async () => {
     else if (more.calories === null) e.calories = _calcActivityCalories(e);
   } else {
     const at = new Date(`${day}T${/^\d{2}:\d{2}$/.test(val('pe-at')) ? val('pe-at') : '12:00'}`), kind = val('pe-kind');
-    if (localDateStr(new Date(x.t)) !== day || Math.abs(at - x.t) >= 6e4) e.date = new Date(Math.min(at, Date.now())).toISOString();
+    if (localDateStr(new Date(x.t)) !== day || Math.abs(at - x.t) >= 6e4) e.date = new Date(Math.min(there(+at), Date.now())).toISOString();
     if (kind && kind !== (x.key === 'ruck' ? 'ruck' : x.kind)) { e.type = kind === 'ride' ? 'bike' : kind === 'ruck' ? 'walk' : kind; e.activity = kind; if (kind !== 'ruck' && kind !== 'hike') delete e.pack; }
     if (setD || setT) {
       const route = routeOf(was);

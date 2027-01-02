@@ -103,5 +103,6 @@ export function together(base, more) {
   out.people = arr(out.people).map((p) => { const o = arr(more.people).find((x) => x !== p && SAME.people(x) === SAME.people(p)); return o ? { ...p, note: p.note || o.note, plan: p.plan || o.plan, log: [...arr(p.log), ...arr(o.log).filter((w) => !arr(p.log).some((y) => y.at === w.at))] } : p; });
   if (!out.activeFast) out.activeFast = more.activeFast || null;
   if (!out.dawn) out.dawn = more.dawn || null;
+  if ((more.zones || []).length > (out.zones || []).length) out.zones = more.zones;     // whoever travelled knows where
   return out;
 }

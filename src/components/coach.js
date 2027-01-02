@@ -7,6 +7,7 @@
 //   one of your own (state.myPlans), so it runs, edits and shares like any.
 // ═══════════════════════════════════════════
 
+import { here } from '../engine/zones.js';
 import { state, babyNow, dawnHolds, dawnQuiet, everyCardio, save, savePlan, deletePlan, getOwnedItems, setGoals, setEasyWeek, easeLift, formatWeight, distUnitLabel } from '../store.js';
 import { EXERCISES, LOCATION_PRESETS, EQUIP_ITEMS, goalsOf, regionOf } from '../data/exercises.js';
 import { COACH_GOALS, goalFits, SIT_LEGS, SOURCES, RUN_STEPS, PARQ, coachGoal } from '../data/coach-goals.js';
@@ -96,7 +97,7 @@ function now_() {
   const week = p ? mine.filter((s) => s.programWeek === p.week && (gp.done || []).some((k) => k.startsWith(`w${p.week}d`))) : [];
   return { c, g, plan, gp, prog, p, week, mine, planned, gap, ask, runs, now };
 }
-const weekNo = (c, key) => 1 + Math.max(0, Math.round((new Date(`${key}T12:00`) - new Date(`${mondayOf(c.startedAt)}T12:00`)) / (7 * DAY)));
+const weekNo = (c, key) => 1 + Math.max(0, Math.round((new Date(`${key}T12:00`) - new Date(`${mondayOf(here(c.startedAt))}T12:00`)) / (7 * DAY)));
 // Something that was changed, or with `of` a week that was looked at.
 const note = (c, by, text, { missed, kept, of } = {}) => { c.log.push({ week: weekNo(c, of || mondayOf(Date.now())), by, text, at: Date.now(), ...(missed ? { missed: true } : {}), ...(kept ? { kept: true } : {}), ...(of ? { of } : {}) }); if (of) c.judged = of; };
 // A run on the treadmill inside a workout is one of the runs, from ten minutes on: less is a warm-up.

@@ -4,6 +4,7 @@
 //   screen that runs it (#feat-on), and the totals that fill from the log. The
 //   rules are engine/feats.js; one that is done is kept as an ordinary workout.
 // ═══════════════════════════════════════════
+import { wasAt } from '../engine/zones.js';
 import { state, cleanText, everyCardio, everyMove, everySession, save, saveOk, logSession, updateStreak, localDateStr, distUnitLabel, swimUnit, waterSay, climbSay, weightUnitLabel, formatWeight, getOwnedItems } from '../store.js';
 import { EXERCISES, EQUIP_ITEMS, cardioOf, hurtOf, ownPrefOf, isStretch, isTimedMove, targetsOf, parentOf } from '../data/exercises.js';
 import { FEATS, TOTALS, getChallenge, getFeat, getTotal, ownFeats } from '../data/challenges.js';
@@ -270,7 +271,7 @@ const amount = (t, n) => (t.unit === 'height' ? climbSay(n) : t.unit === 'water'
 const nameFor = (t, goal) => { const i = F.goalsOf(t, units()).indexOf(goal); return t.names ? t.names[i] || t.names[1] : t.name; };
 // What the log has for it, in its days.
 function countFor(t, x) {
-  const from = x.startedAt, to = F.lastDay(x), on = (d) => { const k = d && (/^\d{4}-\d\d-\d\d$/.test(d) ? d : localDateStr(new Date(d))); return k >= from && k <= to; };
+  const from = x.startedAt, to = F.lastDay(x), on = (d) => { const k = d && (/^\d{4}-\d\d-\d\d$/.test(d) ? d : localDateStr(d)); return k >= from && k <= to; };
   const sess = () => everySession().filter((s) => on(s?.date) && s.workoutType !== 'mobility'), sets = (e) => (e?.sets || []).filter((s) => s?.completed && !s.warmup), sum = (l) => l.reduce((a, v) => a + (Number(v) || 0), 0), days = () => [...collectDays()].filter(([k]) => k >= from && k <= to);
   // The days of a daily challenge are not workouts, and are added beside them.
   const daily = (fits) => sum([state.challenge, ...(state.challengesPast || [])].flatMap((c) => { const d = getChallenge(c?.id); return d?.exId && fits(d) ? [...(c.log || []).filter((l) => on(l?.d)).map((l) => l.n), ...(c.part && on(c.part.d) ? c.part.s : [])] : []; }));
@@ -281,14 +282,14 @@ function countFor(t, x) {
     case 'sets': return sum(days().map(([, d]) => d.sets));
     case 'run': case 'walk': case 'ride': return sum(everyCardio().filter((e) => on(e?.date) && (t.of === 'walk' ? ['walk', 'hike', 'push'] : t.of === 'ride' ? ['ride', 'hand'] : [t.of]).includes(kindOf(e))).map((e) => Number(e.distM) || (Number(e.distanceMiles) || 0) * 1609.344));
     case 'climb': return sum(everyCardio().filter((e) => on(e?.date)).map(climbOf));
-    case 'swim': case 'row': return sum(everyMove().filter((e) => e.key === t.of && on(new Date(e.t).toISOString())).map((e) => e.distM));
+    case 'swim': case 'row': return sum(everyMove().filter((e) => e.key === t.of && on(localDateStr(new Date(e.t)))).map((e) => e.distM));
     case 'minutes': return sum(days().map(([, d]) => Math.min(1440, d.moveMin)));
     case 'days': return days().filter(([, d]) => isActive(d)).length;
     case 'weekends': return new Set(days().filter(([, d]) => isActive(d)).map(([k]) => { const d = new Date(`${k}T12:00`), w = d.getDay(); if (w !== 0 && w !== 6) return null; d.setDate(d.getDate() - (w === 0 ? 1 : 0)); return localDateStr(d); }).filter(Boolean)).size;
     case 'muscles': { const m = new Set(); for (const s of sess()) for (const e of s.exercises || []) if (sets(e).length && EXERCISES[e.exId] && !isStretch(e.exId)) for (const g of targetsOf({ id: e.exId, ...EXERCISES[e.exId] })) m.add(g === 'obliques' ? 'core' : parentOf(g)); return m.size; }
-    case 'fresh': { const old = new Set(), now = new Set(); for (const s of everySession()) for (const e of s?.exercises || []) if (sets(e).length) { const k = localDateStr(new Date(s.date)); if (k < from) old.add(e.exId); else if (k <= to) now.add(e.exId); } return [...now].filter((id) => !old.has(id)).length; }
-    case 'early': return (state.workoutLog || []).filter((w) => on(w?.date) && w.type !== 'mobility' && w.type !== 'rest' && new Date(w.date).getHours() < 8 && new Date(w.date).getHours() >= 3).length;
-    case 'kinds': { const k = new Set(everyMove().filter((e) => on(new Date(e.t).toISOString())).map((e) => e.key || e.kind)); for (const [, d] of days()) { if (d.strength) k.add('lifting'); if (d.mobility) k.add('stretch'); if (d.hiit) k.add('hiit'); } return k.size; }
+    case 'fresh': { const old = new Set(), now = new Set(); for (const s of everySession()) for (const e of s?.exercises || []) if (sets(e).length) { const k = localDateStr(s.date); if (k < from) old.add(e.exId); else if (k <= to) now.add(e.exId); } return [...now].filter((id) => !old.has(id)).length; }
+    case 'early': return (state.workoutLog || []).filter((w) => on(w?.date) && w.type !== 'mobility' && w.type !== 'rest' && wasAt(w.date).getHours() < 8 && wasAt(w.date).getHours() >= 3).length;
+    case 'kinds': { const k = new Set(everyMove().filter((e) => on(localDateStr(new Date(e.t)))).map((e) => e.key || e.kind)); for (const [, d] of days()) { if (d.strength) k.add('lifting'); if (d.mobility) k.add('stretch'); if (d.hiit) k.add('hiit'); } return k.size; }
     case 'stretch': return sum(days().map(([, d]) => d.mobility));
     case 'nights': { const by = new Map(); for (const s of state.sleepLog || []) if (on(s?.date)) by.set(s.date, (by.get(s.date) || 0) + (Number(s.durationHours) || 0)); return [...by.values()].filter((h) => h >= 7).length; }
     default: return 0;

@@ -7,6 +7,7 @@
 import { haversine, viewPath } from './run-tracker.js';
 import { cardioOf } from '../data/exercises.js';
 import { packOf } from './ruck.js';
+import { here } from './zones.js';
 
 const MI = 1609.344;
 const KIND = { run: 'run', walk: 'walk', ruck: 'walk', hike: 'hike', bike: 'ride', ride: 'ride', push: 'push', hand: 'hand', Running: 'run', Walking: 'walk', Hiking: 'hike', Cycling: 'ride' };
@@ -42,6 +43,8 @@ export function cleanPool(p) {
 }
 export const lengthsOf = (m, pool) => Math.round(((Number(m) || 0) / (pool.len * waterUnit('swim', pool.unit))) * 10) / 10;
 
+// When it began, in ms: larger than any amount `pos` lets through.
+const moment = (v) => { const n = Number(v); return n > 0 && n < 4e12 ? n : 0; };
 const own = (o, k) => (typeof k === 'string' && Object.hasOwn(o, k) ? o[k] : null);
 const pos = (v) => { const n = Number(v); return n > 0 && n < 1e12 ? n : 0; };
 
@@ -101,7 +104,7 @@ const RUCK = /^ruck(ing| march)?$/i;
 export function pastList({ cardioLog = [], activityLog = [], gym = [] } = {}) {
   const out = [];
   for (const e of Array.isArray(cardioLog) ? cardioLog : []) {
-    const t = Date.parse(e?.date);
+    const t = here(e?.date);
     if (!Number.isFinite(t)) continue;
     const kind = kindOf(e), what = own(NAME, e.activity === 'ride' ? 'bike' : e.activity) || own(NAME, e.type) || said(String(e.type || '')) || 'Cardio';
     const sec = pos(e.timeSec) || pos(e.durationSeconds) || Math.round(pos(e.durationMinutes) * 60), tracked = ['gps', 'track', 'treadmill', 'indoor'].includes(e.source) && pos(e.timeSec) > 0;
@@ -109,12 +112,12 @@ export function pastList({ cardioLog = [], activityLog = [], gym = [] } = {}) {
       sec, distM: pos(e.distM) || pos(e.distanceMiles) * MI, tracked, exact: tracked || sec % 60 > 0, timed: true, climbM: climbOf(e), watts: isPedal(kind) ? wattsOf(e) : 0, inside: isInside(e), hr: heartOf(e), entry: e });
   }
   for (const e of Array.isArray(activityLog) ? activityLog : []) {
-    const day = /^\d{4}-\d{2}-\d{2}$/.test(e?.date), t = pos(e?.start) || (day ? new Date(`${e.date}T12:00:00`).getTime() : NaN);
+    const day = /^\d{4}-\d{2}-\d{2}$/.test(e?.date), began = moment(e?.start), t = began ? here(began) : (day ? new Date(`${e.date}T12:00:00`).getTime() : NaN);
     if (!Number.isFinite(t)) continue;
     const first = said(String(e.notes || '').split(' · ')[0]);
     const kind = own(KIND, e.type) || (e.type === 'Custom' && own(NAMED, first.toLowerCase())) || 'other', what = e.type === 'Custom' ? (RUCK.test(first) ? 'Ruck' : kind !== 'other' ? NAME[kind] : first || 'Activity') : own(NAME, e.type) || said(String(e.type || '')) || 'Activity';
     out.push({ log: 'a', id: Number(e.id) || 0, t, kind, key: what === 'Ruck' ? 'ruck' : keyOf(e.type, kind, what), pack: what === 'Ruck' ? packOf(e) : 0, what, name: said(e.title) || what,
-      sec: pos(e.sec) || pos(e.durationMin) * 60, distM: pos(e.distM) || pos(e.distance) * MI, tracked: false, exact: pos(e.sec) % 60 > 0, timed: pos(e.start) > 0, grade: isClimb(what) ? cleanGrade(e.grade) : null, entry: e });
+      sec: pos(e.sec) || pos(e.durationMin) * 60, distM: pos(e.distM) || pos(e.distance) * MI, tracked: false, exact: pos(e.sec) % 60 > 0, timed: began > 0, grade: isClimb(what) ? cleanGrade(e.grade) : null, entry: e });
   }
   if (gym.length) for (const x of pastList({ cardioLog: gym })) out.push({ ...x, log: 'w', within: x.entry.within });
   return out.sort((a, b) => b.t - a.t);

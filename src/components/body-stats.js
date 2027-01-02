@@ -5,6 +5,7 @@
 //   wants to watch — all plotted on a time axis.
 // ═══════════════════════════════════════════
 
+import { here, there } from '../engine/zones.js';
 import { photosCardHTML } from './photos.js';
 import {
   state, save, addBodyCheckIn, updateBodyCheckIn, deleteBodyCheckIn, setGoalWeight,
@@ -65,8 +66,7 @@ function parseWhen(d) {
     const [y, m, day] = d.split('-').map(Number);
     return new Date(y, m - 1, day, 12).getTime();
   }
-  const t = Date.parse(d);
-  return Number.isFinite(t) ? t : NaN;
+  return here(d);
 }
 const localKey = (ms) => {
   const d = new Date(ms);
@@ -411,7 +411,7 @@ const shown = (v, conv = (x) => x) => (Number(v) > 0 ? +conv(Number(v)).toFixed(
 const dateIn = (id, day = todayKey()) => `<label class="pa-f"><span>Day</span><input class="input" type="date" id="${id}" max="${todayKey()}" value="${day}"></label>`;
 const dayOf = (id) => { const d = el(id)?.value || ''; return /^\d{4}-\d{2}-\d{2}$/.test(d) && d <= todayKey() && d >= '1990-01-01' ? d : null; };
 // Today keeps its time of day; another day is filed at its noon, so no time zone moves it.
-const stamp = (d) => (d === todayKey() ? new Date().toISOString() : new Date(noonOf(d)).toISOString());
+const stamp = (d) => (d === todayKey() ? new Date().toISOString() : new Date(there(noonOf(d))).toISOString());
 
 window.checkIn = (id = null, more = false, on = todayKey()) => {
   const e = checkIns().find((x) => x.id === id) || null, last = checkIns().find((x) => okW(x.weight)), had = checkIns().find((x) => localKey(parseWhen(x.date)) === on);

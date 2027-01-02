@@ -41,7 +41,7 @@ import {
   addSleepEntry, removeSleepEntry,
   addActivityEntry, removeActivityEntry,
   formatWeight, weightUnitLabel, localDateStr, currentStreak,
-  rollWeek,
+  rollWeek, noteWhere,
 } from './store.js';
 import { generateProgram } from './engine/generator.js';
 import { EXERCISES, loadCues, cuesMissing } from './data/exercises.js';
@@ -1028,10 +1028,10 @@ function boot() {
 // morning Today was still yesterday's.
 let _day = localDateStr();
 function newDay() {
-  const d = localDateStr(), moved = rollWeek(); if (d === _day && !moved) return; _day = d;
+  const far = noteWhere(), d = localDateStr(), moved = rollWeek() || far; if (d === _day && !moved) return; _day = d;
   if (state.onboarded && state.program && ['dashboard', 'workout', 'schedule'].includes(currentPage) && !document.body.classList.contains('session-active') && !document.querySelector('.modal-overlay')) window.refreshCurrentPage();
 }
-rollWeek();
+noteWhere(); rollWeek();
 document.addEventListener('visibilitychange', () => { if (!document.hidden) newDay(); });
 setInterval(newDay, 60000);
 

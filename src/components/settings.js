@@ -5,6 +5,7 @@
 //   choice of two is changed where it stands.
 // ═══════════════════════════════════════════
 
+import { wasAt } from '../engine/zones.js';
 import { gymName } from './equipment.js';
 import { state, everySession, save, updateProfile, formatWeight, toDisplayWeight, toStoredWeight, weightUnitLabel, displayName, localDateStr, setGoals, setExPref, cleanText, ownRest, toDisplayDist, distUnitLabel, swimUnit } from '../store.js';
 import { deliver, saveCSV } from './photo-share.js';
@@ -159,7 +160,7 @@ window.themesDrawn = () => { const el = document.querySelector('#set-theme .moda
 
 // The last weeks as plain text. Bodyweight and notes stay out of it.
 window.exportText = async (weeks) => {
-  const from = Date.now() - weeks * 7 * 864e5, d = (t) => new Date(t).toLocaleDateString([], { weekday: 'short', year: 'numeric', month: 'short', day: 'numeric' });
+  const from = Date.now() - weeks * 7 * 864e5, d = (t) => wasAt(t).toLocaleDateString([], { weekday: 'short', year: 'numeric', month: 'short', day: 'numeric' });
   const all = [...(state.sessions || []).filter((x) => Date.parse(x.date) >= from).map((x) => [Date.parse(x.date), `${d(x.date)}: ${x.workoutLabel || 'Workout'}${x.durationMinutes ? `, ${x.durationMinutes} min` : ''}\n${(x.exercises || []).filter((e) => e.sets?.some((q) => q.completed && !q.warmup)).map((e) => `  ${EXERCISES[e.exId]?.name || e.exName}: ${setsText(e.exId, e.sets, 99)}`).join('\n')}`]),
     ...(state.cardioLog || []).filter((x) => Date.parse(x.date) >= from).map((x) => [Date.parse(x.date), `${d(x.date)}: ${x.activity || x.type || 'Cardio'}${x.durationMinutes ? `, ${x.durationMinutes} min` : ''}${x.distanceMiles ? `, ${state.settings?.distanceUnit === 'km' ? `${(x.distanceMiles * 1.609344).toFixed(1)} km` : `${(+x.distanceMiles).toFixed(1)} mi`}` : ''}`])].sort((a, b) => a[0] - b[0]);
   if (!all.length) { toast(`Nothing logged in the last ${weeks} weeks`); return; }
@@ -335,7 +336,7 @@ window.exportCSV = (type) => {
     if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
     const t = Date.parse(s);
     if (!Number.isFinite(t)) return s.slice(0, 10);
-    const d = new Date(t);
+    const d = wasAt(s);
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   };
   const exporters = {

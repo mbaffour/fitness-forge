@@ -4,6 +4,7 @@
 //   the same length of time before. Pure (tools/test-review.mjs).
 // ═══════════════════════════════════════════
 
+import { wasAt } from './zones.js';
 import { EXERCISES, regionOf, isStretch } from '../data/exercises.js';
 import { loads } from './recovery.js';
 import { inWorkouts, climbOf } from './past.js';
@@ -11,7 +12,7 @@ import { estimateOneRepMax } from './overload.js';
 
 const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
 const pad = (n) => String(n).padStart(2, '0');
-export const dayKey = (d) => { if (/^\d{4}-\d{2}-\d{2}$/.test(String(d))) return d; const x = new Date(d); return Number.isFinite(x.getTime()) ? `${x.getFullYear()}-${pad(x.getMonth() + 1)}-${pad(x.getDate())}` : ''; };
+export const dayKey = (d) => { if (/^\d{4}-\d{2}-\d{2}$/.test(String(d))) return d; const x = wasAt(d); return Number.isFinite(x.getTime()) ? `${x.getFullYear()}-${pad(x.getMonth() + 1)}-${pad(x.getDate())}` : ''; };
 const add = (k, n) => { const [y, m, d] = k.split('-').map(Number); return dayKey(new Date(y, m - 1, d + n, 12)); };
 
 // '2026-11' or '2026' → { from, to } as local days, `to` not included, and the

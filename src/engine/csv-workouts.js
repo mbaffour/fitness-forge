@@ -6,6 +6,7 @@
 //   someone keeps coming back to. Pure; tools/test-csv-workouts.mjs.
 // ═══════════════════════════════════════════
 
+import { there } from './zones.js';
 import { settlePairs } from './session-fit.js';
 import { closest } from './read-workout.js';
 
@@ -92,7 +93,7 @@ export function readWorkouts(text, { us = false } = {}) {
   const by = new Map(), runs = [], names = new Map();
   for (const r of rows.slice(1)) {
     const name = cell(r, C.ex), kind = cell(r, C.set).toLowerCase(); if (/^(rest timer|note|rating)/.test(kind)) continue;
-    const start = readDate(cell(r, C.date), mf); if (!name || !Number.isFinite(start)) { skipped++; continue; }
+    const start = there(readDate(cell(r, C.date), mf)); if (!name || !Number.isFinite(start)) { skipped++; continue; }
     // Its own unit, or the file's. Both columns at once: the one that is filled.
     let w = 0, u = null;
     if (C.w >= 0) { w = num(cell(r, C.w)); u = /^k/i.test(cell(r, C.wu)) ? 'kg' : /^(l|p)/i.test(cell(r, C.wu)) ? 'lbs' : null; } else if (cell(r, C.wkg)) { w = num(cell(r, C.wkg)); u = 'kg'; } else if (cell(r, C.wlb)) { w = num(cell(r, C.wlb)); u = 'lbs'; }
@@ -102,7 +103,7 @@ export function readWorkouts(text, { us = false } = {}) {
     if (run) { runs.push({ start, name, type: run[1], ...(run[2] ? { activity: run[2] } : {}), sec, dist: d, distM: dU ? d * dU : null }); continue; }
     if (!(reps > 0 || sec > 0) || w < 0 || reps > 1000 || sec > 36000) { skipped++; continue; }
     const label = cell(r, C.label), k = `${C.n >= 0 ? cell(r, C.n) : ''}|${timeIn(cell(r, C.date)) && format !== 'Fitbod' ? start : new Date(start).toDateString()}|${label}`;
-    let s = by.get(k); if (!s) { const end = readDate(cell(r, C.end), mf), long = (end - start) / 6e4; s = { start, label, min: long > 0 && long <= 360 ? Math.max(1, Math.round(long)) : readMinutes(C.long >= 0 && head[C.long] === 'duration_sec' ? num(cell(r, C.long)) : cell(r, C.long)), notes: cell(r, C.about), rows: [] }; by.set(k, s); }
+    let s = by.get(k); if (!s) { const end = there(readDate(cell(r, C.end), mf)), long = (end - start) / 6e4; s = { start, label, min: long > 0 && long <= 360 ? Math.max(1, Math.round(long)) : readMinutes(C.long >= 0 && head[C.long] === 'duration_sec' ? num(cell(r, C.long)) : cell(r, C.long)), notes: cell(r, C.about), rows: [] }; by.set(k, s); }
     const warm = /^w/.test(kind) || /^(true|1|yes)$/i.test(cell(r, C.warm)), drop = /^d/.test(kind), fail = /^f/.test(kind), note = cell(r, C.note), prev = s.rows.findLast?.((x) => x.name === name);
     s.rows.push({ name, w, u, reps: reps > 0 ? reps : 0, sec, warm, drop, rir: fail ? 0 : rpe >= 5 && rpe <= 10 ? Math.min(4, Math.round(10 - rpe)) : null, note: note && note !== prev?.about ? note : '', about: note, ...(cell(r, C.turn) ? { turn: cell(r, C.turn).slice(0, 12) } : {}) });
     const n = names.get(name) || { name, sets: 0, times: 0, last: 0, held: 0, loaded: false }; n.sets++; if (w > 0) n.loaded = true; if (n.last !== start) n.times++; n.last = start; if (!(reps > 0)) n.held++; names.set(name, n);

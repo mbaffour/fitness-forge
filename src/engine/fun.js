@@ -3,6 +3,7 @@
 //   What all those push-ups and squats come to: how many, how high, the most in
 //   a day, and how far to the next round number. Pure (tools/test-fun.mjs).
 // ═══════════════════════════════════════════
+import { wasAt } from './zones.js';
 import { EXERCISES, isTimedMove, isStretch, cardioOf } from '../data/exercises.js';
 
 // What is counted together, by name. `rise` is how far one of them goes up, as a
@@ -35,7 +36,7 @@ export function kindFor(id, name = EXERCISES[id]?.name || '') {
 }
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/, pad = (n) => String(n).padStart(2, '0');
-const key = (d) => { if (DAY.test(d)) return d; const x = new Date(d); return Number.isFinite(x.getTime()) ? `${x.getFullYear()}-${pad(x.getMonth() + 1)}-${pad(x.getDate())}` : ''; };
+const key = (d) => { if (DAY.test(d)) return d; const x = wasAt(d); return Number.isFinite(x.getTime()) ? `${x.getFullYear()}-${pad(x.getMonth() + 1)}-${pad(x.getDate())}` : ''; };
 const count = (v, hi = 5000) => { const n = Math.round(Number(v)); return n > 0 ? Math.min(hi, n) : 0; };
 const noon = (d) => Date.parse(`${d}T12:00:00Z`);
 

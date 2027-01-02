@@ -6,6 +6,7 @@
 //   log; swims, rowing, sports and anything named by hand to the activity log.
 // ═══════════════════════════════════════════
 
+import { there } from '../engine/zones.js';
 import { state, save, addActivityEntry, addCardioEntry, localDateStr, distUnitLabel, weightUnitLabel, swimUnit, waterSay, waterRate, cleanText } from '../store.js';
 import { pastList, mostDone, gearFor, HARD, isInside, wattsOf, isClimb, GRADES, cleanGrade, cleanPool, lengthsOf, isWater, waterUnit, isPedal } from '../engine/past.js';
 import { M_PER_MI } from '../engine/run-tracker.js';
@@ -192,9 +193,9 @@ window.logActivitySave = () => {
   const said = Object.fromEntries(Object.entries(more).filter(([k, x]) => k === 'notes' || k === 'gear' || (x !== null && x !== undefined && (!Array.isArray(x) || x.length))));
   if (pool && !state.settings.swimUnit) state.settings.swimUnit = pool.unit;
   if (t.log === 'a') {
-    addActivityEntry({ type: t.type, durationMin: Math.max(1, Math.round(min + extra / 60)), ...(isWater(t.key) ? { ...(extra || min % 1 ? { sec: Math.round(min * 60 + extra) } : {}), ...(distM ? { distM: Math.round(distM * 10) / 10 } : {}), ...(t.key === 'swim' ? { pool } : {}) } : {}), intensity: v.hard, date: day, distance: miles, hr: null, calories: null, ...said, source: 'manual', ...(at ? { start: at } : {}), notes: t.type === 'Custom' ? [name.replace(/ · /g, ' '), more.notes].filter(Boolean).join(' · ') : more.notes });
+    addActivityEntry({ type: t.type, durationMin: Math.max(1, Math.round(min + extra / 60)), ...(isWater(t.key) ? { ...(extra || min % 1 ? { sec: Math.round(min * 60 + extra) } : {}), ...(distM ? { distM: Math.round(distM * 10) / 10 } : {}), ...(t.key === 'swim' ? { pool } : {}) } : {}), intensity: v.hard, date: day, distance: miles, hr: null, calories: null, ...said, source: 'manual', ...(at ? { start: there(at) } : {}), notes: t.type === 'Custom' ? [name.replace(/ · /g, ' '), more.notes].filter(Boolean).join(' · ') : more.notes });
   } else {
-    const sec = Math.round(min * 60 + extra), when = at ?? (day === today ? now : new Date(`${day}T12:00`).getTime());
+    const sec = Math.round(min * 60 + extra), when = at !== null ? there(at) : day === today ? now : there(new Date(`${day}T12:00`).getTime());
     addCardioEntry({ date: new Date(when).toISOString(), type: t.type, ...(FOOT.includes(t.key) ? { activity: t.key } : {}), distanceMiles: miles, ...(distM ? { distM: Math.round(distM * 10) / 10 } : {}), durationMinutes: sec / 60, durationSeconds: sec, timeSec: sec, avgHR: null, ...said, intensity: v.hard, source: 'manual' });
     state.cardioLog.sort((a, b) => (Date.parse(b?.date) || 0) - (Date.parse(a?.date) || 0)); save();
   }

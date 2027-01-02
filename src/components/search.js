@@ -6,6 +6,7 @@
 //   A new page or setting gets a line in PLACES, with the words people use for it.
 // ═══════════════════════════════════════════
 
+import { wasAt } from '../engine/zones.js';
 import { state, everySession } from '../store.js';
 import { EXERCISES } from '../data/exercises.js';
 import { PROGRAMS } from '../data/programs.js';
@@ -148,7 +149,7 @@ const fixed = () => (_fixed ||= [
 const mine = () => [...ownFeats().filter((f) => !f.gone).map((f) => e('plan', f.name, 'Your own, against the clock', 'my challenge for time amrap emom rounds', () => { window.challengeGo('now'); window.featOpen(f.id); }, 'timer')), ...(state.myPlans || []).map((p) => e('plan', p.name, 'Your plan', 'my plan own', () => { nav('myplans'); window.planEdit(p.id); }, 'clipboard-list')), ...(state.savedWorkouts || []).map((s) => e('plan', s.name, 'Saved workout', 'saved workout', at('train', 'saved-workouts'), 'save'))];
 
 const TITLE = { go: 'In the app', ex: 'Exercises', plan: 'Plans', kit: 'Equipment and games', past: 'Your workouts', word: 'What it means', food: 'Food' };
-const day = (d) => { const x = new Date(d); return Number.isFinite(x.getTime()) ? x.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' }) : ''; };
+const day = (d) => { const x = wasAt(d); return Number.isFinite(x.getTime()) ? x.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' }) : ''; };
 /** All that is fixed, for the check that each opens something. */
 export const EVERY = () => fixed();
 let R = [], _q = '', _t = null;

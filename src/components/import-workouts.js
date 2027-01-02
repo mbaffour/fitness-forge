@@ -188,7 +188,7 @@ const KINDS = [['run', 'Run'], ['walk', 'Walk'], ['hike', 'Hike'], ['ride', 'Rid
 function _foundView() {
   const F = _found;
   const { fresh, dupes } = H.newWorkouts(F.workouts, state);
-  const days = (l) => new Set(l.map((e) => localDateStr(new Date(e.date))));
+  const days = (l) => new Set(l.map((e) => localDateStr(e.date)));
   const body = H.newDays(F.body, days(state.bodyLog.filter((e) => Number(e?.weight) > 0 || Number(e?.bodyFatPct) > 0)));
   const sleep = H.newDays(F.sleep, new Set(state.sleepLog.map((e) => e?.date)));
   const rid = Object.keys(state.metricDefs).find((k) => state.metricDefs[k]?.name?.toLowerCase() === 'resting heart rate');

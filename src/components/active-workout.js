@@ -1,3 +1,4 @@
+import { wasAt, there } from '../engine/zones.js';
 import { exThumbHTML } from './modal.js';
 import { roundHTML } from './fun.js';
 import { beside } from '../engine/lifts.js';
@@ -281,14 +282,14 @@ export function editWorkout(session) {
   document.querySelector('.session-summary-toast')?.remove();
   sessionState = { ...structuredClone(session), edit: session.date,
     exercises: session.exercises.filter((e) => EXERCISES[e?.exId]).map((e) => { const x = structuredClone(e); return { ...x, exName: EXERCISES[e.exId].name, sets: x.sets || [], warm: [], targetSets: Math.max(1, _doneSets({ sets: x.sets || [] })), targetReps: x.targetReps || '8–12', timed: x.timed ?? isTimed(e.exId, EXERCISES[e.exId]), unilateral: x.unilateral ?? isUnilateral(e.exId, EXERCISES[e.exId]) }; }) };
-  sessionState.past = _cleanPast({ day: localDateStr(new Date(session.date)), min: session.durationMinutes });
+  sessionState.past = _cleanPast({ day: localDateStr(session.date), min: session.durationMinutes });
   renderOverlay();
   document.getElementById('session-notes').value = sessionState.notes || '';
   updateVolumeDisplay(); startTimer(); _saveDraft(); cue('select');
   return true;
 }
 function _finishEdit() {
-  const s = sessionState, was = s.edit, day = s.past?.day, moved = day && day !== localDateStr(new Date(was));
+  const s = sessionState, was = s.edit, day = s.past?.day, moved = day && day !== localDateStr(was);
   if (moved) s.date = _noonOf(day);
   s.durationMinutes = s.past?.min || s.durationMinutes || 0; s.totalVolume = computeSessionVolume(s);
   s.notes = document.getElementById('session-notes')?.value || '';
@@ -300,7 +301,7 @@ function _finishEdit() {
 // Noon on that day, moved on a second at a time if another workout already has
 // it, since the lists are matched by date.
 function _noonOf(day) {
-  const taken = new Set(state.workoutLog.map((l) => l?.date)); let at = new Date(`${day}T12:00:00`).getTime();
+  const taken = new Set(state.workoutLog.map((l) => l?.date)); let at = there(new Date(`${day}T12:00:00`).getTime());
   while (taken.has(new Date(at).toISOString())) at += 1000;
   return new Date(at).toISOString();
 }
@@ -1663,7 +1664,7 @@ window.finishActiveWorkout = (opts) => {
   // Programs that track their own history (Project 500) pick the session up here.
   if (persisted) window.dispatchEvent(new CustomEvent('forge:session-saved', { detail: { session: { ...sessionState } } }));
   if (!persisted && key) gp.done = previousDone;
-  if (!sessionState.past) updateStreak(localDateStr(new Date(sessionState.date)));
+  if (!sessionState.past) updateStreak(localDateStr(sessionState.date));
   checkFirstSession();
 
   showSessionSummary(sessionState, persisted, xpBefore, lastMin);
@@ -2054,7 +2055,7 @@ function showSessionSummary(session, persisted = true, xpBefore = null, lastMin 
   toast.setAttribute('role', 'dialog');
   toast.setAttribute('aria-label', 'Workout summary');
   toast.innerHTML = `
-<div class="sum-head">${persisted ? '<span class="sum-ok">✓ Saved' + (session.past ? ' under ' + new Date(session.date).toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' }) : '') + '</span>' : '<span class="sum-bad">Not saved: storage is full</span>'}
+<div class="sum-head">${persisted ? '<span class="sum-ok">✓ Saved' + (session.past ? ' under ' + wasAt(session.date).toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' }) : '') + '</span>' : '<span class="sum-bad">Not saved: storage is full</span>'}
   <h2 class="sum-title">${session.workoutLabel || 'Workout'}</h2>${persisted && !session.past && session.workoutType !== 'mobility' && broke ? `<p class="sum-back">Your first workout in ${sayGap(broke.days)}. That was the hard one.</p>` : ''}${persisted ? runSayHTML(session) : ''}</div>
 <div class="sum-stats">
   <div><b>${dur}</b><span>min</span></div><div><b>${sets}</b><span>set${sets === 1 ? '' : 's'}</span></div>

@@ -2,6 +2,7 @@
 //   FITNESS FORGE — Achievements & Streaks
 // ═══════════════════════════════════════════
 
+import { wasAt } from '../engine/zones.js';
 import { carriesOwnWeight } from '../engine/overload.js';
 import { state, save, formatWeight, weightUnitLabel } from '../store.js';
 import { summary, enabled as gamifyEnabled, earned, leadStreak, firstDay, yearsOn, TIERS, XP, STREAK_MILESTONES, RANKS, flameTier, titleFor, TITLE_ID_RE } from '../engine/gamify.js';
@@ -21,7 +22,7 @@ function recordsHTML() {
   const l = Object.entries(state.prs || {}).filter(([id, pr]) => EXERCISES[id] && pr?.weight > 0).sort((a, b) => (Date.parse(b[1].date) || 0) - (Date.parse(a[1].date) || 0)); if (!l.length) return '';
   const n = _recAll ? l.length : Math.min(6, l.length);
   return `<section class="card list-card" id="records"><div class="card-head rv-h"><h2>Records</h2><button class="sec-link" onclick="shareOpen('board')" aria-label="Share your records">Share</button></div>
-  ${l.slice(0, n).map(([id, pr]) => exRowHTML({ id }, { below: new Date(pr.date).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }), extra: '', right: `${carriesOwnWeight(id) ? '+' : ''}${formatWeight(pr.weight)} × ${pr.reps}` })).join('')}
+  ${l.slice(0, n).map(([id, pr]) => exRowHTML({ id }, { below: wasAt(pr.date).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }), extra: '', right: `${carriesOwnWeight(id) ? '+' : ''}${formatWeight(pr.weight)} × ${pr.reps}` })).join('')}
   ${l.length > n ? `<button class="btn btn-secondary w100 lt-more" onclick="recordsAll()">All ${l.length} records</button>` : ''}</section>`;
 }
 

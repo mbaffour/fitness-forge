@@ -5,6 +5,7 @@
 //   button to write anything down.
 // ═══════════════════════════════════════════
 
+import { wasAt } from '../engine/zones.js';
 import { state, save, setHurt, putHurts, addBodyCheckIn, logWater, localDateStr, toStoredWeight, toDisplayWeight, weightUnitLabel, updateBodyCheckIn } from '../store.js';
 import { EXERCISES, hurtOf } from '../data/exercises.js';
 import { babyExHTML } from './baby.js';
@@ -114,7 +115,7 @@ window.addWeight = () => {
 window.addWeightSave = () => {
   const el = document.getElementById('aw'), v = toStoredWeight(parseFloat(el?.value)); if (!el) return;
   if (!(v >= 44 && v <= 1000)) { document.getElementById('aw-bad').textContent = 'Check the number: that is not a likely weight.'; el.focus(); cue('error'); return; }
-  const log = JSON.stringify(state.bodyLog), had = state.profile?.weight, same = (state.bodyLog || []).find((b) => b?.weight > 0 && (/^\d{4}-\d{2}-\d{2}$/.test(b.date) ? b.date : localDateStr(new Date(b.date))) === localDateStr());
+  const log = JSON.stringify(state.bodyLog), had = state.profile?.weight, same = (state.bodyLog || []).find((b) => b?.weight > 0 && (/^\d{4}-\d{2}-\d{2}$/.test(b.date) ? b.date : localDateStr(wasAt(b.date))) === localDateStr());
   const ok = same ? updateBodyCheckIn(same.id, { ...same, weight: v }) : addBodyCheckIn({ date: new Date().toISOString(), weight: v, bodyFatPct: null, measurements: {}, notes: '' });
   window.closeSheet('add-weight'); window.refreshCurrentPage?.();
   toast(ok === false ? 'Not saved: storage is full' : 'Weight saved', { type: ok === false ? 'danger' : 'green', action: ok === false ? null : { label: 'Undo', fn: () => { state.bodyLog = JSON.parse(log); if (state.profile) state.profile.weight = had; save(); window.refreshCurrentPage?.(); } } });

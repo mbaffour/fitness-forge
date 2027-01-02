@@ -4,6 +4,7 @@
 //   engine/review.js.
 // ═══════════════════════════════════════════
 
+import { wasAt } from '../engine/zones.js';
 import { state, everyMove, everySession, formatWeight, weightUnitLabel, toDisplayDist, distUnitLabel, localDateStr, easyNow, climbSay } from '../store.js';
 import { review, periodOf, periodsWith, STORY_DAYS } from '../engine/review.js';
 import { exRowHTML } from './session-view.js';
@@ -78,7 +79,7 @@ export function renderReview() {
   const [h, hu] = hours(now.minutes);
   const top = r.muscles.slice(0, 3), shown = new Set(r.records.slice(0, 8).map((l) => l.id)), rest = r.lifts.filter((l) => !shown.has(l.id));   // a record is not listed twice
   const cal = year ? '' : (() => {
-    const [y, m] = _id.split('-').map(Number), n = new Date(y, m, 0).getDate(), lead = (new Date(y, m - 1, 1).getDay() + 6) % 7, on = new Set(r.trainedOn), t = localDateStr(), wk = new Set((state.workoutLog || []).map((l) => localDateStr(new Date(l.date)))), did = new Map(everyMove().map((x) => [localDateStr(new Date(x.t)), x]));
+    const [y, m] = _id.split('-').map(Number), n = new Date(y, m, 0).getDate(), lead = (new Date(y, m - 1, 1).getDay() + 6) % 7, on = new Set(r.trainedOn), t = localDateStr(), wk = new Set((state.workoutLog || []).map((l) => localDateStr(wasAt(l.date)))), did = new Map(everyMove().map((x) => [localDateStr(new Date(x.t)), x]));
     return `<div class="rv-cal" role="group" aria-label="${now.days} active days">${['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((x) => `<span class="rv-dow">${x}</span>`).join('')}${'<i></i>'.repeat(lead)}${Array.from({ length: n }, (_, i) => { const k = `${_id}-${String(i + 1).padStart(2, '0')}`; return wk.has(k) ? `<button class="on" onclick="histDay('${k}')" aria-label="${day(k)}: open the workout">${i + 1}</button>` : on.has(k) && did.has(k) ? `<button class="on" onclick="pastOpen('${did.get(k).log}', ${did.get(k).id})" aria-label="${day(k)}: open the activity">${i + 1}</button>` : `<b class="${on.has(k) ? 'on' : k > t ? 'later' : ''}">${i + 1}</b>`; }).join('')}</div>`;
   })();
   const peak = r.bars ? Math.max(1, ...r.bars.map((b) => b.n)) : 1;

@@ -14,7 +14,7 @@ import { cue } from './feedback.js';
 
 const today = () => localDateStr(), again = () => window.refreshCurrentPage?.(), C = () => state.cycle;
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`, short = (d, year = false) => new Date(`${d}T12:00`).toLocaleDateString([], { month: 'short', day: 'numeric', ...(year || d.slice(0, 4) !== today().slice(0, 4) && between(d, today()) > 183 ? { year: 'numeric' } : {}) });
-const keyOf = (d) => (/^\d{4}-\d{2}-\d{2}$/.test(d) ? d : Number.isFinite(Date.parse(d)) ? localDateStr(new Date(d)) : ''), low = (t) => t.replace(/^(Today|Yesterday)$/, (x) => x.toLowerCase());
+const keyOf = (d) => (/^\d{4}-\d{2}-\d{2}$/.test(d) ? d : Number.isFinite(Date.parse(d)) ? localDateStr(d) : ''), low = (t) => t.replace(/^(Today|Yesterday)$/, (x) => x.toLowerCase());
 const range = (n) => `${short(n.from)} to ${short(n.to)}`;
 /** Pregnant: nothing is counted or said, and what was written down is kept. */
 const waits = () => !!babyNow()?.pre;

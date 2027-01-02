@@ -23,6 +23,7 @@
 //     note     more to say about privacy
 // ═══════════════════════════════════════════
 
+import { wasAt } from '../engine/zones.js';
 import { state, everySession, save, formatWeight, weightUnitLabel } from '../store.js';
 import { EXERCISES, cardioOf, bandSay } from '../data/exercises.js';
 import { coverCrop } from '../engine/run-tracker.js';
@@ -401,7 +402,7 @@ export function workoutFacts(s) {
   }).filter((e) => e.n);
   const sum = (k) => lifts.reduce((a, e) => a + e[k], 0);
   const muscles = musclesOf(lifts.map((e) => ({ id: e.id, sets: e.n })));
-  const F = { title: s.workoutLabel || 'Workout', when: new Date(s.date).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' }), sub: muscles.slice(0, 4).map((m, i) => (i ? m.label.toLowerCase() : m.label)).join(', '), min: Number(s.durationMinutes) || 0, vol: Number(s.totalVolume) || 0,
+  const F = { title: s.workoutLabel || 'Workout', when: wasAt(s.date).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' }), sub: muscles.slice(0, 4).map((m, i) => (i ? m.label.toLowerCase() : m.label)).join(', '), min: Number(s.durationMinutes) || 0, vol: Number(s.totalVolume) || 0,
            sets: sum('n'), reps: sum('reps'), lifts, prs: lifts.filter((e) => e.pr), muscles };
   F.stats = (o) => [o.weights && F.vol > 0 ? ['Lifted', formatWeight(F.vol, false), weightUnitLabel()] : F.reps > 0 ? ['Reps', F.reps.toLocaleString()] : null, [F.sets === 1 ? 'Set' : 'Sets', String(F.sets)], F.min > 0 ? ['Time', String(F.min), 'min'] : null].filter(Boolean);
   return F;

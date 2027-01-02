@@ -5,6 +5,7 @@
 //   over the time you choose, the lifts that have stopped, and the days trained.
 // ═══════════════════════════════════════════
 
+import { wasAt } from '../engine/zones.js';
 import { state, dawnQuiet, everyMove, everySession, easeLift, formatWeight, toDisplayWeight, toStoredWeight, weightUnitLabel, distUnitLabel, swimUnit, waterSay, waterRate, climbSay, localDateStr, foodGoal, onGlp, glpProtein } from '../store.js';
 import { EXERCISES, goalsOf, bandSay } from '../data/exercises.js';
 import { repTable, implementOf } from '../engine/overload.js';
@@ -241,7 +242,7 @@ window.liftEase = (id) => { const undo = easeLift(id); window.closeSheet('stuck'
 // ── DAYS TRAINED ────────────────────────────────────────────────────────────
 // Any logged day: workouts, cardio, activities, HIIT. By local calendar day.
 function dayCounts() {
-  const n = {}, add = (d) => { if (!d) return; let k = String(d).slice(0, 10); if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) { const t = new Date(d); if (isNaN(t)) return; k = localDateStr(t); } n[k] = (n[k] || 0) + 1; };
+  const n = {}, add = (d) => { if (!d) return; let k = String(d).slice(0, 10); if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) { const t = wasAt(d); if (isNaN(t)) return; k = localDateStr(t); } n[k] = (n[k] || 0) + 1; };
   for (const l of [state.workoutLog, state.cardioLog, state.activityLog, state.hiitState?.logs]) for (const e of l || []) add(e?.date);
   return n;
 }

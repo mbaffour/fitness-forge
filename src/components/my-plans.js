@@ -5,6 +5,7 @@
 //   A saved workout or a plan can be sent as a link: engine/share-link.js.
 // ═══════════════════════════════════════════
 
+import { wasAt } from '../engine/zones.js';
 import { SET_HOW, howsFor, howOf } from '../engine/overload.js';
 import { state, save, savePlan, deletePlan, clearMoves, addCustomExercise, cleanCustomExercise, cleanText, saveWorkoutAs, getOwnedItems, addLifts, everySession, formatWeight } from '../store.js';
 import { moveUnit } from '../engine/feats.js';
@@ -384,7 +385,7 @@ window.planFill = (i) => {
   const seen = new Set(), past = [];
   for (const s of state.sessions || []) {
     const l = (s?.exercises || []).filter((e) => has(e?.exId) && e.sets?.some((x) => x.completed && !x.warmup)), key = l.map((e) => e.exId).sort().join(); if (!l.length || s.game || seen.has(key)) continue; seen.add(key);
-    past.push({ name: s.workoutLabel || 'Workout', sub: new Date(s.date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }), list: l.map((e, j) => ({ id: e.exId, ...pairsIn(l)[j], sets: Math.min(10, e.sets.filter((x) => x.completed && !x.warmup && !x.drop).length) || 3, reps: cleanText(e.targetReps, 20) || (isTimedMove(e.exId) ? '30s' : '8–12'), ...(howOf(e.exId, e.how) ? { how: e.how } : {}) })) }); if (past.length === 6) break;
+    past.push({ name: s.workoutLabel || 'Workout', sub: wasAt(s.date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }), list: l.map((e, j) => ({ id: e.exId, ...pairsIn(l)[j], sets: Math.min(10, e.sets.filter((x) => x.completed && !x.warmup && !x.drop).length) || 3, reps: cleanText(e.targetReps, 20) || (isTimedMove(e.exId) ? '30s' : '8–12'), ...(howOf(e.exId, e.how) ? { how: e.how } : {}) })) }); if (past.length === 6) break;
   }
   const other = p.days.filter((x, j) => j !== i && x.exercises.length).map((x) => ({ name: attr(x.label), sub: 'In this plan', list: x.exercises })), saved = (state.savedWorkouts || []).slice(0, 10).map((w) => ({ name: attr(w.name), sub: 'Saved', list: w.exercises }));
   _from = [...other, ...saved, ...past];
