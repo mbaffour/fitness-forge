@@ -2809,10 +2809,17 @@ html:is([data-theme="day"], [data-theme="vivid"], [data-theme="sherbet"], [data-
 .switch i { display: block; width: 52px; height: 32px; border-radius: 16px; background: var(--bg-4); transition: background .18s; position: relative; }
 .switch i::after { content: ''; position: absolute; top: 3px; left: 3px; width: 26px; height: 26px; border-radius: 50%; background: var(--text-2); transition: transform .18s, background .18s; }
 .switch[aria-checked="true"] i { background: var(--text); } .switch[aria-checked="true"] i::after { transform: translateX(20px); background: var(--bg); }
-.alarm-flash { position: fixed; inset: 0; z-index: 9000; pointer-events: none; background: var(--fire); opacity: 0; }
+.alarm-flash { position: fixed; inset: 0; z-index: 100000; pointer-events: none; background: var(--fire); opacity: 0; }
 /* Three pulses, slower than three a second: the limit for flashing content. */
 .alarm-flash.is-on { animation: alarmFlash 1.35s ease-in-out; }
 @keyframes alarmFlash { 0%, 33%, 66%, 100% { opacity: 0; } 16%, 50%, 83% { opacity: .42; } }
+/* What a timer sounds, seen: one wash a signal, and the words of the voice. */
+#see-cue { position: fixed; inset: 0; z-index: 100001; pointer-events: none; } #see-cue i { position: absolute; inset: 0; opacity: 0; background: var(--fire); }
+#see-cue i.is-rest { background: var(--steel); } #see-cue i.is-switch { background: var(--ember); } #see-cue i.is-done { background: var(--green); } #see-cue i:is(.is-go, .is-rest, .is-switch, .is-done) { animation: seeWash .9s ease-out; }
+#see-cue i.is-tick { background: none; box-shadow: inset 0 0 0 10px var(--text); animation: seeWash .45s ease-out; }
+#see-cue p { position: absolute; left: 50%; top: calc(18% + env(safe-area-inset-top, 0px)); transform: translateX(-50%); width: max-content; max-width: min(88vw, 640px); margin: 0; padding: 14px 20px; border-radius: var(--r-lg); background: var(--bg-4); color: var(--text); text-align: center; font-size: min(1.75rem, 9vw); line-height: 1.25; font-weight: 650; font-stretch: 110%; } #see-cue p[hidden] { display: none; }
+@keyframes seeWash { 0% { opacity: 0; } 20% { opacity: .5; } 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { #see-cue i:is(.is-go, .is-rest, .is-switch, .is-done, .is-tick) { animation: seeStill .8s steps(1, end); } } @keyframes seeStill { 0%, 99% { opacity: .25; } 100% { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .alarm-flash.is-on { animation: none; opacity: .2; } .switch i, .switch i::after { transition: none; } }
 
 /* ── Medals: a rendered coin over the drawn disc, which stays as the fallback ── */

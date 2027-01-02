@@ -46,7 +46,7 @@ const hapticOn = () => state.settings?.haptics !== false;
 // Alarm settings, each read through its default. `flash` is on by default on
 // iPhones, where nothing can vibrate when a timer ends.
 let _spoke = false;
-const DEFAULTS = { volume: 80, alarm: 'anvil', repeat: 'once', countdown: true, voice: false, flash: null, ringSilent: false, hapticLevel: 'normal' };
+const DEFAULTS = { volume: 80, alarm: 'anvil', repeat: 'once', countdown: true, voice: false, flash: null, ringSilent: false, hapticLevel: 'normal', see: false };
 const OPTIONS = { alarm: ['anvil', 'bell', 'digital', 'whistle', 'gong', 'chime'], repeat: ['once', 'three', 'until'], hapticLevel: ['normal', 'strong'] };
 export function setting(k) {
   const v = state.settings?.[k], d = k === 'flash' ? IOS : DEFAULTS[k];
@@ -302,7 +302,23 @@ export function cue(type) {
   const timer = TIMER_CUES.has(type);
   // Already queued on the audio clock while the app is in the background.
   if (soundOn() && own(SOUNDS, type) && !(timer && _queue && document.hidden)) { bus(); into(timer ? _loud : _bus, 0, type); }
+  if (own(LOOKS, type)) showCue(type);
   if (hapticOn() && own(HAPTICS, type)) buzz(HAPTICS[type]);
+}
+
+// ── FOR THE EYES ──
+// For someone who cannot hear it, or trains where nothing should be heard: each
+// signal of a timer as a wash of its color, and what the voice says as words,
+// large enough to read from the floor. The same moments, never more of them.
+const LOOKS = { tick: 'tick', go: 'go', rest: 'rest', transition: 'switch', alarm: 'done', finish: 'done', milestone: 'done' };
+let _see = null, _seeT = 0, _last = ['', 0];
+export function showCue(type, words = '') {
+  if (!setting('see') || document.hidden) return;
+  if (!_see?.isConnected) { _see = document.createElement('div'); _see.id = 'see-cue'; _see.setAttribute('aria-hidden', 'true'); _see.innerHTML = '<i></i><p hidden></p>'; document.body.appendChild(_see); }
+  const [wash, line] = _see.children;
+  if (type) { wash.className = ''; void wash.offsetWidth; wash.className = `is-${LOOKS[type]}`; }
+  const text = String(words).trim(); if (!text || (text === _last[0] && Date.now() - _last[1] < 6000)) return;
+  _last = [text, Date.now()]; line.textContent = text; line.hidden = false; clearTimeout(_seeT); _seeT = setTimeout(() => { line.hidden = true; }, 2200 + text.length * 45);
 }
 
 // ── THE ALARM ──
@@ -316,8 +332,8 @@ export function hush() {
   window.removeEventListener('pointerdown', hush, true); window.removeEventListener('keydown', hush, true);
   r.done?.();
 }
-export function ring(done) {
-  hush();
+export function ring(done, words = '') {     // words: what it is for, for the eyes
+  hush(); showCue('', words);
   const len = ALARMS[setting('alarm')].len, times = { once: 1, three: 3, until: 24 }[setting('repeat')];
   const r = _ring = { n: 0, done };
   if (times > 1) { window.addEventListener('pointerdown', hush, true); window.addEventListener('keydown', hush, true); }
@@ -357,6 +373,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) clea
 
 // Read out loud, when asked for in Settings.
 export function speak(text) {
+  showCue('', text);
   if (!setting('voice') || !soundOn() || !('speechSynthesis' in window)) return;
   try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text); u.rate = 1.05; u.volume = setting('volume') / 100; speechSynthesis.speak(u); } catch { /* no voice on this device */ }
 }

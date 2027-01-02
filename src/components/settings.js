@@ -111,7 +111,7 @@ ${group('Workouts', [
     flip('Check-ins change my sets', 'Say how a workout was, and your plan gets a set more or fewer', S.autoSets !== false, `setAutoSets(${S.autoSets === false})`),
   ].join(''))}
 ${group('App', [
-    row('sound', 'Sound and alarms', S.sound === false ? 'Off' : ALARMS[setting('alarm')]?.name || ''),
+    row('sound', 'Sound and alarms', S.sound === false ? (setting('see') ? 'On the screen' : 'Off') : ALARMS[setting('alarm')]?.name || ''),
     row('theme', 'Theme', themeName()),
     row('text', 'Text, contrast and colors', (textNow() ? (TEXT_SIZES.find(([v]) => v === textNow()) || TEXT_SIZES[0])[1] : 'As on this phone')),
     two('Weight', [['lbs', 'lbs'], ['kg', 'kg']], S.weightUnit === 'kg' ? 'kg' : 'lbs', 'setWeightUnit'),
@@ -292,7 +292,8 @@ function _soundCardHTML() {
   ${row('3-2-1 countdown', 'Three pips before every change', sw('countdown', setting('countdown'), '3-2-1 countdown'))}
   ${row('Say what’s next', 'Your next set after a rest, and work or rest on timers', sw('voice', setting('voice'), 'Say what is next'))}
   ${canRingSilent() ? row('Ring on silent', 'Plays with the silent switch on. It may pause your music.', sw('ringSilent', setting('ringSilent'), 'Ring on silent')) : ''}` : ''}
-  ${row('Flash the screen', 'A signal you can see from the bench', sw('flash', setting('flash'), 'Flash the screen'))}
+  ${row('See every signal', 'For when you can’t hear it, or don’t want to. Timers light up the screen at each change, what the voice says is written large, and videos show captions where they have them.', sw('see', setting('see'), 'See every signal'))}
+  ${row('Flash the screen', 'When a rest or a timer is over', sw('flash', setting('flash'), 'Flash the screen'))}
   ${row('Vibration', _IPHONE ? 'iPhones only allow this for websites up to iOS 26.4, so newer ones stay still' : '', sw('haptics', buzz, 'Vibration'))}
   ${buzz && !_IPHONE ? row('Strength', '', pick('hapticLevel', [['normal', 'Normal'], ['strong', 'Strong']], 'Vibration strength')) : ''}
   ${row('Rest alerts', 'A notification when a rest ends and another app is open', `<button class="switch" role="switch" aria-checked="${!!S.restNotify}" aria-label="Rest alerts" onclick="toggleRestNotify()"><i></i></button>`)}
@@ -307,12 +308,13 @@ const _soundRedraw = () => {
   [...document.querySelectorAll('#sound-card button')].find((b) => (at ? b.getAttribute('aria-label') === at : b.textContent === text))?.focus({ preventScroll: true });
 };
 window.setSound = (key, val) => {
-  if (!['sound', 'alarm', 'repeat', 'countdown', 'voice', 'ringSilent', 'flash', 'haptics', 'hapticLevel'].includes(key)) return;
-  state.settings[key] = val;
+  if (!['sound', 'alarm', 'repeat', 'countdown', 'voice', 'ringSilent', 'flash', 'see', 'haptics', 'hapticLevel'].includes(key)) return;
+  state.settings[key] = val; if (key === 'see' && val) state.settings.flash = true;
   save(); applyAudioSettings(); hush();
   _soundRedraw();
   // Every choice answers in kind, so nobody has to start a timer to try it.
-  if (key === 'alarm' || key === 'flash' && val) ring();
+  if (key === 'see') { if (val) { cue('go'); speak('Next: Bench Press, set 3'); } }
+  else if (key === 'alarm' || key === 'flash' && val) ring();
   else if (key === 'voice' && val) speak('Next: Bench Press, set 3');
   else if (key === 'haptics' && val || key === 'hapticLevel') cue('alarm');
   else if (key === 'countdown' && val) [0, 1, 2].forEach((i) => setTimeout(() => cue('tick'), i * 400));
