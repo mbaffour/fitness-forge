@@ -1,22 +1,33 @@
 // ═══════════════════════════════════════════
 //   FITNESS FORGE — Quick games
-//   The rules of eight small games to pass a rest with: old ideas that belong
+//   The list of small games, and the rules of the first eight, to pass a rest with: old ideas that belong
 //   to nobody, written for this app. Pure; chance comes in as r().
 //   tools/test-arcade.mjs
 // ═══════════════════════════════════════════
 import { rng, seedOf, shuffle } from './games.js';
 
 // better: 'hi' a high number wins, 'lo' a low one.
+// set: where it stands in the list. rest: short enough to be dealt in a rest.
+export const SETS = [['fast', 'Quick hands and eyes'], ['think', 'Puzzles'], ['words', 'Words and questions'], ['two', 'For two, or against the phone']];
 export const QUICK = {
-  word:   { name: 'Word of the day', say: 'Five letters, six tries, all about training', better: null },
-  pairs:  { name: 'Pairs', say: 'Find the two that match', better: 'lo', unit: 'turn' },
-  echo:   { name: 'Echo', say: 'Repeat what it plays, one longer each time', better: 'hi', unit: 'round' },
-  hands:  { name: 'Quick hands', say: 'Tap when it says go', better: 'lo', unit: 'ms' },
-  double: { name: 'Double up', say: 'Slide equal weights together', better: 'hi', unit: 'point' },
-  rope:   { name: 'Long rope', say: 'Pick up plates, do not trip on the rope', better: 'hi', unit: 'plate' },
-  protein:{ name: 'More protein?', say: 'Two foods, one question', better: 'hi', unit: 'in a row' },
-  muscle: { name: 'What does it train?', say: 'Ten exercises, four answers each', better: 'hi', unit: 'of 10' },
+  bricks: { set: 'fast', name: 'Break the wall', say: 'Keep the ball going, clear the plates', better: 'hi', unit: 'plate' },
+  stack:  { set: 'fast', rest: 1, name: 'Stack the plates', say: 'Tap when it is right above', better: 'hi', unit: 'plate' },
+  ball:   { set: 'fast', rest: 1, name: 'Keep it up', say: 'Tap to lift the ball through the racks', better: 'hi', unit: 'rack' },
+  gym:    { set: 'fast', rest: 1, name: 'Busy gym', say: 'Three lanes, and something in the way', better: 'hi', unit: 'row' },
+  rope:   { set: 'fast', name: 'Long rope', say: 'Pick up plates, do not trip on the rope', better: 'hi', unit: 'plate' },
+  hands:  { set: 'fast', rest: 1, name: 'Quick hands', say: 'Tap when it says go', better: 'lo', unit: 'ms' },
+  pairs:  { set: 'think', name: 'Pairs', say: 'Find the two that match', better: 'lo', unit: 'turn' },
+  echo:   { set: 'think', rest: 1, name: 'Echo', say: 'Repeat what it plays, one longer each time', better: 'hi', unit: 'round' },
+  double: { set: 'think', name: 'Double up', say: 'Slide equal weights together', better: 'hi', unit: 'point' },
+  word:   { set: 'words', name: 'Word of the day', say: 'Five letters, six tries, all about training', better: null },
+  protein:{ set: 'words', rest: 1, name: 'More protein?', say: 'Two foods, one question', better: 'hi', unit: 'in a row' },
+  muscle: { set: 'words', name: 'What does it train?', say: 'Ten exercises, four answers each', better: 'hi', unit: 'of 10' },
+  ttt:    { set: 'two', rest: 1, name: 'Tic-tac-toe', say: 'Three in a row', better: null },
+  four:   { set: 'two', name: 'Four in a row', say: 'Drop them in, join four', better: null },
+  reversi:{ set: 'two', name: 'Reversi', say: 'Close them in and they are yours', better: null },
 };
+/** One for a rest, not the one just played. */
+export const dealRest = (r, was = '') => { const l = Object.keys(QUICK).filter((k) => QUICK[k].rest && k !== was); return l[Math.floor(r() * l.length)]; };
 export const isQuick = (k) => Object.hasOwn(QUICK, k);
 export const beats = (k, v, best) => !!QUICK[k].better && (best == null || (QUICK[k].better === 'lo' ? v < best : v > best));
 export function sayScore(k, v) { const u = QUICK[k].unit; return u === 'ms' ? `${v} ms` : /^(in a row|of 10)$/.test(u) ? `${v} ${u}` : `${v.toLocaleString('en')} ${u}${v === 1 ? '' : 's'}`; }
@@ -25,7 +36,7 @@ export function cleanQuick(q) {
   const o = q && typeof q === 'object' && !Array.isArray(q) ? q : {}, best = {};
   for (const k of Object.keys(QUICK)) { const v = o.best && Object.hasOwn(o.best, k) ? o.best[k] : null; if (QUICK[k].better && Number.isFinite(v) && v >= 0 && v < 1e7) best[k] = Math.round(v); }
   const w = o.word, ok = w && /^\d{4}-\d\d-\d\d$/.test(w.day) && Array.isArray(w.tries);
-  return { best, word: ok ? { day: w.day, tries: w.tries.filter((t) => typeof t === 'string' && /^[a-z]{5}$/.test(t)).slice(0, 6) } : null, rest: o.rest === true, moves: o.moves === true };
+  return { best, word: ok ? { day: w.day, tries: w.tries.filter((t) => typeof t === 'string' && /^[a-z]{5}$/.test(t)).slice(0, 6) } : null, between: o.between !== false, moves: o.moves === true };
 }
 
 // ── THE WORD ────────────────────────────────────────────────────────────────
