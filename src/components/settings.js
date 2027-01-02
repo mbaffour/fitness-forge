@@ -106,7 +106,7 @@ ${group('Workouts', [
     row('health', 'Health conditions', healthWords(), 'healthOpen()'),
     row('heart', 'Heart rate', heartWords(), 'heartOpen()'),
     row('seated', 'Training sitting down', seatedWords(), 'seatedOpen()'),
-    row('picks', 'Exercise choices', picks ? String(picks) : 'None'),
+    picks ? row('picks', 'Exercise choices', String(picks)) : '',
     flip('Warm-up sets', 'Lighter sets before your first heavy lift for each muscle', S.autoWarmup !== false, `setAutoWarmup(${S.autoWarmup === false})`),
     flip('Check-ins change my sets', 'Say how a workout was, and your plan gets a set more or fewer', S.autoSets !== false, `setAutoSets(${S.autoSets === false})`),
   ].join(''))}
