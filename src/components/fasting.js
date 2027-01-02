@@ -4,7 +4,7 @@
 //   days (5:2), and every fast there has been.
 // ═══════════════════════════════════════════
 
-import { wasAt, there } from '../engine/zones.js';
+import { there, nowAt, clockAt, onDay } from '../engine/zones.js';
 import { state, save, startFast, endFast, cancelFast, moveFastStart, updateFast, removeFast, addFast, keepFast, noLowDays, fastWaits, healthNow, setHealth, LOW_KCAL, nutritionDay, localDateStr } from '../store.js';
 import { initDailyChart } from './charts.js';
 import { pageHeader, sheet, toast, sure, tickMask, dayWord, clockWord, spanWord } from './ui.js';
@@ -31,7 +31,8 @@ const _picked = () => byId(_sel) || (!state.fastingLog.length && state.settings.
 const refresh = () => window.refreshCurrentPage?.();
 const small = (w) => w.replace(/^(Today|Yesterday)$/, (x) => x.toLowerCase());
 // "today at 11:00 AM", "tomorrow at …", "Tue, Dec 22 at …"
-const at = (t) => `${localDateStr(new Date(t)) === localDateStr(new Date(Date.now() + 864e5)) ? 'tomorrow' : small(dayWord(t))} at ${clockWord(t)}`;
+const iso = (t) => new Date(t).toISOString();
+const at = (t) => `${localDateStr(iso(t)) === localDateStr(new Date(nowAt() + 864e5)) ? 'tomorrow' : small(dayWord(iso(t)))} at ${clockWord(t)}`;
 const hours = (f) => (Number(f.actualHours) || 0) * 60;
 
 // ── THE PAGE ────────────────────────────────────────────────────────────────
@@ -46,10 +47,10 @@ const LITTLE = 50, AFTER = 36e5;
 export const fastOn = () => state.activeFast;
 export function fastAte() {
   const f = state.activeFast; if (!f) return null;
-  const t0 = Date.parse(f.startTime), from = Math.max(t0 + AFTER, (f.ok || 0) + 6e4), first = localDateStr(new Date(t0)); let at = null;
+  const t0 = Date.parse(f.startTime), from = Math.max(t0 + AFTER, (f.ok || 0) + 6e4), first = localDateStr(iso(t0)); let at = null;
   for (const d of state.nutritionLog) if (d?.date >= first) for (const e of d.entries || []) {
     const m = /^(\d{1,2}):(\d{2})\s*([AP])M$/i.exec(e?.time || ''); if (!m || !(Number(e.calories) >= LITTLE)) continue;
-    const t = new Date(`${d.date}T00:00`).setHours((+m[1] % 12) + (/p/i.test(m[3]) ? 12 : 0), +m[2]);
+    const t = onDay(d.date, `${String((+m[1] % 12) + (/p/i.test(m[3]) ? 12 : 0)).padStart(2, '0')}:${m[2]}`);
     if (t >= from && t <= Date.now() && (!at || t < at)) at = t;
   }
   return at && { t: at };
@@ -69,12 +70,12 @@ export function fastLine(d) {
 }
 
 // ── HOW IT GOES ─────────────────────────────────────────────────────────────
-const dayBack = (n) => { const d = new Date(); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() - n); return localDateStr(d); };
+const dayBack = (n) => { const d = new Date(nowAt()); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() - n); return localDateStr(d); };
 // A fast belongs to the day it ended on: that is the day it was broken.
 const fortnight = () => { const by = new Map(); for (const f of state.fastingLog) if (f.endTime && f.actualHours > 0) { const k = localDateStr(f.endTime); by.set(k, Math.max(by.get(k) || 0, f.actualHours)); } return Array.from({ length: 14 }, (_, i) => { const date = dayBack(13 - i); return { date, v: by.get(date) || null }; }); };
 function factsHTML() {
   const l = state.fastingLog.filter((f) => f.actualHours > 0); if (l.length < 3) return '';
-  const near = l.slice(0, 14).map((f) => f.actualHours).sort((a, b) => a - b), mon = dayBack((new Date().getDay() + 6) % 7), week = l.filter((f) => f.endTime && localDateStr(f.endTime) >= mon).length;
+  const near = l.slice(0, 14).map((f) => f.actualHours).sort((a, b) => a - b), mon = dayBack((new Date(nowAt()).getDay() + 6) % 7), week = l.filter((f) => f.endTime && localDateStr(f.endTime) >= mon).length;
   return `<section class="card dy-facts"><div><b>${spanWord(near[Math.floor((near.length - 1) / 2)] * 60)}</b><span>Usual length</span></div><div><b>${week}</b><span>This week</span></div><div><b>${spanWord(Math.max(...l.map((f) => f.actualHours)) * 60)}</b><span>Longest</span></div></section>`;
 }
 const chartHTML = () => (fortnight().filter((d) => d.v).length < 3 ? '' : '<section class="card dy-chart"><div class="card-head"><h2>Fourteen days</h2></div><div class="chart-wrap"><canvas id="fast-chart" role="img" aria-label="Hours fasted, last fourteen days"></canvas></div></section>');
@@ -89,7 +90,7 @@ function idleHTML() {
 }
 // 5:2 is a week, not a clock: two days with little food, the rest as usual.
 function weekHTML() {
-  const on = state.settings.fasting52Days || [], D = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'], now = (new Date().getDay() + 6) % 7, ate = Math.round(nutritionDay().calories);
+  const on = state.settings.fasting52Days || [], D = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'], now = (new Date(nowAt()).getDay() + 6) % 7, ate = Math.round(nutritionDay().calories);
   const went = on.filter((i) => i < now).map((i) => [D[i], Math.round(nutritionDay(dayBack(now - i)).calories)]).filter(([, k]) => k > 0);
   return `<p class="fa-about">Two days a week of about ${LOW_KCAL} kcal, the others as usual. Tap your low days.</p>
   <div class="fa-week" role="group" aria-label="Low days">${D.map((d, i) => `<button class="${on.includes(i) ? 'is-on' : ''}" aria-pressed="${on.includes(i)}" aria-label="${d}" onclick="toggle52Day(${i})">${d.slice(0, 3)}</button>`).join('')}</div>
@@ -167,7 +168,7 @@ window.toggle52Day = (i) => {
 
 // ── PUTTING ONE RIGHT ───────────────────────────────────────────────────────
 const hm = (d) => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
-const when = (id, label, t) => { const d = t ? wasAt(t) : null; return `<div class="pa-form dy-pair"><label class="pa-f"><span>${label}</span><input class="input" type="date" id="${id}-d" max="${localDateStr()}" value="${d ? localDateStr(d) : ''}"></label><label class="pa-f"><span>At</span><input class="input" type="time" id="${id}-t" aria-label="${label} at" value="${d ? hm(d) : ''}"></label></div>`; };
+const when = (id, label, t) => { const d = t ? clockAt(t) : null; return `<div class="pa-form dy-pair"><label class="pa-f"><span>${label}</span><input class="input" type="date" id="${id}-d" max="${localDateStr(new Date())}" value="${d ? localDateStr(d) : ''}"></label><label class="pa-f"><span>At</span><input class="input" type="time" id="${id}-t" aria-label="${label} at" value="${d ? hm(d) : ''}"></label></div>`; };
 const read = (id) => { const d = document.getElementById(`${id}-d`).value, t = document.getElementById(`${id}-t`).value; return d && t ? there(new Date(`${d}T${t}`).getTime()) : NaN; };
 const bad = (t, id) => { document.getElementById('fa-bad').textContent = t; document.getElementById(id)?.focus(); cue('error'); };
 const BAD = '<p class="pa-bad" id="fa-bad" role="alert"></p>';
@@ -188,7 +189,7 @@ window.fastEdit = (id) => {
 window.fastPast = (d = localDateStr()) => {
   if (young()) return window.navigate('fasting');
   const l = state.fastingLog[0], p = picked().fastHours ? picked() : byId('16:8'), end = new Date(`${d}T12:00`);
-  if (l?.endTime) { const e = wasAt(l.endTime); end.setHours(e.getHours(), e.getMinutes()); }
+  if (l?.endTime) { const e = clockAt(l.endTime); end.setHours(e.getHours(), e.getMinutes()); }
   if (end > Date.now()) end.setDate(end.getDate() - 1);
   const start = end - (l?.startTime && l?.endTime ? Date.parse(l.endTime) - Date.parse(l.startTime) : p.fastHours * H); _id = null;
   sheet({ id: 'fast-one', title: 'Log a fast', width: 420, body: `<label class="pa-f"><span>Goal</span><select class="input" id="fa-goal">${PROTOCOLS.filter((x) => !x.weekly).map((x) => `<option value="${x.id}"${x.id === p.id ? ' selected' : ''}>${x.name || x.id}, ${x.fastHours} hours</option>`).join('')}</select></label><div class="fa-when">${when('fb', 'Started', start)}${when('fe', 'Ended', +end)}</div>${BAD}`,

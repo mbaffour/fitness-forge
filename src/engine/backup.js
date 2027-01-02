@@ -104,5 +104,6 @@ export function together(base, more) {
   if (!out.activeFast) out.activeFast = more.activeFast || null;
   if (!out.dawn) out.dawn = more.dawn || null;
   if ((more.zones || []).length > (out.zones || []).length) out.zones = more.zones;     // whoever travelled knows where
+  if (!(out.dayStart || []).length) out.dayStart = more.dayStart || [];
   return out;
 }

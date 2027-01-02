@@ -1,3 +1,4 @@
+import { nowAt } from '../engine/zones.js';
 import { toast, icon } from './ui.js';
 import { GOAL_OPTIONS } from '../data/options.js';
 import { renderQuiz, forgetQuiz } from './quiz.js';
@@ -23,7 +24,7 @@ function planReady(profile, onComplete) {
   const none = !!profile.noPlan; profile = { ...profile }; delete profile.noPlan;
   setProfile(profile);
   setProgram(generateProgram(profile));
-  const today = dayIndex(Date.now()), n = state.program.splitDays.filter((d) => d.type === 'strength').length;
+  const today = dayIndex(nowAt()), n = state.program.splitDays.filter((d) => d.type === 'strength').length;
   let days = daysFrom(n, today);
   // Always from the plan as made, so the first workout stays the first.
   const { splitDays, phaseWorkouts } = state.program, place = () => { Object.assign(state.program, { splitDays, phaseWorkouts }); setPlanDays(days, today); state.program.weekOf = startWeek(state.program.splitDays); };

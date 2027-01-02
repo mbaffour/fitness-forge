@@ -5,7 +5,7 @@
 //   map, splits and export. The tracker itself, the map and the numbers are
 //   run-tracker.js; routes past the newest twenty come from vault.js.
 // ═══════════════════════════════════════════
-import { there } from '../engine/zones.js';
+import { onDay } from '../engine/zones.js';
 import { packSay } from './ruck.js';
 import { state, everyMove, save, distUnitLabel, swimUnit, waterSay, waterRate, climbSay, cleanText, localDateStr, _calcActivityCalories } from '../store.js';
 import { pastList, byMonth, byWeek, mostDone, bestsOf, areasOf, KINDS, HARD, hardWord, cleanGear, gearDist, isWater, waterUnit, cleanPool, scaleRoute, isClimb, isPedal } from '../engine/past.js';
@@ -145,11 +145,11 @@ const asked = (x) => (!x.distM ? '' : isWater(x.key) ? waterSay(x.key, x.distM, 
 export const bareNotes = (e) => (e.type === 'Custom' ? String(e.notes || '').split(' · ').slice(1).join(' · ') : e.notes || '');
 window.pastEdit = () => {
   const x = pastList(state).find((o) => o.log === _open?.log && o.id === _open?.id); if (!x) return;
-  const e = x.entry, d = new Date(x.t), foot = x.log === 'c' && x.kind !== 'other', pad = (n) => String(n).padStart(2, '0');
+  const e = x.entry, d = new Date(x.at || x.t), foot = x.log === 'c' && x.kind !== 'other', pad = (n) => String(n).padStart(2, '0');
   sheet({ id: 'pa-edit', title: 'Edit activity', body: `<div class="pa-form" oninput="document.getElementById('pe-bad').textContent = ''">
     ${field('Name', `<input class="input" id="pe-title" maxlength="40" value="${esc(e.title || '')}" placeholder="${esc(x.name)}">`)}
     ${foot ? field('This was a', `<select class="input" id="pe-kind">${opt([...KINDS.slice(0, 4), ['ruck', 'Ruck']], x.key === 'ruck' ? 'ruck' : x.kind)}</select>`) : ''}
-    ${field('Day', `<input class="input" id="pe-day" type="date" max="${localDateStr()}" value="${localDateStr(d)}">`)}${field('Started', `<input class="input" id="pe-at" type="time" value="${x.timed ? `${pad(d.getHours())}:${pad(d.getMinutes())}` : ''}">`)}
+    ${field('Day', `<input class="input" id="pe-day" type="date" max="${localDateStr()}" value="${localDateStr(new Date(x.t))}">`)}${field('Started', `<input class="input" id="pe-at" type="time" value="${x.timed ? `${pad(d.getHours())}:${pad(d.getMinutes())}` : ''}">`)}
     ${field(`Distance (${inUnit(x)[1]})`, `<input class="input" id="pe-dist" type="number" inputmode="decimal" min="0" step="${isWater(x.key) ? 1 : 0.01}" value="${asked(x)}">`)}
     ${field(x.exact ? 'Time (h:mm:ss)' : 'Time (minutes, or h:mm:ss)', `<input class="input" id="pe-time" ${x.exact ? 'inputmode="numeric" data-mss' : 'inputmode="text"'} value="${x.sec ? (x.exact ? fmtTime(x.sec) : Math.round(x.sec / 60)) : ''}">`)}
     ${field('How hard it was', hardHTML('pe', HARD.some(([k]) => k === e.intensity) ? e.intensity : x.log === 'a' ? 'Moderate' : '', x.log === 'c'))}
@@ -175,9 +175,9 @@ window.pastEditSave = async () => {
   const setD = wet ? String(val('pe-dist') || '') !== String(asked(x)) : Math.abs(distM - x.distM) > U() * 0.006, setT = Math.abs(sec - x.sec) >= (x.exact || wet ? 1 : 30);
   let shelf = null;
   if (x.log === 'a') {
-    const at = /^\d{2}:\d{2}$/.test(val('pe-at') || '') ? new Date(`${day}T${val('pe-at')}`).getTime() : null;
+    const at = /^\d{2}:\d{2}$/.test(val('pe-at') || '') ? onDay(day, val('pe-at')) : null, was0 = Number(was.start) || 0;
     if (at > Date.now()) return bad('That time has not come yet.', 'pe-at');
-    if (at !== null && (!x.timed || Math.abs(at - x.t) >= 6e4)) e.start = there(at); else if (at === null) delete e.start;
+    if (at !== null && (!x.timed || Math.abs(at - was0) >= 6e4)) e.start = at; else if (at === null) delete e.start;
     e.date = day;
     if (setT) { e.durationMin = Math.max(1, Math.round(sec / 60)); if (wet && sec % 60) e.sec = Math.round(sec); else delete e.sec; }
     if (setD) { e.distance = distM ? Math.round(distM / 16.09344) / 100 : null; if (wet && distM) e.distM = distM; else delete e.distM; }
@@ -185,8 +185,8 @@ window.pastEditSave = async () => {
     if (!was.from && (setT || e.intensity !== was.intensity) && more.calories === (was.calories ?? null) && Math.abs((was.calories || 0) - _calcActivityCalories(was)) < 2) e.calories = _calcActivityCalories(e);
     else if (more.calories === null) e.calories = _calcActivityCalories(e);
   } else {
-    const at = new Date(`${day}T${/^\d{2}:\d{2}$/.test(val('pe-at')) ? val('pe-at') : '12:00'}`), kind = val('pe-kind');
-    if (localDateStr(new Date(x.t)) !== day || Math.abs(at - x.t) >= 6e4) e.date = new Date(Math.min(there(+at), Date.now())).toISOString();
+    const at = onDay(day, /^\d{2}:\d{2}$/.test(val('pe-at')) ? val('pe-at') : '12:00'), kind = val('pe-kind');
+    if (Math.abs(at - Date.parse(was.date)) >= 6e4) e.date = new Date(Math.min(at, Date.now())).toISOString();
     if (kind && kind !== (x.key === 'ruck' ? 'ruck' : x.kind)) { e.type = kind === 'ride' ? 'bike' : kind === 'ruck' ? 'walk' : kind; e.activity = kind; if (kind !== 'ruck' && kind !== 'hike') delete e.pack; }
     if (setD || setT) {
       const route = routeOf(was);

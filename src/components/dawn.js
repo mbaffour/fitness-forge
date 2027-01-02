@@ -11,7 +11,7 @@ import { MAX_DAYS, SOURCES, cleanDawn, timesOf, dawnNow, counted, plus, between 
 import { icon, sheet, toast, clockWord, spanWord, tickMask } from './ui.js';
 import { cue } from './feedback.js';
 
-const R = 108, C = 2 * Math.PI * R, today = () => localDateStr(), again = () => window.refreshCurrentPage?.();
+const R = 108, C = 2 * Math.PI * R, today = () => localDateStr(new Date()), again = () => window.refreshCurrentPage?.();
 const now = () => (dawnOn() ? dawnNow(state.dawn, Date.now()) : null), noon = (d) => new Date(`${d}T12:00`);
 const long = (d) => noon(d).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' }), word = (t) => clockWord(t);
 const at = (t) => `${localDateStr(new Date(t)) === today() ? '' : 'tomorrow '}at ${word(t)}`;

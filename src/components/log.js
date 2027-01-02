@@ -4,7 +4,7 @@
 //   trained, each written down from here. Below it, a row for every log there is.
 // ═══════════════════════════════════════════
 
-import { state, nutritionDay, logWater, isLowDay, noLowDays, localDateStr, toDisplayWeight, weightUnitLabel, distUnitLabel, onGlp, glpProtein } from '../store.js';
+import { state, nutritionDay, logWater, isLowDay, noLowDays, localDateStr, toDisplayWeight, weightUnitLabel, distUnitLabel, onGlp, glpProtein, save, dayBegins } from '../store.js';
 import { pastList } from '../engine/past.js';
 import { M_PER_MI } from '../engine/run-tracker.js';
 import { weightSummary, seriesFor } from './body-stats.js';
@@ -49,7 +49,7 @@ function dayHTML() {
   const rows = [
     row('food', 'salad', 'Food', f.calories > 0 ? [foods && many(foods, 'food'), onGlp() ? `${n0(f.protein)} of ${glpProtein()} g protein` : goal && (left >= 0 ? `${n0(left)} left` : `${n0(-left)} over`)].filter(Boolean).join(' · ') : goal ? `${now && isLowDay(d) ? 'A low day, ' : 'Goal '}${n0(goal)} kcal` : '', f.calories > 0 ? `${n0(f.calories)} kcal` : '', `logFood('${d}')`),
     `<div class="ex-row lg-water" id="lg-water">${mark('droplet')}<span class="ex-row-main"><span class="ex-row-name">Water</span><span class="ex-row-sub">${n0(f.water)} of 8 glasses</span></span><div class="pl-step"><button aria-label="One glass less" onclick="logGlass(-1)" ${f.water > 0 ? '' : 'disabled'}>−</button><button aria-label="Add a glass" onclick="logGlass(1)" ${f.water < 30 ? '' : 'disabled'}>+</button></div></div>`,
-    row('sleep', 'moon', 'Sleep', night ? [night.bedtime && night.wakeTime ? `${clockWord(night.bedtime)} to ${clockWord(night.wakeTime)}` : '', nap ? `${spanWord(nap)} nap` : ''].filter(Boolean).join(' · ') : nap ? `A nap of ${spanWord(nap)}` : now ? 'Last night' : 'The night before', night ? spanWord(night.durationHours * 60) : '', night ? `sleepEdit(${Number(night.id)})` : `sleepEdit(null, { day: '${d}' })`),
+    row('sleep', 'moon', 'Sleep', night ? [night.bedtime && night.wakeTime ? `${clockWord(night.bedtime)} to ${clockWord(night.wakeTime)}` : '', nap ? `${spanWord(nap)} nap` : ''].filter(Boolean).join(' · ') : nap ? `A nap of ${spanWord(nap)}` : now ? (dayBegins() >= 8 ? 'Your last sleep' : 'Last night') : 'The night before', night ? spanWord(night.durationHours * 60) : '', night ? `sleepEdit(${Number(night.id)})` : `sleepEdit(null, { day: '${d}' })`),
     row('weight', 'scale', 'Weight', w ? '' : last ? `${n1(toDisplayWeight(last.weight))} ${weightUnitLabel()}, ${dayWord(keyOf(last.date)).replace(/^(Today|Yesterday)$/, (x) => x.toLowerCase())}` : '', w ? `${n1(toDisplayWeight(w.weight))} ${weightUnitLabel()}` : '', w ? `checkIn(${Number(w.id)})` : `checkIn(null, false, '${d}')`),
     ...kept().map((id) => { const e = state.metricLog.find((x) => x.metric === id && keyOf(x.date) === d), s = state.metricDefs[id], u = String(s.unit || ''); return row(`m-${id}`, 'trending-up', esc(s.name), '', e ? `${n1(e.value, s.decimals ?? 1)}${u ? `${u[0] === '/' || u === '%' ? '' : ' '}${esc(u)}` : ''}` : '', e ? `metricValue('${id}', ${Number(e.id)})` : `metricValue('${id}', null, '${d}')`); }),
     cy && row('cycle', 'calendar', 'Period', cy.sub, cy.val, `cycleOpen('${d}')`),
@@ -67,6 +67,14 @@ function missedHTML() {
   const miss = [often(ate) && 'food', often((d) => !!nightOf(d)) && 'sleep'].filter(Boolean); if (!miss.length) return '';
   return `<p class="lg-miss">Yesterday has no ${miss.join(' or ')} yet. <button class="sec-link" onclick="logDay('${y}')">Fill it in</button></p>`;
 }
+
+// Past midnight, for whoever never said when their day begins: offered where
+// it is noticed, and gone once they chose or said no.
+function lateHTML() {
+  if (_day || new Date().getHours() >= 5 || (state.dayStart || []).length || state.settings.lateAsked) return '';
+  return `<p class="lg-miss">It is past midnight, so this is a new day. <button class="sec-link" onclick="setOpen('day')">Still ${new Date(Date.now() - 864e5).toLocaleDateString([], { weekday: 'long' })} for you?</button><button class="sec-link lg-no" onclick="lateNo()">No</button></p>`;
+}
+window.lateNo = () => { state.settings.lateAsked = true; save(); cue('select'); refresh(); };
 
 // ── EVERY LOG THERE IS ──────────────────────────────────────────────────────
 function allHTML() {
@@ -90,7 +98,7 @@ export function renderLog() {
 <div class="nu-day"><button class="nu-step" aria-label="The day before" onclick="logDay('${shift(d, -1)}')">${icon('chevron-left')}</button>
   <label><b>${dayWord(d)}</b><input type="date" id="lg-date" aria-label="Pick a day" max="${today()}" value="${d}" onclick="this.showPicker?.()" onchange="logDay(this.value)"></label>
   <button class="nu-step" aria-label="The day after" onclick="logDay('${shift(d, 1)}')" ${d >= today() ? 'disabled' : ''}>${icon('chevron-right')}</button></div>
-<div class="train"><div>${dayHTML()}${missedHTML()}${_day ? '' : cycleNoteHTML()}${habitsHTML(d)}</div><div>${allHTML()}</div></div>`;
+<div class="train"><div>${lateHTML()}${dayHTML()}${missedHTML()}${_day ? '' : cycleNoteHTML()}${habitsHTML(d)}</div><div>${allHTML()}</div></div>`;
 }
 
 window.logDay = (d) => { if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || d < '1990-01-01') return refresh(); _day = d >= today() ? null : d; cue('select'); refresh(); };

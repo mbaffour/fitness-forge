@@ -6,6 +6,7 @@
 //   screen read from the clock, like the interval timer.
 // ═══════════════════════════════════════════
 
+import { nowAt } from '../engine/zones.js';
 import { state, save, cleanText, localDateStr, getOwnedItems } from '../store.js';
 import { EXERCISES, ownPrefOf, hurtOf } from '../data/exercises.js';
 import * as Q from '../engine/hiit.js';
@@ -122,7 +123,7 @@ export function renderHIIT() { clean(); roll(); return `<div id="hiit-root" clas
 // main.js calls this after a page is drawn; there is nothing left to draw late.
 export function scheduleHIITCharts() {}
 const redraw = () => { const el = document.getElementById('hiit-root'); if (el) el.innerHTML = pageHTML(); };
-const today = () => (new Date().getDay() + 6) % 7;
+const today = () => (new Date(nowAt()).getDay() + 6) % 7;
 
 function pageHTML() {
   const h = H(), w = h.currentWeek, t = today(), week = PROGRAM[w], set = setNow(), plan = new Map(weekNow().map((x) => [x.day, x.d]));
@@ -420,7 +421,7 @@ const put = (b, k) => { const h = H(); h.logs = b.logs; h.totalMins = b.total; i
 function finish(all) {
   const r = NOW, d = did(r), h = H(); clearQueue(); clearInterval(_iv); releaseWakeLock();
   if (!d.n) { NOW = null; keep(); hush(); shut(); toast('Every move was skipped, so nothing was saved'); return; }
-  const mins = Math.max(1, Math.round(d.sec / 60)), ended = Math.min(Date.now(), r.t0 + r.pausedMs + r.total * 1000), date = localDateStr(new Date(ended));
+  const mins = Math.max(1, Math.round(d.sec / 60)), ended = Math.min(Date.now(), r.t0 + r.pausedMs + r.total * 1000), date = localDateStr(new Date(ended).toISOString());
   const log = { date, type: r.s.name, mins, cals: Math.round(mins * 8.5), weight: null, notes: '', energy: 0, effort: 0, ts: stamp(), moves: d.ids, n: d.n, ...(r.s.lv ? { lv: r.s.lv } : {}) }, k = r.s.key, tick_ = k && d.n * 2 >= d.of, before = was(k);
   if (k && !h.set) h.set = setNow(); if (k && !h.since) h.since = r.t0;
   h.logs = [log, ...h.logs]; h.totalMins += mins; if (tick_) { h.completedWorkouts[k] = true; h.doneOn[k] = date; }

@@ -4,13 +4,13 @@
 //   people can picture. Pure (tools/test-graphs.mjs).
 // ═══════════════════════════════════════════
 
-import { wasAt } from './zones.js';
+import { wasAt, nowAt, clockAt } from './zones.js';
 const two = (n) => String(n).padStart(2, '0');
 export const keyOf = (d) => `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
 
 // The last `n` weeks, oldest first, by the calendar: a week in which the clocks
 // change is not 168 hours long.
-export function weeksBack(n, now = Date.now()) {
+export function weeksBack(n, now = nowAt()) {
   const m = new Date(now); m.setHours(0, 0, 0, 0); m.setDate(m.getDate() - (m.getDay() + 6) % 7);
   return Array.from({ length: n }, (_, i) => {
     const a = new Date(m), b = new Date(m); a.setDate(m.getDate() - (n - 1 - i) * 7); b.setDate(m.getDate() - (n - 2 - i) * 7);
@@ -24,7 +24,7 @@ const setsIn = (s) => (s?.workoutType === 'mobility' ? 0 : (s?.exercises || []).
 
 // `days` is { 'YYYY-MM-DD': { min, trained } }, by the app's one rule for a
 // training day. → [{ key, from, to, lifted (lbs), sets, min, days, names }]
-export function byWeek({ sessions = [], days = {} }, n, now = Date.now()) {
+export function byWeek({ sessions = [], days = {} }, n, now = nowAt()) {
   const out = weeksBack(n, now).map((w) => ({ ...w, lifted: 0, sets: 0, min: 0, days: 0, names: [] }));
   const at = (t) => (t >= out[0].from && t < out[n - 1].to ? out.findLast((w) => t >= w.from) : null);
   for (const s of sessions || []) {
@@ -54,7 +54,7 @@ export function whenOf(times, min = 6) {
   for (const x of times || []) {
     if (!/T\d\d:\d\d/.test(String(x))) continue;
     const d = wasAt(x); if (isNaN(d)) continue;
-    grid[partOf(d.getHours())][(d.getDay() + 6) % 7]++; n++;
+    grid[partOf(clockAt(x).getHours())][(d.getDay() + 6) % 7]++; n++;
   }
   if (n < min) return null;
   const top = Math.max(...grid.flat()), days = DAY_WORDS.map((_, i) => grid.reduce((a, r) => a + r[i], 0)), parts = grid.map((r) => r.reduce((a, b) => a + b, 0));

@@ -6,7 +6,7 @@
 //   HTML string.
 // ═══════════════════════════════════════════
 
-import { wasAt } from '../engine/zones.js';
+import { wasAt, nowAt, clockAt } from '../engine/zones.js';
 import { MUSCLE_GROUPS } from '../data/exercises.js';
 export { icon, iconSVG, iconize, startIconizer } from './icons.js';
 import { cue, reducedMotion } from './feedback.js';
@@ -142,16 +142,16 @@ export function photoLayer(src, alt = '') {
 // local day, never midnight in London.
 const _day = (d) => (typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d) ? new Date(`${d}T12:00:00`) : wasAt(d));
 /** Whether a day needs its year said: in January last December does not. */
-export const otherYear = (d) => { const x = _day(d), now = new Date(); return x.getFullYear() !== now.getFullYear() && Math.abs(now - x) > 183 * 864e5; };
+export const otherYear = (d) => { const x = _day(d), now = new Date(nowAt()); return x.getFullYear() !== now.getFullYear() && Math.abs(now - x) > 183 * 864e5; };
 export function dayWord(d) {
   const x = _day(d); if (!Number.isFinite(x.getTime())) return '';
-  const now = new Date(), mid = (t) => new Date(t.getFullYear(), t.getMonth(), t.getDate()).getTime(), ago = Math.round((mid(now) - mid(x)) / 864e5);
+  const now = new Date(nowAt()), mid = (t) => new Date(t.getFullYear(), t.getMonth(), t.getDate()).getTime(), ago = Math.round((mid(now) - mid(x)) / 864e5);
   if (ago === 0) return 'Today'; if (ago === 1) return 'Yesterday';
   return x.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric', ...(otherYear(x) ? { year: 'numeric' } : {}) });
 }
 // "23:10" or a moment → "11:10 PM", or "23:10" where that is how it is written.
 export function clockWord(t) {
-  const m = /^(\d{1,2}):(\d{2})/.exec(typeof t === 'string' ? t : ''), x = m && !/T/.test(t) ? new Date(2020, 0, 1, +m[1], +m[2]) : wasAt(t);
+  const m = /^(\d{1,2}):(\d{2})/.exec(typeof t === 'string' ? t : ''), x = m && !/T/.test(t) ? new Date(2020, 0, 1, +m[1], +m[2]) : clockAt(t);
   return Number.isFinite(x.getTime()) ? x.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '';
 }
 // 455 → "7h 35m"

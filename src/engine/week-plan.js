@@ -1,7 +1,7 @@
 // The base program against the calendar: which days it falls on, what is still
 // to do this week, and when the week number moves on. Pure: no state, no DOM.
 // Days are English names because that is how a program stores them.
-import { wasAt } from './zones.js';
+import { wasAt, nowAt, here } from './zones.js';
 
 export const WEEK = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 export const dayIndex = (d) => (wasAt(d).getDay() + 6) % 7;          // Monday is 0
@@ -50,7 +50,7 @@ export function doneThisWeek(split, sessions, log, monday) {
 // `items` someone trains with that kit, with null not at all. `loose`: no fixed
 // days, the sessions come in order whenever there is time. `none`: no plan to
 // lift at all; it is kept, and nothing of it is on any day.
-export function cleanWhen(w, known = null, now = Date.now()) {
+export function cleanWhen(w, known = null, now = nowAt()) {
   if (!w || typeof w !== 'object') return null;
   const monday = mondayOf(now), weeks = {}, off = [];
   for (const [k, v] of Object.entries(w.weeks && typeof w.weeks === 'object' ? w.weeks : {})) {
@@ -105,8 +105,8 @@ export function moveDay(when, monday, day, i) {
 
 // Today: the session on it, and one from another day if there is a reason to
 // offer it. `late` is still to do from earlier this week, `next` is coming.
-export function todayPlan({ split, sessions, log, since = 0, now = Date.now(), when = null }) {
-  const i = dayIndex(now), monday = mondayOf(now), first = since ? keyOf(since) : '', done = doneThisWeek(split, sessions, log, monday);
+export function todayPlan({ split, sessions, log, since = 0, now = nowAt(), when = null }) {
+  const i = dayIndex(now), monday = mondayOf(now), first = since ? keyOf(here(since)) : '', done = doneThisWeek(split, sessions, log, monday);
   const slots = weekSlots(split, when, monday, done), open = (d) => !!d?.open, off = offOn(when, slots[i].key), away = !!off && !off.items;
   const nothing = { day: WEEK[i], at: WEEK[i], key: slots[i].key, type: 'rest', label: 'Rest' };
   if (when?.loose && !when.none) {
@@ -125,8 +125,8 @@ export function todayPlan({ split, sessions, log, since = 0, now = Date.now(), w
 // is owed. On the day it is started the first one is there, whatever day that
 // is. → { due, late, next: key of the day the next one falls on, days: keys
 // still to come this week, one for each session }
-export function runDay({ on, done = [], since = 0, now = Date.now(), when = null }) {
-  const today = keyOf(now), monday = mondayOf(now), end = plus(monday, 7), first = since ? keyOf(since) : '', l = [...new Set(on)].sort((a, b) => a - b);
+export function runDay({ on, done = [], since = 0, now = nowAt(), when = null }) {
+  const today = keyOf(now), monday = mondayOf(now), end = plus(monday, 7), first = since ? keyOf(here(since)) : '', l = [...new Set(on)].sort((a, b) => a - b);
   const onOf = (m) => when?.weeks?.[m]?.on || l, off = offOn(when, today), away = !!off && !off.items, free = (k) => !isResting(when, k), slots = onOf(monday).map((d) => plus(monday, d)).filter((k) => k >= first && free(k)), n = done.filter((k) => k >= monday && k < end && k >= first).length;
   const coming = () => { for (let w = 7; w < 420; w += 7) for (const d of onOf(plus(monday, w)).length ? onOf(plus(monday, w)) : l) { const k = plus(monday, w + d); if (free(k)) return k; } return plus(monday, 7 + (l[0] ?? 0)); };
   if (when?.loose) {
@@ -147,13 +147,13 @@ export function runDays(on, n, own = [], startedAt = Date.now()) {
   if (n >= 7) return [0, 1, 2, 3, 4, 5, 6];
   // Two or three days keep a day off between them, when they are ours to pick.
   const some = own.length <= n || n < 2 ? own : n < 4 ? daysFrom(n, own[0]).map((d) => WEEK.indexOf(d)) : daysFrom(n).map((_, j) => own[Math.round((j * (own.length - 1)) / (n - 1))]);
-  const i = dayIndex(Number.isFinite(startedAt) && startedAt > 0 ? startedAt : Date.now());
+  const i = dayIndex(Number.isFinite(startedAt) && startedAt > 0 ? here(startedAt) : nowAt());
   return [...(ok(on) ? on : ok(some) ? some : n === 1 ? [i] : daysFrom(n, i).map((d) => WEEK.indexOf(d)))].sort((a, b) => a - b);
 }
 
 // The week number moves on when a week is over and at least half its sessions
 // were done; a week off is not counted. Never past the end.
-export function advance({ week, weekOf, total, split, sessions, log, now = Date.now() }) {
+export function advance({ week, weekOf, total, split, sessions, log, now = nowAt() }) {
   const monday = mondayOf(now), need = Math.ceil((split || []).filter((d) => d.type === 'strength').length / 2);
   if (!isDay(weekOf) || !need) return { week, weekOf: monday, ended: false };
   if (weekOf >= monday) return { week, weekOf: weekOf > plus(monday, 7) ? monday : weekOf, ended: false };
@@ -164,4 +164,4 @@ export function advance({ week, weekOf, total, split, sessions, log, now = Date.
 export const phaseOfWeek = (week, total) => Math.min(4, Math.max(1, Math.ceil(week / Math.max(1, total / 4))));
 export const firstWeekOf = (phase, total) => Math.floor((phase - 1) * (total / 4)) + 1;
 // Someone starting late in a week gets their first full one, not a stub.
-export const startWeek = (split, now = Date.now()) => { const i = dayIndex(now), lift = split.filter((d) => d.type === 'strength'), left = lift.filter((d) => WEEK.indexOf(d.day) >= i).length; return left >= Math.ceil(lift.length / 2) ? mondayOf(now) : plus(mondayOf(now), 7); };
+export const startWeek = (split, now = nowAt()) => { const i = dayIndex(now), lift = split.filter((d) => d.type === 'strength'), left = lift.filter((d) => WEEK.indexOf(d.day) >= i).length; return left >= Math.ceil(lift.length / 2) ? mondayOf(now) : plus(mondayOf(now), 7); };

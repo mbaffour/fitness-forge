@@ -7,7 +7,7 @@
 //   one of your own (state.myPlans), so it runs, edits and shares like any.
 // ═══════════════════════════════════════════
 
-import { here } from '../engine/zones.js';
+import { here, nowAt } from '../engine/zones.js';
 import { state, babyNow, dawnHolds, dawnQuiet, everyCardio, save, savePlan, deletePlan, getOwnedItems, setGoals, setEasyWeek, easeLift, formatWeight, distUnitLabel } from '../store.js';
 import { EXERCISES, LOCATION_PRESETS, EQUIP_ITEMS, goalsOf, regionOf } from '../data/exercises.js';
 import { COACH_GOALS, goalFits, SIT_LEGS, SOURCES, RUN_STEPS, PARQ, coachGoal } from '../data/coach-goals.js';
@@ -39,7 +39,7 @@ const distOut = (m) => (distUnitLabel() === 'km' ? `${(m / 1000).toFixed(1)} km`
 const TARGET = { run5k: 5000, run10k: 10000, runhalf: 21097.5 };
 const longWords = (id) => (id === 'runhalf' ? 'a half marathon' : '10K');
 // This week's runs: the step's, or what a race that is close asks for.
-const weekOf = (c) => raceWeek(c.goal, c.step, c.race, keyOf(Date.now()));
+const weekOf = (c) => raceWeek(c.goal, c.step, c.race, keyOf(nowAt()));
 const rerender = () => { const el = document.getElementById('page-coach'); if (el) el.innerHTML = renderCoach(); };
 const again = (top = true) => { rerender(); if (top) window.scrollTo(0, 0); };
 const KINDS = [['muscle', 'A muscle'], ['look', 'A look'], ['ability', 'An ability']];
@@ -68,7 +68,7 @@ function now_() {
     else { c.tests.push({ v: best, at: now }); c.test = best; plan = freshReps(g, c, plan) || plan; dirty = true; }
   }
   const away = gp && (!done || g.run) && last && gap >= (g.run ? RUN_BREAK : 10) && (c.back || 0) < last;
-  if (!ask && away && !isResting(state.when, keyOf(now))) ask = { type: 'back', gap, ...(g.run ? { to: stepBack(g.id, c.step, gap, longestLately()) } : {}) };
+  if (!ask && away && !isResting(state.when, keyOf(nowAt()))) ask = { type: 'back', gap, ...(g.run ? { to: stepBack(g.id, c.step, gap, longestLately()) } : {}) };
   // Pregnant, or just after a birth: no week is judged and no lift has stopped.
   const baby = !!state.profile?.baby; if (baby && ['back', 'step', 'race'].includes(ask?.type)) ask = null;
   if (!ask && gp && !done && !g.run && !baby) ask = judge({ c, g, plan, planned, mine, now }, () => { dirty = true; });
@@ -83,9 +83,9 @@ function now_() {
   // Having run the distance is the goal reached, whatever week it is.
   const ran = g.run && farthest(runs.filter((e) => e.goal?.kind !== 'intervals'));
   // With a race ahead it is the race that counts; on the day a watch may stop a little short.
-  const ahead = c.race && daysTo(c.race, keyOf(now)) > 0, onDay = ran && c.race && keyOf(ran.date) === c.race;
+  const ahead = c.race && daysTo(c.race, keyOf(nowAt())) > 0, onDay = ran && c.race && keyOf(ran.date) === c.race;
   if (ran && !ask && !ahead && metresOf(ran) >= TARGET[g.id] * (onDay ? 0.95 : 0.995)) ask = { type: 'ran', e: ran };
-  if (!ask && gp && c.race && daysTo(c.race, keyOf(now)) < 0) ask = { type: 'race' };
+  if (!ask && gp && c.race && daysTo(c.race, keyOf(nowAt())) < 0) ask = { type: 'race' };
   if (g.run && !ask && !wk?.kind && (wk ? Object.values(weekTicks(wk, runs)).every(Boolean) : runs.length >= 3)) ask = { type: 'step' };
   // The strength days beside the runs go on for as long as the runs do.
   if (done && g.run && !ask && plan.weeks < 49 && metresOf(farthest(runsSince(_cardio(), c.startedAt))) < TARGET[g.id] * 0.995) {
@@ -99,7 +99,7 @@ function now_() {
 }
 const weekNo = (c, key) => 1 + Math.max(0, Math.round((new Date(`${key}T12:00`) - new Date(`${mondayOf(here(c.startedAt))}T12:00`)) / (7 * DAY)));
 // Something that was changed, or with `of` a week that was looked at.
-const note = (c, by, text, { missed, kept, of } = {}) => { c.log.push({ week: weekNo(c, of || mondayOf(Date.now())), by, text, at: Date.now(), ...(missed ? { missed: true } : {}), ...(kept ? { kept: true } : {}), ...(of ? { of } : {}) }); if (of) c.judged = of; };
+const note = (c, by, text, { missed, kept, of } = {}) => { c.log.push({ week: weekNo(c, of || mondayOf(nowAt())), by, text, at: Date.now(), ...(missed ? { missed: true } : {}), ...(kept ? { kept: true } : {}), ...(of ? { of } : {}) }); if (of) c.judged = of; };
 // A run on the treadmill inside a workout is one of the runs, from ten minutes on: less is a warm-up.
 const _cardio = () => everyCardio().filter((e) => !e.within || e.durationMinutes >= 10);
 const longestLately = () => Math.max(0, ...runsSince(_cardio(), Date.now() - 30 * DAY).filter((e) => e.goal?.kind !== 'intervals').map((e) => Math.round(secsOf(e) / 60)));
@@ -109,7 +109,7 @@ const longestLately = () => Math.max(0, ...runsSince(_cardio(), Date.now() - 30 
 const quietUp = (r) => (dawnHolds() && (r.by === 'all' || r.by > 0) ? { by: 0, text: 'Every session done. While you fast the plan stays as it is.' } : r);
 function judge(s, dirty) {
   const { c, g, plan, planned, mine, now } = s; let ask = null;
-  const due = weeksDue(c, mine, { now, planned, when: state.when });
+  const due = weeksDue(c, mine, { planned, when: state.when });
   due.forEach((w, i) => {
     if (w.soft) { c.judged = w.monday; dirty(); return; }
     const r = quietUp(weekReview(g, plan.days, { monday: w.monday, planned, done: w.done }, { want: c.want, log: c.log })), shown = r.by ? applyReview(g, plan.days, r.by, c.minutes) : null, asks = r.fewer || shown?.did.length;
@@ -190,7 +190,7 @@ window.coachCarryOn = (i) => {
   state.coachPast = state.coachPast.filter((y) => y !== x);
   if (other && other.id !== state.coach?.planId) keepHeld(other); putAside();
   const plan = savePlan(x.plan); if (!plan) { undoAll(b).fn(); return toast('There is room for 20 plans. Delete one in My plans first.', { type: 'danger' }); }
-  state.coach = { ...x.coach, judged: mondayOf(Date.now() - 7 * DAY), back: Date.now(), ...(v.g.run ? { stepAt: Date.now() } : {}) };
+  state.coach = { ...x.coach, judged: mondayOf(nowAt() - 7 * DAY), back: Date.now(), ...(v.g.run ? { stepAt: Date.now() } : {}) };
   state.goalProgram = { id: plan.id, startedAt: x.coach.startedAt, back: Date.now(), done: [...x.done], main: true, ...(x.at ? { at: x.at } : {}) };
   note(state.coach, 0, 'Picked up again.'); save(); window.closeSheet('coach-past'); _pick = null; _kind = null; cue('start'); again();
   toast(`${v.g.name}, week ${v.p.week}`, { action: undoAll(b) });
@@ -223,7 +223,7 @@ function setupHTML(g) {
   ${g.hope ? `<p class="gc-hope">${g.hope}</p>` : ''}
   <section class="card gc-ask">
     ${t ? `<label class="gc-test"><b>${t.ask}</b><span class="dim">${t.how}</span><span class="gc-in"><input class="input" id="gc-test" type="number" inputmode="${t.unit === 'len' ? 'decimal' : 'numeric'}" min="0" max="${t.max}" value="${testOut(t, o.test)}" onchange="coachSet('test', this.value)"> ${unitOf(t)}</span></label>` : ''}
-    ${isLong(g.id) ? `<label class="gc-test"><b>Is there a race?</b><span class="dim">The day of it. The last two weeks get easier. Leave it out if there is none.</span><span class="gc-in"><input class="input" id="gc-race" type="date" min="${keyOf(Date.now())}" value="${o.race || ''}" onchange="coachSet('race', this.value)"></span></label>` : ''}
+    ${isLong(g.id) ? `<label class="gc-test"><b>Is there a race?</b><span class="dim">The day of it. The last two weeks get easier. Leave it out if there is none.</span><span class="gc-in"><input class="input" id="gc-race" type="date" min="${keyOf(nowAt())}" value="${o.race || ''}" onchange="coachSet('race', this.value)"></span></label>` : ''}
     ${chips(g.run ? 'Strength days a week' : 'Days a week', DAY_CHOICES(g, state.profile?.level).map((d) => [d, `${d}`]), o.days, 'days')}
     ${g.run ? '<p class="dim fs14 gc-note">Beside three runs. Two is enough to protect your legs.</p>' : ''}
     ${g.stretch ? '' : chips('Time for a session', [30, 45, 60, 75].map((m) => [m, `${m} min`]), o.minutes, 'minutes')}
@@ -248,13 +248,13 @@ function previewHTML(g, plan, logged, time, o) {
   ${st ? `<p class="gc-say">${st.say}</p>` : ''}${sit ? `<p class="gc-say">${sit}</p>` : ''}
   ${focus ? `<ul class="gc-list">${focus}</ul>` : ''}
   ${plan.thin ? `<p class="gc-say">This is on the light side for what you picked. ${o.days < (seat() ? 3 : 4) ? 'One more day' : 'Longer sessions'} would do more.</p>` : ''}
-  ${isLong(g.id) ? (() => { const l = stepsOf(g.id), i = weekStart(o.test, g.id), w = raceWeek(g.id, i, o.race, keyOf(Date.now())), n = l.length - i; return `<p class="gc-say"><b>First week:</b> an easy ${w.easy} minutes, ${fastText(w.fast)} faster, ${w.kind === 'race' ? 'and the race' : `and a long run of ${w.long} minutes`}. ${raceHTML(g.id, i, o.race) || (n > 1 ? `Then the long run grows, to ${l.at(-1).long} minutes over ${n} weeks if every week goes well. You may be ready for ${longWords(g.id)} before that.` : '')}</p>`; })() : g.run ? `<p class="gc-say"><b>First run:</b> ${runText(RUN_STEPS[runStart(o.test)])}, with five minutes of walking on each side.</p>` : ''}
+  ${isLong(g.id) ? (() => { const l = stepsOf(g.id), i = weekStart(o.test, g.id), w = raceWeek(g.id, i, o.race, keyOf(nowAt())), n = l.length - i; return `<p class="gc-say"><b>First week:</b> an easy ${w.easy} minutes, ${fastText(w.fast)} faster, ${w.kind === 'race' ? 'and the race' : `and a long run of ${w.long} minutes`}. ${raceHTML(g.id, i, o.race) || (n > 1 ? `Then the long run grows, to ${l.at(-1).long} minutes over ${n} weeks if every week goes well. You may be ready for ${longWords(g.id)} before that.` : '')}</p>`; })() : g.run ? `<p class="gc-say"><b>First run:</b> ${runText(RUN_STEPS[runStart(o.test)])}, with five minutes of walking on each side.</p>` : ''}
   ${stretch ? `<div class="ex-list">${exRowsHTML(first.exercises, (e) => ({ extra: whyOf(g, e.id)?.why || '' }))}</div>` : plan.days.map((d, i) => `<details class="gc-day"${i ? '' : ' open'}><summary><span><b>${d.label}</b><small>${plural(d.exercises.length, 'exercise')}, about ${estMinutes(d.exercises)} min</small></span>${icon('chevron-right')}</summary><div class="ex-list">${exRowsHTML(d.exercises, (e) => { const w = whyOf(g, e.id, o.test); return { extra: w?.first ? `<span class="gc-why">${w.why}.</span>` : '' }; })}</div></details>`).join('')}
   ${plan.light.length && !stretch ? `<p class="dim fs14">Light on purpose: ${list(plan.light.map(label))}. There is not room for everything.</p>` : ''}</section>`;
 }
 // What the time until a race allows, said as it is.
 function raceHTML(id, step, race) {
-  const r = raceReach(id, step, race, keyOf(Date.now())); if (!r) return '';
+  const r = raceReach(id, step, race, keyOf(nowAt())); if (!r) return '';
   const when = `${new Date(`${race}T12:00`).toLocaleDateString('en-US', { month: 'long', day: 'numeric' })} is ${r.days < 1 ? 'today' : r.days < 14 ? `in ${plural(r.days, 'day')}` : `in ${r.weeks} weeks`}.`;
   if (r.days < 14) return `${when} ${r.short ? `There is no time left to build up: walk part of it, or pick a later one.` : 'From here it is about being rested.'}`;
   return `${when} If every week goes well, your longest run before it is ${r.long} minutes, and the last two weeks are easier.${r.short ? ` That is short for ${longWords(id)}: plan to walk part of it, or pick a later race.` : r.spare > 1 ? ` There are ${r.spare} weeks to spare, so repeat one whenever you are tired.` : ''}`;
@@ -271,7 +271,7 @@ function foodHTML(g, o) {
 window.coachSet = (k, v) => {
   if (!_set || !_pick) return;
   const g = coachGoal(_pick), at = document.activeElement?.closest?.('#page-coach') ? document.activeElement.getAttribute('onclick') : null, y = window.scrollY;
-  _set[k] = k === 'test' ? testRead(g.test, v) : k === 'race' ? (daysTo(v, keyOf(Date.now())) >= 0 ? v : '') : v;
+  _set[k] = k === 'test' ? testRead(g.test, v) : k === 'race' ? (daysTo(v, keyOf(nowAt())) >= 0 ? v : '') : v;
   if (k !== 'test') cue('select');
   rerender(); window.scrollTo(0, y);
   if (at) [...document.querySelectorAll('#page-coach [onclick]')].find((x) => x.getAttribute('onclick') === at)?.focus({ preventScroll: true });
@@ -293,7 +293,7 @@ window.coachStart = () => {
   state.goalProgram = same ? { id: plan.id, startedAt: run?.startedAt || old.startedAt, at: at.week, done: [...was.filter((k) => !k.startsWith(pre)), ...plan.days.slice(0, did).map((_, i) => pre + i)], main: true, ...(run?.on?.length === plan.days.length ? { on: run.on } : {}), ...(run?.back ? { back: run.back } : {}) } : { id: plan.id, startedAt: now, done: [], main: true };
   state.coach = { ...(same ? old : { log: [], tests: [] }), goal: g.id, planId: plan.id, startedAt: same ? old.startedAt : now, days: _set.days, minutes: _set.minutes, kit: String(_set.kit), test: _set.test, ...(isLong(g.id) ? { race: _set.race || undefined } : {}), want: Object.fromEntries(Object.entries(built.want).map(([m, w]) => [m, { lo: w.lo, hi: w.hi }])) };
   if (_set.test != null && state.coach.tests.at(-1)?.v !== _set.test) state.coach.tests.push({ v: _set.test, at: now });
-  if (same) { state.coach.judged = mondayOf(now - 7 * DAY); note(state.coach, 0, `Changed to ${plural(plan.days.length, 'day')} of about ${_set.minutes} minutes.`); }
+  if (same) { state.coach.judged = mondayOf(nowAt() - 7 * DAY); note(state.coach, 0, `Changed to ${plural(plan.days.length, 'day')} of about ${_set.minutes} minutes.`); }
   if (g.run) { state.coach.step = same && Number.isFinite(old.step) ? old.step : isLong(g.id) ? weekStart(_set.test, g.id) : runStart(_set.test); state.coach.stepAt = same && old.stepAt ? old.stepAt : now; }
   const goals = state.profile ? goalsOf(state.profile) : [], feed = g.eat && _set.food && state.profile && !goals.includes(g.eat) && !(g.eat === 'lose_fat' && whyNoDeficit(state.profile));
   if (feed) setGoals([...goals.filter((x) => x !== 'general_fitness'), g.eat]);
@@ -328,14 +328,14 @@ function activeHTML(s) {
 function lastHTML({ c, g, mine, now }) {
   const x = c.log.filter(isReview).at(-1); if (!x?.of || now - x.at > 8 * DAY) return '';
   const end = keyOf(new Date(`${x.of}T12:00`).getTime() + 7 * DAY), did = mine.filter((s) => { const k = keyOf(s.date); return k >= x.of && k < end; }), best = g.stretch ? [] : [...new Set(did.flatMap((s) => recordsIn(s, state.sessions)))].filter((id) => EXERCISES[id]).slice(0, 3);
-  return `<p class="gc-last"><b>${end > keyOf(now) ? 'So far this week' : 'Last week'}:</b> ${x.text}${best.length ? ` Your best yet on ${list(best.map((id) => EXERCISES[id].name))}.` : ''}</p>`;
+  return `<p class="gc-last"><b>${end > keyOf(nowAt()) ? 'So far this week' : 'Last week'}:</b> ${x.text}${best.length ? ` Your best yet on ${list(best.map((id) => EXERCISES[id].name))}.` : ''}</p>`;
 }
 const RUNS = [['easy', 'Easy run', (w) => `${w.easy} min, slow enough to talk`], ['fast', 'Faster run', (w) => `${fastText(w.fast)} hard but steady, ${w.fast[2]} min easy between`], ['long', 'Long run', (w) => `${w.long} min, as slow as you like`]];
 function runCardHTML({ c, g, runs, ask }) {
   const baby = babyNow();
   if (baby && !baby.pre) return '<section class="card" id="gc-norun"><div class="card-head"><h2>Runs</h2></div><p>Running waits until about three months after the birth, and until you say so. Walks count as training until then, and the step you were on is kept.</p><button class="btn btn-secondary btn-lg w100" onclick="logActivity(\'walk\')">Log a walk</button></section>';
   if (isLong(g.id)) {
-    const w = weekOf(c), t = weekTicks(w, runs), d = daysTo(c.race, keyOf(Date.now())), off = w.kind === 'race'; if (off) t.long = false; const next = RUNS.find(([k]) => !t[k])?.[0];
+    const w = weekOf(c), t = weekTicks(w, runs), d = daysTo(c.race, keyOf(nowAt())), off = w.kind === 'race'; if (off) t.long = false; const next = RUNS.find(([k]) => !t[k])?.[0];
     return `<section class="card"><div class="card-head"><h2>${off ? 'Race week' : w.kind ? 'An easier week' : 'Runs'}</h2><span>${Object.values(t).filter(Boolean).length} of 3</span></div>
   ${d >= 0 && c.race ? `<p class="gc-step"><b>${d ? `${plural(d, 'day')} to go` : 'Race day'}</b><span class="dim">${off ? d ? 'Two short runs, and no strength in the last three days. Start it rested.' : 'You have done the work. Enjoy it.' : w.kind ? 'Shorter on purpose, so you start rested.' : raceHTML(g.id, c.step || 0, c.race)}</span></p>` : ''}
   <div class="gc-days">${(off ? [RUNS[0], ['fast', 'Short quick run', () => '4 × 1 min quick, 2 min easy between'], ['long', 'The race', () => 'Start slower than you want to. Walk when you need to.']] : RUNS).map(([k, n, say]) => `<div class="gc-do${t[k] ? ' is-done' : ''}"><div class="ex-row-main"><div class="ex-row-name">${t[k] ? '✓ ' : ''}${n}</div><div class="ex-row-sub">${say(w)}</div></div>${t[k] || (off && k === 'long' && d > 0) ? '' : `<button class="btn ${k === next && !ask ? 'btn-fire' : 'btn-secondary'}" onclick="coachRun('${k}')" aria-label="Start the ${n.toLowerCase().replace(/^the /, '')}">Start</button>`}</div>`).join('')}</div>
@@ -443,7 +443,7 @@ window.coachStuck = (how) => {
 window.coachFewer = (n) => { const s = now_(); if (!s) return; begin(s.c.goal); _set.days = n; window.coachStart(); };
 window.coachAgain = (how) => {
   const s = now_(); if (!s) return; const b = snap(), { c, gap } = s;
-  c.back = Date.now(); c.judged = mondayOf(Date.now() - 7 * DAY);
+  c.back = Date.now(); c.judged = mondayOf(nowAt() - 7 * DAY);
   if (s.g.run) c.stepAt = Date.now();
   if (how === 'step') { c.step = stepBack(s.g.id, c.step, gap, longestLately()); note(c, 0, `Back after ${gap} days. Runs: ${stepSay(s.g, c.step)}.`); save(); cue('start'); again(); return toast(stepSay(s.g, c.step), { action: undoTo(b) }); }
   if (how === 'over') { state.goalProgram = { id: c.planId, startedAt: Date.now(), done: [], main: true }; c.startedAt = Date.now(); c.log = []; delete c.judged; delete c.stuck; }
@@ -463,7 +463,7 @@ window.coachStep = (how) => {
   if (s.ask?.type === 'step' && s.g.id === 'run5k' && RUN_STEPS[c.step || 0][0] > (c.test || 0)) { c.test = RUN_STEPS[c.step || 0][0]; c.tests.push({ v: c.test, at: Date.now() }); }
   if (how === 'next') { c.step = Math.min(stepsOf(s.g.id).length - 1, (c.step || 0) + 1); note(c, 0, `Runs: ${stepSay(s.g, c.step)}.`); }
   save(); cue(how === 'next' ? 'milestone' : 'select');
-  if (daysTo(c.race, keyOf(Date.now())) <= 0) { delete c.race; save(); }
+  if (daysTo(c.race, keyOf(nowAt())) <= 0) { delete c.race; save(); }
   if (['5k', '10k', 'half'].includes(how)) return window.rtPreset({ goal: 'distance', dist: how });
   again(); toast(how === 'next' ? stepSay(s.g, c.step) : 'The same three again', { action: undoTo(b) });
 };
@@ -480,14 +480,14 @@ window.coachRunTo = (id, test = null) => {
   begin(id); Object.assign(_set, { days: DAY_CHOICES(coachGoal(id)).includes(was?.days) ? was.days : _set.days, ...(was?.minutes ? { minutes: was.minutes, kit: was.kit } : {}), test: test ?? Math.min(coachGoal(id).test.max, Math.max(c?.goal === 'run5k' ? RUN_STEPS[c.step || 0][0] : 0, done)) });
   cue('select'); again();
 };
-window.coachRace = () => sheet({ id: 'coach-race', title: 'The race', body: `<label class="gc-test"><b>What day is it?</b><span class="dim">The last two weeks before it get easier.</span><span class="gc-in"><input class="input" id="gc-day" type="date" min="${keyOf(Date.now())}" value="${state.coach?.race || ''}"></span></label>${state.coach?.race ? '<button class="set-link" onclick="coachRaceOff()">There is no race</button>' : ''}`, foot: '<button class="btn btn-fire btn-lg w100" onclick="coachRaceSave()">Save</button>' });
+window.coachRace = () => sheet({ id: 'coach-race', title: 'The race', body: `<label class="gc-test"><b>What day is it?</b><span class="dim">The last two weeks before it get easier.</span><span class="gc-in"><input class="input" id="gc-day" type="date" min="${keyOf(nowAt())}" value="${state.coach?.race || ''}"></span></label>${state.coach?.race ? '<button class="set-link" onclick="coachRaceOff()">There is no race</button>' : ''}`, foot: '<button class="btn btn-fire btn-lg w100" onclick="coachRaceSave()">Save</button>' });
 window.coachRaceSave = () => {
   const c = state.coach, v = document.getElementById('gc-day')?.value; if (!isLong(c?.goal)) return;
-  if (!(daysTo(v, keyOf(Date.now())) >= 0)) { cue('error'); return toast('Pick a day from today on', { type: 'danger' }); }
+  if (!(daysTo(v, keyOf(nowAt())) >= 0)) { cue('error'); return toast('Pick a day from today on', { type: 'danger' }); }
   const b = snap(); c.race = v; save(); window.closeSheet('coach-race'); cue('select'); again(false); toast('Race day set', { action: undoTo(b) });
 };
 window.coachRaceOff = () => { const c = state.coach; if (!c?.race) return; const b = snap(); delete c.race; c.stepAt = Date.now(); save(); window.closeSheet('coach-race'); cue('select'); again(false); toast('No race day', { action: undoTo(b) }); };
-window.coachResume = () => { const c = state.coach; if (!c || !planOf(c.planId)) return; const b = all_(); if (state.goalProgram) keepHeld(state.goalProgram); state.goalProgram = { id: c.planId, startedAt: Date.now(), done: [...(c.done || [])], main: true, ...(c.at ? { at: c.at } : {}) }; c.judged = mondayOf(Date.now() - 7 * DAY); c.back = Date.now(); note(c, 0, 'Picked up again.'); save(); cue('start'); again(); toast('Back on Today', { action: undoAll(b) }); };
+window.coachResume = () => { const c = state.coach; if (!c || !planOf(c.planId)) return; const b = all_(); if (state.goalProgram) keepHeld(state.goalProgram); state.goalProgram = { id: c.planId, startedAt: Date.now(), done: [...(c.done || [])], main: true, ...(c.at ? { at: c.at } : {}) }; c.judged = mondayOf(nowAt() - 7 * DAY); c.back = Date.now(); note(c, 0, 'Picked up again.'); save(); cue('start'); again(); toast('Back on Today', { action: undoAll(b) }); };
 window.coachRedo = (days = null) => { const c = state.coach; if (!c) return; const id = c.goal, d = days || c.days, was = { ...c }; state.coach = null; begin(id); Object.assign(_set, { days: DAY_CHOICES(coachGoal(id)).includes(d) ? d : _set.days, minutes: was.minutes, kit: was.kit, test: was.test }); state.coach = was; _redo = true; again(); };
 window.coachNew = () => { _pick = null; _kind = 'muscle'; again(); };
 window.coachChange = () => { window.closeSheet('coach-menu'); begin(state.coach.goal); again(); };
@@ -530,7 +530,7 @@ export function coachTodayHTML() {
   const { g, c, gp, p, prog, week, planned, ask, runs, plan } = s, did = plan.days.filter((_, i) => (gp?.done || []).includes(sessionKey(p?.week, i))).length; if (!gp) return '';
   const got = weekSets(week, 0), aim = planSets(plan.days), m = g.kind !== 'ability' && g.focus[0];
   const nb = babyNow(), say = g.run && nb && !nb.pre ? 'Runs wait for now. Walks are plenty' : ask ? { week: 'Your week is done. See what changes', back: 'Welcome back. Choose how to start', stuck: 'One lift has stopped. See what to do', stage: 'You are past this stage', race: 'How was the race?', step: 'Three runs done. What next?', ran: `You ran ${g.name.slice(4)}`, done: 'You finished it' }[ask.type]
-    : isLong(g.id) ? `${c.race ? (daysTo(c.race, keyOf(s.now)) ? `${plural(daysTo(c.race, keyOf(s.now)), 'day')} to the race` : 'Race day') : stepSay(g, c.step || 0)} · ${Object.values(weekTicks(weekOf(c), runs)).filter(Boolean).length} of 3 runs` : g.run ? `${runText(RUN_STEPS[c.step || 0])} · ${Math.min(3, runs.length)} of 3 runs` : `Week ${p.week} of ${prog.weeks} · ${did} of ${planned} sessions${m ? ` · ${Math.floor(got[m] || 0)} of ${Math.round(aim[m] || 0)} sets` : ''}`;
+    : isLong(g.id) ? `${c.race ? (daysTo(c.race, keyOf(nowAt())) ? `${plural(daysTo(c.race, keyOf(nowAt())), 'day')} to the race` : 'Race day') : stepSay(g, c.step || 0)} · ${Object.values(weekTicks(weekOf(c), runs)).filter(Boolean).length} of 3 runs` : g.run ? `${runText(RUN_STEPS[c.step || 0])} · ${Math.min(3, runs.length)} of 3 runs` : `Week ${p.week} of ${prog.weeks} · ${did} of ${planned} sessions${m ? ` · ${Math.floor(got[m] || 0)} of ${Math.round(aim[m] || 0)} sets` : ''}`;
   return `<button class="card gc-today${ask ? ' is-ask' : ''}" onclick="navigate('coach')"><span class="gc-fig">${g.kind === 'ability' ? picture(g) : figure(g)}</span><span class="ex-row-main"><span class="ex-row-name">${g.name}</span><span class="ex-row-sub">${say}</span></span>${icon('chevron-right')}</button>`;
 }
 window.coachHide = () => { state.settings.coachHint = false; save(); window.refreshCurrentPage?.(); };

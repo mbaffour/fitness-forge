@@ -4,7 +4,7 @@
 //   the same length of time before. Pure (tools/test-review.mjs).
 // ═══════════════════════════════════════════
 
-import { wasAt } from './zones.js';
+import { wasAt, nowAt } from './zones.js';
 import { EXERCISES, regionOf, isStretch } from '../data/exercises.js';
 import { loads } from './recovery.js';
 import { inWorkouts, climbOf } from './past.js';
@@ -46,7 +46,7 @@ function totals(data, from, to) {
 // → null when nothing was done in the period. `through` is the last day to
 // count, for one still running: it is then compared with the same number of
 // days of the one before.
-export function review(data, id, today = dayKey(new Date())) {
+export function review(data, id, today = dayKey(new Date(nowAt()))) {
   const p = periodOf(id); if (!p || p.from > today) return null;
   const running = today < p.to, end = running ? add(today, 1) : p.to, q = periodOf(p.prev);
   const a = totals(data, p.from, end);

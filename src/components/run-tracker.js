@@ -810,7 +810,7 @@ window.rtSave = () => {
   const p = state.p500;
   const rec = p && document.getElementById('rt-p500')?.checked;
   if (rec) {
-    const date = localDateStr(new Date(META.startedISO || Date.now()));
+    const date = localDateStr(new Date(META.startedISO || Date.now()).toISOString());
     p.tests.push({ id: Date.now(), date, kind: 'check', events: { tmr: { raw: Math.round(r.goalSec || r.sec) } }, note: RUN.source === 'gps' ? 'GPS-measured' : RUN.source === 'track' ? 'Track' : 'Treadmill' });
   }
   // Saved, it is an activity like any other: open it there, with its map.

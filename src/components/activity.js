@@ -6,7 +6,7 @@
 //   log; swims, rowing, sports and anything named by hand to the activity log.
 // ═══════════════════════════════════════════
 
-import { there } from '../engine/zones.js';
+import { there, onDay } from '../engine/zones.js';
 import { state, save, addActivityEntry, addCardioEntry, localDateStr, distUnitLabel, weightUnitLabel, swimUnit, waterSay, waterRate, cleanText } from '../store.js';
 import { pastList, mostDone, gearFor, HARD, isInside, wattsOf, isClimb, GRADES, cleanGrade, cleanPool, lengthsOf, isWater, waterUnit, isPedal } from '../engine/past.js';
 import { M_PER_MI } from '../engine/run-tracker.js';
@@ -186,16 +186,16 @@ window.logActivitySave = () => {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || day > today || day < '1990-01-01') return bad('Pick a day up to today.', 'la-day');
   if (t.key === 'swim' && v.pool === 'own' && !pool) return bad('A pool is 5 to 200 long.', 'la-plen');
   const more = readMore('la', { log: t.log, kind: t.key }); if (more.bad) return bad(more.bad, more.id);
-  const at = /^\d{2}:\d{2}$/.test(v.at || '') ? new Date(`${day}T${v.at}`).getTime() : null, miles = distM ? Math.round((distM / M_PER_MI) * 1000) / 1000 : null;
+  const at = /^\d{2}:\d{2}$/.test(v.at || '') ? onDay(day, v.at) : null, miles = distM ? Math.round((distM / M_PER_MI) * 1000) / 1000 : null;
   if (at > now) return bad('That time has not come yet.', 'la-at');
   const key = t.log === 'a' ? 'activityLog' : 'cardioLog', had = new Set(state[key]);
   // Fields nobody filled in are left out, as they always were.
   const said = Object.fromEntries(Object.entries(more).filter(([k, x]) => k === 'notes' || k === 'gear' || (x !== null && x !== undefined && (!Array.isArray(x) || x.length))));
   if (pool && !state.settings.swimUnit) state.settings.swimUnit = pool.unit;
   if (t.log === 'a') {
-    addActivityEntry({ type: t.type, durationMin: Math.max(1, Math.round(min + extra / 60)), ...(isWater(t.key) ? { ...(extra || min % 1 ? { sec: Math.round(min * 60 + extra) } : {}), ...(distM ? { distM: Math.round(distM * 10) / 10 } : {}), ...(t.key === 'swim' ? { pool } : {}) } : {}), intensity: v.hard, date: day, distance: miles, hr: null, calories: null, ...said, source: 'manual', ...(at ? { start: there(at) } : {}), notes: t.type === 'Custom' ? [name.replace(/ · /g, ' '), more.notes].filter(Boolean).join(' · ') : more.notes });
+    addActivityEntry({ type: t.type, durationMin: Math.max(1, Math.round(min + extra / 60)), ...(isWater(t.key) ? { ...(extra || min % 1 ? { sec: Math.round(min * 60 + extra) } : {}), ...(distM ? { distM: Math.round(distM * 10) / 10 } : {}), ...(t.key === 'swim' ? { pool } : {}) } : {}), intensity: v.hard, date: day, distance: miles, hr: null, calories: null, ...said, source: 'manual', ...(at ? { start: at } : {}), notes: t.type === 'Custom' ? [name.replace(/ · /g, ' '), more.notes].filter(Boolean).join(' · ') : more.notes });
   } else {
-    const sec = Math.round(min * 60 + extra), when = at !== null ? there(at) : day === today ? now : there(new Date(`${day}T12:00`).getTime());
+    const sec = Math.round(min * 60 + extra), when = at !== null ? at : day === today ? now : there(new Date(`${day}T12:00`).getTime());
     addCardioEntry({ date: new Date(when).toISOString(), type: t.type, ...(FOOT.includes(t.key) ? { activity: t.key } : {}), distanceMiles: miles, ...(distM ? { distM: Math.round(distM * 10) / 10 } : {}), durationMinutes: sec / 60, durationSeconds: sec, timeSec: sec, avgHR: null, ...said, intensity: v.hard, source: 'manual' });
     state.cardioLog.sort((a, b) => (Date.parse(b?.date) || 0) - (Date.parse(a?.date) || 0)); save();
   }

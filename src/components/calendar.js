@@ -5,6 +5,7 @@
 //   program being run. Nothing is sent anywhere.
 // ═══════════════════════════════════════════
 
+import { nowAt } from '../engine/zones.js';
 import { state, save, localDateStr } from '../store.js';
 import { getProgram } from '../data/programs.js';
 import { daysOf } from './programs.js';
@@ -34,7 +35,7 @@ function programLeft() {
   return out;
 }
 function weekLeft() {
-  const p = state.program, total = p.totalWeeks || 16, monday = mondayOf(Date.now()), today = localDateStr(), slots = p.splitDays || [], done = doneThisWeek(slots, state.sessions, state.workoutLog, monday), out = [];
+  const p = state.program, total = p.totalWeeks || 16, monday = mondayOf(nowAt()), today = localDateStr(), slots = p.splitDays || [], done = doneThisWeek(slots, state.sessions, state.workoutLog, monday), out = [];
   const start = p.weekOf > monday ? p.weekOf : monday; if (p.ended) return out;
   let wk = null;
   for (let w = state.currentWeek, k = 0; w <= total; w++, k++) for (const i of WEEK.keys()) {
@@ -50,8 +51,8 @@ function events() {
   const list = C.from === 'program' ? (() => { const l = programLeft(), same = daysOf(running().gp, running().prog).join() === [...C.days].sort((a, b) => a - b).join(), on = queueDays(l.length, C.days, today, (key, i) => !isResting(state.when, key) && (same && state.when?.weeks?.[mondayOf(new Date(`${key}T12:00:00`))]?.on || C.days).includes(i)), end = plus(today, C.weeks * 7); return l.map((s, i) => ({ ...s, date: on[i] })).filter((s) => s.date && s.date < end); })() : weekLeft().filter((s) => s.week < C.weeks);
   const url = `${location.origin}${location.pathname}#dashboard`;
   // One that would have started already today is not worth a reminder.
-  const now = new Date().toTimeString().slice(0, 5);
-  return list.filter((s) => s.date > today || C.time > now).map((s) => ({ uid: s.uid, date: s.date, time: C.time, min: s.min || estMinutes(s.list), title: s.title, notes: `${s.list ? `${listText(s.list)}\n\n` : ''}Planned in Fitness Forge. The app has today's version.`, url }));
+  const now = Date.now();
+  return list.filter((s) => Date.parse(`${s.date}T${C.time}`) > now).map((s) => ({ uid: s.uid, date: s.date, time: C.time, min: s.min || estMinutes(s.list), title: s.title, notes: `${s.list ? `${listText(s.list)}\n\n` : ''}Planned in Fitness Forge. The app has today's version.`, url }));
 }
 const chips = (name, items, now, key) => `<h3 class="brief-h">${name}</h3><div class="snd-chips" role="group" aria-label="${name}">${items.map(([v, l]) => `<button class="seg-btn${v === now ? ' active' : ''}" aria-pressed="${v === now}" onclick="calSet('${key}', ${JSON.stringify(v).replace(/"/g, '&quot;')})">${l}</button>`).join('')}</div>`;
 const when = (d) => new Date(`${d}T12:00:00`).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
@@ -77,7 +78,7 @@ window.calOpen = (from) => {
   const n = run?.prog.sessions.length || 3, plan = (state.program?.splitDays || []).filter((d) => d.type === 'strength').map((d) => WEEK.indexOf(d.day));
   const by = run ? daysOf(run.gp, run.prog) : null;
   C = { from: run && (from === 'program' || (from !== 'week' && run.gp.main)) ? 'program' : state.program?.splitDays?.length ? 'week' : 'program',
-    days: by ? by : plan.length === n ? plan : n > 6 ? [0, 1, 2, 3, 4, 5, 6] : n === 1 ? [dayIndex(new Date())] : daysFrom(n, 0).map((d) => WEEK.indexOf(d)),
+    days: by ? by : plan.length === n ? plan : n > 6 ? [0, 1, 2, 3, 4, 5, 6] : n === 1 ? [dayIndex(nowAt())] : daysFrom(n, 0).map((d) => WEEK.indexOf(d)),
     time: isTime(kept.time) ? kept.time : '18:00', before: LEADS.some(([v]) => v === kept.before) ? kept.before : 60, weeks: 4, cardio: false };
   sheet({ id: 'cal', title: 'Add to your calendar', width: 520, body: body(), foot: '<button class="btn btn-fire btn-lg w100" onclick="calSave()">Add to calendar</button>', onClose: () => { C = null; } });
   document.querySelector('#cal .btn-fire').disabled = !events().length;

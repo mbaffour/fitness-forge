@@ -25,7 +25,7 @@ const all = () => state.people || [], of = (id) => all().find((p) => p.id === id
 const key = (s) => String(s || '').trim().toLowerCase();
 const redraw = () => { if (document.getElementById('page-myplans')?.classList.contains('active')) window.refreshCurrentPage?.(); };
 const day = (t, o = { weekday: 'short', month: 'short', day: 'numeric' }) => new Date(t).toLocaleDateString('en-US', { ...o, ...(otherYear(new Date(t)) ? { year: 'numeric' } : {}) });
-function ago(t) { const n = Math.round((new Date(`${localDateStr()}T12:00`) - new Date(`${localDateStr(new Date(t))}T12:00`)) / 864e5); return n <= 0 ? 'today' : n === 1 ? 'yesterday' : n < 14 ? `${n} days ago` : n < 60 ? `${Math.round(n / 7)} weeks ago` : `on ${day(t, { month: 'short', day: 'numeric' })}`; }
+function ago(t) { const n = Math.round((new Date(`${localDateStr()}T12:00`) - new Date(`${localDateStr(new Date(t).toISOString())}T12:00`)) / 864e5); return n <= 0 ? 'today' : n === 1 ? 'yesterday' : n < 14 ? `${n} days ago` : n < 60 ? `${Math.round(n / 7)} weeks ago` : `on ${day(t, { month: 'short', day: 'numeric' })}`; }
 
 // Their sets in the shape the rest of the app reads, and back.
 export const asSets = (l) => l.map((s) => (s.s ? { weight: s.w || 0, reps: null, seconds: s.s, timed: true, completed: true } : { weight: s.w || 0, reps: s.r, ...(s.b ? { band: s.b } : s.h != null ? { help: s.h } : {}), completed: true }));

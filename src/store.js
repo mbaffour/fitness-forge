@@ -32,7 +32,7 @@ import { cleanHabits } from './engine/habits.js';
 import { cleanQuick } from './engine/arcade.js';
 import { bestFrom, cleanBests, cleanDone, cleanOwnFeats, cleanTotals } from './engine/feats.js';
 import { cleanPlates, cleanSizes, cleanWeights } from './engine/plates.js';
-import { wasAt, here, cleanZones, noteZone, setZones, zoneNow } from './engine/zones.js';
+import { wasAt, here, cleanZones, noteZone, setZones, zoneNow, nowAt, startAt, cleanStarts, noteStart, setStarts } from './engine/zones.js';
 
 const KEY = 'fitness_forge_v1';
 
@@ -120,6 +120,7 @@ const defaultState = {
   people:      [],   // [{ id, name, note, plan, log: [{ at, name, min, note?, feel?, ex: [{ id, name?, sets }] }] }], people they train (people.js)
   myPlans:     [],    // [{ id:'my_…', name, weeks, easyEvery, progress, rest, days:[{ label, exercises:[{ id, sets, reps, pair? }] }] }]
   play:        null,  // games, bingo and the long walk: cleanPlay() in engine/games.js
+  dayStart:    [],    // when their day begins: [{ t, h }], from that day on (engine/zones.js)
   zones:       [],    // where the phone was, and since when: [{ t, z }] (engine/zones.js)
   dawn:        null,  // fasting from dawn to sunset: { from, to, t: { day: [dawn, sunset] }, skip, how } (engine/dawn.js)
   easyWeek:    null,  // { from, until } in ms: an easier week the person took
@@ -178,6 +179,7 @@ export const state = (() => {
     return freshState();
   }
 })();
+state.dayStart = cleanStarts(state.dayStart); setStarts(state.dayStart);
 // Before anything reads a date. `zones` only grows when the phone is somewhere
 // with another clock.
 let _moved = false; { const had = cleanZones(state.zones), l = noteZone(had, zoneNow(), Date.now()); _moved = had.length > 0 && l !== had; state.zones = l; setZones(l); }
@@ -185,6 +187,17 @@ let _moved = false; { const had = cleanZones(state.zones), l = noteZone(had, zon
 export function noteWhere() {
   const l = noteZone(state.zones || [], zoneNow(), Date.now()); if (l === state.zones && !_moved) return false;
   _moved = false; state.zones = l; setZones(l); save(); return true;
+}
+
+/** The hour their day begins, 0 to 12. */
+export const dayBegins = () => startAt(Date.now());
+/** From today on. What was eaten since midnight goes along to the day it then is. → undo */
+export function setDayBegins(h) {
+  const was = state.dayStart, food = JSON.stringify(state.nutritionLog), old = localDateStr();
+  state.dayStart = noteStart(was, h, Date.now()); setStarts(state.dayStart); const is = localDateStr();
+  const from = is < old && state.nutritionLog.find((d) => d?.date === old);
+  if (from) { for (const e of from.entries || []) _insertFood(is, e); const w = Number(from.water) || 0; if (w) _foodDay(is).water = (Number(_foodDay(is).water) || 0) + w; state.nutritionLog = state.nutritionLog.filter((d) => d !== from); }
+  save(); return () => { state.dayStart = was; setStarts(was); state.nutritionLog = JSON.parse(food); save(); };
 }
 
 // Persist. Returns false when the write did not land.
@@ -207,7 +220,7 @@ function _p500() {
 // The weekly goal as it was: raising it must not judge the weeks behind it.
 // Kept as [{ from: a Monday, g }], the first one for everything before.
 function _weekGoals() {
-  const g = Math.max(1, Math.min(7, Math.round(Number(state.settings?.weeklyGoal) || Number(state.profile?.daysPerWeek) || 3))), d = new Date(); d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+  const g = Math.max(1, Math.min(7, Math.round(Number(state.settings?.weeklyGoal) || Number(state.profile?.daysPerWeek) || 3))), d = new Date(nowAt()); d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
   const monday = localDateStr(d), was = Array.isArray(state.gamify?.goals) ? state.gamify.goals.filter((x) => x && typeof x.from === 'string' && x.g >= 1 && x.g <= 7) : [], l = was.filter((x) => x.from !== monday);
   if (l.at(-1)?.g !== g) l.push({ from: l.length ? monday : '2000-01-03', g });
   if (l.length !== was.length || l.some((x, i) => x.g !== was[i].g || x.from !== was[i].from)) state.gamify = { ...(state.gamify || {}), goals: l.slice(-100) };
@@ -434,8 +447,8 @@ export function cleanSessions(list) {
     state.todayMods = _cleanToday(state.todayMods);
     // The Body Map kept one unnamed session waiting; it is a saved workout now.
     if (state.bodyMapTray.length) { state.savedWorkouts.unshift({ id: _uid(), name: 'Body map session', exercises: state.bodyMapTray }); state.bodyMapTray = []; }
-    state.meet = cleanMeet(state.meet); state.dawn = cleanDawn(state.dawn); state.cycle = cleanCycle(state.cycle, localDateStr(new Date(Date.now() + 864e5)));
-    state.habits = cleanHabits(state.habits, localDateStr(new Date(Date.now() + 864e5)));
+    state.meet = cleanMeet(state.meet); state.dawn = cleanDawn(state.dawn); state.cycle = cleanCycle(state.cycle, localDateStr(new Date(nowAt() + 864e5)));
+    state.habits = cleanHabits(state.habits, localDateStr(new Date(nowAt() + 864e5)));
     state.mates = state.mates.filter((m) => typeof m?.name === 'string' && cleanText(m.name, 24).trim()).slice(0, 5).map((m) => ({ name: cleanText(m.name, 24).trim(), at: Number(m.at) || 0, last: Object.fromEntries(Object.entries(pruneIdMap(m.last)).slice(0, 150).map(([k, v]) => [k, cleanMateSet(v)]).filter(([, v]) => v)) }));
     for (const s of state.sessions) if (s && 'with' in s) { if (typeof s.with === 'string') s.with = cleanText(s.with, 130); else delete s.with; }
     state.savedWorkouts = state.savedWorkouts.map(_cleanSaved).filter(Boolean).slice(0, 50);
@@ -571,7 +584,7 @@ export function setBaby(v) {
   }
   if (when?.off?.length || off.length) setWhen({ off });
   // The weeks it took are not weeks the coach asks about.
-  if (state.coach && !b) state.coach.judged = mondayOf(Date.now() - 7 * 864e5);
+  if (state.coach && !b) state.coach.judged = mondayOf(nowAt() - 7 * 864e5);
   save();
   return () => { if (had) state.profile.baby = had; else delete state.profile.baby; state.when = when; if (state.coach) { if (judged) state.coach.judged = judged; else delete state.coach.judged; } save(); };
 }
@@ -967,11 +980,11 @@ export function setPhase(n) {
   const total = state.program?.totalWeeks || 16;
   state.currentPhase = n;
   if (phaseOfWeek(state.currentWeek, total) !== n) state.currentWeek = firstWeekOf(n, total);
-  if (state.program) state.program.weekOf = mondayOf(Date.now());
+  if (state.program) state.program.weekOf = mondayOf(nowAt());
   save();
 }
 // Called when the app opens, comes back or a new day starts. True if it moved.
-export function rollWeek(now = Date.now()) {
+export function rollWeek(now = nowAt()) {
   const p = state.program; if (!p?.splitDays?.length) return false;
   const total = p.totalWeeks || 16, r = advance({ week: state.currentWeek, weekOf: p.weekOf, total, split: p.splitDays, sessions: state.sessions, log: state.workoutLog, now });
   if (r.weekOf === p.weekOf && !r.ended) return false;
@@ -991,7 +1004,7 @@ export function setPlanDays(days, start = 0) {
 export function setWeek(n) {
   state.currentWeek = n;
   state.currentPhase = phaseOfWeek(n, state.program?.totalWeeks || 16);
-  if (state.program) { state.program.weekOf = mondayOf(Date.now()); delete state.program.ended; }
+  if (state.program) { state.program.weekOf = mondayOf(nowAt()); delete state.program.ended; }
   save();
 }
 
@@ -1408,7 +1421,7 @@ export function addCardioEntry(entry) {
 // the UTC day: in Los Angeles everything logged after 4pm landed on tomorrow
 // (and today's food log emptied itself mid-afternoon); in Tokyo breakfast was
 // filed under yesterday.
-export function localDateStr(d = new Date()) {
+export function localDateStr(d = new Date(nowAt())) {
   const dt = d instanceof Date ? d : wasAt(d);
   return `${String(dt.getFullYear()).padStart(4, '0')}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
 }
@@ -1501,7 +1514,7 @@ const _goalAt = (kcal) => { const p = _foodProfile(); return calcMacros(kcal, go
 const _dayOf = (d) => (/^\d{4}-\d{2}-\d{2}$/.test(d) ? d : Number.isFinite(Date.parse(d)) ? localDateStr(d) : '');
 const _weighs = () => (state.bodyLog || []).filter((b) => Number(b?.weight) > 0).map((b) => ({ date: _dayOf(b.date), weight: Number(b.weight) }));
 function _foodProfile() {
-  const p = state.profile || {}, from = localDateStr(new Date(Date.now() - 60 * 864e5));
+  const p = state.profile || {}, from = localDateStr(new Date(nowAt() - 60 * 864e5));
   const w = _weighs().filter((x) => x.date >= from).sort((a, b) => b.date.localeCompare(a.date))[0];
   return w ? { ...p, weight: w.weight } : p;
 }
@@ -1802,7 +1815,7 @@ export function updateStreak(today = todayStr()) {
 // Calendar arithmetic, not `now - 24h`: across a DST change 24 hours back can
 // land on the same local day (or skip one).
 function _localYesterday() {
-  const d = new Date(); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() - 1);
+  const d = new Date(nowAt()); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() - 1);
   return localDateStr(d);
 }
 
@@ -1853,7 +1866,7 @@ export function endFast(ms = Date.now()) {
 export function addFast({ start, end, protocol, plannedHours }) {
   if (!(end > start) || end > Date.now()) return null;
   const actual = parseFloat(((end - start) / 3600000).toFixed(2));
-  const entry = { id: _uniqueId(state.fastingLog), date: localDateStr(new Date(start)), protocol, plannedHours, startTime: new Date(start).toISOString(), endTime: new Date(end).toISOString(), actualHours: actual, completed: actual >= plannedHours * 0.9 };
+  const entry = { id: _uniqueId(state.fastingLog), date: localDateStr(new Date(here(start))), protocol, plannedHours, startTime: new Date(start).toISOString(), endTime: new Date(end).toISOString(), actualHours: actual, completed: actual >= plannedHours * 0.9 };
   state.fastingLog.push(entry); _sortFasts(); state.fastingLog.length = Math.min(1500, state.fastingLog.length); save();
   return entry;
 }
@@ -1880,7 +1893,7 @@ export function updateFast(id, { start, end }) {
   const i = state.fastingLog.findIndex((f) => f.id === id), was = state.fastingLog[i];
   if (!was || !(end > start)) return null;
   const actual = parseFloat(((end - start) / 3600000).toFixed(2));
-  state.fastingLog[i] = { ...was, date: localDateStr(new Date(start)), startTime: new Date(start).toISOString(), endTime: new Date(end).toISOString(), actualHours: actual, completed: actual >= was.plannedHours * 0.9 };
+  state.fastingLog[i] = { ...was, date: localDateStr(new Date(here(start))), startTime: new Date(start).toISOString(), endTime: new Date(end).toISOString(), actualHours: actual, completed: actual >= was.plannedHours * 0.9 };
   _sortFasts(); save();
   return () => { state.fastingLog = state.fastingLog.map((f) => (f.id === id ? was : f)); _sortFasts(); save(); };
 }
