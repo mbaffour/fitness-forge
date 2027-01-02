@@ -95,6 +95,30 @@ export function calcMacros(tdee, goals, weightLbs, profile = null) {
   return { calories, protein, carbs, fat };
 }
 
+// ── A GOAL OF ONE'S OWN ─────────────────────────────────────────────────────
+// Numbers from a dietitian, a doctor, a coach or themselves. Any of the four may be
+// left out. What is given is kept as it was typed; what is allowed is asked here.
+export const OWN_MAX = { calories: 8000, protein: 500, carbs: 1200, fat: 400 };
+export function cleanOwn(v) {
+  const o = {}; if (!v || typeof v !== 'object') return null;
+  for (const [k, max] of Object.entries(OWN_MAX)) { const n = Math.round(Number(v[k])); if (v[k] !== null && v[k] !== '' && typeof v[k] !== 'boolean' && n > 0 && n <= max) o[k] = n; }
+  if (!o.calories && o.protein && o.carbs && o.fat) o.calories = Math.min(OWN_MAX.calories, macroKcal(o));
+  return Object.keys(o).length ? o : null;
+}
+export const macroKcal = (o) => Math.round((o.protein || 0) * 4 + (o.carbs || 0) * 4 + (o.fat || 0) * 9);
+/** The least calories the app holds anyone to → { kcal, why }: what they burn for whoever should not be in a deficit. */
+export function leastKcal(p, burn) {
+  const why = whyNoDeficit(p), low = p?.sex === 'male' ? 1500 : 1200;
+  return why && burn > 0 ? { kcal: Math.floor(burn / 50) * 50, why } : { kcal: burn > 0 ? Math.min(low, burn) : low, why };
+}
+/** The app's goal with their own numbers in it. `goal` may be null: then only theirs count. */
+export function withOwn(goal, own, least = 0) {
+  if (!own) return goal;
+  const calories = own.calories ? Math.max(own.calories, least) : goal?.calories || 0, protein = own.protein || goal?.protein || 0;
+  const fat = own.fat || (calories ? Math.round((calories * 0.27) / 9) : 0), rest = Math.round((calories - protein * 4 - fat * 9) / 4);
+  return { calories, protein, fat, carbs: own.carbs || (calories && protein ? Math.max(rest, 0) : 0) };
+}
+
 /**
  * Format height from cm to ft/in display
  */

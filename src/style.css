@@ -3312,7 +3312,7 @@ body.session-on:not(.session-active) .rest-timer-bar { display: none; }
 
 .wo-other { display: grid; gap: 12px; } .wo-other > p { margin: 0; }
 /* v3.74: a calorie goal that follows the scales, and workouts in the phone's calendar */
-.nu-how, .nu-rich { margin-top: 12px; } .nu-say { margin: 0 0 14px; font-size: .9375rem; line-height: 1.5; color: var(--text-2); } .nu-sums { margin-bottom: 16px; } .nu-sums li { grid-template-columns: 1fr auto; font-variant-numeric: tabular-nums; } .nu-back { margin: 10px 0 6px; } #goal-how .snd-row + .dim, #cal .keep-note + .dim { margin-top: 14px; }
+.nu-wacts { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-top: 4px; } .og-say { margin: 0 0 14px; } #og-sum { margin: 12px 0 0; } .wg-say { text-align: center; } .nu-how, .nu-rich { margin-top: 12px; } .nu-how { margin-right: 24px; } .nu-say { margin: 0 0 14px; font-size: .9375rem; line-height: 1.5; color: var(--text-2); } .nu-sums { margin-bottom: 16px; } .nu-sums li { grid-template-columns: 1fr auto; font-variant-numeric: tabular-nums; } .nu-back, .nu-act { margin: 10px 0 6px; } #goal-how .snd-row + .dim, #cal .keep-note + .dim { margin-top: 14px; }
 #burn-offer, #nu-little, #page-nutrition .fast-ate { margin-bottom: 12px; } #burn-offer .nudge-acts, .fast-ate .nudge-acts { flex-wrap: wrap; }
 .sc-acts .btn:nth-child(odd):last-child { grid-column: 1 / -1; } .pg-cal { margin-top: 14px; }
 .cal-time { max-width: 220px; margin-top: 18px; gap: 0; } .cal-time .brief-h { margin-top: 0; } #cal .keep-note { margin-top: 18px; }
