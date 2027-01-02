@@ -10,7 +10,7 @@ import { babyAt, babyWhy, cleanBaby, keyPlus } from './engine/baby.js';
 import { cleanHealth, bonesWhy, waitsFast } from './engine/health.js';
 import { cleanHeart, cleanBins } from './engine/heart.js';
 import { cleanSeated, seatedWhy, setSeat } from './engine/seated.js';
-import { calcMacros, calcBMR, calcTDEE, whyNoDeficit, leastGoal, proteinFor, cleanOwn, leastKcal, withOwn } from './engine/bmr.js';
+import { calcMacros, calcBMR, calcTDEE, whyNoDeficit, leastGoal, proteinFor, cleanOwn, leastKcal, withOwn, ownOn, meanGoal } from './engine/bmr.js';
 import { learnBurn, stepBurn, useBurn, cleanBurn, BURN } from './engine/energy.js';
 import { sanitizeP500, syncLog } from './engine/project500.js';
 import { setOwnPlans } from './data/programs.js';
@@ -1472,7 +1472,7 @@ export function foldFood(max = FOOD_DAYS) {
     d.had = d.entries.length; d.entries = [{ id: 1, name: 'Everything that day', meal: 'Snack', sum: true, ...t }]; delete d.totals;
   }
 }
-const _emptyFoodDay = (date) => ({ date, calories: 0, protein: 0, carbs: 0, fat: 0, entries: [], water: 0, target: _calcNutritionTarget() });
+const _emptyFoodDay = (date) => ({ date, calories: 0, protein: 0, carbs: 0, fat: 0, entries: [], water: 0, target: _goalOn(date) });
 
 /** One day as it stands, to look at. Never makes one: a page that is only read writes nothing. */
 export function nutritionDay(date = localDateStr()) {
@@ -1512,15 +1512,28 @@ export const LOW_KCAL = 500;
 export const noLowDays = () => (state.profile ? whyNoDeficit(_foodProfile()) : null);
 export const goalFloor = () => (state.profile ? leastGoal(_foodProfile()) : null);
 export const isLowDay = (date = localDateStr()) => (state.settings?.fasting52Days || []).includes((new Date(`${date}T12:00`).getDay() + 6) % 7) && !noLowDays() && !fastWaits();
-const _goalOn = (date) => (isLowDay(date) ? { calories: LOW_KCAL, low: true } : _calcNutritionTarget());
-/** The usual goal, whatever kind of day it is. */
-export const foodGoal = () => _calcNutritionTarget();
-function _calcNutritionTarget() {
-  if (!state.profile?.tdee && ownFood()) return withOwn(null, ownFood(), leastFood().kcal);
-  if (!state.profile?.tdee) return { calories: 2000, protein: 150, carbs: 200, fat: 67 };
-  return _goalAt(burnNow());
+const _goalOn = (date) => { if (isLowDay(date)) return { calories: LOW_KCAL, low: true }; const kind = dayKind(date); return kind ? { ..._calcNutritionTarget(kind), kind } : _calcNutritionTarget(); };
+/** The usual goal, whatever kind of day it is: with two of them, what they come to on average over a week. */
+export const foodGoal = () => { if (!ownFood()?.rest) return _calcNutritionTarget(); const n = Math.max(0, Math.min(7, Math.round(Number(state.profile?.daysPerWeek) || 3))); return meanGoal(_calcNutritionTarget('train'), _calcNutritionTarget('rest'), n); };
+// Other numbers on rest days (`rest` in their own goal). Which kind a day is comes from
+// the plan and the log (pages.js says it), unless they said so themselves for that day.
+let _trains = () => false;
+export const setTrainDays = (fn) => { _trains = fn; };
+export function dayKind(date = localDateStr()) {
+  if (!ownFood()?.rest) return ''; const said = state.nutritionLog.find((d) => d?.date === date)?.as;
+  return said === 'train' || said === 'rest' ? said : _trains(date) ? 'train' : 'rest';
 }
-const _goalAt = (kcal) => { const p = _foodProfile(); return withOwn(calcMacros(kcal, goalsOf(p), p.weight, p), ownFood(), leastFood().kcal); };
+/** → undo */
+export function setDayKind(date, kind) {
+  const d = _foodDay(date), was = d.as, put = (k) => { if (k) d.as = k; else delete d.as; d.target = _goalOn(date); save(); };
+  put(kind); return () => put(was);
+}
+function _calcNutritionTarget(kind = '') {
+  if (!state.profile?.tdee && ownFood()) return withOwn(null, ownOn(ownFood(), kind), leastFood().kcal) || withOwn(null, {});
+  if (!state.profile?.tdee) return { calories: 2000, protein: 150, carbs: 200, fat: 67 };
+  return _goalAt(burnNow(), kind);
+}
+const _goalAt = (kcal, kind = '') => { const p = _foodProfile(); return withOwn(calcMacros(kcal, goalsOf(p), p.weight, p), ownOn(ownFood(), kind), leastFood().kcal); };
 // Numbers of their own (engine/bmr.js), never held under what is safe for them: that is asked each time, since it can change.
 export const ownFood = () => cleanOwn(state.settings?.foodOwn), hasFoodGoal = () => !!(state.profile?.tdee || ownFood());
 export const leastFood = () => leastKcal(_foodProfile(), state.profile?.tdee ? burnNow() : 0);
@@ -1551,7 +1564,7 @@ export function burnRead() {
 }
 /** A new goal worth offering today, or null: { read, from, to, now, next }. `ask` ignores a recent no. */
 export function burnOffer({ ask = false } = {}) {
-  if (state.profile?.baby || ownFood()?.calories) return null;     // a number they were given is not argued with
+  if (state.profile?.baby || ownFood()?.calories || ownFood()?.rest) return null;     // a number they were given is not argued with
   const read = burnRead(), from = burnNow(); if (read?.status !== 'ready') return null;
   // A step is given a week before the next one, however it is asked for.
   if (Date.now() - (state.burn?.at || 0) < BURN.wait * 864e5 || (!ask && (state.settings.foodGoal === false || Date.now() - (state.burn?.no || 0) < BURN.no * 864e5))) return null;

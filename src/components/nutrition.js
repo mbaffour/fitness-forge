@@ -6,7 +6,7 @@
 //   (data/foods.js, USDA), found and measured in engine/foods.js. All on the device.
 // ═══════════════════════════════════════════
 
-import { state, hasFoodGoal, ownFood, setOwnFood, leastFood, appFoodGoal, waterGoal, setWaterGoal, nutritionDay, addFoodEntries, removeFoodEntry, saveMeal, deleteMeal, updateFoodEntry, logWater, localDateStr, save, burnNow, burnFormula, burnRead, burnOffer, setBurn, burnLater, foodGoal, toDisplayWeight, weightUnitLabel, onGlp, glpProtein } from '../store.js';
+import { state, hasFoodGoal, ownFood, setOwnFood, setDayKind, leastFood, appFoodGoal, waterGoal, setWaterGoal, nutritionDay, addFoodEntries, removeFoodEntry, saveMeal, deleteMeal, updateFoodEntry, logWater, localDateStr, save, burnNow, burnFormula, burnRead, burnOffer, setBurn, burnLater, foodGoal, toDisplayWeight, weightUnitLabel, onGlp, glpProtein } from '../store.js';
 import { initDailyChart } from './charts.js';
 import { pageHeader, sheet, toast, icon, dayWord, clockWord, spanWord } from './ui.js';
 import { fastAte } from './fasting.js';
@@ -57,10 +57,10 @@ function sumHTML(d) {
   // Without a profile there is no goal to hold anyone to, only what was eaten.
   const goal = hasFoodGoal() ? d.target || {} : {}, has = (k) => Number(goal[k]) > 0;
   return `<section class="card nu-sum">${proteinHTML(d)}<div class="nu-cal"><span class="big-n">${num(d.calories)}<small>${has('calories') ? `of ${num(goal.calories)} kcal` : 'kcal'}</small></span>${has('calories') ? `<span>${left(d.calories, goal.calories, '')}</span>` : ''}</div>${has('calories') ? bar(d.calories, goal.calories, 'is-cal') : ''}
-  ${goal.low ? '<p class="dim fs14 nu-low">A low day in your week.</p>' : ''}<div class="nu-macros${onGlp() ? ' is-two' : ''}">${[['Protein', 'protein'], ['Carbs', 'carbs'], ['Fat', 'fat']].filter(([, k]) => k !== 'protein' || !onGlp()).map(([l, k]) => `<div><span>${l}</span><b>${num(d[k])} g</b>${has(k) ? `${bar(d[k], goal[k], `is-${k}`)}<span>${left(d[k], goal[k], ' g')}</span>` : ''}</div>`).join('')}</div>
+  ${goal.low ? '<p class="dim fs14 nu-low">A low day in your week.</p>' : goal.kind && ownFood()?.rest ? `<p class="dim fs14 nu-low nu-kind">${goal.kind === 'train' ? 'Training day' : 'Rest day'}<button class="sec-link" onclick="dayAs('${goal.kind === 'train' ? 'rest' : 'train'}')">${goal.kind === 'train' ? 'Make it a rest day' : 'Make it a training day'}</button></p>` : ''}<div class="nu-macros${onGlp() ? ' is-two' : ''}">${[['Protein', 'protein'], ['Carbs', 'carbs'], ['Fat', 'fat']].filter(([, k]) => k !== 'protein' || !onGlp()).map(([l, k]) => `<div><span>${l}</span><b>${num(d[k])} g</b>${has(k) ? `${bar(d[k], goal[k], `is-${k}`)}<span>${left(d[k], goal[k], ' g')}</span>` : ''}</div>`).join('')}</div>
   <button class="btn btn-fire btn-lg w100" id="nu-log" onclick="foodOpen()">Log food</button>
   ${hasFoodGoal() ? '' : '<p class="dim fs14 nu-goal">Your height, age and how active you are give you a daily goal. <button class="sec-link" onclick="setOpen(\'about\')">Add them</button>, or <button class="sec-link" onclick="ownGoalOpen()">set a goal yourself</button></p>'}
-  ${hasFoodGoal() && day() === today() ? `<button class="sec-link nu-how" onclick="goalHow()">${ownFood()?.calories ? 'Your own goal' : 'Where this goal comes from'}</button>` : ''}<button class="sec-link nu-rich" onclick="foodOpen(null, true)">Foods with a lot of protein</button></section>`;
+  ${hasFoodGoal() && day() === today() ? `<button class="sec-link nu-how" onclick="goalHow()">${ownFood()?.calories || ownFood()?.rest ? 'Your own goal' : 'Where this goal comes from'}</button>` : ''}<button class="sec-link nu-rich" onclick="foodOpen(null, true)">Foods with a lot of protein</button></section>`;
 }
 
 // Food logged while a fast is running: one of the two is out of date.
@@ -83,30 +83,43 @@ const ownLine = (o) => [o.calories && `${num(o.calories)} kcal`, ...['protein', 
 const WHY = { baby: 'While you are pregnant, or soon after a birth,', young: 'Under 18', light: 'You are already light for your height, so' };
 const whyLeast = (l, set) => (WHY[l.why] ? `${WHY[l.why]} the app ${set} under what you burn, about ${num(l.kcal)} kcal. If a doctor or dietitian gave you less, follow it with them.` : `The app ${set} under ${num(l.kcal)} kcal a day. So little food is for somebody whose doctor follows them closely.`);
 function howBody() {
-  const own = ownFood(), app = appFoodGoal(), least = leastFood(), low = own?.calories && own.calories < least.kcal;
-  const mine = own ? `<h3 class="brief-h">Set by you</h3><p class="nu-say"><b>${ownLine(own)}</b></p>${low ? `<p class="nu-say">${whyLeast(least, 'holds no goal')} For now it counts ${num(least.kcal)}.</p>` : ''}${app && own.calories ? `<p class="nu-say">The app would say ${ownLine(app)}.</p>` : ''}` : '';
+  const own = ownFood(), app = appFoodGoal(), least = leastFood(), two = own?.rest, low = [own?.calories, two?.calories].some((k) => k && k < least.kcal), first = own && ownLine(own);
+  const mine = own ? `<h3 class="brief-h">Set by you</h3>${two ? `<p class="nu-say">Training days: <b>${first || (app ? `the app’s goal, ${ownLine(app)}` : 'nothing')}</b></p><p class="nu-say">Rest days: <b>${ownLine(two)}</b></p><p class="nu-say">A day is a training day when a workout is planned or done. You can say otherwise on Nutrition, for that day.</p>` : `<p class="nu-say"><b>${first}</b></p>`}${low ? `<p class="nu-say">${whyLeast(least, 'holds no goal')} For now it counts ${num(least.kcal)}.</p>` : ''}${app && (own.calories || two) ? `<p class="nu-say">The app would say ${ownLine(app)}.</p>` : ''}` : '';
   const acts = `<button class="btn btn-secondary btn-lg w100 nu-act" onclick="ownGoalOpen()">${own ? 'Change it' : 'Set a goal yourself'}</button>${own ? `<button class="btn btn-secondary btn-lg w100 nu-act" onclick="ownGoalOff()">${app ? 'Use the app’s goal' : 'No goal'}</button>` : ''}`;
-  if (own?.calories) return `${mine}<p class="nu-say">It stays as it is until you change it. What is left out of it, the app works out from the rest.</p>${acts}`;
+  if (own?.calories || two) return `${mine}<p class="nu-say">It stays as it is until you change it. What is left out of it, the app works out from the rest.</p>${acts}`;
   return `${mine}${app ? burnBody() : ''}${acts}`;
 }
 // Their own numbers: from a dietitian, a doctor, a coach, or a label on a plan they follow.
 window.ownGoalOpen = () => {
-  window.closeSheet('goal-how'); const own = ownFood() || {}, app = appFoodGoal() || {}, f = (k, label) => `<label class="pa-f${k === 'calories' ? ' is-wide' : ''}"><span>${label}</span><input class="input" id="og-${k}" type="number" inputmode="numeric" min="0" max="${OWN_MAX[k]}" step="any" value="${own[k] || ''}" placeholder="${app[k] || ''}"></label>`;
-  sheet({ id: 'own-goal', title: 'Your own goal', width: 480, body: `<p class="dim fs14 og-say">From a dietitian, a doctor, a coach or yourself. Leave out what you were not given${app.calories ? ': the app works it out' : ''}.</p><div oninput="ownGoalSum()"><div class="pa-form">${f('calories', 'Calories a day')}</div><div class="fd-macros">${f('protein', 'Protein (g)')}${f('carbs', 'Carbs (g)')}${f('fat', 'Fat (g)')}</div></div><p class="dim fs14" id="og-sum" aria-live="polite"></p><p class="pa-bad" id="og-bad" role="alert"></p>`, foot: '<button class="btn btn-fire btn-lg w100" onclick="ownGoalSave()">Save</button>' });
+  window.closeSheet('goal-how'); const own = ownFood() || {}, app = appFoodGoal() || {}, rest = own.rest || {}, f = (k, label, p = 'og', own_ = own) => `<label class="pa-f${k === 'calories' ? ' is-wide' : ''}"><span>${label}</span><input class="input" id="${p}-${k}" type="number" inputmode="numeric" min="0" max="${OWN_MAX[k]}" step="any" value="${own_[k] || ''}" placeholder="${p === 'og' ? app[k] || '' : ''}"></label>`;
+  const set = (p, o) => `<div class="pa-form">${f('calories', 'Calories a day', p, o)}</div><div class="fd-macros">${f('protein', 'Protein (g)', p, o)}${f('carbs', 'Carbs (g)', p, o)}${f('fat', 'Fat (g)', p, o)}</div>`;
+  sheet({ id: 'own-goal', title: 'Your own goal', width: 480, body: `<p class="dim fs14 og-say">From a dietitian, a doctor, a coach or yourself. Leave out what you were not given${app.calories ? ': the app works it out' : ''}.</p><div oninput="ownGoalSum()"><h3 class="brief-h og-h" ${own.rest ? '' : 'hidden'}>Training days</h3>${set('og', own)}<label class="p5-check og-two"><input type="checkbox" id="og-two" ${own.rest ? 'checked' : ''} onchange="ownGoalTwo()"> Other numbers on rest days</label><div id="og-rest" ${own.rest ? '' : 'hidden'}><h3 class="brief-h">Rest days</h3>${set('or', rest)}<p class="dim fs14">No protein here means the same as on training days.</p></div></div><p class="dim fs14" id="og-sum" aria-live="polite"></p><p class="pa-bad" id="og-bad" role="alert"></p>`, foot: '<button class="btn btn-fire btn-lg w100" onclick="ownGoalSave()">Save</button>' });
   window.ownGoalSum();
 };
-const typed = () => Object.fromEntries(KEYS.map((k) => [k, el(`og-${k}`).value.trim()]));
+const typed = (p = 'og') => Object.fromEntries(KEYS.map((k) => [k, el(`${p}-${k}`).value.trim()])), twoOn = () => el('og-two').checked;
+window.ownGoalTwo = () => { const on = twoOn(); el('og-rest').hidden = !on; document.querySelector('#own-goal .og-h').hidden = !on; cue('select'); window.ownGoalSum(); if (on) el('or-calories').focus(); };
+const sumSay = (p) => {
+  const t = typed(p), all = ['protein', 'carbs', 'fat'].every((k) => Number(t[k]) > 0), is = macroKcal(Object.fromEntries(KEYS.map((k) => [k, Number(t[k]) || 0]))), kcal = Number(t.calories);
+  return !all ? '' : !(kcal > 0) ? `That comes to ${num(is)} kcal.` : Math.abs(is - kcal) > kcal * 0.05 ? `Protein, carbs and fat come to ${num(is)} kcal, not ${num(kcal)}. Both are kept as you wrote them.` : '';
+};
 window.ownGoalSum = () => {
-  const t = typed(), all = ['protein', 'carbs', 'fat'].every((k) => Number(t[k]) > 0), is = macroKcal(Object.fromEntries(KEYS.map((k) => [k, Number(t[k]) || 0]))), kcal = Number(t.calories); el('og-bad').textContent = '';
-  el('og-sum').textContent = !all ? '' : !(kcal > 0) ? `That comes to ${num(is)} kcal.` : Math.abs(is - kcal) > kcal * 0.05 ? `Protein, carbs and fat come to ${num(is)} kcal, not ${num(kcal)}. Both are kept as you wrote them.` : '';
+  const l = [['Training days', sumSay('og')], ...(twoOn() ? [['Rest days', sumSay('or')]] : [])].filter(([, s]) => s);
+  el('og-bad').textContent = ''; el('og-sum').textContent = l.map(([w, s]) => (twoOn() ? `${w}: ${s}` : s)).join(' ');
 };
 window.ownGoalSave = () => {
-  const t = typed(), bad = (k, w) => { el('og-bad').textContent = w; el(`og-${k}`).focus(); cue('error'); };
-  for (const k of KEYS) { const i = el(`og-${k}`), v = Number(t[k]); if (i.validity?.badInput || v < 0 || (t[k] && !(v > 0))) return bad(k, 'A number above zero, or nothing.'); if (v > OWN_MAX[k]) return bad(k, `${num(v)} is too much for a day. Check the number.`); }
-  const own = cleanOwn(t); if (!own) return bad('calories', 'Fill in at least one.');
-  const least = leastFood(); if (own.calories && own.calories < least.kcal) return bad('calories', whyLeast(least, 'sets no goal'));
-  const undo = setOwnFood(own); window.closeSheet('own-goal'); cue('setDone'); refresh(); toast('Your goal is set', { type: 'green', action: { label: 'Undo', fn: () => { undo(); refresh(); } } });
+  const bad = (id, w) => { el('og-bad').textContent = w; el(id).focus(); cue('error'); }, sets = twoOn() ? ['og', 'or'] : ['og'], got = {};
+  for (const p of sets) {
+    const t = typed(p);
+    for (const k of KEYS) { const i = el(`${p}-${k}`), v = Number(t[k]); if (i.validity?.badInput || v < 0 || (t[k] && !(v > 0))) return bad(i.id, 'A number above zero, or nothing.'); if (v > OWN_MAX[k]) return bad(i.id, `${num(v)} is too much for a day. Check the number.`); }
+    got[p] = cleanOwn(t);
+  }
+  if (sets[1] && !got.or) return bad('or-calories', 'Fill in at least one for rest days.');
+  if (!got.og && (!sets[1] || !appFoodGoal())) return bad('og-calories', sets[1] ? 'Fill in at least one for training days.' : 'Fill in at least one.');
+  const least = leastFood(); for (const p of sets) if (got[p]?.calories && got[p].calories < least.kcal) return bad(`${p}-calories`, whyLeast(least, 'sets no goal'));
+  const undo = setOwnFood({ ...got.og, ...(got.or ? { rest: got.or } : {}) }); window.closeSheet('own-goal'); cue('setDone'); refresh(); toast(got.or ? 'Your goals are set' : 'Your goal is set', { type: 'green', action: { label: 'Undo', fn: () => { undo(); refresh(); } } });
 };
+// The plan and the log say what kind of day it is; for one day they may say it themselves.
+window.dayAs = (kind) => { const undo = setDayKind(day(), kind); cue('select'); refresh(); document.querySelector('.nu-kind .sec-link')?.focus({ preventScroll: true }); toast(kind === 'train' ? 'A training day' : 'A rest day', { action: { label: 'Undo', fn: () => { undo(); refresh(); } } }); };
 window.ownGoalOff = () => { const undo = setOwnFood(null); window.closeSheet('goal-how'); cue('select'); refresh(); toast(appFoodGoal() ? 'Back to the app’s goal' : 'No goal now', { action: { label: 'Undo', fn: () => { undo(); refresh(); } } }); };
 function burnBody() {
   const now = burnNow(), formula = burnFormula(), goal = foodGoal().calories, r = burnRead(), o = burnOffer({ ask: true }), learned = !!state.burn?.kcal && now === state.burn.kcal, by = goal - now;
