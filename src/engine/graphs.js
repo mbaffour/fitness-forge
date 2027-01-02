@@ -4,6 +4,7 @@
 //   people can picture. Pure (tools/test-graphs.mjs).
 // ═══════════════════════════════════════════
 
+import { wasAt } from './zones.js';
 const two = (n) => String(n).padStart(2, '0');
 export const keyOf = (d) => `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
 
@@ -27,7 +28,7 @@ export function byWeek({ sessions = [], days = {} }, n, now = Date.now()) {
   const out = weeksBack(n, now).map((w) => ({ ...w, lifted: 0, sets: 0, min: 0, days: 0, names: [] }));
   const at = (t) => (t >= out[0].from && t < out[n - 1].to ? out.findLast((w) => t >= w.from) : null);
   for (const s of sessions || []) {
-    const w = at(new Date(s?.date).getTime()); if (!w) continue;
+    const w = at(wasAt(s?.date).getTime()); if (!w) continue;
     w.lifted += liftedIn(s); w.sets += setsIn(s);
     const name = String(s.workoutLabel || '').trim(); if (name && !w.names.includes(name)) w.names.unshift(name);   // sessions are newest first
   }
@@ -52,7 +53,7 @@ export function whenOf(times, min = 6) {
   const grid = PARTS.map(() => Array(7).fill(0)); let n = 0;
   for (const x of times || []) {
     if (!/T\d\d:\d\d/.test(String(x))) continue;
-    const d = new Date(x); if (isNaN(d)) continue;
+    const d = wasAt(x); if (isNaN(d)) continue;
     grid[partOf(d.getHours())][(d.getDay() + 6) % 7]++; n++;
   }
   if (n < min) return null;

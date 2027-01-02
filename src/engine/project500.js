@@ -14,6 +14,7 @@
 //   • Never raise running volume and intensity in the same week.
 //   • Missed sessions are moved only where they do not stack hard work.
 
+import { wasAt } from './zones.js';
 import { makeICS } from './ics.js';
 import { P500, DAY_TEMPLATES, WEEK_TEMPLATE, CFT, RUN_LEVELS } from '../data/project500.js';
 import { AFT, TABLES, tableKey, validateRows } from '../data/aft-standards.js';
@@ -699,7 +700,7 @@ export function weekReview(p, week, today, ctx = {}) {
   const days = Array.from({ length: 7 }, (_, i) => dayStatus(p, addDays(mon, i), today));
   const sun = addDays(mon, 6);
   const inWeek = (iso) => { const d = typeof iso === 'string' ? iso.slice(0, 10) : ''; return d >= mon && d <= sun; };
-  const localDay = (iso) => { const t = Date.parse(iso); return Number.isFinite(t) ? ymd(new Date(t)) : null; };
+  const localDay = (iso) => { const t = Date.parse(iso); return Number.isFinite(t) ? ymd(wasAt(iso)) : null; };
   const inW = (iso) => { const d = localDay(iso); return d && d >= mon && d <= sun; };
   const scheduled = days.filter((d) => d.plan?.kind === 'plan' && (REQUIRED_BLOCKS[d.plan.tpl] || []).length).length;
   const completed = days.filter((d) => d.status === 'done').length;

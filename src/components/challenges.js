@@ -5,6 +5,7 @@
 //   from engine/challenge.js. A day missed waits; nothing starts again.
 // ═══════════════════════════════════════════
 
+import { here } from '../engine/zones.js';
 import { state, save, getOwnedItems, localDateStr } from '../store.js';
 import { EXERCISES, EQUIP_ITEMS, hurtOf } from '../data/exercises.js';
 import { CHALLENGES, getChallenge } from '../data/challenges.js';
@@ -43,7 +44,7 @@ function now() {
   }
   return { c, ch, i: ch.log.length, over: X.isOver(ch, c), want: X.targetOf(c, ch.log.length, ch.k), part: X.partOf(ch, today()), did: X.doneOn(ch, today()) };
 }
-const startDay = (ch) => localDateStr(new Date(ch.startedAt));
+const startDay = (ch) => localDateStr(new Date(here(ch.startedAt)));
 const sore = (c) => (c.exId ? hurtOf(c.exId) : null);
 const redraw = () => window.refreshCurrentPage?.();
 const undoTo = (b) => ({ label: 'Undo', fn: () => { state.challenge = b.ch; state.challengesPast = b.past; save(); redraw(); } });
@@ -90,7 +91,7 @@ function dailyHTML() {
   const n = nowHTML(), ac = state.challenge, l = CHALLENGES.map((c) => [missing(c), c]).sort((a, b) => !!a[0].length - !!b[0].length), did = past().filter((x) => getChallenge(x.id));
   return `${n || '<p class="dim ch-lead">One small thing a day, a little more each time. Done in as many sets as you like.</p>'}
   ${n ? '<h2 class="sec-head">All challenges</h2>' : ''}<section class="card list-card">${l.map(([no, c]) => `<button class="log-row" onclick="challengeOpen('${c.id}')">${pic(c)}<span class="ex-row-main"><span class="ex-row-name">${c.name}</span><span class="ex-row-sub">${no.length ? `Needs ${no.map((i) => ITEM[i] || i).join(' and ')}` : factOf(c)}</span></span>${ac?.id === c.id ? '<span class="tag">Yours now</span>' : did.some((x) => x.id === c.id && x.over) ? '<span class="tag">✓ Done</span>' : icon('chevron-right')}</button>`).join('')}</section>
-  ${did.length ? `<h2 class="sec-head">Behind you</h2><section class="card list-card">${did.map((x) => { const c = getChallenge(x.id), sum = x.log.reduce((a, d) => a + d.n, 0); return `<div class="log-row">${pic(c)}<span class="ex-row-main"><span class="ex-row-name">${c.name}</span><span class="ex-row-sub">${[x.over ? 'Finished' : `${x.log.length} of ${c.days} days`, X.counted(c) ? total(c, sum) : ''].filter(Boolean).join(' · ')}</span>${x.best && x.after ? `<span class="ex-row-sub">In one go: ${x.best}, then ${x.after}</span>` : ''}</span><span class="ex-row-n">${dayWord(localDateStr(new Date(x.at)))}</span></div>`; }).join('')}</section>` : ''}`;
+  ${did.length ? `<h2 class="sec-head">Behind you</h2><section class="card list-card">${did.map((x) => { const c = getChallenge(x.id), sum = x.log.reduce((a, d) => a + d.n, 0); return `<div class="log-row">${pic(c)}<span class="ex-row-main"><span class="ex-row-name">${c.name}</span><span class="ex-row-sub">${[x.over ? 'Finished' : `${x.log.length} of ${c.days} days`, X.counted(c) ? total(c, sum) : ''].filter(Boolean).join(' · ')}</span>${x.best && x.after ? `<span class="ex-row-sub">In one go: ${x.best}, then ${x.after}</span>` : ''}</span><span class="ex-row-n">${dayWord(localDateStr(new Date(here(x.at))))}</span></div>`; }).join('')}</section>` : ''}`;
 }
 
 // ── ON TODAY ────────────────────────────────────────────────────────────────

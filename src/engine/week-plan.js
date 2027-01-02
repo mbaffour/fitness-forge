@@ -1,10 +1,12 @@
 // The base program against the calendar: which days it falls on, what is still
 // to do this week, and when the week number moves on. Pure: no state, no DOM.
 // Days are English names because that is how a program stores them.
+import { wasAt } from './zones.js';
+
 export const WEEK = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
-export const dayIndex = (d) => (new Date(d).getDay() + 6) % 7;          // Monday is 0
-export const keyOf = (d) => { const x = new Date(d); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; };
-export const mondayOf = (d) => { const x = new Date(d); x.setHours(12, 0, 0, 0); x.setDate(x.getDate() - dayIndex(x)); return keyOf(x); };
+export const dayIndex = (d) => (wasAt(d).getDay() + 6) % 7;          // Monday is 0
+export const keyOf = (d) => { const x = wasAt(d); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; };
+export const mondayOf = (d) => { const x = wasAt(d); x.setHours(12, 0, 0, 0); x.setDate(x.getDate() - dayIndex(x)); return keyOf(x); };
 const at = (key) => new Date(`${key}T12:00:00`);
 const plus = (key, n) => { const x = at(key); x.setDate(x.getDate() + n); return keyOf(x); };
 const isDay = (k) => typeof k === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(k) && Number.isFinite(at(k).getTime());

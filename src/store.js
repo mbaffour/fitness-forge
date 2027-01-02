@@ -32,6 +32,7 @@ import { cleanHabits } from './engine/habits.js';
 import { cleanQuick } from './engine/arcade.js';
 import { bestFrom, cleanBests, cleanDone, cleanOwnFeats, cleanTotals } from './engine/feats.js';
 import { cleanPlates, cleanSizes, cleanWeights } from './engine/plates.js';
+import { wasAt, here, cleanZones, noteZone, setZones, zoneNow } from './engine/zones.js';
 
 const KEY = 'fitness_forge_v1';
 
@@ -119,6 +120,7 @@ const defaultState = {
   people:      [],   // [{ id, name, note, plan, log: [{ at, name, min, note?, feel?, ex: [{ id, name?, sets }] }] }], people they train (people.js)
   myPlans:     [],    // [{ id:'my_…', name, weeks, easyEvery, progress, rest, days:[{ label, exercises:[{ id, sets, reps, pair? }] }] }]
   play:        null,  // games, bingo and the long walk: cleanPlay() in engine/games.js
+  zones:       [],    // where the phone was, and since when: [{ t, z }] (engine/zones.js)
   dawn:        null,  // fasting from dawn to sunset: { from, to, t: { day: [dawn, sunset] }, skip, how } (engine/dawn.js)
   easyWeek:    null,  // { from, until } in ms: an easier week the person took
   p500:        null,  // Project 500 — program, tests, log, readiness (engine/project500.js; sanitised on load)
@@ -176,6 +178,14 @@ export const state = (() => {
     return freshState();
   }
 })();
+// Before anything reads a date. `zones` only grows when the phone is somewhere
+// with another clock.
+let _moved = false; { const had = cleanZones(state.zones), l = noteZone(had, zoneNow(), Date.now()); _moved = had.length > 0 && l !== had; state.zones = l; setZones(l); }
+/** Looked at whenever the app is opened: true when the phone has moved to another clock. */
+export function noteWhere() {
+  const l = noteZone(state.zones || [], zoneNow(), Date.now()); if (l === state.zones && !_moved) return false;
+  _moved = false; state.zones = l; setZones(l); save(); return true;
+}
 
 // Persist. Returns false when the write did not land.
 //
@@ -360,7 +370,7 @@ export function cleanSessions(list) {
     const things = (l) => (Array.isArray(l) ? l.filter((e) => e && typeof e === 'object' && !Array.isArray(e)) : []);
     const ownIds = (l) => { const had = new Set(); for (const e of l) { if (!Number.isFinite(e.id) || had.has(e.id)) { e.id = _uid(); while (had.has(e.id)) e.id++; } had.add(e.id); } return l; };
     const isDay = (v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && Number.isFinite(Date.parse(v));
-    const dayOf = (v) => (isDay(v) ? v : typeof v === 'string' && /^\d{4}-\d{2}-\d{2}T/.test(v) && Number.isFinite(Date.parse(v)) ? localDateStr(new Date(v)) : '');
+    const dayOf = (v) => (isDay(v) ? v : typeof v === 'string' && /^\d{4}-\d{2}-\d{2}T/.test(v) && Number.isFinite(Date.parse(v)) ? localDateStr(v) : '');
     const amount = (v, max) => { const n = Number(v); return Number.isFinite(n) && n > 0 ? Math.min(n, max) : 0; };
     state.sleepLog = ownIds(things(state.sleepLog));
     state.sleepLog.forEach((e) => {
@@ -1301,7 +1311,7 @@ export function addImported({ workouts = [], body = [], sleep = [], rhr = [], ma
         ...(w.indoor && w.activity ? { surface: 'Indoor' } : {}), ...(w.climbM ? { elevGainFt: Math.round(w.climbM * 3.28084) } : {}), ...(w.watts && w.activity === 'ride' ? { watts: w.watts } : {}),
         ...(route ? { source: 'gps', surface: 'Outdoor', route, splits: w.splits || [], splitM: w.splitM || 0 } : {}), notes: name });
     } else {
-      const e = { type: w.type, durationMin: Math.round(w.sec / 60), date: localDateStr(new Date(w.start)), start: w.start, distance: w.distM ? Math.round(w.distM / 16.09344) / 100 : null,
+      const e = { type: w.type, durationMin: Math.round(w.sec / 60), date: localDateStr(new Date(here(w.start))), start: w.start, distance: w.distM ? Math.round(w.distM / 16.09344) / 100 : null,
         hr: w.hr || null, notes: [cleanText(w.label, 60), name].filter(Boolean).join(' · '), from: w.from };
       activity.push({ id: _uid(), ...e, calories: w.kcal || _calcActivityCalories(e) });
     }
@@ -1329,7 +1339,7 @@ export function addImported({ workouts = [], body = [], sleep = [], rhr = [], ma
     state.metricDefs = { ...before.metricDefs };
     let id = Object.keys(state.metricDefs).find((k) => state.metricDefs[k]?.name?.toLowerCase() === 'resting heart rate');
     if (!id) { id = 'm_resting_heart_rate'; state.metricDefs[id] = _cleanMetricDef({ name: 'Resting heart rate', unit: 'bpm', dir: 'down', decimals: 0 }); }
-    const have = new Set(before.metricLog.filter((e) => e.metric === id).map((e) => localDateStr(new Date(e.date))));
+    const have = new Set(before.metricLog.filter((e) => e.metric === id).map((e) => localDateStr(e.date)));
     state.metricLog = [...rhr.filter((r) => !have.has(r.day)).map((r) => ({ id: _uid(), metric: id, value: r.v, date: new Date(r.ms).toISOString() })), ...before.metricLog]
       .sort((a, b) => Date.parse(b.date) - Date.parse(a.date)).slice(0, METRIC_LOG_MAX);
   }
@@ -1399,7 +1409,7 @@ export function addCardioEntry(entry) {
 // (and today's food log emptied itself mid-afternoon); in Tokyo breakfast was
 // filed under yesterday.
 export function localDateStr(d = new Date()) {
-  const dt = d instanceof Date ? d : new Date(d);
+  const dt = d instanceof Date ? d : wasAt(d);
   return `${String(dt.getFullYear()).padStart(4, '0')}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
 }
 
@@ -1488,7 +1498,7 @@ const _goalAt = (kcal) => { const p = _foodProfile(); return calcMacros(kcal, go
 
 // ── WHAT SOMEONE BURNS IN A DAY ─────────────────────────────────────────────
 // The formula, from their latest weight, until food and weigh-ins say better.
-const _dayOf = (d) => (/^\d{4}-\d{2}-\d{2}$/.test(d) ? d : Number.isFinite(Date.parse(d)) ? localDateStr(new Date(d)) : '');
+const _dayOf = (d) => (/^\d{4}-\d{2}-\d{2}$/.test(d) ? d : Number.isFinite(Date.parse(d)) ? localDateStr(d) : '');
 const _weighs = () => (state.bodyLog || []).filter((b) => Number(b?.weight) > 0).map((b) => ({ date: _dayOf(b.date), weight: Number(b.weight) }));
 function _foodProfile() {
   const p = state.profile || {}, from = localDateStr(new Date(Date.now() - 60 * 864e5));

@@ -26,6 +26,7 @@
 //   - Autonomy: the weekly goal is yours to set, and the whole layer can be
 //     switched off in Settings.
 
+import { wasAt } from './zones.js';
 import { state, localDateStr } from '../store.js';
 import { isResting, restDays } from './week-plan.js';
 import { sumOf, prCounts } from './lifts.js';
@@ -101,9 +102,9 @@ const isKey = (v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
 function dayOf(v) {
   if (isKey(v)) return v;
   const t = Date.parse(v);
-  return Number.isFinite(t) ? localDateStr(new Date(t)) : null;
+  return Number.isFinite(t) ? localDateStr(wasAt(v)) : null;
 }
-const hourOf = (v) => { if (isKey(v)) return null; const t = Date.parse(v); return Number.isFinite(t) ? new Date(t).getHours() : null; };
+const hourOf = (v) => { if (isKey(v)) return null; const t = Date.parse(v); return Number.isFinite(t) ? wasAt(v).getHours() : null; };
 function keyToDate(k) { const [y, m, d] = k.split('-').map(Number); return new Date(y, m - 1, d, 12); }
 function addDays(k, n) { const d = keyToDate(k); d.setDate(d.getDate() + n); return localDateStr(d); }
 // Training weeks start on Monday.

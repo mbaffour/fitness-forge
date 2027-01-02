@@ -5,6 +5,7 @@
 //   changed or deleted, and finding one again. Pure: tools/test-lifts.mjs.
 // ═══════════════════════════════════════════
 
+import { wasAt } from './zones.js';
 import { EXERCISES, isStretch, targetsOf, cardioOf, helpedMove, bandMove } from '../data/exercises.js';
 import { estimateOneRepMax, carriesOwnWeight } from './overload.js';
 
@@ -131,7 +132,7 @@ export function findWorkouts(log, sessions, q, idsFor = () => new Set()) {
   if (!words.length) return all;
   const ids = idsFor(words.join(' ')), has = (hay) => words.every((w) => hay.some((h) => h.startsWith(w)));
   return all.map((r) => {
-    const d = new Date(r.l.date), when = Number.isFinite(d.getTime()) ? `${d.toLocaleDateString('en-US', { month: 'long', weekday: 'long' })} ${d.getDate()} ${d.getFullYear()}` : '';
+    const d = wasAt(r.l.date), when = Number.isFinite(d.getTime()) ? `${d.toLocaleDateString('en-US', { month: 'long', weekday: 'long' })} ${d.getDate()} ${d.getFullYear()}` : '';
     const done = (r.s?.exercises || []).filter((e) => (e.sets || []).some(counts));
     const ex = done.find((e) => has(plain(EXERCISES[e.exId]?.name || e.exName).split(' '))) || done.find((e) => ids.has(e.exId));
     if (ex) return { ...r, hit: ex.exId };

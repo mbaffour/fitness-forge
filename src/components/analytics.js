@@ -2,6 +2,7 @@
 //   FITNESS FORGE — Analytics Dashboard
 // ═══════════════════════════════════════════
 
+import { wasAt } from '../engine/zones.js';
 import { weekNow } from './session-view.js';
 import { kitUse } from './stations.js';
 import { icon } from './ui.js';
@@ -385,7 +386,7 @@ function _computeWeekReport(back = 0) {
   const from = _startOfWeek(); from.setDate(from.getDate() - back * 7);
   const to = new Date(from); to.setDate(from.getDate() + 7);
   const a = localDateStr(from), b = localDateStr(to);
-  const inWeek = (e) => { const d = String(e?.date || ''); const k = /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : localDateStr(new Date(d)); return k >= a && k < b; };
+  const inWeek = (e) => { const d = String(e?.date || ''); const k = /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : localDateStr(d); return k >= a && k < b; };
   const wk = trainingWeek(a);
 
   const sleep = state.sleepLog.filter((e) => inWeek(e) && !e.nap && Number(e.durationHours) > 0);
@@ -444,7 +445,7 @@ function _computeCorrelations() {
   if (state.sleepLog.length >= 5 && state.sessions.length >= 5) {
     const sleepByDate = {};
     state.sleepLog.forEach(e => { if (!e.nap) sleepByDate[e.date] = e.score; });
-    const dayOf = (s) => (s.date ? localDateStr(new Date(s.date)) : '');
+    const dayOf = (s) => (s.date ? localDateStr(wasAt(s.date)) : '');
     const goodSleepSessions = state.sessions.filter(s => sleepByDate[dayOf(s)] >= 80);
     const poorSleepSessions = state.sessions.filter(s => sleepByDate[dayOf(s)] < 60 && sleepByDate[dayOf(s)] != null);
     if (goodSleepSessions.length && poorSleepSessions.length) {
@@ -506,7 +507,7 @@ function _buildTrendData() {
     const sleepEntry = state.sleepLog.find(e => e.date === dateStr && !e.nap);
     sleepScores.push(sleepEntry ? sleepEntry.score : null);
 
-    const session = state.sessions.find(s => s.date && localDateStr(new Date(s.date)) === dateStr);
+    const session = state.sessions.find(s => s.date && localDateStr(wasAt(s.date)) === dateStr);
     rpeValues.push(session?.rpe ? session.rpe * 10 : null);
 
     const nutDay = state.nutritionLog.find(d2 => d2.date === dateStr);

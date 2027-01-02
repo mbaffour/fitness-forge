@@ -250,7 +250,7 @@ const BACKUP_KEYS = [
   // writes — so restoring a backup silently dropped the whole fasting history,
   // any fast in progress, HIIT progress and the Overload rotation.
   'fastingLog', 'activeFast', 'hiitState', 'overloadState',
-  'exPrefs', 'exNotes', 'exRest', 'savedWorkouts', 'mates', 'people', 'meet', 'recoveryAdj', 'eased', 'hurts', 'burn', 'meals', 'myPlans', 'easyWeek', 'dawn', 'gear', 'coach', 'coachPast', 'play', 'when', 'cycle', 'habits',
+  'exPrefs', 'exNotes', 'exRest', 'savedWorkouts', 'mates', 'people', 'meet', 'recoveryAdj', 'eased', 'hurts', 'burn', 'meals', 'myPlans', 'easyWeek', 'dawn', 'zones', 'gear', 'coach', 'coachPast', 'play', 'when', 'cycle', 'habits',
 ];
 function sanitizeBackup(parsed) {
   const out = {};

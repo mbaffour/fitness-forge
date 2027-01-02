@@ -4,6 +4,7 @@
 //   and can be put right, renamed, done again, saved, shared or deleted.
 // ═══════════════════════════════════════════
 
+import { wasAt } from '../engine/zones.js';
 import { featCard } from './feats.js';
 import { state, everySession, bringBack, deleteWorkout, renameWorkout, formatWeight, localDateStr } from '../store.js';
 import { EXERCISES } from '../data/exercises.js';
@@ -26,7 +27,7 @@ let _q = '', _n = 40, _open = null;   // what is searched for, how many of it, m
 // ── A ROW ───────────────────────────────────────────────────────────────────
 const factsOf = (l, s) => [l.duration ? `${l.duration} min` : '', l.totalVolume ? formatWeight(l.totalVolume) : '', s ? plural((s.exercises || []).reduce((a, e) => a + hard(e), 0), 'set') : l.sum?.n ? plural(l.sum.n, 'set') : ''].filter(Boolean).join(' · ');
 export function logRowHTML(l, { s = everySession().find((x) => x.date === l.date), hit = null } = {}) {
-  const d = new Date(l.date), id = hit || s?.exercises?.find((e) => EXERCISES[e?.exId])?.exId, t = d.getTime();
+  const d = wasAt(l.date), id = hit || s?.exercises?.find((e) => EXERCISES[e?.exId])?.exId, t = Date.parse(l.date);
   const did = hit && (s.exercises || []).find((e) => e.exId === hit && hard(e));
   return `<button class="log-row" onclick="workoutOpen(${Number.isFinite(t) ? t : 0})">
     ${id && EXERCISES[id] ? exThumbHTML({ ...EXERCISES[id], id }) : `<span class="ex-thumb log-ic">${l.type === 'cardio' ? '🏃' : l.type === 'mobility' ? '🧘' : '🏋'}</span>`}
@@ -40,7 +41,7 @@ export function logRowHTML(l, { s = everySession().find((x) => x.date === l.date
 // ── THE PAGE ────────────────────────────────────────────────────────────────
 export function renderHistory() {
   const log = state.workoutLog || [], first = log.findLast((l) => time(l));
-  return `${pageHeader('Workouts', { sub: log.length ? `${plural(log.length, 'workout')}${first ? ` since ${monthName(monthOf(new Date(first.date)))}` : ''}` : 'Every session you finish is kept here' })}
+  return `${pageHeader('Workouts', { sub: log.length ? `${plural(log.length, 'workout')}${first ? ` since ${monthName(monthOf(wasAt(first.date)))}` : ''}` : 'Every session you finish is kept here' })}
 ${log.length > 5 ? `<input type="search" class="lib-search" id="hist-q" placeholder="Search exercises, names, notes, months" aria-label="Search your workouts" value="${attr(_q)}" autocomplete="off" autocapitalize="off" autocorrect="off" enterkeyhint="search" oninput="histFind(this.value)">` : ''}
 <button class="btn btn-secondary w100 hist-past" onclick="pastWorkout()">Log a workout you already did</button>
 <div id="hist-list">${listHTML()}</div>`;
@@ -60,7 +61,7 @@ function listHTML() {
     return `<details class="card list-card hist-m" ${on ? 'open' : ''} ontoggle="histMonth(this, '${k}')"><summary><h2>${monthName(k)}</h2><span>${plural(l.length, 'workout')}${vol ? ` · ${formatWeight(vol)}` : ''}</span></summary><div>${on ? rowsOf(l) : ''}</div></details>`; }).join('')}
   <button class="quiet-danger" onclick="historyClear()">Clear workout history</button>`;
 }
-function months() { const by = new Map(); for (const l of state.workoutLog || []) { const d = new Date(l.date), k = time(l) ? monthOf(d) : NONE; if (!by.has(k)) by.set(k, []); by.get(k).push(l); } return by; }
+function months() { const by = new Map(); for (const l of state.workoutLog || []) { const d = wasAt(l.date), k = time(l) ? monthOf(d) : NONE; if (!by.has(k)) by.set(k, []); by.get(k).push(l); } return by; }
 function rowsOf(l) { const by = new Map(everySession().map((s) => [s.date, s])); return l.map((x) => logRowHTML(x, { s: by.get(x.date) })).join(''); }
 const redraw = () => { const el = document.getElementById('hist-list'); if (el) el.innerHTML = listHTML(); };
 // A month's rows are made when it is opened, so years of them cost nothing.
@@ -70,13 +71,13 @@ window.histMore = () => { _n += 40; redraw(); };
 /** The page, already searched for something. */
 window.histShow = (q) => { _q = q; _n = 40; window.closeSheet('workout'); window.navigate('history'); refresh(); window.scrollTo(0, 0); };
 /** Everything done on one day: one opens, several are listed. */
-window.histDay = (k) => { const l = (state.workoutLog || []).filter((x) => localDateStr(new Date(x.date)) === k); if (l.length === 1) return window.workoutOpen(Date.parse(l[0].date)); if (l.length) window.histShow(new Date(`${k}T12:00`).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }).replace(',', '')); };
+window.histDay = (k) => { const l = (state.workoutLog || []).filter((x) => localDateStr(x.date) === k); if (l.length === 1) return window.workoutOpen(Date.parse(l[0].date)); if (l.length) window.histShow(new Date(`${k}T12:00`).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }).replace(',', '')); };
 
 // ── ONE WORKOUT ─────────────────────────────────────────────────────────────
 let W = null;   // { date, naming }
 const here = () => { const l = (state.workoutLog || []).find((x) => x.date === W?.date), s = everySession().find((x) => x.date === W?.date) || null; return l || s ? { l: l || { date: s.date, label: s.workoutLabel, duration: s.durationMinutes, totalVolume: s.totalVolume, notes: s.notes }, s } : null; };
 function bodyHTML({ l, s }) {
-  const d = new Date(l.date), did = (s?.exercises || []).filter((e) => (e.sets || []).some((x) => x?.completed)), best = new Set(s?.prExIds || []), by = s && !s.game && s.workoutType !== 'mobility' ? beside(s, everySession()) : [], up = new Set(by.filter((x) => x.how === 'more').map((x) => x.id)), say = s?.easy || s?.programDeload ? '' : betterText(by).replace('last time', 'the time before'), left = (s?.exercises || []).length - did.length;
+  const d = wasAt(l.date), did = (s?.exercises || []).filter((e) => (e.sets || []).some((x) => x?.completed)), best = new Set(s?.prExIds || []), by = s && !s.game && s.workoutType !== 'mobility' ? beside(s, everySession()) : [], up = new Set(by.filter((x) => x.how === 'more').map((x) => x.id)), say = s?.easy || s?.programDeload ? '' : betterText(by).replace('last time', 'the time before'), left = (s?.exercises || []).length - did.length;
   return `${W.naming ? `<form class="wk-name" onsubmit="event.preventDefault();workoutName(this.elements.n.value)"><input class="input" name="n" value="${attr(l.label)}" maxlength="60" aria-label="Name" enterkeyhint="done"><button class="btn btn-secondary">Save</button></form>` : ''}
   <p class="wk-when">${isNaN(d) ? 'No date' : d.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}<span>${factsOf(l, s)}${s?.with ? `${factsOf(l, s) ? ' · ' : ''}with ${attr(s.with)}` : ''}</span></p>
   ${s?.game?.k === 'feat' && featCard(s.game) ? `<p class="wk-feat"><b>${featCard(s.game).score}</b>${featCard(s.game).level ? `<span>${featCard(s.game).level}</span>` : ''}</p>` : ''}

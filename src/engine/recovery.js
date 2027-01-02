@@ -10,6 +10,7 @@
 // ═══════════════════════════════════════════
 
 import { packOf } from './ruck.js';
+import { here } from './zones.js';
 import { REGIONS, subOf, isStretch, cardioOf } from '../data/exercises.js';
 
 const HOUR = 36e5;
@@ -74,8 +75,9 @@ const timeOf = (d) => {
 export function loads({ sessions = [], cardioLog = [], activityLog = [], extra = [], exercises = {}, flat = false } = {}) {
   const out = [];
   for (const s of sessions || []) {
-    const t = timeOf(s?.date);
-    if (t == null) continue;
+    // Counted by the week it goes by the clock there; how long ago it was does not.
+    const t = flat && s?.date ? here(s.date) : timeOf(s?.date);
+    if (t == null || Number.isNaN(t)) continue;
     const load = {};
     for (const e of s.exercises || []) {
       const ex = exercises[e?.exId] ? { id: e.exId, ...exercises[e.exId] } : null;

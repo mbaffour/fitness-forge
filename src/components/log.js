@@ -18,7 +18,7 @@ const esc = (v) => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').
 const n0 = (v) => Math.round(Number(v) || 0).toLocaleString('en-US'), n1 = (v, d = 1) => (+(Number(v) || 0).toFixed(d)).toLocaleString('en-US');
 const today = () => localDateStr();
 const shift = (d, n) => { const x = new Date(`${d}T12:00`); x.setDate(x.getDate() + n); return localDateStr(x); };
-const keyOf = (d) => (/^\d{4}-\d{2}-\d{2}$/.test(d) ? d : Number.isFinite(Date.parse(d)) ? localDateStr(new Date(d)) : '');
+const keyOf = (d) => (/^\d{4}-\d{2}-\d{2}$/.test(d) ? d : Number.isFinite(Date.parse(d)) ? localDateStr(d) : '');
 const refresh = () => window.refreshCurrentPage?.();
 const many = (n, w) => `${n0(n)} ${w}${n === 1 ? '' : 's'}`;
 let _day = null;                       // a past day being looked at; null is today

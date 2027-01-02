@@ -6,6 +6,7 @@
 //   by the files that know them. The dialog and canvas are photo-share.js.
 // ═══════════════════════════════════════════
 
+import { wasAt } from '../engine/zones.js';
 import { state, everySession, formatWeight, weightUnitLabel, toDisplayWeight, localDateStr, climbSay, displayName, distUnitLabel } from '../store.js';
 import { EXERCISES, cardioOf, isTimedMove, targetsOf } from '../data/exercises.js';
 import { ICONS } from '../data/icons.js';
@@ -33,7 +34,7 @@ import { cue } from './feedback.js';
 
 const DAY = 864e5, { collectDays, isLit, isActive, addDays } = _internals;
 const plural = (n, w) => `${n.toLocaleString()} ${w}${n === 1 ? '' : 's'}`;
-const short = (d) => new Date(d).toLocaleDateString([], { month: 'short', day: 'numeric', ...(new Date(d).getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }) });
+const short = (d) => wasAt(d).toLocaleDateString([], { month: 'short', day: 'numeric', ...(wasAt(d).getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }) });
 const nameOf = (id) => EXERCISES[id]?.name || '';
 
 // ── DRAWING ─────────────────────────────────────────────────────────────────
@@ -103,7 +104,7 @@ function historyOf(id) {
     if (e?.exId !== id) continue;
     const l = (e.sets || []).filter((x) => x?.completed && !x.warmup && !x.drop), best = bestSet(l); if (!best) continue;
     const own = carriesOwnWeight(id), hold = loadedHold(id), one = hold ? Math.max(0, ...l.map((x) => (x.weight > 0 ? x.weight : 0))) : Math.max(0, ...l.filter((x) => x.weight > 0 && x.reps > 0 && x.reps <= 15).map((x) => (own ? x.weight : estimateOneRepMax(x.weight, x.reps) || 0)));
-    out.push({ t: new Date(s.date).getTime(), best, one, n: Math.max(0, ...l.map((x) => (timed ? (cardioOf(id) ? Math.round((x.seconds || 0) / 6) / 10 : x.seconds || 0) : x.reps || 0))) });
+    out.push({ t: wasAt(s.date).getTime(), best, one, n: Math.max(0, ...l.map((x) => (timed ? (cardioOf(id) ? Math.round((x.seconds || 0) / 6) / 10 : x.seconds || 0) : x.reps || 0))) });
   }
   return out.filter((x) => Number.isFinite(x.t)).sort((a, b) => a.t - b.t);
 }
@@ -261,7 +262,7 @@ export function goalSpec() {
   return { name: 'goal', title: 'Share your goal', opts: { style: l.length ? 'lifts' : styles[0][0], weights: true }, groups: () => [{ label: 'Show', k: 'style', items: styles }], sticker: (o) => factsHeight(o, F), draw: (p) => drawFacts(p, F) };
 }
 export function weightSpec() {
-  const l = (state.bodyLog || []).filter((e) => e?.weight > 0).map((e) => ({ t: new Date(`${String(e.date).slice(0, 10)}T12:00`).getTime(), v: Number(e.weight) })).filter((x) => Number.isFinite(x.t)).sort((a, b) => a.t - b.t); if (l.length < 3) return null;
+  const l = (state.bodyLog || []).filter((e) => e?.weight > 0).map((e) => ({ t: new Date(`${localDateStr(/T/.test(e.date) ? e.date : `${e.date}T12:00`)}T12:00`).getTime(), v: Number(e.weight) })).filter((x) => Number.isFinite(x.t)).sort((a, b) => a.t - b.t); if (l.length < 3) return null;
   const a = l[0], b = l.at(-1), d = toDisplayWeight(b.v) - toDisplayWeight(a.v), sign = d > 0 ? '+' : d < 0 ? '−' : '';
   return { name: 'weight', title: 'Share your weight trend', opts: { numbers: false }, checks: () => [['numbers', 'Show the weights, not only the change']], sticker: () => 900, draw: (p) => card(p, { title: 'My weight', sub: `Since ${short(a.t)}`, stats: [['Change', `${sign}${Math.abs(Math.round(d * 10) / 10)}`, weightUnitLabel()], ...(p.o.numbers ? [['Now', formatWeight(b.v, false), weightUnitLabel()]] : [])] }, (r) => line(p, r, l, (v) => (p.o.numbers ? formatWeight(v) : ''))) };
 }

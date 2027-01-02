@@ -6,6 +6,7 @@
 //   Full body, Stations and the exercise page.
 // ═══════════════════════════════════════════
 
+import { wasAt } from '../engine/zones.js';
 import { coachGoal } from '../data/coach-goals.js';
 import { state, babyNow, dawnHolds, everySession, save, todayMods, setTodayMods, easyNow, setEasyWeek, setWeek, getOwnedItems, localDateStr, setExPref, setExNote, saveWorkoutAs, formatWeight, weightUnitLabel, toDisplayWeight, toDisplayDist, distUnitLabel } from '../store.js';
 import { forWhat } from '../engine/hurts.js';
@@ -413,7 +414,7 @@ function historyHTML(id) {
   const ex = EXERCISES[id], hist = [], hold = loadedHold(id) && everySession().some((s) => (s.exercises || []).some((e) => e.exId === id && (e.sets || []).some((x) => x?.completed && x.weight > 0)));   // a carry goes by its weight
   for (const s of everySession()) {
     const sets = (s.exercises || []).filter((e) => e.exId === id).flatMap((e) => (e.sets || []).filter((x) => x.completed && !x.warmup));
-    if (sets.length && Number.isFinite(new Date(s.date).getTime())) hist.push({ d: new Date(s.date), t: new Date(s.date).getTime(), sets, help: helpedMove(id) && sets.some(helped) ? Math.min(...sets.filter(helped).map((x) => x.help)) : null, top: Math.max(0, ...sets.map((x) => (x.weight > 0 && (!x.timed || hold) ? (hold || carriesOwnWeight(id) ? x.weight : estimateOneRepMax(x.weight, x.reps)) : x.timed ? x.seconds || 0 : x.reps || 0))) });
+    if (sets.length && Number.isFinite(new Date(s.date).getTime())) hist.push({ d: wasAt(s.date), t: new Date(s.date).getTime(), sets, help: helpedMove(id) && sets.some(helped) ? Math.min(...sets.filter(helped).map((x) => x.help)) : null, top: Math.max(0, ...sets.map((x) => (x.weight > 0 && (!x.timed || hold) ? (hold || carriesOwnWeight(id) ? x.weight : estimateOneRepMax(x.weight, x.reps)) : x.timed ? x.seconds || 0 : x.reps || 0))) });
   }
   hist.sort((a, b) => b.d - a.d);
   if (!hist.length) return '';

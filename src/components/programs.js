@@ -318,16 +318,16 @@ export function nextSession() {
   const i = prog.sessions.findIndex((_, k) => !isDone(gp, p.week, k)); if (i < 0) return null;
   const s = prescribedSession(prog, i, p.week, trainingProfile());
   const on = daysOf(gp, prog), since = Math.max(startOf(gp), Number(gp.back) || 0, breakNow(state.sessions)?.since || 0);
-  const day = runDay({ on, since, when: _whenOf(gp), done: runSessions(gp).map((x) => localDateStr(new Date(x.date))) }), d = _race(gp); if (!offOn(state.when, localDateStr())) { delete day.off; delete day.away; }
+  const day = runDay({ on, since, when: _whenOf(gp), done: runSessions(gp).map((x) => localDateStr(x.date)) }), d = _race(gp); if (!offOn(state.when, localDateStr())) { delete day.off; delete day.away; }
   return { ...day, ...(d != null && d <= 3 ? { race: d } : {}), on, prog, week: p.week, index: i, of: prog.sessions.length, session: s, fit: fitToday(s.exercises, { grow: true, light: s.deload }) };
 }
 
 // Its days for the sheet that moves one.
-export const runNow = () => { const n = nextSession(); return n && { on: n.on, doneToday: runSessions(active()).some((x) => localDateStr(new Date(x.date)) === localDateStr()) }; };
+export const runNow = () => { const n = nextSession(); return n && { on: n.on, doneToday: runSessions(active()).some((x) => localDateStr(x.date) === localDateStr()) }; };
 // This week and the next as they will fall: sessions in order on the days left.
 export function runWeeks() {
   const nx = nextSession(); if (!nx) return null;
-  const gp = active(), { prog } = nx, when = state.when, mon = mondayOf(Date.now()), by = new Map(runSessions(gp).map((s) => [localDateStr(new Date(s.date)), s])), queue = [];
+  const gp = active(), { prog } = nx, when = state.when, mon = mondayOf(Date.now()), by = new Map(runSessions(gp).map((s) => [localDateStr(s.date), s])), queue = [];
   for (let w = nx.week; w <= prog.weeks; w++) prog.sessions.forEach((_, i) => { if (!isDone(gp, w, i)) queue.push({ w, i }); });
   const key = (m, i) => { const d = new Date(`${m}T12:00:00`); d.setDate(d.getDate() + i); return localDateStr(d); }, m2 = key(mon, 7);
   const item = (k) => { const q = queue.shift(); if (!q) return null; const s = prescribedSession(prog, q.i, q.w, trainingProfile()), there = k ? offOn(when, k)?.items || null : null, list = fitToday(s.exercises, { plan: true, there }).list; return { ...q, label: s.label, facts: `${plural(list.length, 'exercise')}, ${estMinutes(list)} min` }; };

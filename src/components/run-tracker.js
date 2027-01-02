@@ -16,6 +16,7 @@
 // device plumbing: geolocation, wake lock, voice, and a draft so a reload or a
 // killed tab does not lose the run.
 
+import { wasAt } from '../engine/zones.js';
 import { state, save, addCardioEntry, distUnitLabel, weightUnitLabel, localDateStr, waterSay, waterRate, climbSay } from '../store.js';
 import * as T from '../engine/run-tracker.js';
 import { fmtTime, parseTime } from '../engine/project500.js';
@@ -368,7 +369,7 @@ ${o.map(([k, l, , note]) => `<div class="snd-row"><div><div class="snd-name">${l
   })()}
 </div>
 ${Object.keys(B).length ? `${sectionHead('Your bests')}<div class="card rt-bests">${Object.entries(B).map(([k, b]) => { const [id, src, a] = k.split(':'); const A = T.activityOf(a || 'run'); return `<div><span class="label">${A.id === 'run' ? '' : `${A.label}, `}${esc(T.ALL_DISTANCES.find((d) => d.id === id)?.label || id)} · ${srcLabel(src)}</span><b class="mono">${fmtTime(b.sec)}</b></div>`; }).join('')}</div>` : ''}
-${recent.length ? `${sectionHead('Recent')}<div class="card rt-recent">${recent.map((e) => `<button class="rt-recent-row" onclick="pastOpen('c', ${Number(e.id) || 0})"><span>${T.activityOf(actOfEntry(e)).icon} ${esc(new Date(e.date).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' }))}</span><span class="mono">${entryDistM(e) ? `${fmtDist(entryDistM(e))} ${u()}` : ''}</span><span class="mono">${fmtTime(e.timeSec)}</span><span class="muted fs11">${srcLabel(e.source)}</span></button>`).join('')}</div>` : ''}
+${recent.length ? `${sectionHead('Recent')}<div class="card rt-recent">${recent.map((e) => `<button class="rt-recent-row" onclick="pastOpen('c', ${Number(e.id) || 0})"><span>${T.activityOf(actOfEntry(e)).icon} ${esc(wasAt(e.date).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' }))}</span><span class="mono">${entryDistM(e) ? `${fmtDist(entryDistM(e))} ${u()}` : ''}</span><span class="mono">${fmtTime(e.timeSec)}</span><span class="muted fs11">${srcLabel(e.source)}</span></button>`).join('')}</div>` : ''}
 <button class="btn btn-secondary w100" onclick="navigate('past')">All your activities and their map</button>`;
 }
 
@@ -864,7 +865,7 @@ function photoData(mode, kind = 'all', entry = null) {
   else { if (!e) return null; act = actOfEntry(e); goal = e.goal || { kind: 'open' }; sec = Number(e.timeSec); distM = entryDistM(e); route = routeOf(e) || []; when = e.date; src = e.source; }
   const A = T.activityOf(act);
   return { mode, routes: route.length > 1 ? [route] : [], title: `${goal.kind === 'distance' ? `${goalLabel(goal)} ` : ''}${A.label}${src === 'treadmill' ? ' · treadmill' : src === 'track' ? ' · track' : src === 'indoor' ? ' · indoors' : ''}`,
-           when: new Date(when).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' }), sub: '',
+           when: wasAt(when).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' }), sub: '',
            stats: !distM ? [['Time', fmtTime(sec)], ...(wattsOf(e) ? [['Avg power', `${wattsOf(e)} W`]] : [])] : [['Distance', `${fmtDist(distM)} ${unitWord}`], ['Time', fmtTime(sec)], A.show === 'speed' ? ['Avg speed', distM > 0 && sec > 0 ? `${fromMps(distM / sec).toFixed(1)} ${speedUnit()}` : '—'] : ['Avg pace', fmtPace(distM > 0 ? sec / distM : null)], ...(act === 'ruck' && (e ? packOf(e) : META?.pack) ? [['Pack', packSay(e ? packOf(e) : META.pack)]] : [])] };
 }
 

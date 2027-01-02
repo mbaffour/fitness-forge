@@ -1,3 +1,4 @@
+import { wasAt } from '../engine/zones.js';
 import { state, everySession, save, logWorkout, updateStreak, deleteWorkout, setWhen, setPlanDays, setProgram, formatWeight, weightUnitLabel, distUnitLabel, waterSay, localDateStr, renameSavedWorkout, deleteSavedWorkout, todayMods, setTodayMods } from '../store.js';
 import { rankWidgetHTML } from './achievements.js';
 import { p5Today, p5DayHTML, p5FeelHTML, p5RowHTML, p5Week, leads as p5Leads } from './project500.js';
@@ -212,7 +213,7 @@ export function renderDashboard() {
 // `did`: what heads the day once that is over. A stretch or a deck of cards is
 // not the workout; a run on a day without one is.
 function _day() {
-  const next = nextSession(), t = planNow(), isToday = (d) => localDateStr(new Date(d)) === localDateStr(), byDate = new Map((state.sessions || []).map((s) => [s?.date, s]));
+  const next = nextSession(), t = planNow(), isToday = (d) => localDateStr(wasAt(d)) === localDateStr(), byDate = new Map((state.sessions || []).map((s) => [s?.date, s]));
   const lifts = (state.workoutLog || []).filter((l) => l?.date && l.type !== 'rest' && isToday(l.date)), side = (l) => l.type === 'mobility' || !!byDate.get(l.date)?.game;
   const up = !!next && (next.due || !!todayMods().run), planned = next ? up : t.slot?.type === 'strength', acts = pastList(state).filter((x) => isToday(x.t)), hiit = (state.hiitState?.logs || []).filter((h) => h?.date === localDateStr());
   const p5 = p5Today();
@@ -229,7 +230,7 @@ function _alsoHTML({ did, lifts, acts, hiit }) {
   return rows.length ? `<h3 class="brief-h">${did ? 'Also today' : 'Done today'}</h3><div class="today-list">${rows.join('')}</div>` : '';
 }
 
-const _doneToday = () => (state.workoutLog || []).find((l) => l?.date && l.type !== 'rest' && localDateStr(new Date(l.date)) === localDateStr());
+const _doneToday = () => (state.workoutLog || []).find((l) => l?.date && l.type !== 'rest' && localDateStr(wasAt(l.date)) === localDateStr());
 // The session that is up, from the same phaseWorkouts the Workout page renders,
 // and what starts it. Today and Train both show this one. A plan the person put
 // first leads with its next session, whatever the day.
@@ -349,13 +350,13 @@ function _weekCardHTML({ next, t, p5, none }) {
     const say = `${name} ${d.getDate()}${on ? ', trained' : plan ? `, ${plan.label}` : off ? ', time off' : ''}`;
     return `<button class="wk-day ${on ? 'on' : plan ? 'plan' : ''} ${i === now ? 'today' : ''}" title="${esc(say)}" aria-label="${esc(say)}" onclick="${on ? `weekDay('${key}')` : five ? `p5Open('${key}')` : `navigate('schedule')`}"><span>${name[0]}</span><i>${on ? '✓' : d.getDate()}</i></button>`;
   }).join('');
-  const kg = (state.workoutLog || []).reduce((a, l) => a + (l?.totalVolume > 0 && new Date(l.date) >= mon ? l.totalVolume : 0), 0);
+  const kg = (state.workoutLog || []).reduce((a, l) => a + (l?.totalVolume > 0 && wasAt(l.date) >= mon ? l.totalVolume : 0), 0);
   const games = gamesRowHTML(), lifted = kg ? `<button class="sec-link" onclick="navigate('analytics')">${formatWeight(kg, false)} ${weightUnitLabel()} lifted</button>` : '';
   return `<section class="card"><div class="card-head"><h2>This week</h2><span>${n >= goal ? `Goal of ${goal} met` : `${n} of ${goal} days`}${n ? ' <button class="sec-link wk-share" onclick="shareOpen(\'week\')" aria-label="Share your week">Share</button>' : ''}</span></div><div class="wk-days">${cells}</div>${lifted || games ? `<div class="wk-foot">${lifted}${games}</div>` : ''}</section>`;
 }
 // A day in the week opens what was done on it.
 window.weekDay = (key) => {
-  const of = (d) => localDateStr(new Date(d)) === key, l = (state.workoutLog || []).filter((x) => x?.date && x.type !== 'rest' && of(x.date)), a = l.length ? null : pastList(state).find((x) => of(x.t));
+  const of = (d) => localDateStr(wasAt(d)) === key, l = (state.workoutLog || []).filter((x) => x?.date && x.type !== 'rest' && of(x.date)), a = l.length ? null : pastList(state).find((x) => of(x.t));
   if (l.length) window.histDay(key); else if (a) window.pastOpen(a.log, a.id); else window.navigate('hiit');
 };
 
@@ -574,7 +575,7 @@ function _dayInfo(day, week) {
   const w = slot.type === 'strength' ? state.program.phaseWorkouts?.[phaseKey(phase)]?.[id] : null;
   const fit = w?.exercises?.length ? fitToday(w.exercises, now || picked ? { grow: true } : { plan: true, there: off?.items || null }) : null;
   const cardio = slot.type === 'cardio' && !slot.off && !(id !== day && key < localDateStr()) ? _cardioFor(slot, slots.filter((d) => d.type === 'cardio')) : null;
-  const moved = slot.type === 'cardio' && !next && !loose && [...(state.cardioLog || []), ...(state.activityLog || [])].some((c) => c?.date && (/T/.test(c.date) ? localDateStr(new Date(c.date)) : c.date) === key);
+  const moved = slot.type === 'cardio' && !next && !loose && [...(state.cardioLog || []), ...(state.activityLog || [])].some((c) => c?.date && (/T/.test(c.date) ? localDateStr(c.date) : c.date) === key);
   const since = planSince(), done = next ? null : slot.type === 'strength' ? t.done[id] || null : moved ? key : null;
   return { slot, id, day, date, key, phase, now, next, w, fit, cardio, done, off, loose, picked, gone: slot.type !== 'strength' && id !== day && key < localDateStr(), late: !next && !loose && !!fit && slot.open && i < dayIndex(new Date()) && (!since || key >= keyOf(since)) };
 }

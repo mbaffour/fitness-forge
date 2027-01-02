@@ -4,6 +4,7 @@
 //   long walk along a real trail. The rules are engine/games.js; what is played
 //   is kept as an ordinary workout, so muscles, streaks and XP follow.
 // ═══════════════════════════════════════════
+import { wasAt } from '../engine/zones.js';
 import { state, everyCardio, save, saveOk, logSession, updateStreak, localDateStr, distUnitLabel, ownedToday } from '../store.js';
 import { EXERCISES, parentOf, targetsOf, isStretch, isTimedMove, isStrengthExercise, getExercisesForItems, rankedForGroup, prefOf } from '../data/exercises.js';
 import { EXERCISE_LOOPS, LOOP_BASE } from '../data/exercise-media.js';
@@ -238,7 +239,7 @@ window.playSealed = () => { const s = _seal; if (!s) return; window.closeSheet('
 // ── BINGO ───────────────────────────────────────────────────────────────────
 function facts(week) {
   const days = collectDays(), keys = Array.from({ length: 7 }, (_, i) => addDays(week, i)), D = keys.map((k) => days.get(k)), some = (f) => D.some((d) => d && f(d)), count = (f) => D.filter((d) => d && f(d)).length;
-  const inWeek = (x) => { const t = x?.date && localDateStr(/^\d{4}-\d\d-\d\d$/.test(x.date) ? new Date(`${x.date}T12:00`) : new Date(x.date)); return t >= week && t <= keys[6]; };
+  const inWeek = (x) => { const t = x?.date && localDateStr(/^\d{4}-\d\d-\d\d$/.test(x.date) ? new Date(`${x.date}T12:00`) : wasAt(x.date)); return t >= week && t <= keys[6]; };
   const mine = (state.sessions || []).filter(inWeek), before = new Set(), muscles = new Set(); let maxSets = 0, hold = false, fresh = false, run = 0, most = 0;
   for (const s of state.sessions || []) if (!mine.includes(s)) (s.exercises || []).forEach((e) => before.add(e.exId));
   for (const s of mine) {
@@ -272,7 +273,7 @@ window.playSquare = (i) => {
 window.playSwap = (i) => { const p = play(), week = weekOf(localDateStr()); if (p.swap?.week === week || i === 4) return; p.swap = { week, i }; save(); cue('deal'); window.closeSheet('play-sq'); redraw(); };
 
 // ── THE LONG WALK ───────────────────────────────────────────────────────────
-const tripsSince = (from) => everyCardio().filter((e) => ['run', 'walk', 'hike', 'push'].includes(kindOf(e))).map((e) => ({ t: new Date(/^\d{4}-\d\d-\d\d$/.test(e.date) ? `${e.date}T12:00` : e.date).getTime(), m: metres(e) })).filter((x) => localDateStr(new Date(x.t)) >= from);
+const tripsSince = (from) => everyCardio().filter((e) => ['run', 'walk', 'hike', 'push'].includes(kindOf(e))).map((e) => ({ t: new Date(/^\d{4}-\d\d-\d\d$/.test(e.date) ? `${e.date}T12:00` : wasAt(e.date)).getTime(), m: metres(e) })).filter((x) => localDateStr(new Date(x.t)) >= from);
 export function walkNow() {
   const j = play().journey, trail = j && trailOf(j.id); if (!trail) return null;
   return { trail, from: j.from, ...G.journeyAt(trail, tripsSince(j.from)) };
