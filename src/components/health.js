@@ -10,6 +10,7 @@ import { state, healthNow, setHealth, keepHealth } from '../store.js';
 import { EXERCISES, hurtOf } from '../data/exercises.js';
 import { CONDITIONS, SOURCES, WHY, bonesWhy, before, cleanHealth } from '../engine/health.js';
 import { icon, sheet, toast } from './ui.js';
+import { dawnWarn } from './dawn.js';
 import { cue } from './feedback.js';
 
 const again = () => window.refreshCurrentPage?.();
@@ -49,13 +50,14 @@ window.healthSave = () => {
   toast(next ? 'Saved. Your workouts follow it from today' : 'Turned off. Your plan is as it was', { action: { label: 'Undo', fn: () => { undo(); again(); } } });
 };
 
+const withFast = (l, hard) => [dawnWarn(hard), ...l].filter(Boolean);
 const lines = (l) => l.map(([i, t]) => `<li>${icon(i)}<span>${t}</span></li>`).join('');
 /** At the top of a workout, until it has been read. */
-export const healthStartHTML = () => { const l = before(healthNow()); return l.length ? `<div class="card hc-start" id="hc-start"><h2>Before you start</h2><ul>${lines(l)}</ul><button class="btn btn-secondary" onclick="healthRead()">Got it</button></div>` : ''; };
+export const healthStartHTML = () => { const l = withFast(before(healthNow())); return l.length ? `<div class="card hc-start" id="hc-start"><h2>Before you start</h2><ul>${lines(l)}</ul><button class="btn btn-secondary" onclick="healthRead()">Got it</button></div>` : ''; };
 /** Above what goes all out. */
-export const healthHardHTML = () => { const l = before(healthNow(), { hard: true }); return l.length ? `<section class="card hc-start"><ul>${lines(l)}</ul></section>` : ''; };
+export const healthHardHTML = () => { const l = withFast(before(healthNow(), { hard: true }), true); return l.length ? `<section class="card hc-start"><ul>${lines(l)}</ul></section>` : ''; };
 /** Above an activity about to start. */
-export const healthOutHTML = (inside = false) => { const l = before(healthNow(), { out: true }); return l.length ? `<section class="card hc-start"><ul>${lines(inside ? l.map(([i, t]) => [i, t.replace(/ In cold or dry air.*$/, '')]) : l)}</ul></section>` : ''; };
+export const healthOutHTML = (inside = false) => { const l = withFast(before(healthNow(), { out: true })); return l.length ? `<section class="card hc-start"><ul>${lines(inside ? l.map(([i, t]) => [i, t.replace(/ In cold or dry air.*$/, '')]) : l)}</ul></section>` : ''; };
 /** After one: what can still happen. */
 export const healthAfterHTML = () => (healthNow()?.sugar === 2 ? `<p class="hc-after">${icon('droplet')}<span>Your blood sugar can keep dropping for 24 hours or more. Keep checking it.</span></p>` : '');
 

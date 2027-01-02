@@ -21,6 +21,7 @@ import { activityRowHTML } from './past.js';
 import { prescribedSession } from './program-tools.js';
 import { runCtx, nextSession, runDoneHTML, runWeeks } from './programs.js';
 import { hurtTodayHTML, hurtWords } from './hurts.js';
+import { dawnTodayHTML } from './dawn.js';
 import { babyTodayHTML, babyRest } from './baby.js';
 import { coachTodayHTML } from './coach.js';
 import { gamesRowHTML } from './games.js';
@@ -190,11 +191,12 @@ export function renderDashboard() {
   // One question at a time, and none between a person and their workout.
   const baby = babyTodayHTML(), offer = baby ? '' : _noneOffer(), back = offer || baby || state.profile.baby ? null : backNow(), easy = back || offer || baby ? '' : easyOfferHTML(), coach = back ? '' : coachTodayHTML(), asks = /gc-hint/.test(coach), day = _day();
   const nudge = back || easy || offer || baby ? '' : runDoneHTML() || oldPlanHTML() || backupNudgeHTML() || reviewNudgeHTML() || (asks && workoutLog.length > 2 ? coach : '');
+  const main = day.p5 ? '' : _todayCardHTML(day), dawn = back || day.away || main.includes('id="dawn-today"') ? '' : dawnTodayHTML(!!day.open);
   return `
 <div class="dash">
   <div class="dash-main">
-    ${meetRowHTML()}${baby}${offer}${back ? backHTML(day.p5 || day.next || program.ended ? '' : `Your plan waited at week ${state.currentWeek}.`) : `${easy}${day.p5 || day.next ? '' : planNoteHTML()}`}${day.p5 ? `${p5DayHTML(undefined, { also: _alsoHTML(day) })}${back ? '' : p5FeelHTML()}` : _todayCardHTML(day)}
-    ${hurtTodayHTML()}${asks || offer ? '' : coach}${back || day.away ? '' : _smallHTML()}
+    ${meetRowHTML()}${baby}${offer}${back ? backHTML(day.p5 || day.next || program.ended ? '' : `Your plan waited at week ${state.currentWeek}.`) : `${easy}${day.p5 || day.next ? '' : planNoteHTML()}`}${day.p5 ? `${p5DayHTML(undefined, { also: _alsoHTML(day) })}${back ? '' : p5FeelHTML()}` : main}
+    ${dawn}${hurtTodayHTML()}${asks || offer ? '' : coach}${back || day.away ? '' : _smallHTML()}
     ${day.open || (day.away && babyRest()) ? '' : _recoveryCardHTML(!!day.did)}
   </div>
   <div class="dash-side">
@@ -291,6 +293,8 @@ function _todayCardHTML(day) {
   if (none) cta = `${fitNoteHTML(fit)}<button class="btn btn-fire btn-lg w100" onclick="navigate('bodymap')">Train something else</button>`;
   // One already running comes first: the button goes back to it.
   if (has && !did && document.body.classList.contains('session-on')) cta = '<button class="btn btn-fire btn-lg w100" onclick="openWorkout()">Back to your workout</button>';
+  // Whether to start now or after sunset is settled before the button.
+  if (!did && !gone && !rest && (has || sched?.type === 'cardio') && !backNow()) cta = dawnTodayHTML(true, true) + cta;
   return `
 <section class="card today-card${photoEx ? ' has-photo' : ''}">
   <div class="today-top">

@@ -5,7 +5,7 @@
 //   over the time you choose, the lifts that have stopped, and the days trained.
 // ═══════════════════════════════════════════
 
-import { state, everyMove, everySession, easeLift, formatWeight, toDisplayWeight, toStoredWeight, weightUnitLabel, distUnitLabel, swimUnit, waterSay, waterRate, climbSay, localDateStr, foodGoal } from '../store.js';
+import { state, dawnQuiet, everyMove, everySession, easeLift, formatWeight, toDisplayWeight, toStoredWeight, weightUnitLabel, distUnitLabel, swimUnit, waterSay, waterRate, climbSay, localDateStr, foodGoal } from '../store.js';
 import { EXERCISES, goalsOf, bandSay } from '../data/exercises.js';
 import { repTable, implementOf } from '../engine/overload.js';
 import { liftTrends, liftLog } from '../engine/lifts.js';
@@ -197,7 +197,7 @@ export function renderProgress() {
   const br = breakNow(state.sessions), end = lastDay(), over = days && age > days ? ` over ${{ 91: 'three months', 182: 'six months', 365: 'a year' }[days]}` : ' since you started';
   const live = all.filter((t) => end - t.last < 6 * WK), old = all.filter((t) => !live.includes(t)), up = live.filter((t) => moved(t) > 0), s = look(from, live, age), moving = s.moves.length + s.sports.length > 0, away = br?.away && !moving && s.care !== 'baby';
   // While weight comes off on purpose, a lift that holds is doing its job.
-  const cutting = !s.care && s.goals.includes('lose_fat') && s.weight?.pct <= -1, stuck = br?.away || cutting || s.care === 'baby' ? [] : live.filter((t) => t.stuck && !easedAt(t.id)).slice(0, 3), n = _all ? live.length : Math.min(8, live.length);
+  const cutting = !s.care && s.goals.includes('lose_fat') && s.weight?.pct <= -1, stuck = br?.away || cutting || dawnQuiet() || s.care === 'baby' ? [] : live.filter((t) => t.stuck && !easedAt(t.id)).slice(0, 3), n = _all ? live.length : Math.min(8, live.length);
   setTimeout(() => { const g = document.querySelector('#page-progress .hm-wrap'); if (g) g.scrollLeft = g.scrollWidth; }, 0);
   const lifts = live.length ? `${stuck.length ? `<section class="card list-card"><div class="card-head rv-h"><h2>Not moving</h2></div>${stuck.map((t) => `<button class="ex-row" onclick="liftStuck('${t.id}')">${exThumbHTML({ ...EXERCISES[t.id], id: t.id })}<span class="ex-row-main"><span class="ex-row-name">${EXERCISES[t.id].name}</span><span class="ex-row-sub">No better for ${plural(t.stuck, 'week')}</span></span><span class="lt-do">What to do</span></button>`).join('')}</section>` : ''}
 <section class="card list-card"><div class="card-head rv-h"><h2>Your lifts</h2><span>${live.some((t) => t.by === 'load') ? wordHTML('max', 'Estimated max') : ''}</span></div>${totalHTML(live)}${live.slice(0, n).map(rowHTML).join('')}

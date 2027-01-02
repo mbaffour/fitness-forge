@@ -27,6 +27,7 @@ import { settlePairs } from './engine/session-fit.js';
 import { cleanFeel } from './engine/checkin.js';
 import { cleanMeet } from './engine/meet.js';
 import { cleanCycle } from './engine/cycle.js';
+import { cleanDawn, holds, quiet } from './engine/dawn.js';
 import { cleanHabits } from './engine/habits.js';
 import { cleanQuick } from './engine/arcade.js';
 import { bestFrom, cleanBests, cleanDone, cleanOwnFeats, cleanTotals } from './engine/feats.js';
@@ -117,6 +118,7 @@ const defaultState = {
   gear:        [],    // shoes and bikes: see cleanGear() in engine/past.js
   myPlans:     [],    // [{ id:'my_…', name, weeks, easyEvery, progress, rest, days:[{ label, exercises:[{ id, sets, reps, pair? }] }] }]
   play:        null,  // games, bingo and the long walk: cleanPlay() in engine/games.js
+  dawn:        null,  // fasting from dawn to sunset: { from, to, t: { day: [dawn, sunset] }, skip, how } (engine/dawn.js)
   easyWeek:    null,  // { from, until } in ms: an easier week the person took
   p500:        null,  // Project 500 — program, tests, log, readiness (engine/project500.js; sanitised on load)
 };
@@ -421,7 +423,7 @@ export function cleanSessions(list) {
     state.todayMods = _cleanToday(state.todayMods);
     // The Body Map kept one unnamed session waiting; it is a saved workout now.
     if (state.bodyMapTray.length) { state.savedWorkouts.unshift({ id: _uid(), name: 'Body map session', exercises: state.bodyMapTray }); state.bodyMapTray = []; }
-    state.meet = cleanMeet(state.meet); state.cycle = cleanCycle(state.cycle, localDateStr(new Date(Date.now() + 864e5)));
+    state.meet = cleanMeet(state.meet); state.dawn = cleanDawn(state.dawn); state.cycle = cleanCycle(state.cycle, localDateStr(new Date(Date.now() + 864e5)));
     state.habits = cleanHabits(state.habits, localDateStr(new Date(Date.now() + 864e5)));
     state.mates = state.mates.filter((m) => typeof m?.name === 'string' && cleanText(m.name, 24).trim()).slice(0, 5).map((m) => ({ name: cleanText(m.name, 24).trim(), at: Number(m.at) || 0, last: Object.fromEntries(Object.entries(pruneIdMap(m.last)).slice(0, 150).map(([k, v]) => [k, cleanMateSet(v)]).filter(([, v]) => v)) }));
     for (const s of state.sessions) if (s && 'with' in s) { if (typeof s.with === 'string') s.with = cleanText(s.with, 130); else delete s.with; }
@@ -489,7 +491,7 @@ export function putHurts(v) { state.hurts = cleanHurts(v); _leaveOut(); return s
 // Kept in the profile, so whatever asks whyNoDeficit() about it knows.
 export const babyNow = () => babyAt(state.profile?.baby, localDateStr());
 /** How weights are suggested: theirs, or none of them going up. */
-export const schemeNow = () => { const b = babyNow(); return b ? (state.settings?.progression === 'none' ? 'none' : b.pre ? 'hold' : 'light') : state.settings?.progression || 'double'; };
+export const schemeNow = () => { const b = babyNow(); return b ? (state.settings?.progression === 'none' ? 'none' : b.pre ? 'hold' : 'light') : dawnHolds() && state.settings?.progression !== 'none' ? 'hold' : state.settings?.progression || 'double'; };
 // What is left out of every session: for something sore first, then for a baby.
 function _leaveOut() {
   const sore = hurtTest(state.hurts); let day = '', was = null, now = null, seen = new Map();
@@ -505,6 +507,14 @@ function _leaveOut() {
 /** { on, chair, move, legs } or null. The plan itself is for the caller. */
 export function putSeated(v) { if (!state.profile) return; const s = v ? cleanSeated({ keep: state.profile.seated?.keep, ...v }) : null; if (s) state.profile.seated = s; else delete state.profile.seated; setSeat(s); return save(); }
 export function keepSeated(id) { const s = state.profile?.seated; if (!s || !EXERCISES[id]) return; state.profile.seated = { ...s, keep: s.keep.includes(id) ? s.keep.filter((x) => x !== id) : [...s.keep, id] }; setSeat(state.profile.seated); return save(); }
+// ── FROM DAWN TO SUNSET ── (engine/dawn.js). putDawn() returns the undo.
+export function putDawn(v) { const was = state.dawn || null; state.dawn = cleanDawn(v); save(); return () => { state.dawn = was; save(); }; }
+/** There is one, and nothing says it should wait: too young, a baby, medicine for diabetes. */
+export const dawnOn = () => !!state.dawn && !fastWaits() && !['young', 'baby'].includes(noLowDays());
+/** Weights stay where they are on these days, unless they chose to go on as planned. */
+export const dawnHolds = () => holds(state.dawn, localDateStr()) && dawnOn();
+/** That, and the weeks after: no lift is called stuck for it. */
+export const dawnQuiet = () => quiet(state.dawn, localDateStr());
 // ── HABITS ── (engine/habits.js)
 export function putHabits(v) { state.habits = cleanHabits(v, localDateStr()); return save(); }
 // ── PERIODS ── (engine/cycle.js). Returns the undo.
@@ -623,10 +633,12 @@ export function deletePlan(id) {
 }
 
 // ── AN EASIER WEEK ──
-export function easyNow(now = Date.now()) { const e = state.easyWeek; return e && now >= e.from && now < e.until ? e : null; }
+const _easyWeek = (now) => { const e = state.easyWeek; return e && now >= e.from && now < e.until ? e : null; };
+/** An easier week, or days of fasting on which they chose to do less. */
+export function easyNow(now = Date.now()) { return _easyWeek(now) || (state.dawn?.how === 'less' && dawnHolds() ? { dawn: true } : null); }
 export function setEasyWeek(on) {
   const now = Date.now();
-  if (on) state.easyWeek = { from: now, until: now + 7 * 864e5 }; else if (easyNow()) state.easyWeek = now - state.easyWeek.from < 864e5 ? null : { ...state.easyWeek, until: now };
+  if (on) state.easyWeek = { from: now, until: now + 7 * 864e5 }; else if (_easyWeek(now)) state.easyWeek = now - state.easyWeek.from < 864e5 ? null : { ...state.easyWeek, until: now };
   return save();
 }
 

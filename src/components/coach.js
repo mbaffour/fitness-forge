@@ -7,7 +7,7 @@
 //   one of your own (state.myPlans), so it runs, edits and shares like any.
 // ═══════════════════════════════════════════
 
-import { state, babyNow, everyCardio, save, savePlan, deletePlan, getOwnedItems, setGoals, setEasyWeek, easeLift, formatWeight, distUnitLabel } from '../store.js';
+import { state, babyNow, dawnHolds, dawnQuiet, everyCardio, save, savePlan, deletePlan, getOwnedItems, setGoals, setEasyWeek, easeLift, formatWeight, distUnitLabel } from '../store.js';
 import { EXERCISES, LOCATION_PRESETS, EQUIP_ITEMS, goalsOf, regionOf } from '../data/exercises.js';
 import { COACH_GOALS, goalFits, SIT_LEGS, SOURCES, RUN_STEPS, PARQ, coachGoal } from '../data/coach-goals.js';
 import { isLong, raceWeek, raceReach, daysTo, buildPlan, whyOf, stageOf, nextMark, markers, loggedTest, loggedSets, planSets, weekReview, applyReview, runStart, runText, runGoal, runsSince, stepsOf, weekStart, weekTicks, fastText, metresOf, secsOf, farthest, weeksDue, isReview, stalled, swapFor, runsInARow, stepBack, RUN_BREAK, DAY_CHOICES } from '../engine/coach.js';
@@ -73,7 +73,7 @@ function now_() {
   if (!ask && gp && !done && !g.run && !baby) ask = judge({ c, g, plan, planned, mine, now }, () => { dirty = true; });
   // A lift that has stopped, asked about once in five weeks, and not right
   // after sets were added for it.
-  if (!ask && gp && !done && !baby && now - Math.max(0, ...c.log.filter((x) => x.by > 0).map((x) => x.at), ...Object.values(c.stuck || {})) >= 14 * DAY) {
+  if (!ask && gp && !done && !baby && !dawnQuiet() && now - Math.max(0, ...c.log.filter((x) => x.by > 0).map((x) => x.at), ...Object.values(c.stuck || {})) >= 14 * DAY) {
     const t = stalled(g, plan.days, state.sessions, { now, skip: (id) => now - Math.max(c.stuck?.[id] || 0, state.eased?.[id] || 0) < 35 * DAY });
     if (t) ask = { type: 'stuck', t, to: swapFor(g, t.id, plan.days, itemsOf(c.kit), c.test) };
   }
@@ -104,12 +104,14 @@ const _cardio = () => everyCardio().filter((e) => !e.within || e.durationMinutes
 const longestLately = () => Math.max(0, ...runsSince(_cardio(), Date.now() - 30 * DAY).filter((e) => e.goal?.kind !== 'intervals').map((e) => Math.round(secsOf(e) / 60)));
 // The weeks since the last one looked at. An older one nobody answered about is
 // written down as it was; only the latest can ask.
+// No sets are added while someone fasts from dawn to sunset.
+const quietUp = (r) => (dawnHolds() && (r.by === 'all' || r.by > 0) ? { by: 0, text: 'Every session done. While you fast the plan stays as it is.' } : r);
 function judge(s, dirty) {
   const { c, g, plan, planned, mine, now } = s; let ask = null;
   const due = weeksDue(c, mine, { now, planned, when: state.when });
   due.forEach((w, i) => {
     if (w.soft) { c.judged = w.monday; dirty(); return; }
-    const r = weekReview(g, plan.days, { monday: w.monday, planned, done: w.done }, { want: c.want, log: c.log }), shown = r.by ? applyReview(g, plan.days, r.by, c.minutes) : null, asks = r.fewer || shown?.did.length;
+    const r = quietUp(weekReview(g, plan.days, { monday: w.monday, planned, done: w.done }, { want: c.want, log: c.log })), shown = r.by ? applyReview(g, plan.days, r.by, c.minutes) : null, asks = r.fewer || shown?.did.length;
     if (asks && i === due.length - 1) { ask = { type: 'week', r, of: w.monday, over: w.over, did: shown?.did || [], days: shown?.days }; return; }
     note(c, 0, asks && r.by ? `${w.done.length} of ${planned} sessions. Nothing was changed.` : r.by < 0 ? 'It was a lot, but this is already a small amount. Sleep and food are the things to look at.' : r.by ? 'Every session done. There is no room for more sets in the time you have, so the weights go up instead.' : r.text, { missed: r.missed, of: w.monday }); dirty();
   });

@@ -68,6 +68,7 @@ const PLACES = [
   ['Log your weight', '', 'weigh in scale kg lbs add bodyweight', w('addWeight'), 'scale'],
   ['Log sleep', '', 'night bed add', w('sleepEdit'), 'moon'],
   ['Log a glass of water', '', 'drink hydration add', w('addWater'), 'droplet'],
+  ['Fasting from dawn to sunset', 'For Ramadan, or any other days', 'ramadan ramazan sehri suhur suhoor iftar roza sawm muslim eid religious fast sunrise', w('dawnOpen'), 'timer'],
   ['Log a fast you did', '', 'fasting past', () => window.fastPast(), 'timer'],
   ['Log an activity', 'A match, a swim, a run you have done', 'sport soccer football tennis basketball climbing bouldering pilates volleyball badminton golf skiing skating martial arts karate judo class cardio add yoga dance swimming pool lengths laps rowing rower erg split', w('logActivity'), 'activity'],
   ['Log a workout you already did', '', 'past earlier yesterday forgot add', w('pastWorkout'), 'clipboard-list'],
