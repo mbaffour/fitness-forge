@@ -29,6 +29,9 @@ for (const t of ['', ' ', '%%', 'zzzzqq', '<img src=x>', '.*', 'a'.repeat(5000)]
 const t0 = performance.now(); for (let i = 0; i < 20; i++) E.findFoods(L, 'chicken bre'); ok((performance.now() - t0) / 20 < 60, 'quick enough to type');
 
 // ── how much ──
+// Cooking: what goes into the pot is raw, and a search says it the way people do.
+const pot = (t) => E.findFoods(L, E.readQuery(t).q, 1, false, true)[0]?.name; for (const [q, n] of [['500 g mince', 'Beef, ground, raw'], ['300 g rice', 'Rice, white, uncooked'], ['pasta', 'Pasta, uncooked'], ['2 onions', 'Onions, raw'], ['lentils', 'Lentils, uncooked'], ['chicken breast', 'Chicken breast, no skin, raw'], ['potatoes', 'Potato, raw'], ['canned tomatoes', 'Tomatoes, canned, cooked'], ['olive oil', 'Olive oil'], ['dried apricots', 'Apricot, dried']]) eq(pot(q), n, `pot ${q}`);
+eq(first('dry pasta'), 'Pasta, uncooked', 'dry pasta'); eq(first('300 g rice'), 'Rice, white, cooked', 'on a plate it is cooked'); eq(first('mince'), 'Beef, ground, cooked', 'and so is mince');
 const got = (t, metric = true) => { const a = E.readQuery(t), f = E.findFoods(L, a.q)[0], x = E.amountFor(f, a, metric) || E.usualAmount(f, metric); return `${f.name} · ${E.amountText(x.n, x.u)} · ${E.inGrams(f.per, x.n * x.g).calories}`; };
 for (const [t, want] of [['2 eggs', 'Egg, boiled or poached · 2 eggs · 143'], ['half avocado', 'Avocado · ½ fruit · 120'], ['an avocado', 'Avocado · 1 fruit · 240'], ['2 slices of toast', 'Bread, white, toasted · 2 medium slices · 147'], ['coffee', 'Coffee, black · 1 cup · 2'], ['2 coffees', 'Coffee, black · 2 cups · 5'], ['330ml cola', 'Cola · 330 ml · 145'], ['1.5 cups rice', 'Rice, white, cooked · 1½ cups · 315'], ['pint of beer', 'Beer · 568 ml · 248'], ['almonds', 'Almonds · 30 g · 179']]) eq(got(t), want, t);
 eq([got('almonds', false), got('8 oz steak', false), got('pint of beer', false)], ['Almonds · 1 oz · 170', 'Steak, beef · 8 oz · 519', 'Beer · 473 ml · 206'], 'in ounces');

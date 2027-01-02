@@ -9,11 +9,13 @@ export const plain = (t) => String(t ?? '').normalize('NFD').replace(/[\u0300-\u
 const r1 = (v) => Math.round(v * 10) / 10;
 
 /** The rows of the data file → [{ id, name, per: {…in 100 g}, units: [[word, grams]], meals, words }] in its order. */
+// As it is bought: what goes into a pot, and what people call that.
+const RAW = /(\braw|\buncooked|, dry)$/, callRaw = (name) => (!RAW.test(name) ? [] : [...(/raw$/.test(name) ? ['raw', 'uncooked'] : ['raw', 'uncooked', 'dry', 'dried']), ...(/\bground\b/.test(name) ? ['mince', 'minced'] : [])]);
 export function readFoods(rows, portions) {
   return rows.map((row, at) => {
     const [id, name, n, p, meals = '', also = ''] = row.split('|'), v = n.split(' ').map(Number);
     return { id, name, at, per: { calories: v[0], protein: v[1], carbs: v[2], fat: v[3] }, common: row.split('|').length > 4, meals,
-      units: p ? p.split(' ').map((x) => { const [i, g] = x.split(':'); return [portions[parseInt(i, 36)], Number(g)]; }) : [], words: plain(name).split(' '), also: plain(also).split(' ').filter(Boolean) };
+      units: p ? p.split(' ').map((x) => { const [i, g] = x.split(':'); return [portions[parseInt(i, 36)], Number(g)]; }) : [], words: plain(name).split(' '), also: [...plain(also).split(' ').filter(Boolean), ...callRaw(name)], raw: RAW.test(name) };
   });
 }
 
@@ -100,12 +102,12 @@ const near = (a, b) => { // one slip: a letter wrong, missing, extra or swapped
 };
 const LINK = new Set(['and', 'with', 'of', 'the', 'in', 'on', 'a', 'my', 'some']);
 /** The foods a search means, best first. Every word has to be there, in any order. */
-export function findFoods(foods, q, max = 30, exact = false) {
+export function findFoods(foods, q, max = 30, exact = false, cook = false) {     // cook: raw and dry ones first, as they go into a pot
   const all = plain(q).split(' ').filter(Boolean), w = all.filter((x) => !LINK.has(x)); if (!w.length) return [];
   const score = (f, close) => {
     let s = 0;
     for (const x of w) { let h = Math.max(hit(x, f.words), f.also.length ? hit(x, f.also) && Math.min(3.5, hit(x, f.also) + 0.5) : 0); if (!h && close && x.length > 3 && [...f.words, ...f.also].some((y) => near(x, y) || near(x, y.slice(0, x.length)))) h = 1; if (!h) return 0; s += h; }
-    return s / w.length + (f.common && f.words.length === w.length && w.every((x) => hit(x, f.words) >= 3) ? 1.5 : 0) + (f.common ? 2.8 - f.at / 90 : 0) - (f.common ? 0 : Math.min(1.8, Math.max(0, f.words.length - w.length) * 0.16));
+    return s / w.length + (f.common && f.words.length === w.length && w.every((x) => hit(x, f.words) >= 3) ? 1.5 : 0) + (f.common ? 2.8 - f.at / 90 : 0) - (f.common ? 0 : Math.min(1.8, Math.max(0, f.words.length - w.length) * 0.16)) + (!cook ? 0 : f.raw ? 5 + f.words.includes('white') * 0.1 : f.words.includes('soup') && !w.includes('soup') ? -3 : 0);
   };
   const run = (close) => foods.map((f) => [score(f, close), f]).filter(([s]) => s !== 0).sort((a, b) => b[0] - a[0] || a[1].at - b[1].at).slice(0, max).map(([, f]) => f);
   const l = run(false); return l.length || exact ? l : run(true);

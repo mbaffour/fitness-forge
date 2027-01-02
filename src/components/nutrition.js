@@ -6,7 +6,7 @@
 //   (data/foods.js, USDA), found and measured in engine/foods.js. All on the device.
 // ═══════════════════════════════════════════
 
-import { state, nutritionDay, addFoodEntry, addFoodEntries, removeFoodEntry, saveMeal, deleteMeal, updateFoodEntry, logWater, localDateStr, save, burnNow, burnFormula, burnRead, burnOffer, setBurn, burnLater, foodGoal, toDisplayWeight, weightUnitLabel, onGlp, glpProtein } from '../store.js';
+import { state, nutritionDay, addFoodEntries, removeFoodEntry, saveMeal, deleteMeal, updateFoodEntry, logWater, localDateStr, save, burnNow, burnFormula, burnRead, burnOffer, setBurn, burnLater, foodGoal, toDisplayWeight, weightUnitLabel, onGlp, glpProtein } from '../store.js';
 import { initDailyChart } from './charts.js';
 import { pageHeader, sheet, toast, icon, dayWord, clockWord, spanWord } from './ui.js';
 import { fastAte } from './fasting.js';
@@ -176,14 +176,14 @@ window.foodOpen = (d = null, rich = false) => {
   drawSheet();
   if (matchMedia('(hover: hover)').matches) el('fd-q')?.focus();
 };
-const whereHTML = () => `<div class="fd-at"><select class="input" id="fd-meal" aria-label="Meal" onchange="foodMeal(this.value)">${options(F.meal)}</select><input class="input" type="date" id="fd-day" aria-label="Day" max="${today()}" value="${day()}" onchange="foodDay(this.value)"></div>`;
+const whereHTML = () => F.cook ? '' : `<div class="fd-at"><select class="input" id="fd-meal" aria-label="Meal" onchange="foodMeal(this.value)">${options(F.meal)}</select><input class="input" type="date" id="fd-day" aria-label="Day" max="${today()}" value="${day()}" onchange="foodDay(this.value)"></div>`;
 const options = (now) => [...MEALS, ...(now && !MEALS.includes(now) ? [now] : [])].map((m) => `<option value="${esc(m)}"${m === now ? ' selected' : ''}>${esc(mealWord(m))}</option>`).join('');
 function drawSheet() {
   if (!F || !el('fd-body')) return;
   const back = '<button class="btn btn-secondary btn-lg" onclick="foodBack()">Back</button>'; el('food').classList.remove('is-finding');
-  if (F.view === 'amount') { el('fd-body').innerHTML = amountHTML(F.pick); el('fd-foot').innerHTML = `<div class="sure-acts">${back}<button class="btn btn-fire btn-lg" onclick="foodAddPick()">Add</button></div>`; return showAmount(F.pick); }
+  if (F.view === 'amount') { el('fd-body').innerHTML = amountHTML(F.pick); el('fd-foot').innerHTML = `<div class="sure-acts">${back}<button class="btn btn-fire btn-lg" onclick="foodAddPick()">${F.swap >= 0 ? 'Change' : 'Add'}</button></div>`; return showAmount(F.pick); }
   if (F.view === 'form') { el('fd-body').innerHTML = `${whereHTML()}<div class="fd-new">${formHTML({ name: F.q }, true)}</div>`; el('fd-foot').innerHTML = `<div class="sure-acts">${back}<button class="btn btn-fire btn-lg" onclick="foodAddNew()">Add</button></div>`; return; }
-  el('fd-body').innerHTML = `<input type="search" class="lib-search" id="fd-q" placeholder="Food, or 2 eggs and toast" aria-label="Search foods" value="${esc(F.q)}" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="search" oninput="foodFind(this.value)">${whereHTML()}<div id="fd-list"></div>`;
+  el('fd-body').innerHTML = `<input type="search" class="lib-search" id="fd-q" placeholder="${F.cook ? '500 g mince, 2 onions' : 'Food, or 2 eggs and toast'}" aria-label="Search foods" value="${esc(F.q)}" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="search" oninput="foodFind(this.value)">${whereHTML()}<div id="fd-list"></div>`;
   el('fd-foot').innerHTML = '<p class="fd-sum" id="fd-sum"></p><div class="sure-acts"><button class="btn btn-secondary btn-lg" onclick="foodNew()">Enter calories</button><button class="btn btn-fire btn-lg" onclick="closeSheet(\'food\')">Done</button></div>';
   drawList();
 }
@@ -222,10 +222,11 @@ window.foodN = (v) => { const p = thePick(); if (!p) return; setN(p, Number(v) |
 window.foodStep = (d) => { const p = thePick(); if (!p) return; const s = stepOf(p.u), n = d > 0 ? Math.floor(p.n / s + 1.001) * s : Math.ceil(p.n / s - 1.001) * s; setN(p, Math.max(s, n)); el('fd-n').value = p.n; el('fd-bad').textContent = ''; cue('select'); showAmount(p); };
 window.foodUnit = (i) => { const p = thePick(), un = p?.units[i]; if (!un || un[0] === p.u) return; const grams = p.n * p.g; [p.u, p.g] = un; setN(p, startIn(un, grams)); el('fd-n').value = p.n; cue('select'); showAmount(p); };
 window.foodPick = (i) => { const row = F && _rows[i]; if (!row) return; F.pick = row.items ? { row, units: [['meal', 0]], n: 1, u: 'meal', g: 0, at: (p) => Object.fromEntries(KEYS.map((k) => [k, sum(row.items, k) * p.n])) } : pickOf(row); F.view = 'amount'; F.y = el('food').querySelector('.modal-body').scrollTop; drawSheet(); el('food').querySelector('.modal-body').scrollTop = 0; el('food').querySelector('.fd-step button:last-child').focus({ preventScroll: true }); };
-window.foodBack = () => { if (!F) return; F.view = 'list'; F.pick = null; drawSheet(); el('food').querySelector('.modal-body').scrollTop = F.y || 0; };
+window.foodBack = () => { if (!F) return; if (F.swap >= 0) return window.closeSheet('food'); F.view = 'list'; F.pick = null; drawSheet(); el('food').querySelector('.modal-body').scrollTop = F.y || 0; };
 window.foodAddPick = () => {
   const p = F?.pick; if (!p) return; if (!(p.n > 0)) { el('fd-bad').textContent = 'How much was it?'; el('fd-n').focus(); return cue('error'); }
   const row = p.row.items ? { ...p.row, x: p.n } : { ...p.row, ...p.at(p), amt: p.row.amt || p.n !== 1 ? amtOf(p) : null };
+  if (F.swap >= 0) { K.items[F.swap] = row; window.closeSheet('food'); cue('select'); return mealItems(); }
   F.view = 'list'; F.pick = null; F.q = ''; drawSheet(); addRow(row); el('food').querySelector('.modal-body').scrollTop = 0;
 };
 
@@ -241,17 +242,19 @@ function before() { return nutritionDay(shift(day(), -1)).entries.filter((e) => 
 const ownHits = (q) => { const w = q.split(' ').filter(Boolean); return w.length ? _list.filter((f) => w.every((x) => f.key.includes(x))).sort((a, b) => b.key.startsWith(q) - a.key.startsWith(q) || b.usual - a.usual) : []; };
 /** Everything a search could mean, theirs first. */
 function matches(text, max = 30) {
-  const ask = readQuery(text), q = plain(text), own = ownHits(q), theirs = own.length ? own : ownHits(ask.q).map((f) => ownRow(f, ask)), had = new Set(theirs.map((f) => f.key));
-  return [...theirs.slice(0, max), ...findFoods(_foods || [], ask.q, max).map((f) => dbRow(f, ask)).filter((r) => !had.has(r.key))];
+  const pots = potKeys(), ask = readQuery(text), q = plain(text), own = ownHits(q).filter((f) => !pots.has(f.key)), theirs = own.length ? own : ownHits(ask.q).filter((f) => !pots.has(f.key)).map((f) => ownRow(f, ask)), had = new Set([...theirs.map((f) => f.key), ...(F?.cook ? [] : pots)]);
+  const list = findFoods(_foods || [], ask.q, max, false, !!F?.cook), rows = list.map((f) => dbRow(f, ask)).filter((r) => !had.has(r.key));
+  // Into a pot goes the raw one, whatever was on a plate last week.
+  return F?.cook && list[0]?.raw && !theirs.some((f) => f.key === plain(list[0].name)) ? [rows[0], ...theirs.slice(0, max), ...rows.slice(1)] : [...theirs.slice(0, max), ...rows];
 }
 let _parts = [];
 function drawList() {
   if (!F || F.view !== 'list') return; const box = el('fd-list'); if (!box) return;
   const q = plain(F.q), have = nutritionDay(day()), now = have.entries.filter((e) => (e.meal || 'Snack') === F.meal), goal = state.profile?.tdee ? have.target?.calories : 0;
   _rows = []; _parts = []; el('food').classList.toggle('is-finding', !!q);
-  el('fd-sum').textContent = have.entries.length ? `${mealWord(F.meal)} ${num(sum(now, 'calories'))} kcal${goal ? ` · ${left(have.calories, goal, '').toLowerCase()} ${day() === today() ? 'today' : 'that day'}` : ` · ${num(have.calories)} ${day() === today() ? 'today' : 'that day'}`}` : '';
+  el('fd-sum').textContent = F.cook ? (K.items.length ? `${K.items.length} ${K.items.length === 1 ? 'food' : 'foods'} in it, ${num(sum(K.items, 'calories'))} kcal` : '') : have.entries.length ? `${mealWord(F.meal)} ${num(sum(now, 'calories'))} kcal${goal ? ` · ${left(have.calories, goal, '').toLowerCase()} ${day() === today() ? 'today' : 'that day'}` : ` · ${num(have.calories)} ${day() === today() ? 'today' : 'that day'}`}` : '';
   if (q) {
-    const w = q.split(' '), kept = byMeal().filter((m) => w.every((x) => plain(m.name).includes(x))), several = !kept.length && !ownHits(q).length && _foods ? partsOf(F.q, _foods) : null;
+    const w = q.split(' '), kept = F.cook ? [] : byMeal().filter((m) => w.every((x) => plain(m.name).includes(x))).map(asRow), several = !kept.length && !ownHits(q).length && _foods ? partsOf(F.q, _foods) : null;
     if (several) {
       _parts = several.map((t) => { const l = matches(t, 6); return { t, l, r: l.length ? l[(F.turn[t] || 0) % l.length] : null }; });
       const all = _parts.filter((p) => p.r);
@@ -261,10 +264,11 @@ function drawList() {
     box.innerHTML = `${kept.map((m) => rowHTML(m)).join('')}${l.map((r) => rowHTML(r)).join('')}${lineHTML('foodNew()', `New food: ${esc(F.q.trim())}`, l.length ? 'Not one of these? Write it in yourself' : _foods ? 'Not found. Write it in yourself' : 'Write it in yourself')}`; return;
   }
   if (F.rich) { box.innerHTML = richHTML(); return; }
-  const usual = _list.filter((f) => f.usual > 0).sort((a, b) => b.usual - a.usual).slice(0, 8), rest = _list.filter((f) => !usual.includes(f)), copy = before(), here = F.meal === 'Snack' ? 'as a snack' : ['Breakfast', 'Lunch', 'Dinner'].includes(F.meal) ? `at ${F.meal.toLowerCase()}` : small(mealWord(F.meal)).toLowerCase();
+  if (F.cook) { const l = _list.filter((f) => !potKeys().has(f.key)).slice(0, 30); box.innerHTML = `<p class="dim fs14 fd-rich">Everything that goes in, as it goes in: the oil too, and meat and rice at their raw weight.</p>${l.length ? `<h3 class="brief-h">Logged before</h3>${l.map((r) => rowHTML(r)).join('')}` : ''}`; return; }
+  const pots = potKeys(), mine = _list.filter((f) => !pots.has(f.key)), usual = mine.filter((f) => f.usual > 0).sort((a, b) => b.usual - a.usual).slice(0, 8), rest = mine.filter((f) => !usual.includes(f)), copy = before(), here = F.meal === 'Snack' ? 'as a snack' : ['Breakfast', 'Lunch', 'Dinner'].includes(F.meal) ? `at ${F.meal.toLowerCase()}` : small(mealWord(F.meal)).toLowerCase();
   const same = copy.length && !now.length && !mealLike(copy) ? lineHTML('foodSame()', `Same as ${day() === today() ? 'yesterday' : 'the day before'}`, `${num(sum(copy, 'calories'))} kcal · ${esc([...copy].reverse().map((e) => e.name).join(', '))}`) : '';
-  const more = rest.slice(0, 40), kept = byMeal(), few = kept.slice(0, 4), had = new Set(_list.map((f) => f.key)), common = usual.length < 5 && _foods ? commonFor(_foods, F.meal, 90).filter((f) => eats(state.settings.diet, f.name)).map((f) => dbRow(f)).filter((r) => !had.has(r.key)).slice(0, 12) : [];
-  box.innerHTML = `${same}${lineHTML('foodRich()', 'A lot of protein', cleanDiet(state.settings.diet) === 'all' ? 'What to pick when you need more of it' : `${DIET[state.settings.diet]} foods that have it`, '›')}${few.length ? `<div class="fd-h"><h3 class="brief-h">Your meals</h3><button class="sec-link" onclick="mealList()">${kept.length > few.length ? `All ${kept.length}` : 'Edit'}</button></div>${few.map((m) => rowHTML(m)).join('')}` : ''}${usual.length ? `<h3 class="brief-h">${F.meal === 'Snack' ? 'Usual snacks' : ['Breakfast', 'Lunch', 'Dinner'].includes(F.meal) ? `Usual for ${F.meal.toLowerCase()}` : `Usual ${small(mealWord(F.meal)).toLowerCase()}`}</h3>${usual.map((r) => rowHTML(r)).join('')}` : ''}
+  const more = rest.slice(0, 40), kept = byMeal().map(asRow), few = kept.slice(0, 4), had = new Set(_list.map((f) => f.key)), common = usual.length < 5 && _foods ? commonFor(_foods, F.meal, 90).filter((f) => eats(state.settings.diet, f.name)).map((f) => dbRow(f)).filter((r) => !had.has(r.key)).slice(0, 12) : [];
+  box.innerHTML = `${same}${lineHTML('foodRich()', 'A lot of protein', cleanDiet(state.settings.diet) === 'all' ? 'What to pick when you need more of it' : `${DIET[state.settings.diet]} foods that have it`, '›')}${lineHTML('recipeNew()', 'Cook something', 'Add what goes in, and log your portion', '›')}${few.length ? `<div class="fd-h"><h3 class="brief-h">Your meals</h3><button class="sec-link" onclick="mealList()">${kept.length > few.length ? `All ${kept.length}` : 'Edit'}</button></div>${few.map((m) => rowHTML(m)).join('')}` : ''}${usual.length ? `<h3 class="brief-h">${F.meal === 'Snack' ? 'Usual snacks' : ['Breakfast', 'Lunch', 'Dinner'].includes(F.meal) ? `Usual for ${F.meal.toLowerCase()}` : `Usual ${small(mealWord(F.meal)).toLowerCase()}`}</h3>${usual.map((r) => rowHTML(r)).join('')}` : ''}
     ${common.length ? `<h3 class="brief-h">Common ${here}</h3>${common.map((r) => rowHTML(r)).join('')}` : ''}${more.length ? `<h3 class="brief-h">${usual.length ? 'Everything else, newest first' : 'Logged before'}</h3>${more.map((r) => rowHTML(r)).join('')}` : ''}${rest.length > more.length ? `<p class="dim fs13">Search for the other ${rest.length - more.length}.</p>` : ''}
     <p class="dim fs13 fd-src">${_foods ? 'Foods you have not logged before are averages from USDA FoodData Central. When there is a label, the label is right.' : ''}</p>`;
 }
@@ -280,6 +284,9 @@ function richHTML() {
 }
 window.foodRich = (on = true) => { if (!F) return window.foodOpen(null, true); F.rich = !!on; F.q = ''; if (el('fd-q')) el('fd-q').value = ''; cue('select'); drawList(); el('food').querySelector('.modal-body').scrollTop = 0; el('fd-list').querySelector('button')?.focus({ preventScroll: true }); };
 window.foodDiet = (k) => { if (!Object.hasOwn(DIET, k)) return; if (k === 'all') delete state.settings.diet; else state.settings.diet = k; save(); cue('select'); drawList(); el('fd-list')?.querySelector('[aria-label="What you eat"] .active')?.focus({ preventScroll: true }); };
+// A recipe is logged as one portion of it, and is found by its name once.
+const portionOf = (m) => ({ key: plain(m.name), name: m.name, amt: { n: 1, u: 'portion', g: m.grams ? Math.round((m.grams / m.serves) * 10) / 10 : 0 }, ...timesFood(Object.fromEntries(KEYS.map((k) => [k, sum(m.items, k)])), 1 / m.serves) });
+const asRow = (m) => (m.serves > 1 ? portionOf(m) : m), potKeys = () => new Set(state.meals.filter((m) => m.serves > 1).map((m) => plain(m.name)));
 // Meals that were saved, the ones for this time of day first.
 const byMeal = () => [...state.meals].sort((a, b) => (b.meal === F.meal) - (a.meal === F.meal));
 const foodsOf = (l) => l.map((e) => e.name).join(', ');
@@ -289,17 +296,24 @@ window.foodDay = (d) => { if (!F || !/^\d{4}-\d{2}-\d{2}$/.test(d) || d < '1990-
 window.foodNew = (part = -1) => { if (!F) return; const t = _parts[part]?.t; F.view = 'form'; const q = F.q; if (t) F.q = t; drawSheet(); F.q = q; F.part = t || null; el('food').querySelector('.modal-body').scrollTop = 0; el('fd-cal')?.focus(); };
 window.foodTurn = (i) => { const t = F && _parts[i]?.t; if (!t) return; F.turn[t] = (F.turn[t] || 0) + 1; cue('select'); drawList(); el('fd-list').querySelector(`[onclick="foodTurn(${i})"]`)?.focus({ preventScroll: true }); };
 
+// Into the day, or into the pot that is being written down. → how many
+function put(l, words, keys) {
+  if (!F.cook) { kept(addFoodEntries(l.map((f) => ({ ...f, meal: F.meal })), day()).map((e) => e.id), words, keys); return; }
+  const into = K.items, new_ = l.slice(0, 30 - into.length).map(({ name, amt, calories, protein, carbs, fat }) => ({ name, amt, calories, protein, carbs, fat })); into.push(...new_); cue('select'); mealItems(); drawList();
+  if (!new_.length) return toast('That is as many as one recipe holds', { type: 'danger' });
+  toast(words, { type: 'green', action: { label: 'Undo', fn: () => { for (const x of new_) { const i = into.indexOf(x); if (i >= 0) into.splice(i, 1); } if (F) for (const k of keys) F.did[k] = Math.max(0, (F.did[k] || 0) - 1); mealItems(); drawList(); } } });
+}
 // Kept, said, and one tap from being taken back. The sheet stays for the next one.
 function kept(ids, words, keys = []) {
   const d = day(); cue('select'); refresh(); drawList();
   toast(words, { type: 'green', action: { label: 'Undo', fn: () => { ids.forEach((id) => removeFoodEntry(id, d)); if (F) for (const k of keys) F.did[k] = Math.max(0, (F.did[k] || 0) - 1); refresh(); if (F?.view === 'list') { _list = foodsFrom(state.nutritionLog, F.meal); drawList(); } } } });
 }
-const on = () => (small(dayWord(day())) === 'today' ? '' : `, ${small(dayWord(day()))}`);
+const on = () => (F?.cook || small(dayWord(day())) === 'today' ? '' : `, ${small(dayWord(day()))}`);
 function addRow(r) {
   const key = keyOf(r), l = r.items ? r.items.map((f) => (r.x && r.x !== 1 ? { ...f, ...timesFood(f, r.x), amt: f.amt ? { ...f.amt, n: f.amt.n * r.x } : null } : f)) : [r];
-  const ids = addFoodEntries(l.map((f) => ({ ...f, meal: F.meal })), day()).map((e) => e.id); F.did[key] = (F.did[key] || 0) + 1; F.turn = {};
+  F.did[key] = (F.did[key] || 0) + 1; F.turn = {};
+  put(l, r.items ? `${r.name} added, ${l.length} ${l.length === 1 ? 'food' : 'foods'}${on()}` : `${r.name} added${on()}`, [key]);
   if (F.q || !_list.length) _list = foodsFrom(state.nutritionLog, F.meal);
-  kept(ids, r.items ? `${r.name} added, ${ids.length} ${ids.length === 1 ? 'food' : 'foods'}${on()}` : `${r.name} added${on()}`, [key]);
 }
 // Found by typing: the search empties for the next food, with the keyboard still there.
 const nextFind = () => { const typing = document.activeElement === el('fd-q') || !!F.q; F.q = ''; if (el('fd-q')) el('fd-q').value = ''; return typing; };
@@ -311,9 +325,9 @@ window.foodAdd = (i) => {
 };
 window.foodAll = () => {
   const l = F && _parts.filter((p) => p.r); if (!l?.length) return; const lost = _parts.filter((p) => !p.r).map((p) => p.t);
-  const ids = addFoodEntries(l.map((p) => ({ ...p.r, meal: F.meal })), day()).map((e) => e.id), keys = l.map((p) => p.r.key); for (const k of keys) F.did[k] = (F.did[k] || 0) + 1;
-  F.q = lost.join(', '); el('fd-q').value = F.q; F.turn = {}; _list = foodsFrom(state.nutritionLog, F.meal);
-  kept(ids, `${ids.length} foods added${on()}`, keys); el('food').querySelector('.modal-body').scrollTop = 0; el('fd-q').focus({ preventScroll: true });
+  const keys = l.map((p) => p.r.key); for (const k of keys) F.did[k] = (F.did[k] || 0) + 1;
+  F.q = lost.join(', '); el('fd-q').value = F.q; F.turn = {};
+  put(l.map((p) => p.r), `${l.length} foods added${on()}`, keys); _list = foodsFrom(state.nutritionLog, F.meal); el('food').querySelector('.modal-body').scrollTop = 0; el('fd-q').focus({ preventScroll: true });
 };
 window.foodSame = () => {
   if (!F) return; const l = before(); if (!l.length) return;
@@ -331,29 +345,55 @@ window.dayCopy = (from, to) => {
 // The same foods, whatever their order: already kept, so it is not offered again.
 const sig = (l) => l.map((e) => `${plain(e.name)} ${Math.round(e.calories)}`).sort().join('|');
 const mealLike = (l) => state.meals.some((m) => sig(m.items) === sig(l));
-let K = null;   // the meal in the sheet: { id, meal, items }
+let K = null;   // the meal in the sheet: { id, meal, items, serves, grams, cook: a new recipe, back: to logging food }
 function mealSheet(name) {
-  sheet({ id: 'meal-one', title: K.id ? 'Edit meal' : 'Save as a meal', width: 480, onClose: () => { K = null; }, body: `<label class="pa-f"><span>Name</span><input class="input" id="ml-name" maxlength="60" value="${esc(name)}" autocomplete="off" oninput="document.getElementById('fd-bad').textContent = ''"></label><p class="pa-bad" id="fd-bad" role="alert"></p><div id="ml-items"></div>${K.id ? '<button class="set-link pa-del" onclick="mealDelete()">Delete this meal</button>' : '<p class="dim fs14">It goes to the top when you log food, and adds everything in one tap.</p>'}`,
+  sheet({ id: 'meal-one', title: K.id ? (K.serves > 1 ? 'Edit recipe' : 'Edit meal') : K.cook ? 'New recipe' : 'Save as a meal', width: 480, onClose: () => { K = null; }, body: `<label class="pa-f"><span>Name</span><input class="input" id="ml-name" maxlength="60" value="${esc(name)}" autocomplete="off" oninput="mealNamed()"></label><div id="ml-items"></div><p class="pa-bad" id="ml-bad" role="alert"></p>${K.id ? '<button class="set-link pa-del" onclick="mealDelete()">Delete this</button>' : ''}`,
     foot: '<button class="btn btn-fire btn-lg w100" onclick="mealSave()">Save</button>' });
   mealItems();
 }
-const mealItems = () => { el('ml-items').innerHTML = K.items.map((e, i) => `<div class="log-row"><span class="ex-row-main"><span class="ex-row-name">${esc(e.name)}</span><span class="ex-row-sub">${num(e.calories)} kcal${rowSub(e) ? ` · ${rowSub(e)}` : ''}</span></span>${K.items.length > 1 ? `<button class="bs-x" aria-label="Leave out ${esc(e.name)}" onclick="mealOut(${i})">✕</button>` : ''}</div>`).join(''); };
+// What is in it, for how many, and what that makes for one. A recipe half written waits over a reload.
+const DRAFT = 'forge_recipe';
+const keepDraft = () => { if (K?.cook && !K.id) try { sessionStorage.setItem(DRAFT, JSON.stringify({ name: el('ml-name')?.value || '', items: K.items, serves: K.serves, grams: K.grams })); } catch { /* it is only a draft */ } };
+const readDraft = () => { try { const d = JSON.parse(sessionStorage.getItem(DRAFT)); return Array.isArray(d?.items) ? { name: String(d.name || '').slice(0, 60), items: d.items.filter((e) => e && typeof e.name === 'string').slice(0, 30), serves: Math.min(50, Math.max(1, Math.round(Number(d.serves)) || 4)), grams: Number(d.grams) > 0 ? Number(d.grams) : 0 } : null; } catch { return null; } };
+const madeText = () => { const all = Object.fromEntries(KEYS.map((k) => [k, sum(K.items, k)])), one = timesFood(all, 1 / K.serves); return !K.items.length ? '' : K.serves > 1 ? `<b>${num(one.calories)} kcal</b> a portion, ${num(one.protein)} g protein, ${num(one.carbs)} g carbs, ${num(one.fat)} g fat` : `<b>${num(all.calories)} kcal</b> in all, ${num(all.protein)} g protein`; };
+window.mealNamed = () => { el('ml-bad').textContent = ''; keepDraft(); };
+window.mealServes = (d) => { if (!K) return; K.serves = Math.min(50, Math.max(1, K.serves + d)); cue('select'); mealItems(); el('ml-items').querySelectorAll('.ml-makes .pl-step button')[d < 0 ? 0 : 1].focus({ preventScroll: true }); };
+window.mealGrams = (v) => { if (!K) return; K.grams = Math.min(50000, Math.max(0, Number(v) || 0)); el('ml-each').textContent = eachText(); keepDraft(); };
+const eachText = () => (K.grams > 0 ? `${num(K.grams / K.serves)} g a portion. You can log yours by weight.` : 'With it you can log your plate by weight.');
+const mealItems = () => { if (!K || !el('ml-items')) return; keepDraft(); el('ml-bad').textContent = ''; el('ml-items').innerHTML = `${K.items.map((e, i) => `<div class="log-row ml-row"><button class="fd-pick" onclick="mealAmount(${i})" aria-label="${esc(e.name)}, ${esc(said(e.amt))}, change the amount"><span class="ex-row-name">${esc(e.name)}</span><span class="ex-row-sub">${[esc(said(e.amt)), `${num(e.calories)} kcal`].filter(Boolean).join(' · ')}</span></button>${K.items.length > 1 || K.cook ? `<button class="bs-x" aria-label="Leave out ${esc(e.name)}" onclick="mealOut(${i})">✕</button>` : ''}</div>`).join('')}
+  <button class="btn btn-secondary w100 ml-add" onclick="mealMore()">${K.items.length ? 'Add another food' : 'Add what goes in'}</button>
+  <div class="ml-makes"><div><b>Makes</b><span>${K.serves > 1 ? 'You log one portion of it, as one line' : 'You log all of it, each food by itself'}</span></div><div class="pl-step" role="group" aria-label="Portions it makes"><button aria-label="Fewer portions" onclick="mealServes(-1)" ${K.serves > 1 ? '' : 'disabled'}>−</button><b aria-live="polite">${K.serves} ${K.serves === 1 ? 'portion' : 'portions'}</b><button aria-label="More portions" onclick="mealServes(1)" ${K.serves < 50 ? '' : 'disabled'}>+</button></div></div>
+  ${K.items.length ? `<p class="ml-made" aria-live="polite">${madeText()}</p>` : ''}
+  ${K.serves > 1 ? `<label class="pa-f"><span>What it weighs once cooked, in grams (optional)</span><input class="input" id="ml-g" type="number" inputmode="decimal" min="0" max="50000" step="any" value="${K.grams || ''}" oninput="mealGrams(this.value)"></label><p class="dim fs13" id="ml-each">${eachText()}</p>` : ''}`; };
+// More for it: the sheet food is logged with, filling the pot in place of the day.
+function cook(o) {
+  window.closeSheet('food'); F = { meal: K.meal, q: '', did: {}, view: 'list', pick: null, turn: {}, rich: false, cook: true, ...o }; loadFoods(); _list = foodsFrom(state.nutritionLog, F.meal);
+  sheet({ id: 'food', title: o?.view ? 'How much of it' : 'What goes in', width: 520, body: '<div id="fd-body"></div>', foot: '<div id="fd-foot"></div>', onClose: () => { F = null; } }); drawSheet();
+}
+window.mealMore = () => { if (!K) return; cook(); if (matchMedia('(hover: hover)').matches) el('fd-q')?.focus(); };
+window.mealAmount = (i) => { const e = K?.items[i]; if (!e) return; cook({ view: 'amount', pick: pickOf(e), swap: i }); };
+window.recipeNew = () => {
+  const back = !!F, meal = F?.meal || mealNow(), d = readDraft(); window.closeSheet('food');
+  K = { id: null, meal, items: d?.items || [], serves: d?.serves || 4, grams: d?.grams || 0, cook: true, back }; mealSheet(d?.name || '');
+};
 window.mealKeep = (id) => {
   const one = nutritionDay(day()).entries.find((e) => e.id === id); if (!one) return;
   const m = one.meal || 'Snack', items = nutritionDay(day()).entries.filter((e) => (e.meal || 'Snack') === m).reverse(); if (!items.length) return;
-  K = { id: null, meal: m, items: items.map((e) => ({ ...e })) }; mealSheet(items.map((e) => e.name.split(/,| and | with /)[0]).slice(0, 2).map((x, i) => (i ? x[0].toLowerCase() + x.slice(1) : x)).join(' and ').slice(0, 60)); el('ml-name').select?.();
+  K = { id: null, meal: m, items: items.map((e) => ({ ...e })), serves: 1, grams: 0 }; mealSheet(items.map((e) => e.name.split(/,| and | with /)[0]).slice(0, 2).map((x, i) => (i ? x[0].toLowerCase() + x.slice(1) : x)).join(' and ').slice(0, 60)); el('ml-name').select?.();
 };
-window.mealEdit = (id) => { const m = state.meals.find((x) => x.id === id); if (!m) return; K = { id, meal: m.meal, items: m.items.map((e) => ({ ...e })) }; mealSheet(m.name); };
-window.mealOut = (i) => { if (!K || K.items.length < 2) return; K.items.splice(i, 1); cue('select'); mealItems(); };
+window.mealEdit = (id) => { const m = state.meals.find((x) => x.id === id); if (!m) return; K = { id, meal: m.meal, items: m.items.map((e) => ({ ...e })), serves: m.serves || 1, grams: m.grams || 0 }; mealSheet(m.name); };
+window.mealOut = (i) => { if (!K || (K.items.length < 2 && !K.cook)) return; K.items.splice(i, 1); cue('select'); mealItems(); };
 const mealsAgain = () => { refresh(); drawList(); if (el('meals')) el('ml-list').innerHTML = mealListHTML(); };
 window.mealSave = () => {
-  const name = K && el('ml-name').value.trim(); if (K && !plain(name)) { el('fd-bad').textContent = 'Give it a name.'; el('ml-name').focus(); return cue('error'); } if (!K) return;
-  const was = K.id, undo = saveMeal({ ...K, name }); window.closeSheet('meal-one'); cue('select'); mealsAgain();
-  toast(was ? 'Meal changed' : `${name} saved`, { type: 'green', action: { label: 'Undo', fn: () => { undo?.(); mealsAgain(); } } });
+  const name = K && el('ml-name').value.trim(); if (K && !plain(name)) { el('ml-bad').textContent = 'Give it a name.'; el('ml-name').focus(); return cue('error'); } if (!K) return;
+  if (!K.items.length) { el('ml-bad').textContent = 'Add what goes in first.'; el('ml-items').querySelector('.ml-add').focus(); return cue('error'); }
+  const was = K.id, { back, meal, serves, cook: fresh } = K, undo = saveMeal({ ...K, name }); if (fresh) try { sessionStorage.removeItem(DRAFT); } catch { /* nothing kept */ } window.closeSheet('meal-one');
+  if (back) { window.foodOpen(_day); if (F) { F.meal = meal; drawSheet(); } } cue('select'); mealsAgain();
+  toast(was ? (serves > 1 ? 'Recipe changed' : 'Meal changed') : back ? `${name} saved. Tap + to log a portion` : `${name} saved`, { type: 'green', action: { label: 'Undo', fn: () => { undo?.(); mealsAgain(); } } });
 };
-window.mealDelete = () => { if (!K?.id) return; const undo = deleteMeal(K.id); window.closeSheet('meal-one'); cue('select'); if (!state.meals.length) window.closeSheet('meals'); mealsAgain(); toast('Meal deleted', { action: { label: 'Undo', fn: () => { undo(); mealsAgain(); } } }); };
-const mealListHTML = () => state.meals.map((m) => `<button class="ex-row" onclick="mealEdit(${m.id})"><span class="ex-row-main"><span class="ex-row-name">${esc(m.name)}</span><span class="ex-row-sub">${esc(foodsOf(m.items))}</span></span><span class="ex-row-n">${num(sum(m.items, 'calories'))} kcal</span></button>`).join('');
-window.mealList = () => sheet({ id: 'meals', title: 'Your meals', width: 480, body: `<div id="ml-list">${mealListHTML()}</div>`, foot: '<button class="btn btn-secondary btn-lg w100" onclick="closeSheet(\'meals\')">Done</button>' });
+window.mealDelete = () => { if (!K?.id) return; const undo = deleteMeal(K.id); window.closeSheet('meal-one'); cue('select'); if (!state.meals.length) window.closeSheet('meals'); mealsAgain(); toast('Deleted', { action: { label: 'Undo', fn: () => { undo(); mealsAgain(); } } }); };
+const mealListHTML = () => state.meals.map((m) => `<button class="ex-row" onclick="mealEdit(${m.id})"><span class="ex-row-main"><span class="ex-row-name">${esc(m.name)}</span><span class="ex-row-sub">${esc(foodsOf(m.items))}</span></span><span class="ex-row-n">${num(asRow(m).calories ?? sum(m.items, 'calories'))} kcal${m.serves > 1 ? '<br><span class="muted">a portion</span>' : ''}</span></button>`).join('');
+window.mealList = () => sheet({ id: 'meals', title: 'Your meals and recipes', width: 480, body: `<div id="ml-list">${mealListHTML()}</div>`, foot: '<button class="btn btn-secondary btn-lg w100" onclick="closeSheet(\'meals\')">Done</button>' });
 
 // ── A FOOD, WRITTEN ─────────────────────────────────────────────────────────
 // Only the calories are needed. A packet gives its numbers for 100 g: then how much there was.
@@ -375,9 +415,9 @@ function readForm() {
 }
 window.foodAddNew = () => {
   const f = F && readForm(); if (!f) return;
-  const e = addFoodEntry({ ...f, meal: F.meal }, day()), t = F.part, left = t ? _parts.map((p) => p.t).filter((x) => x !== t).join(', ') : ''; F.view = 'list'; F.part = null; F.q = left; _list = foodsFrom(state.nutritionLog, F.meal);
+  const e = f, t = F.part, left = t ? _parts.map((p) => p.t).filter((x) => x !== t).join(', ') : ''; F.view = 'list'; F.part = null; F.q = left;
   const key = plain(e.name); F.did[key] = (F.did[key] || 0) + 1; drawSheet(); el('food').querySelector('.modal-body').scrollTop = 0;
-  kept([e.id], e.name === 'Food item' ? `${num(e.calories)} kcal added${on()}` : `${e.name} added${on()}`, [key]);
+  put([f], e.name === 'Food item' ? `${num(e.calories)} kcal added${on()}` : `${e.name} added${on()}`, [key]); _list = foodsFrom(state.nutritionLog, F.meal); drawList();
 };
 
 // ── ONE ALREADY LOGGED ──────────────────────────────────────────────────────
