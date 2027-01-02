@@ -94,7 +94,8 @@ async function tidy(slack = 20) {
   const tight = savedChars > TIGHT, max = tight ? SESSIONS_HERE / 2 : SESSIONS_HERE; if (_moving || state.sessions.length <= max + slack) return;
   _moving = true; try { if (tight) foldFood(150); await moveOlder(max); } finally { _moving = false; }
 }
-window.addEventListener('forge:saved', () => { if (!_moving && state.sessions.length > SESSIONS_HERE / 2) setTimeout(tidy, 1500); });
+let _tidy = 0;
+window.addEventListener('forge:saved', () => { if (_moving || state.sessions.length <= SESSIONS_HERE / 2) return; clearTimeout(_tidy); _tidy = setTimeout(tidy, 1500); });
 
 // ── A COPY OF EACH DAY ──────────────────────────────────────────────────────
 const today = () => { const d = new Date(), p = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`; };
@@ -106,12 +107,14 @@ const count = (s) => (Array.isArray(s?.workoutLog) ? s.workoutLog.length : 0);
 export async function keepCopy(why = null) {
   try {
     const text = localStorage.getItem(KEY); if (!text) return false;
-    const all = ((await vaultAll('copies')) || []).filter((c) => c.id !== 'latest'), id = why === 'latest' ? 'latest' : why ? `before-${Date.now()}` : today();
-    if (!why && all.some((c) => c.id === id)) return true;
+    // Only which ones there are: each holds the whole log, so none is read for this.
+    const id = why === 'latest' ? 'latest' : why ? `before-${Date.now()}` : today(), all = why === 'latest' ? [] : (await vault('copies', 'readonly', (s) => s.getAllKeys())) || [];
+    if (!why && all.includes(id)) return true;
     await vault('copies', 'readwrite', (s) => s.put({ id, at: Date.now(), why, workouts: count(state), text }));
     if (why === 'latest') return true;
-    const old = (l, n) => l.sort((a, b) => b.at - a.at).slice(n), drop = [...old(all.filter((c) => !c.why), 6), ...old(all.filter((c) => c.why), 2)];
-    for (const c of drop) await vault('copies', 'readwrite', (s) => s.delete(c.id));
+    // Their names say when they were made: a day, or before- and the moment.
+    const old = (re, n) => all.filter((k) => re.test(k)).sort().reverse().slice(n), drop = [...old(/^\d{4}-\d\d-\d\d$/, 6), ...old(/^before-/, 2)];
+    for (const k of drop) await vault('copies', 'readwrite', (s) => s.delete(k));
     return true;
   } catch { return false; }
 }

@@ -24,7 +24,7 @@ import { exThumbHTML } from './modal.js';
 import { loopHTML } from './games.js';
 import { roundHTML } from './fun.js';
 import { sheet, sure, toast, icon, announce } from './ui.js';
-import { cue, speak, acquireWakeLock, releaseWakeLock } from './feedback.js';
+import { cue, speak, acquireWakeLock, releaseWakeLock, tickText } from './feedback.js';
 
 const KEY = 'fitness_forge_active_feat', today = () => localDateStr(), { collectDays, isActive } = _internals;
 const ROPE = 'fx_Rope_Jumping';      // timed, and the opposite of holding still
@@ -135,7 +135,7 @@ function keys(e) {
 const clockText = (f) => { const s = Math.max(0, spent() / 1000); return f.kind === 'amrap' ? fmtTime(Math.max(0, Math.ceil(f.mins * 60 - s))) : f.kind === 'max' && f.sec ? fmtTime(Math.max(0, Math.ceil(f.sec - s))) : minutely(f) ? fmtTime(Math.ceil(60 - (s % 60)) || 60) : fmtTime(Math.floor(s)); };
 const resting = () => NOW.turn > Math.floor(sec() / 60), yet = () => NOW.from > Date.now();
 function tick() {
-  if (!NOW || R) return; const f = F_(), c = document.getElementById('ft-clock'), put = (t) => { if (c && c.textContent !== t) c.textContent = t; };
+  if (!NOW || R) return; const f = F_(), c = document.getElementById('ft-clock'), put = (t) => { tickText(c, t); };
   if (yet()) { const k = ready(); if (_said !== -10 - k) { _said = -10 - k; cue('tick'); put(`Ready ${k}`); } return; }
   if (_said <= -10) { _said = -1; cue('go'); draw(); } put(clockText(f)); const s = sec();
   if (Date.now() - (tick._at || 0) > 5000) { tick._at = Date.now(); keep(); }

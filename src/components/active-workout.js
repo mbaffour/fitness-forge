@@ -16,14 +16,14 @@ import { programSuggestion, programProfile } from './program-coach.js';
 //   Live set-by-set session overlay
 // ═══════════════════════════════════════════
 
-import { state, schemeNow, everySession, ownRest, savePlan, replaceWorkout, logSession, saveOk, recordPR, clampReps, clampSeconds, MAX_WEIGHT_LB, MAX_REPS, updateStreak, checkFirstSession, formatWeight, weightUnitLabel, toStoredWeight, toDisplayWeight, weightInputStep, toStoredDist, toDisplayDist, distUnitLabel, todayMods, ownedToday, setExPref, setExNote, setExRest, save, easyNow, setFeel, cleanText, localDateStr, weightsHere, weightsAt, elsewhere, setWeights } from '../store.js';
+import { state, schemeNow, everySession, ownRest, savePlan, replaceWorkout, logSession, saveOk, together, recordPR, clampReps, clampSeconds, MAX_WEIGHT_LB, MAX_REPS, updateStreak, checkFirstSession, formatWeight, weightUnitLabel, toStoredWeight, toDisplayWeight, weightInputStep, toStoredDist, toDisplayDist, distUnitLabel, todayMods, ownedToday, setExPref, setExNote, setExRest, save, easyNow, setFeel, cleanText, localDateStr, weightsHere, weightsAt, elsewhere, setWeights } from '../store.js';
 import { detectPR, implementOf, computeSessionVolume, estimateOneRepMax, suggestAdded, suggestHelp, suggestCarry, loadedHold, suggestBand, namedBand, nextBand, carriesOwnWeight, correctStart, nextOnRack, setLoad, howOf, howsFor, SET_HOW } from '../engine/overload.js';
 import { openPicker, closePicker } from './picker.js';
 import { placeOf, repsAt, moveFor, firstSetSays } from '../engine/ladders.js';
 import { plannedRest, setRestRule, cleanMinutes, warmupSets, estMinutes, altFor, altsFor, setsOf, asCardio, swapReps, blocksOf, turnWord } from '../engine/session-fit.js';
 import { goodSide } from '../engine/hurts.js';
 import { EXERCISES, exerciseAvailable, isTimedMove, isStretch, subOf, regionOf, hurtOf, cardioOf, helpedMove, bandMove, BANDS, bandSay, secsOf, minSay } from '../data/exercises.js';
-import { cue, ring, hush, queueCues, clearQueue, speak, setting, acquireWakeLock, releaseWakeLock, notify, countUp, reducedMotion } from './feedback.js';
+import { cue, ring, hush, queueCues, clearQueue, speak, setting, acquireWakeLock, releaseWakeLock, notify, countUp, reducedMotion, tickText } from './feedback.js';
 import { toast, hideToast, icon, leave, sheet, sure, announce } from './ui.js';
 import { wordHTML } from './words.js';
 import { mateHTML, mateOwes, mateLink, mateEnd, mateSumHTML, cleanMates, setMateHooks } from './mate.js';
@@ -107,17 +107,16 @@ function startRestTimer(seconds, ex) {
       <button class="rest-btn" onclick="skipRest()">Skip</button>
     </div>`;
   document.body.appendChild(bar);
-  _paintNextUp();
   tickRest();
-  _restSpace();
+  _restSpaceSoon();
 }
 
 const _restNext = () => { const i = sessionState?.exercises.indexOf(_rest?.ex) ?? -1; return i < 0 ? '' : _nextUpLabel(i); };
 function _paintNextUp() {
   const el = document.getElementById('rest-next'), what = document.getElementById('rest-what'), ex = _rest?.ex || _over?.ex; if (!el || !ex) return;
   const [name, load] = _nextLoad(sessionState?.exercises.indexOf(ex) ?? -1);
-  if (what) what.textContent = name ? (_over ? `. Next: ${name}` : `, then ${name}`) : '';
-  el.textContent = load;
+  tickText(what, name ? (_over ? `. Next: ${name}` : `, then ${name}`) : '');
+  tickText(el, load);
 }
 // What the next set is and what goes on the bar for it, as the row has it now:
 // read while walking back, without looking for the row.
@@ -132,23 +131,31 @@ function _nextLoad(from) {
 }
 
 // Room for the bar: messages sit above it and the page can scroll clear of it.
+let _barH = 0;
 function _restSpace() {
-  const h = document.getElementById('rest-timer-bar')?.offsetHeight || 0;
+  const h = document.getElementById('rest-timer-bar')?.offsetHeight || 0; if (h) _barH = h;
   document.documentElement.style.setProperty('--rest-h', `${h}px`);
+}
+// As high as the last one was, and measured once the page has been laid out
+// anyway: in the middle of logging a set that would be one layout more.
+function _restSpaceSoon() {
+  if (_barH) document.documentElement.style.setProperty('--rest-h', `${_barH}px`); else _restSpace();
+  requestAnimationFrame(() => requestAnimationFrame(() => { if (document.getElementById('rest-timer-bar')) _restSpace(); }));
 }
 
 function tickRest() {
   if (!_rest) return;
   const ms = _restMs(), left = Math.max(0, Math.ceil(ms / 1000));
   if (ms <= 0) return _restDone(-ms);
-  const fill = document.getElementById('rest-fill');
-  if (fill) fill.style.transform = `scaleX(${Math.min(1, ms / _rest.total).toFixed(4)})`;
   if (left === _rest.shown) return;
+  // The bar goes with the number, once a second: a few pixels, and nothing to
+  // draw in between. It used to glide, at sixty pictures a second.
+  const fill = document.getElementById('rest-fill'); if (fill) fill.style.transform = `scaleX(${Math.min(1, ms / _rest.total).toFixed(3)})`;
   // Soft ticks for the last 3 s — not when a nudge or a resume lands there.
   if (left <= 3 && _rest.shown === left + 1 && _rest.pausedLeft == null) cue('tick');
   _rest.shown = left; _paintBar();
   const cd = document.getElementById('rest-cd');
-  if (cd) cd.textContent = _restTxt(left);
+  tickText(cd, _restTxt(left));
   document.getElementById('rest-timer-bar')?.classList.toggle('urgent', left <= 10);
   updateTitleCountdown();
 }
@@ -169,7 +176,7 @@ function _restDone(overMs) {
   const since = Date.now() - overMs, from = ex; _ask = [];
   bar.classList.remove('urgent'); bar.classList.add('is-done');
   bar.innerHTML = `<div class="rest-main"><div class="rest-countdown" id="rest-cd"></div><div class="rest-text"><div class="rest-label" role="status"><span class="rest-done-flash">Rest over</span><span id="rest-what"></span></div><div class="rest-next" id="rest-next"></div></div><button class="rest-shut" aria-label="Close" onclick="skipRest()">✕</button></div>`;
-  const count = () => { const cd = document.getElementById('rest-cd'), x = Math.max(0, Math.floor((Date.now() - since) / 1000)), t = `+${Math.floor(x / 60)}:${pad(x % 60)}`; if (cd && cd.textContent !== t) cd.textContent = t; if (Date.now() - since > OVER_MAX) stopRestTimer(); };
+  const count = () => { const cd = document.getElementById('rest-cd'), x = Math.max(0, Math.floor((Date.now() - since) / 1000)), t = `+${Math.floor(x / 60)}:${pad(x % 60)}`; tickText(cd, t); if (Date.now() - since > OVER_MAX) stopRestTimer(); };
   _over = { ex: from, iv: setInterval(count, 500) }; count(); _paintNextUp(); if (_aside) _paintBar();
   if (setting('repeat') === 'until') bar.insertAdjacentHTML('beforeend', '<div class="rest-controls"><button class="rest-btn" onclick="stopRestAlarm()">Stop the alarm</button></div>');
   _restSpace();
@@ -434,17 +441,24 @@ function _cleanPrescribed(x) {
 const DRAFT_KEY = 'fitness_forge_active_session';
 const DRAFT_MAX_AGE = 12 * 3600 * 1000;
 
+// One tap asks for it several times over: it is written once, before anything
+// else can happen. How far down the list is comes from the scrolling itself;
+// asking the page for it here made it lay everything out again on every set.
+let _draftDue = false, _ovY = 0;
+function _draftSoon() { if (_draftDue) return; _draftDue = true; queueMicrotask(() => { if (_draftDue) _saveDraft(); }); }
 function _saveDraft() {
-  if (!sessionState) return;
+  _draftDue = false; if (!sessionState) return;
   const notes = document.getElementById('session-notes')?.value;
   if (notes != null) sessionState.notes = notes;
-  try { localStorage.setItem(DRAFT_KEY, JSON.stringify({ v: 1, startTime, pausedAt: _pausedAt, lastMs: _lastMs, restHeld: _restHeld, session: sessionState, aside: !!_aside, y: _aside ? _aside.y : Math.round(document.getElementById('active-session-overlay')?.scrollTop || 0),
+  try { localStorage.setItem(DRAFT_KEY, JSON.stringify({ v: 1, startTime, pausedAt: _pausedAt, lastMs: _lastMs, restHeld: _restHeld, session: sessionState, aside: !!_aside, y: _aside ? _aside.y : _ovY,
     rest: _rest && { endAt: _rest.endAt, total: _rest.total, pausedLeft: _rest.pausedLeft, at: sessionState.exercises.indexOf(_rest.ex) } })); } catch { /* storage full/blocked — the save banner covers it */ }
 }
-window.saveSessionDraft = _saveDraft;
-addEventListener('pagehide', _saveDraft);
-document.addEventListener('visibilitychange', () => { if (document.hidden) _saveDraft(); });
+window.saveSessionDraft = _draftSoon;
+const _leaving = () => { const ov = document.getElementById('active-session-overlay'); if (ov && !_aside) _ovY = Math.round(ov.scrollTop); _saveDraft(); };
+addEventListener('pagehide', _leaving);
+document.addEventListener('visibilitychange', () => { if (document.hidden) _leaving(); });
 function _clearDraft() {
+  _draftDue = false;
   try { localStorage.removeItem(DRAFT_KEY); } catch { /* nothing to clear */ }
 }
 
@@ -478,7 +492,7 @@ export function resumeActiveWorkout() {
   if (notesEl) notesEl.value = sessionState.notes;
   updateVolumeDisplay();
   startTimer();
-  const ov = document.getElementById('active-session-overlay'); if (ov && Number.isFinite(d.y)) ov.scrollTop = d.y;
+  const ov = document.getElementById('active-session-overlay'); if (ov && Number.isFinite(d.y)) { ov.scrollTop = d.y; _ovY = d.y; }
   // A rest still running carries on from the clock.
   const r = d.rest, left = r ? (Number.isFinite(r.pausedLeft) ? r.pausedLeft : r.endAt - Date.now()) : 0, of = sessionState.exercises[r?.at];
   if (of && left > 1000 && left <= 900000) {
@@ -499,10 +513,10 @@ function startTimer() {
     // An earlier day has no clock to run, so its place says which day this is.
     if (el && sessionState?.past) { el.textContent = new Date(`${sessionState.past.day}T12:00:00`).toLocaleDateString([], { month: 'short', day: 'numeric' }); return; }
     if (!startTime) return;
-    const t = formatDuration(elapsed()), now = document.getElementById('clk-now'); if (now) now.textContent = t;
+    const t = formatDuration(elapsed()), now = document.getElementById('clk-now'); tickText(now, t);
     if (!el) return;
     const on = _pausedAt != null; if (box.classList.contains('is-paused') !== on) box.classList.toggle('is-paused', on);
-    const say = on ? `Paused ${t}` : t; if (el.textContent !== say) el.textContent = say;
+    const say = on ? `Paused ${t}` : t; tickText(el, say);
   };
   tick();
   timerInterval = setInterval(tick, 1000);
@@ -514,7 +528,7 @@ function _pause(on) {
   if (!sessionState || on === (_pausedAt != null)) return;
   if (on) { _pausedAt = Date.now(); _restHeld = !!_rest && _rest.pausedLeft == null; if (_restHeld) window.toggleRestPause(); }
   else { startTime += Date.now() - _pausedAt; _pausedAt = null; if (_restHeld && _rest?.pausedLeft != null) window.toggleRestPause(); _restHeld = false; }
-  startTimer(); _saveDraft();
+  startTimer(); _draftSoon();
 }
 const _setDone = () => { _pause(false); _lastMs = elapsed(); };   // a set done means they are back
 const _minsOf = (ms) => Math.max(1, Math.round(ms / 60000));
@@ -562,6 +576,7 @@ function renderOverlay() {
   mainArea.appendChild(overlay);
   document.getElementById('session-notes').value = sessionState.notes || '';   // before anything saves the draft from it
   _bindBlocks();
+  _ovY = 0; overlay.addEventListener('scroll', () => { _ovY = Math.round(overlay.scrollTop); }, { passive: true });
   _startSwipe(overlay); _bindSteps(overlay);
   _ask = []; _askMore = false; _cur = null; _tap = null;
   document.body.classList.add('session-active', 'session-on');  // focus mode: hide nav chrome
@@ -675,7 +690,7 @@ function _paintBar() {
   }
   let n = 0, all = 0; for (const ex of sessionState.exercises) { const d = _doneSets(ex); n += d; all += Math.max(ex.targetSets, d); }
   const resting = !!_rest, over = !_rest && !!document.querySelector('.rest-timer-bar.is-done');
-  const set = (q, t) => { const x = el.querySelector(q); if (x.textContent !== t) x.textContent = t; };
+  const set = (q, t) => { const x = el.querySelector(q); tickText(x, t); };
   set('b', sessionState.workoutLabel || 'Workout');
   set('small', resting ? `${_rest.pausedLeft == null ? 'Rest' : 'Rest paused'}${_restNext() ? `, then ${_restNext()}` : ''}` : _pausedAt != null ? 'Paused' : over ? 'Rest done' : `${n} of ${all} sets`);
   set('.sx-mini-t', resting ? _restTxt(Math.max(0, Math.ceil(_restMs() / 1000))) : sessionState.past ? '' : formatDuration(elapsed()));
@@ -1641,6 +1656,11 @@ window.finishActiveWorkout = (opts) => {
   // deleted and discarded sets never reach the PR board. Which lifts beat
   // their previous best is worked out first, for the summary.
   // A first time has nothing to beat, so it is kept as the mark but is no record.
+  // XP before the save, so the summary can say what this session earned.
+  const xpBefore = gamifyEnabled() ? gamifySummary().xp : null;
+  const gp = state.goalProgram, key = completedProgramKey(sessionState, gp, gp && getProgram(gp.id)), previousDone = Array.isArray(gp?.done) ? gp.done : [];
+  // The records, the workout, the program and the streak are one thing: written once.
+  together(() => {
   const prExIds = new Set(), had = new Set(Object.keys(state.prs).filter((id) => state.prs[id]?.e1rm > 0));
   for (const ex of sessionState.exercises) {
     for (const st of ex.sets) {
@@ -1652,20 +1672,15 @@ window.finishActiveWorkout = (opts) => {
   }
   sessionState.prExIds = [...prExIds];
 
-  const gp = state.goalProgram;
-  const key = completedProgramKey(sessionState, gp, gp && getProgram(gp.id));
-  const previousDone = Array.isArray(gp?.done) ? gp.done : [];
   if (key) gp.done = [...new Set([...previousDone, key])];
-  // XP before the save, so the summary can say what this session earned.
-  const xpBefore = gamifyEnabled() ? gamifySummary().xp : null;
-  // Persist the workout and program progress together; restore progress on failure.
   logSession({ ...sessionState });
+  if (!sessionState.past) updateStreak(localDateStr(sessionState.date));
+  checkFirstSession();
+  });
   const persisted = saveOk();
   // Programs that track their own history (Project 500) pick the session up here.
   if (persisted) window.dispatchEvent(new CustomEvent('forge:session-saved', { detail: { session: { ...sessionState } } }));
   if (!persisted && key) gp.done = previousDone;
-  if (!sessionState.past) updateStreak(localDateStr(sessionState.date));
-  checkFirstSession();
 
   showSessionSummary(sessionState, persisted, xpBefore, lastMin);
   closeOverlay();
@@ -1765,8 +1780,7 @@ function updateVolumeDisplay() {
   const $ = (id) => document.getElementById(id);
   const volEl = $('session-volume');
   if (volEl) { volEl.hidden = !(vol > 0); countUp(volEl, vol, { format: (n) => formatWeight(Math.round(n)) }); }
-  if ($('session-sets-done')) $('session-sets-done').textContent = sets;
-  if ($('session-sets-total')) $('session-sets-total').textContent = total;
+  tickText($('session-sets-done'), sets); tickText($('session-sets-total'), total);
   if ($('session-prog')) $('session-prog').style.transform = `scaleX(${total ? sets / total : 0})`;
   _paintNextUp();
   // One tap ends a workout that is finished; one with sets left asks for a
@@ -1781,7 +1795,7 @@ function updateVolumeDisplay() {
     if (done) { fin.removeAttribute('data-hold'); fin.onclick = () => window.finishActiveWorkout(); }
     else { fin.onclick = null; fin.dataset.hold = 'finishActiveWorkout'; fin.dataset.holdAsk = 'Finish with sets left?'; fin.dataset.holdYes = 'Finish'; }
   }
-  _saveDraft();   // every set change funnels through here
+  _draftSoon();   // every set change funnels through here
 }
 
 function closeOverlay({ quiet = false } = {}) {

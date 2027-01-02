@@ -14,7 +14,7 @@
 // bar shows the phase and seconds and takes you back.
 
 import { state, save, localDateStr } from '../store.js';
-import { cue, ring, hush, queueCues, clearQueue, speak, acquireWakeLock, releaseWakeLock, reducedMotion } from './feedback.js';
+import { cue, ring, hush, queueCues, clearQueue, speak, acquireWakeLock, releaseWakeLock, reducedMotion, tickText } from './feedback.js';
 import { pageHeader, segGroup, toast, tickMask, sure } from './ui.js';
 
 const MODES = [
@@ -113,7 +113,7 @@ const totalOf = (P) => (P.length ? P[P.length - 1].start + P[P.length - 1].dur :
 // ── RUN STATE ───────────────────────────────────────────────────────────────
 // Module-level so the timer survives navigating away and back.
 let R = null;   // { mode, cfg, phases, total, t0, pausedAt, pausedMs, idx, beeped, rounds, laps, done, stopped }
-let _raf = 0, _iv = 0;
+let _iv = 0;
 
 // Kept beside the app's data while it runs, so a reload or a phone that threw the
 // page away comes back to the right second.
@@ -181,7 +181,7 @@ function stop(finished = false) {
   R.endElapsed = finished && R.mode !== 'stopwatch' ? Math.min(elapsed(), R.total)
     : finished && R.cfg.cap ? Math.min(elapsed(), R.cfg.cap) : elapsed();
   R.pausedAt = R.pausedAt ?? Date.now();
-  cancelAnimationFrame(_raf); clearInterval(_iv); _raf = 0; _iv = 0;
+  clearInterval(_iv); _iv = 0;
   clearQueue();
   if (!finished) hush();
   releaseWakeLock();
@@ -263,11 +263,9 @@ document.addEventListener('visibilitychange', () => {
 });
 
 function loop() {
-  cancelAnimationFrame(_raf); clearInterval(_iv);
-  const f = () => { tick(); if (R && !R.done) _raf = requestAnimationFrame(f); };
-  _raf = requestAnimationFrame(f);
-  // rAF stops when the tab is hidden; this keeps beeps and the title going.
-  _iv = setInterval(tick, 250);
+  // Ten times a second, as in HIIT: the ring moves by a few pixels each time. It
+  // used to be drawn sixty times a second, for numbers that change once.
+  clearInterval(_iv); tick(); if (R && !R.done) _iv = setInterval(tick, 100);
 }
 
 // ── VIEW ────────────────────────────────────────────────────────────────────
@@ -287,7 +285,7 @@ function _paint(t) {
   if (!root) return;
   root.dataset.kind = isStop ? 'work' : p.kind;
   root.classList.toggle('is-paused', R.pausedAt != null);
-  const set = (sel, v) => { const el = root.querySelector(sel); if (el && el.textContent !== v) el.textContent = v; };
+  const set = (sel, v) => { const el = root.querySelector(sel); tickText(el, v); };
   set('.it-time', fmt(isStop ? t : left));
   set('.it-phase', label);
   const arc = root.querySelector('.it-arc');
@@ -316,7 +314,7 @@ function _flash(kind) {
 let _baseTitle = null;
 function _title(txt) {
   if (_baseTitle == null) _baseTitle = document.title;
-  document.title = txt ? `${txt} · Forge` : _baseTitle;
+  const t = txt ? `${txt} · Forge` : _baseTitle; if (document.title !== t) document.title = t;
 }
 
 // Floating pill while the timer runs and you are on another page.
@@ -334,7 +332,7 @@ function _mini(info) {
   }
   el.dataset.kind = info.kind;
   const txt = `⏱ ${info.time} ${info.label}`;
-  if (el.textContent !== txt) el.textContent = txt;
+  tickText(el, txt);
 }
 
 const valOf = (k, unit, v) => (unit === 's' ? (v === 0 && k === 'cap' ? 'No limit' : fmt(v)) : v);

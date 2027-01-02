@@ -29,7 +29,7 @@ import { openPicture, deliver, shade, heading, numbers } from './photo-share.js'
 import { initRouteChart } from './charts.js';
 import { heartSay, heartTimeHTML } from './heart.js';
 import { healthOutHTML } from './health.js';
-import { cue, showCue, acquireWakeLock, releaseWakeLock, reducedMotion } from './feedback.js';
+import { cue, showCue, acquireWakeLock, releaseWakeLock, reducedMotion, tickText } from './feedback.js';
 
 const esc = (v) => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const KM = 1000, MI = T.M_PER_MI;
@@ -441,12 +441,12 @@ function paint() {
     titleMirror(`${far}${fmtTime(e)}`);
     mini({ txt: `${T.activityOf(RUN.activity).icon} ${far}${fmtTime(e)}` });
     if (document.getElementById('rt-lock')) {
-      const l = T.stepLeft(RUN, now), put = (id, v) => { const el = document.getElementById(id); if (el.textContent !== v) el.textContent = v; };
+      const l = T.stepLeft(RUN, now), put = (id, v) => { const el = document.getElementById(id); tickText(el, v); };
       put('rt-lock-d', inn ? fmtTime(e) : `${fmtDist(RUN.dist)} ${u()}`); put('rt-lock-t', inn ? '' : fmtTime(e)); put('rt-lock-s', paused ? 'Paused' : l && RUN.goal.chase && l.st.k !== 'work' ? 'Easy, and listen' : l ? `${l.st.k === 'work' ? `Rep ${l.st.n} of ${RUN.goal.reps}` : { warm: 'Warm-up', rest: 'Easy', cool: 'Cool-down' }[l.st.k]}, ${l.sec != null ? fmtTime(Math.ceil(l.sec)) : `${Math.round(l.m)} m`}` : inn ? '' : rateOf(RUN.activity, T.currentPace(RUN, now)));
     }
     const root = document.getElementById('rt-run');
     if (!root) return;
-    const set = (id, v) => { const el = document.getElementById(id); if (el && el.textContent !== v) el.textContent = v; };
+    const set = (id, v) => { const el = document.getElementById(id); tickText(el, v); };
     const left = T.stepLeft(RUN, now);
     const calm = left && RUN.goal.chase && left.st.k !== 'work';      // when the next one comes is not said
     if (left && !calm) {
@@ -482,7 +482,7 @@ function paint() {
   if (PHASE === 'done') return mini({ txt: `${T.activityOf(RUN?.activity).label} not saved yet` });
   if (PHASE === 'locating' || PHASE === 'countdown') {
     const root = document.getElementById('rt-run'); if (!root) return;
-    const set = (id, v) => { const el = document.getElementById(id); if (el && el.textContent !== v) el.textContent = v; };
+    const set = (id, v) => { const el = document.getElementById(id); tickText(el, v); };
     if (PHASE === 'countdown') { set('rt-state', 'Get ready'); set('rt-dist', String(Math.max(1, Math.ceil((_cdEnd - Date.now()) / 1000)))); set('rt-unit', ''); set('rt-time', ''); const f = document.getElementById('rt-find'); if (f?.firstChild) f.innerHTML = ''; }
     else {
       set('rt-state', GPS.err ? 'No GPS' : 'Finding GPS'); set('rt-dist', GPS.acc != null ? `±${Math.round(GPS.acc)}` : '…'); set('rt-unit', GPS.acc != null ? 'metres' : ''); set('rt-time', '');
@@ -688,7 +688,7 @@ function mini(info) {
   let el = document.getElementById('rt-mini');
   if (!info || document.getElementById('run-on')) { if (el) el.remove(); return; }
   if (!el) { el = document.createElement('button'); el.id = 'rt-mini'; el.className = 'it-mini rt-mini'; el.onclick = () => window.rtOpen(); document.body.appendChild(el); }
-  if (el.textContent !== info.txt) el.textContent = info.txt;
+  tickText(el, info.txt);
 }
 function flash() { const root = document.getElementById('rt-run'); if (!root || reducedMotion()) return; root.classList.remove('it-flash'); void root.offsetWidth; root.classList.add('it-flash'); }
 

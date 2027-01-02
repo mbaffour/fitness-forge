@@ -51,7 +51,7 @@ for (const kg of [0, 1]) {
   if (!kg) { await tap(p, '.pr-span button:last-child'); await wait(p, 200); ok(await p.locator('.pr-span [aria-pressed=true]').innerText() === 'All', 'all time'); await tap(p, '.lt-row'); await wait(p, 300); ok(await p.locator('.ex-hist').count() > 0, 'a lift opens its history'); await p.keyboard.press('Escape'); }
   await clean(p, `progress ${kg}`);
 }
-{ const p = await open(st({ sessions: [], workoutLog: [], prs: {}, cardioLog: [] })); for (const x of ['progress', 'history', 'analytics', 'achievements']) { await go(p, x); await wait(p, 150); ok(!/undefined|NaN/.test(await txt(p, `#page-${x}`)), `${x} with nothing logged`); } ok(/Nothing logged yet/.test(await p.evaluate(() => document.getElementById('page-progress').textContent)), 'one next step'); await clean(p, 'empty'); }
+{ const p = await open(st({ sessions: [], workoutLog: [], prs: {}, cardioLog: [] })); for (const x of ['progress', 'history', 'analytics', 'achievements']) { await go(p, x); await wait(p, 150); const t = await txt(p, `#page-${x}`); ok(!/undefined|NaN/.test(t), `${x} with nothing logged`); if (x === 'progress') ok(/Nothing logged yet/.test(t), 'one next step'); } await clean(p, 'empty'); }
 // ── the plan, midway ──
 {
   const p = await open(st()), days = (s, n) => s.program.phaseWorkouts[`phase${n}`]; const s0 = await S(p), n = s0.currentPhase; const [day, w] = Object.entries(days(s0, n)).find(([, d]) => d?.exercises?.length), first = w.exercises[0].id;

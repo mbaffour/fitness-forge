@@ -14,7 +14,7 @@ import { repsFor, cleanPlay } from '../engine/games.js';
 import { TRAILS } from '../data/trails.js';
 import { readFoods, usualAmount, amountText, inGrams } from '../engine/foods.js';
 import { sheet, toast, icon, announce } from './ui.js';
-import { cue } from './feedback.js';
+import { cue, tickText } from './feedback.js';
 import { loopHTML } from './games.js';
 import { exPhotoURL } from './modal.js';
 
@@ -92,7 +92,7 @@ function draw() {
 function rest() {
   const el = document.getElementById('ar-rest'), t = window.restNow?.(); if (!el) return;
   if (!t) { if (!el.hidden && !_told) { el.hidden = true; el.innerHTML = ''; } return; }
-  if (t.left > 0) { _told = false; el.hidden = false; el.className = 'ar-rest is-on'; if (!el.querySelector('b')) el.innerHTML = '<b></b><button class="btn btn-secondary btn-sm" onclick="arcDeal()">Another</button><button class="btn btn-secondary btn-sm" onclick="arcClose()">Skip game</button>'; const s = `Rest ${Math.floor(t.left / 60)}:${String(t.left % 60).padStart(2, '0')}`; if (el.firstChild.textContent !== s) el.firstChild.textContent = s; return; }
+  if (t.left > 0) { _told = false; el.hidden = false; el.className = 'ar-rest is-on'; if (!el.querySelector('b')) el.innerHTML = '<b></b><button class="btn btn-secondary btn-sm" onclick="arcDeal()">Another</button><button class="btn btn-secondary btn-sm" onclick="arcClose()">Skip game</button>'; const s = `Rest ${Math.floor(t.left / 60)}:${String(t.left % 60).padStart(2, '0')}`; tickText(el.firstChild, s); return; }
   if (_told) return; _told = true; el.hidden = false; el.className = 'ar-rest is-over'; still();
   el.innerHTML = `<span><b>Rest over</b>${t.next ? `<small>Next: ${t.next}</small>` : ''}</span><button class="btn btn-fire" onclick="arcClose()">Back to it</button>`; announce(`Rest over. ${t.next ? `Next: ${t.next}` : ''}`);
 }

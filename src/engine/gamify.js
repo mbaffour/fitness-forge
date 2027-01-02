@@ -27,7 +27,7 @@
 //     switched off in Settings.
 
 import { wasAt, clockAt } from './zones.js';
-import { state, localDateStr } from '../store.js';
+import { state, localDateStr, memo } from '../store.js';
 import { isResting, restDays } from './week-plan.js';
 import { sumOf, prCounts } from './lifts.js';
 import { CHALLENGES as DAILY, TOTALS } from '../data/challenges.js';
@@ -105,10 +105,11 @@ function dayOf(v) {
   return Number.isFinite(t) ? localDateStr(wasAt(v)) : null;
 }
 const hourOf = (v) => { if (isKey(v)) return null; const t = Date.parse(v); return Number.isFinite(t) ? clockAt(v).getHours() : null; };
-function keyToDate(k) { const [y, m, d] = k.split('-').map(Number); return new Date(y, m - 1, d, 12); }
-function addDays(k, n) { const d = keyToDate(k); d.setDate(d.getDate() + n); return localDateStr(d); }
+// On the calendar alone, so no clock and no time zone comes into it.
+const onCal = (k, n) => { const d = new Date(Date.UTC(+k.slice(0, 4), +k.slice(5, 7) - 1, +k.slice(8, 10) + n)); return [d.toISOString().slice(0, 10), d.getUTCDay()]; };
+function addDays(k, n) { return onCal(k, n)[0]; }
 // Training weeks start on Monday.
-export function weekOf(k) { const d = keyToDate(k); const dow = (d.getDay() + 6) % 7; d.setDate(d.getDate() - dow); return localDateStr(d); }
+export function weekOf(k) { return addDays(k, -((onCal(k, 0)[1] + 6) % 7)); }
 
 // Small, stable string hash → quests are the same for a given day on every
 // device and every recomputation.
@@ -137,10 +138,10 @@ const QUESTS = {
 // weighs in is asked to every third day, and a day after training is not asked
 // for twelve sets. Days before keep the goals they had, so no one's level moves.
 export const FITTED_FROM = '2026-12-31';
-const SLOT_IDS = (slot) => Object.keys(QUESTS).filter((k) => QUESTS[k].slot === slot);
+const SLOTS = ['move', 'log', 'bonus'].map((slot) => [slot, Object.keys(QUESTS).filter((k) => QUESTS[k].slot === slot)]);
 const pick = (slot, day, ids) => ids[hash(`${day}:${slot}`) % ids.length];
 export function questsFor(day, days = new Map()) {
-  if (day < FITTED_FROM) return ['move', 'log', 'bonus'].map((slot) => pick(slot, day, SLOT_IDS(slot)));
+  if (day < FITTED_FROM) return SLOTS.map(([slot, ids]) => pick(slot, day, ids));
   const n = { food: 0, water: 0, sleep: 0, body: 0, metric: 0, stretch: 0, lift: 0, any: 0 };
   for (let i = 2; i <= 29; i++) {
     const d = days.get(addDays(day, -i)); if (!d) continue; if (isLit(d)) n.any++;
@@ -245,7 +246,9 @@ function blankDay() {
            early: 0, late: 0, regions: new Set(), assess: 0, aft: 0, mission: 0, objective: 0 };
 }
 
-function collectDays() {
+// Read by half the pages, some of them several times over: one list until
+// something is logged. Nobody changes it.
+const collectDays = memo(() => {
   const days = new Map();
   const at = (k) => { if (!days.has(k)) days.set(k, blankDay()); return days.get(k); };
   const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
@@ -315,7 +318,7 @@ function collectDays() {
   for (const f of state.fastingLog || []) { const k = dayOf(f?.date); if (k && f.completed) at(k).fast = true; }
   for (const ch of [state.challenge, ...(Array.isArray(state.challengesPast) ? state.challengesPast : [])]) for (const x of Array.isArray(ch?.log) ? ch.log : []) { const k = dayOf(x?.d); if (k) at(k).challenge++; }
   return days;
-}
+}, () => localDateStr());
 
 const isActive = (d) => d && (d.strength + d.mobility + d.cardio + d.hiit + d.activity + d.assess + d.aft > 0);
 // What keeps the DAILY fire lit: any workout or recovery, or looking after
@@ -410,13 +413,8 @@ export function weeklyGoal() {
 export function enabled() { return state.settings?.gamify !== false; }
 
 // ── SUMMARY ──────────────────────────────────────────────────────────────────
-let _cache = null, _cacheKey = '';
-if (typeof window !== 'undefined') window.addEventListener('forge:saved', () => { _cache = null; });
-
-export function summary() {
+export const summary = memo(() => {
   const today = localDateStr();
-  const key = `${today}|${weeklyGoal()}`;
-  if (_cache && _cacheKey === key) return _cache;
 
   const days = collectDays();
   const goal = weeklyGoal();
@@ -425,11 +423,11 @@ export function summary() {
 
   // XP ledger, per day.
   const xpByDay = new Map();
-  let questsDone = 0;
+  let questsDone = 0; const goalsOn = new Map();   // how many goals each day met
   const add = (k, n) => xpByDay.set(k, (xpByDay.get(k) || 0) + n);
   for (const [k, d] of days) {
     add(k, dayXP(d));
-    for (const id of questsFor(k, days)) if (QUESTS[id].test(d)) { add(k, QUESTS[id].xp); questsDone++; }
+    for (const id of questsFor(k, days)) if (QUESTS[id].test(d)) { add(k, QUESTS[id].xp); questsDone++; goalsOn.set(k, (goalsOn.get(k) || 0) + 1); }
   }
   for (const m of daily.milestones) add(m.day, m.xp);
   const metOn = {};
@@ -459,14 +457,15 @@ export function summary() {
     weeksXP.push({ week: w, xp: sum });
   }
   // Same point in last week, so Monday morning is not "behind" all of Sunday.
-  const dow = (keyToDate(today).getDay() + 6) % 7;
+  const dow = (onCal(today, 0)[1] + 6) % 7;
   let lastWeekSoFar = 0;
   for (let i = 0; i <= dow; i++) lastWeekSoFar += xpByDay.get(addDays(thisWeek, -7 + i)) || 0;
 
   // Badge values.
   let sessions = 0, tonnage = 0, prs = 0, stretch = 0, engine = 0, measured = 0, fueled = 0, rested = 0, early = 0, late = 0;
   const regionsByWeek = new Map(), at = Object.fromEntries(BADGES.map((b) => [b.id, []]));
-  const mark = (id, v, k) => { const b = BADGES.find((x) => x.id === id); while (at[id].length < 4 && v >= b.th[at[id].length]) at[id].push(k); };
+  const steps = Object.fromEntries(BADGES.map((b) => [b.id, b.th]));
+  const mark = (id, v, k) => { const l = at[id]; while (l.length < 4 && v >= steps[id][l.length]) l.push(k); };
   let goals = 0, objectives = 0, missions = 0;
   for (const [k, d] of [...days].sort((a, b) => (a[0] < b[0] ? -1 : 1))) {
     sessions += d.strength + d.mobility + d.cardio + d.hiit;
@@ -477,7 +476,7 @@ export function summary() {
     if (d.sleep) rested++;
     early += d.early; late += d.late;
     if (d.regions.size) { const w = weekOf(k); const s = regionsByWeek.get(w) || new Set(); d.regions.forEach((r) => s.add(r)); regionsByWeek.set(w, s); mark('coverage', s.size, k); }
-    for (const id of questsFor(k, days)) if (QUESTS[id].test(d)) goals++;
+    goals += goalsOn.get(k) || 0;
     objectives += d.objective; missions += d.mission;
     for (const [id, v] of [['sessions', sessions], ['tonnage', tonnage], ['prs', prs], ['stretch', stretch], ['engine', engine], ['quests', goals], ['measured', measured], ['fueled', fueled], ['rested', rested], ['early', early], ['owl', late], ['p500', objectives], ['missions', missions]]) mark(id, v, k);
   }
@@ -495,7 +494,7 @@ export function summary() {
     return { ...b, value: v, tier, at: at[b.id], next: nextT, pct: nextT == null ? 1 : Math.max(0, Math.min(1, (v - prevT) / (nextT - prevT))) };
   });
 
-  _cache = {
+  return {
     today, xp, todayXP: xpByDay.get(today) || 0, ...lv, rank: rankFor(lv.level),
     daily: { ...daily, frozen: [...daily.frozen] }, weekly, quests, questsDone,
     weeksXP, thisWeekXP: weeksXP[weeksXP.length - 1].xp, lastWeekSoFar,
@@ -504,9 +503,7 @@ export function summary() {
     flame: flameTier(daily.current),
     rankXPToNext: rankFor(lv.level).next ? Math.max(0, xpForLevel(rankFor(lv.level).next.min) - xp) : 0,
   };
-  _cacheKey = key;
-  return _cache;
-}
+}, () => `${localDateStr()}|${weeklyGoal()}`);
 
 // ── WHAT IT WAS ALL FOR ─────────────────────────────────────────────────────
 // Everything earned, with the day it was, newest first: ranks, medals, first

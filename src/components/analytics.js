@@ -9,7 +9,7 @@ import { icon } from './ui.js';
 import { cue, reducedMotion } from './feedback.js';
 import { strength, bandOf } from '../engine/muscle-progress.js';
 import { programProfile } from './program-coach.js';
-import { state, toDisplayWeight, weightUnitLabel, localDateStr } from '../store.js';
+import { state, memo, toDisplayWeight, weightUnitLabel, localDateStr } from '../store.js';
 import { EXERCISES, isStretch, REGIONS, SUB_REGIONS, targetsOf, subOf } from '../data/exercises.js';
 import { pushPullOf } from '../engine/overload.js';
 import { BODY_FRONT, BODY_BACK, BODY_OUTLINE_FRONT, BODY_OUTLINE_BACK } from '../data/body-model.js';
@@ -491,7 +491,9 @@ function _computeCorrelations() {
   return insights;
 }
 
-function _buildTrendData() {
+const _buildTrendData = memo(() => {
+  const first = (l, day) => { const m = new Map(); for (const x of l) { const k = day(x); if (k && !m.has(k)) m.set(k, x); } return m; };
+  const nights = first(state.sleepLog, (e) => !e.nap && e.date), lifts = first(state.sessions, (s) => s.date && localDateStr(s.date)), food = first(state.nutritionLog, (d) => d.date), fasts = first(state.fastingLog, (f) => f.date);
   const labels = [];
   const sleepScores = [];
   const rpeValues = [];
@@ -504,25 +506,25 @@ function _buildTrendData() {
     const dt = new Date(d);
     labels.push(dt.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }));
 
-    const sleepEntry = state.sleepLog.find(e => e.date === dateStr && !e.nap);
+    const sleepEntry = nights.get(dateStr);
     sleepScores.push(sleepEntry ? sleepEntry.score : null);
 
-    const session = state.sessions.find(s => s.date && localDateStr(wasAt(s.date)) === dateStr);
+    const session = lifts.get(dateStr);
     rpeValues.push(session?.rpe ? session.rpe * 10 : null);
 
-    const nutDay = state.nutritionLog.find(d2 => d2.date === dateStr);
+    const nutDay = food.get(dateStr);
     if (nutDay && nutDay.target?.calories && nutDay.calories) {
       nutritionPcts.push(Math.min(Math.round(nutDay.calories / nutDay.target.calories * 100), 150));
     } else {
       nutritionPcts.push(null);
     }
 
-    const fastEntry = state.fastingLog.find(f => f.date === dateStr);
+    const fastEntry = fasts.get(dateStr);
     fastingPcts.push(fastEntry ? (fastEntry.completed ? 100 : Math.round(fastEntry.actualHours / fastEntry.plannedHours * 100)) : null);
   }
 
   return { labels, sleepScores, rpeValues, nutritionPcts, fastingPcts };
-}
+}, () => localDateStr());
 
 // Four lines on one chart say something only once two of them have a few days.
 const trendWorth = () => { const t = _buildTrendData(); return [t.sleepScores, t.rpeValues, t.nutritionPcts, t.fastingPcts].filter((l) => l.filter((v) => v != null).length >= 4).length >= 2; };

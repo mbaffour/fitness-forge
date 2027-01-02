@@ -17,7 +17,7 @@ import { recoveryNow, freshNow, noLegs, sessionStatsHTML, sessionBriefHTML, exLi
 import { exThumbHTML, exPhotoURL } from './modal.js';
 import { quickHTML } from './arcade.js';
 import { pageHeader, sectionHead, sheet, sure, toast, icon } from './ui.js';
-import { cue, speak, ring, acquireWakeLock, releaseWakeLock, reducedMotion } from './feedback.js';
+import { cue, speak, ring, acquireWakeLock, releaseWakeLock, reducedMotion, tickText } from './feedback.js';
 
 const KEY = 'fitness_forge_active_game', { collectDays, isActive, addDays } = _internals;
 const nameOf = (id) => EXERCISES[id]?.name || id, plural = (n, w) => `${n.toLocaleString()} ${w}${n === 1 ? '' : 's'}`;
@@ -130,7 +130,7 @@ function keys(e) {
 const clock = () => { const s = G.spentMs(NOW) / 1000; return NOW.k === 'deck' ? fmtTime(s) : fmtTime(Math.max(0, Math.ceil(NOW.n * 60 - s))); };
 function tick() {
   if (!NOW || _over) return;
-  const el = document.getElementById('gp-clock'); if (el && el.textContent !== clock()) el.textContent = clock();
+  const el = document.getElementById('gp-clock'); tickText(el, clock());
   if (NOW.k === 'dice' && !_rang && G.spentMs(NOW) >= NOW.n * 60000) { _rang = true; ring(); draw(false); }
   if (Date.now() - (tick._at || 0) > 5000) { tick._at = Date.now(); keep(); }
 }

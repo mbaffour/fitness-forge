@@ -344,23 +344,23 @@ const _put = (how, e) => { _at = e; try { history[how](e, '', `#${e.page}`); } c
 const OVER = '.modal-overlay:not(.is-leaving), #hiit-on, #stretch-on, #run-on, .gm-lu:not(.is-shut), #play-on, #feat-on, #arc-on, #story-on, .session-summary-toast, #rt-lock, .sidebar.open, body.session-active #active-session-overlay';
 // What is open over the page, the one on top last. An activity opened from the
 // list on Activities, or a station, counts too: it is a screen of its own.
-function layers() {
-  const l = [...document.querySelectorAll(OVER)].map((el) => [+getComputedStyle(el).zIndex || 0, el]).sort((x, y) => x[0] - y[0]).map(([, el]) => el);
+const stacked = () => { const l = [...document.querySelectorAll(OVER)]; return l.length < 2 ? l : l.map((el) => [+getComputedStyle(el).zIndex || 0, el]).sort((x, y) => x[0] - y[0]).map(([, el]) => el); };
+function layers(l = stacked()) {
   const on = (currentPage === 'past' && window.pastInside?.()) || (currentPage === 'stations' && window.stationInside?.());
   return on ? [currentPage, ...l] : l;
 }
 let _open = 0;                       // how many of them already have an entry
 // What is under a sheet cannot be reached, by a finger, a key or VoiceOver.
 // Messages, the rest bar and the pills are beside it, and stay.
-function shield() {
-  const l = [...document.querySelectorAll(OVER)].map((el) => [+getComputedStyle(el).zIndex || 0, el]).sort((x, y) => x[0] - y[0]).map(([, el]) => el), top = l.at(-1);
+function shield(l) {
+  const top = l.at(-1);
   const under = new Set(!top ? [] : [...l.slice(0, -1), ...document.querySelectorAll('#main-area, #mobile-topbar, #stats-strip, #tabbar, #sidebar')].filter((el) => !el.contains(top) && !top.contains(el)));
   document.querySelectorAll('[data-under]').forEach((el) => { if (!under.has(el)) { el.inert = false; delete el.dataset.under; } });
   under.forEach((el) => { if (!el.inert) { el.inert = true; el.dataset.under = ''; } });
 }
 function syncLayers() {
-  shield();
-  const n = layers().length;
+  const l = stacked(); shield(l);
+  const n = layers(l).length;
   while (_open < n) { _open++; _put('pushState', { i: _at.i + 1, page: currentPage, over: true }); }
   _open = n;
 }
@@ -537,8 +537,8 @@ function _buildStatsStrip() {
 }
 
 function _updateStatsStrip() {
-  const el = document.getElementById('stats-strip');
-  if (el) el.innerHTML = _buildStatsStrip();
+  const el = document.getElementById('stats-strip'); if (!el || document.hidden) return;
+  const html = _buildStatsStrip(); if (el._html !== html || !el.children.length) { el._html = html; el.innerHTML = html; }
 }
 // The strip summarises state, so refresh it whenever state is written — it
 // used to update only on a 30s timer, so logging food, sleep or a fast left
@@ -658,11 +658,16 @@ function navigate(pageId, pushHistory = true) {
     _open = 0;
   }
 
+  const left = document.getElementById(`page-${currentPage}`);
   currentPage = pageId;
   closeSidebar();
   updateTopbar(pageId);
 
-  document.querySelectorAll('.page').forEach(el => el.classList.remove('active'));
+  document.querySelectorAll('.page.active').forEach(el => el.classList.remove('active'));
+  // A page is written again whenever it is opened, so the one that was left is
+  // of no use to anyone: a list of hundreds of rows would only make everything
+  // that looks through the page slower.
+  setTimeout(() => { if (left && !left.classList.contains('active')) left.replaceChildren(); }, 0);
   document.querySelectorAll('.nav-btn').forEach(btn => {
     const on = btn.dataset.page === pageId; btn.classList.toggle('active', on);
     if (on) btn.setAttribute('aria-current', 'page'); else btn.removeAttribute('aria-current');
@@ -686,9 +691,8 @@ function navigate(pageId, pushHistory = true) {
     chartFor(pageId)?.();
   }
 
-  // The window is the scroller, not #main-area (which never overflows), so a
+  // The window is the scroller, not #main-area (which never overflows), and a
   // page used to open wherever the previous one had been scrolled to.
-  document.getElementById('main-area')?.scrollTo(0, 0);
   window.scrollTo(0, 0);
   // A screen reader is told where it is; the tab just pressed keeps the place
   // for a keyboard, unless it went with the page.
@@ -881,13 +885,13 @@ document.addEventListener('mouseleave', (e) => {
 // your thumb.
 const _noHover = () => window.matchMedia?.('(hover: none)').matches;
 let _focusThumb = null;
-let _focusQueued = false;
+let _focusAt = 0;
 
 function _refocusThumb() {
-  _focusQueued = false;
   if (!_noHover() || _prefersReducedMotion()) return;
   const mid = window.innerHeight / 2;
   let best = null, bestDist = Infinity;
+  if (document.hidden) return;
   for (const t of document.querySelectorAll('.ex-thumb[data-f2]')) {
     const r = t.getBoundingClientRect();
     if (r.bottom < 0 || r.top > window.innerHeight || !r.width) continue;   // off screen or hidden
@@ -899,17 +903,12 @@ function _refocusThumb() {
   _focusThumb = best;
   _startCycle(best);
 }
-// rAF-throttled: a scroll fires dozens of events a frame.
-function _queueRefocus() {
-  if (_focusQueued) return;
-  _focusQueued = true;
-  requestAnimationFrame(_refocusThumb);
-}
+// Once the list has come to rest. Nobody looks at one picture while flicking
+// past, and each row that went by used to measure the page and fetch its photo.
+function _queueRefocus() { clearTimeout(_focusAt); _focusAt = setTimeout(_refocusThumb, 140); }
 // Capture phase, so scrolling inside the app's own scroll container is seen too.
 document.addEventListener('scroll', _queueRefocus, { capture: true, passive: true });
 window.addEventListener('resize', _queueRefocus, { passive: true });
-// Pages rebuild their markup on navigation; pick a new focus when they do.
-new MutationObserver(_queueRefocus).observe(document.getElementById('root') || document.body, { childList: true, subtree: true });
 
 // ── KEYBOARD + SCREEN-READER BASICS, APPLIED ONCE FOR EVERY PAGE ──
 // Pages render with template literals and many tappable things are a <div> or
@@ -923,7 +922,8 @@ const IS_CTRL = 'input, select, textarea';
 // Backdrops and stopPropagation wrappers carry onclick but are not controls.
 const NOT_A_CONTROL = /^\s*(event\.stopPropagation\(\);?|if\s*\(\s*event\.target\s*===\s*this\s*\))/;
 function _a11yPass(root) {
-  root.querySelectorAll('[onclick]').forEach(el => {
+  const every = (sel) => (root.matches?.(sel) ? [root, ...root.querySelectorAll(sel)] : [...root.querySelectorAll(sel)]);
+  every('[onclick]').forEach(el => {
     if (NATIVE_CTRL.test(el.tagName) || el.hasAttribute('tabindex') || el.closest('svg')) return;
     const fn = el.getAttribute('onclick') || '';
     if (NOT_A_CONTROL.test(fn) || /backdrop|overlay/.test(el.className)) return;
@@ -939,7 +939,7 @@ function _a11yPass(root) {
     // no real controls inside to hide.
     if (!el.hasAttribute('role') && !el.querySelector('button, a, input, select, textarea')) el.setAttribute('role', 'button');
   });
-  root.querySelectorAll('label:not([for])').forEach(lab => {
+  every('label:not([for])').forEach(lab => {
     if (lab.querySelector(IS_CTRL)) return;
     const next = lab.nextElementSibling;
     if (!next || !next.matches(IS_CTRL) || next.hasAttribute('aria-label')) return;
@@ -947,22 +947,30 @@ function _a11yPass(root) {
     lab.htmlFor = next.id;
   });
   // A chosen segment or chip says so, not only by its colour.
-  root.querySelectorAll('.seg-btn, .st-chip').forEach((el) => {
+  every('.seg-btn, .st-chip').forEach((el) => {
     if (el.hasAttribute('aria-selected') || el.hasAttribute('aria-checked') || (el.hasAttribute('aria-pressed') && !el._press)) return;
     el._press = true; const on = String(el.classList.contains('active') || el.classList.contains('on')); if (el.getAttribute('aria-pressed') !== on) el.setAttribute('aria-pressed', on);
   });
   // The right keys for what is typed: digits, a decimal point only where one is
   // used, and no spelling help in a search.
-  root.querySelectorAll('input[type="number"]:not([inputmode])').forEach((el) => { el.inputMode = /\.|any/.test(el.step) || /weight|dist/.test(el.id) ? 'decimal' : 'numeric'; });
-  root.querySelectorAll('input[type="search"]:not([enterkeyhint])').forEach((el) => {
+  every('input[type="number"]:not([inputmode])').forEach((el) => { el.inputMode = /\.|any/.test(el.step) || /weight|dist/.test(el.id) ? 'decimal' : 'numeric'; });
+  every('input[type="search"]:not([enterkeyhint])').forEach((el) => {
     for (const [k, v] of [['enterkeyhint', 'search'], ['autocomplete', 'off'], ['autocorrect', 'off'], ['autocapitalize', 'off'], ['spellcheck', 'false']]) el.setAttribute(k, v);
   });
 }
-let _a11yQueued = false;
-new MutationObserver(() => {
-  if (_a11yQueued) return;
-  _a11yQueued = true;
-  requestAnimationFrame(() => { _a11yQueued = false; _a11yPass(document.body); });
+// Only over what is new. A clock that ticks adds nothing but text, and used to
+// have the whole page gone through, five times a second in a workout.
+const _fresh = new Set();
+new MutationObserver((records) => {
+  const first = !_fresh.size; let thumbs = _focusThumb && !_focusThumb.isConnected;
+  for (const r of records) for (const n of r.addedNodes) if (n.nodeType === 1 && !/^(svg|path)$/.test(n.tagName)) {
+    _fresh.add(n); thumbs ||= n.matches('.ex-thumb[data-f2]') || !!n.querySelector('.ex-thumb[data-f2]');
+  }
+  if (thumbs) _queueRefocus();       // the thumbnail that moves is looked for again when there are others
+  if (first && _fresh.size) requestAnimationFrame(() => {
+    const l = [..._fresh].filter((n) => n.isConnected); _fresh.clear();
+    for (const n of l) { let p = n.parentElement; while (p && !l.includes(p)) p = p.parentElement; if (!p) _a11yPass(n); }
+  });
 }).observe(document.body, { childList: true, subtree: true });
 // Tapping a number is to change it: what is there is selected, so typing 60 over
 // 55 gives 60 and not 5560. After a tap iPhones put the caret in last, hence the wait.
@@ -997,6 +1005,7 @@ document.addEventListener('keydown', (e) => {
 // Reset All re-runs boot(); one strip timer is enough.
 let _stripTimer = null;
 function _startStripTimer() { if (!_stripTimer) _stripTimer = setInterval(_updateStatsStrip, 30000); }
+document.addEventListener('visibilitychange', () => { if (!document.hidden) _updateStatsStrip(); });
 
 function boot() {
   takeLink();

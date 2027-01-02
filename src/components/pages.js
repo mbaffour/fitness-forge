@@ -183,7 +183,11 @@ window.daysSave = () => {
   setPlanDays(_days, 0); window.refreshCurrentPage?.(); toast('Days changed', { action: _planUndo(b) });
 };
 // Starts what Today shows, from the end of the first-run questions.
-window.startToday = () => document.querySelector('#page-dashboard .today-card [data-start]')?.click();
+// From any page: the card of Today as it is now, whether Today is open or not.
+window.startToday = () => {
+  let at = document.querySelector('#page-dashboard.active'); if (!at) { at = document.createElement('div'); at.innerHTML = renderDashboard(); }
+  at.querySelector('.today-card [data-start]')?.click();
+};
 
 // ── DASHBOARD ──
 export function renderDashboard() {
