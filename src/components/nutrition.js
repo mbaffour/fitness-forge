@@ -6,19 +6,20 @@
 //   (data/foods.js, USDA), found and measured in engine/foods.js. All on the device.
 // ═══════════════════════════════════════════
 
-import { state, nutritionDay, addFoodEntries, removeFoodEntry, saveMeal, deleteMeal, updateFoodEntry, logWater, localDateStr, save, burnNow, burnFormula, burnRead, burnOffer, setBurn, burnLater, foodGoal, toDisplayWeight, weightUnitLabel, onGlp, glpProtein } from '../store.js';
+import { state, hasFoodGoal, ownFood, setOwnFood, leastFood, appFoodGoal, waterGoal, setWaterGoal, nutritionDay, addFoodEntries, removeFoodEntry, saveMeal, deleteMeal, updateFoodEntry, logWater, localDateStr, save, burnNow, burnFormula, burnRead, burnOffer, setBurn, burnLater, foodGoal, toDisplayWeight, weightUnitLabel, onGlp, glpProtein } from '../store.js';
 import { initDailyChart } from './charts.js';
 import { pageHeader, sheet, toast, icon, dayWord, clockWord, spanWord } from './ui.js';
 import { fastAte } from './fasting.js';
 import { dawnMeal } from './dawn.js';
 import { littleFood } from '../engine/health.js';
 import { cue } from './feedback.js';
+import { cleanOwn, macroKcal, OWN_MAX } from '../engine/bmr.js';
 import { plain, readFoods, readQuery, findFoods, partsOf, commonFor, unitsOf, usualAmount, amountFor, amountText, isWeight, stepOf, startIn, inGrams, timesFood, richFoods, cleanDiet, eats } from '../engine/foods.js';
 
 const esc = (v) => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const MEALS = ['Breakfast', 'Lunch', 'Dinner', 'Snack', 'Pre-Workout', 'Post-Workout'];
 const mealWord = (m) => ({ 'Pre-Workout': 'Before training', 'Post-Workout': 'After training', Snack: 'Snacks' })[m] || m;
-const KEYS = ['calories', 'protein', 'carbs', 'fat'], GLASSES = 8;
+const KEYS = ['calories', 'protein', 'carbs', 'fat'];
 const FMT = [0, 1].map((dp) => new Intl.NumberFormat('en-US', { maximumFractionDigits: dp })), num = (v, dp = 0) => FMT[dp].format(Number(v) || 0);
 const refresh = () => window.refreshCurrentPage?.();
 const today = () => localDateStr();
@@ -54,12 +55,12 @@ function proteinHTML(d) {
 }
 function sumHTML(d) {
   // Without a profile there is no goal to hold anyone to, only what was eaten.
-  const goal = state.profile?.tdee ? d.target || {} : {}, has = (k) => Number(goal[k]) > 0;
+  const goal = hasFoodGoal() ? d.target || {} : {}, has = (k) => Number(goal[k]) > 0;
   return `<section class="card nu-sum">${proteinHTML(d)}<div class="nu-cal"><span class="big-n">${num(d.calories)}<small>${has('calories') ? `of ${num(goal.calories)} kcal` : 'kcal'}</small></span>${has('calories') ? `<span>${left(d.calories, goal.calories, '')}</span>` : ''}</div>${has('calories') ? bar(d.calories, goal.calories, 'is-cal') : ''}
   ${goal.low ? '<p class="dim fs14 nu-low">A low day in your week.</p>' : ''}<div class="nu-macros${onGlp() ? ' is-two' : ''}">${[['Protein', 'protein'], ['Carbs', 'carbs'], ['Fat', 'fat']].filter(([, k]) => k !== 'protein' || !onGlp()).map(([l, k]) => `<div><span>${l}</span><b>${num(d[k])} g</b>${has(k) ? `${bar(d[k], goal[k], `is-${k}`)}<span>${left(d[k], goal[k], ' g')}</span>` : ''}</div>`).join('')}</div>
   <button class="btn btn-fire btn-lg w100" id="nu-log" onclick="foodOpen()">Log food</button>
-  ${state.profile?.tdee ? '' : '<p class="dim fs14 nu-goal">Your height, age and how active you are give you a daily goal. <button class="sec-link" onclick="setOpen(\'about\')">Add them</button></p>'}
-  ${has('calories') && day() === today() ? '<button class="sec-link nu-how" onclick="goalHow()">Where this goal comes from</button>' : ''}<button class="sec-link nu-rich" onclick="foodOpen(null, true)">Foods with a lot of protein</button></section>`;
+  ${hasFoodGoal() ? '' : '<p class="dim fs14 nu-goal">Your height, age and how active you are give you a daily goal. <button class="sec-link" onclick="setOpen(\'about\')">Add them</button>, or <button class="sec-link" onclick="ownGoalOpen()">set a goal yourself</button></p>'}
+  ${hasFoodGoal() && day() === today() ? `<button class="sec-link nu-how" onclick="goalHow()">${ownFood()?.calories ? 'Your own goal' : 'Where this goal comes from'}</button>` : ''}<button class="sec-link nu-rich" onclick="foodOpen(null, true)">Foods with a lot of protein</button></section>`;
 }
 
 // Food logged while a fast is running: one of the two is out of date.
@@ -78,7 +79,36 @@ function offerHTML() {
   return `<section class="card nudge" id="burn-offer"><div><h2>${up ? 'You can eat a little more' : 'Your goal is a little high'}</h2><p>You ate about ${num(o.read.avg)} kcal a day and your weight ${perWeek(o.read.perWeek)}, so you burn ${up ? 'more' : 'less'} than the goal assumes. ${num(o.next.calories)} a day would fit better than ${num(o.now.calories)}.</p></div><div class="nudge-acts"><button class="btn btn-secondary" onclick="goalUse()">Use ${num(o.next.calories)}</button><button class="sec-link" onclick="goalHow()">See why</button><button class="sec-link" onclick="goalLater()">Not now</button></div></section>`;
 }
 const need = (n, w) => `${n} more ${w}${n === 1 ? '' : 's'}`;
+const ownLine = (o) => [o.calories && `${num(o.calories)} kcal`, ...['protein', 'carbs', 'fat'].map((k) => o[k] && `${num(o[k])} g ${k}`)].filter(Boolean).join(', ');
+const WHY = { baby: 'While you are pregnant, or soon after a birth,', young: 'Under 18', light: 'You are already light for your height, so' };
+const whyLeast = (l, set) => (WHY[l.why] ? `${WHY[l.why]} the app ${set} under what you burn, about ${num(l.kcal)} kcal. If a doctor or dietitian gave you less, follow it with them.` : `The app ${set} under ${num(l.kcal)} kcal a day. So little food is for somebody whose doctor follows them closely.`);
 function howBody() {
+  const own = ownFood(), app = appFoodGoal(), least = leastFood(), low = own?.calories && own.calories < least.kcal;
+  const mine = own ? `<h3 class="brief-h">Set by you</h3><p class="nu-say"><b>${ownLine(own)}</b></p>${low ? `<p class="nu-say">${whyLeast(least, 'holds no goal')} For now it counts ${num(least.kcal)}.</p>` : ''}${app && own.calories ? `<p class="nu-say">The app would say ${ownLine(app)}.</p>` : ''}` : '';
+  const acts = `<button class="btn btn-secondary btn-lg w100 nu-act" onclick="ownGoalOpen()">${own ? 'Change it' : 'Set a goal yourself'}</button>${own ? `<button class="btn btn-secondary btn-lg w100 nu-act" onclick="ownGoalOff()">${app ? 'Use the app’s goal' : 'No goal'}</button>` : ''}`;
+  if (own?.calories) return `${mine}<p class="nu-say">It stays as it is until you change it. What is left out of it, the app works out from the rest.</p>${acts}`;
+  return `${mine}${app ? burnBody() : ''}${acts}`;
+}
+// Their own numbers: from a dietitian, a doctor, a coach, or a label on a plan they follow.
+window.ownGoalOpen = () => {
+  window.closeSheet('goal-how'); const own = ownFood() || {}, app = appFoodGoal() || {}, f = (k, label) => `<label class="pa-f${k === 'calories' ? ' is-wide' : ''}"><span>${label}</span><input class="input" id="og-${k}" type="number" inputmode="numeric" min="0" max="${OWN_MAX[k]}" step="any" value="${own[k] || ''}" placeholder="${app[k] || ''}"></label>`;
+  sheet({ id: 'own-goal', title: 'Your own goal', width: 480, body: `<p class="dim fs14 og-say">From a dietitian, a doctor, a coach or yourself. Leave out what you were not given${app.calories ? ': the app works it out' : ''}.</p><div oninput="ownGoalSum()"><div class="pa-form">${f('calories', 'Calories a day')}</div><div class="fd-macros">${f('protein', 'Protein (g)')}${f('carbs', 'Carbs (g)')}${f('fat', 'Fat (g)')}</div></div><p class="dim fs14" id="og-sum" aria-live="polite"></p><p class="pa-bad" id="og-bad" role="alert"></p>`, foot: '<button class="btn btn-fire btn-lg w100" onclick="ownGoalSave()">Save</button>' });
+  window.ownGoalSum();
+};
+const typed = () => Object.fromEntries(KEYS.map((k) => [k, el(`og-${k}`).value.trim()]));
+window.ownGoalSum = () => {
+  const t = typed(), all = ['protein', 'carbs', 'fat'].every((k) => Number(t[k]) > 0), is = macroKcal(Object.fromEntries(KEYS.map((k) => [k, Number(t[k]) || 0]))), kcal = Number(t.calories); el('og-bad').textContent = '';
+  el('og-sum').textContent = !all ? '' : !(kcal > 0) ? `That comes to ${num(is)} kcal.` : Math.abs(is - kcal) > kcal * 0.05 ? `Protein, carbs and fat come to ${num(is)} kcal, not ${num(kcal)}. Both are kept as you wrote them.` : '';
+};
+window.ownGoalSave = () => {
+  const t = typed(), bad = (k, w) => { el('og-bad').textContent = w; el(`og-${k}`).focus(); cue('error'); };
+  for (const k of KEYS) { const i = el(`og-${k}`), v = Number(t[k]); if (i.validity?.badInput || v < 0 || (t[k] && !(v > 0))) return bad(k, 'A number above zero, or nothing.'); if (v > OWN_MAX[k]) return bad(k, `${num(v)} is too much for a day. Check the number.`); }
+  const own = cleanOwn(t); if (!own) return bad('calories', 'Fill in at least one.');
+  const least = leastFood(); if (own.calories && own.calories < least.kcal) return bad('calories', whyLeast(least, 'sets no goal'));
+  const undo = setOwnFood(own); window.closeSheet('own-goal'); cue('setDone'); refresh(); toast('Your goal is set', { type: 'green', action: { label: 'Undo', fn: () => { undo(); refresh(); } } });
+};
+window.ownGoalOff = () => { const undo = setOwnFood(null); window.closeSheet('goal-how'); cue('select'); refresh(); toast(appFoodGoal() ? 'Back to the app’s goal' : 'No goal now', { action: { label: 'Undo', fn: () => { undo(); refresh(); } } }); };
+function burnBody() {
   const now = burnNow(), formula = burnFormula(), goal = foodGoal().calories, r = burnRead(), o = burnOffer({ ask: true }), learned = !!state.burn?.kcal && now === state.burn.kcal, by = goal - now;
   const row = (l, v) => `<li><span>${l}</span>${v}</li>`, wants = r?.status === 'short' ? [r.needFood && need(r.needFood, 'full day') + ' of food', r.needWeighs && need(r.needWeighs, 'weigh-in'), r.needDays && `${need(r.needDays, 'day')} between the first weigh-in and the last`].filter(Boolean) : [];
   const said = !r ? '' : r.status === 'short' ? `Log your food and weigh in now and then, and the app can work out what you really burn. Still needed, within four weeks: ${wants.length ? wants.join(', ') : 'fewer gaps in the food log'}.`
@@ -94,7 +124,7 @@ function howBody() {
   <p class="dim fs14">An estimate, not medical advice. A pound of body weight is counted as 3,500 kcal, and water can hide a week or two. If food or weight is hard for you, or you are pregnant or ill, ask a doctor or dietitian for a number instead.</p>`;
 }
 const redoHow = () => { const b = document.querySelector('#goal-how .modal-body'); if (b) b.innerHTML = howBody(); refresh(); };
-window.goalHow = () => { if (state.profile?.tdee) sheet({ id: 'goal-how', title: 'Your calorie goal', width: 520, body: howBody() }); };
+window.goalHow = () => { if (hasFoodGoal()) sheet({ id: 'goal-how', title: 'Your food goal', width: 520, body: howBody() }); };
 window.goalUse = () => {
   const o = burnOffer({ ask: true }); if (!o) return;
   const undo = setBurn(o.to); cue('setDone'); redoHow();
@@ -103,8 +133,13 @@ window.goalUse = () => {
 window.goalLater = () => { burnLater(); cue('select'); refresh(); toast('Kept as it is. You can look again under Where this goal comes from.', { ms: 5000 }); };
 window.goalFormula = () => { const undo = setBurn(null, { no: Date.now() }); cue('select'); redoHow(); toast('Back to the formula', { action: { label: 'Undo', fn: () => { undo(); redoHow(); } } }); };
 window.goalAsk = () => { state.settings.foodGoal = state.settings.foodGoal === false; save(); cue('select'); redoHow(); document.querySelector('#goal-how .switch')?.focus({ preventScroll: true }); };
-const waterHTML = (d) => `<section class="card nu-water"><div><h2>Water</h2><p>${num(d.water)} of ${GLASSES} glasses</p></div><div class="pl-step"><button aria-label="One glass less" onclick="waterBy(-1)" ${d.water > 0 ? '' : 'disabled'}>−</button><button aria-label="Add a glass" onclick="waterBy(1)" ${d.water < 30 ? '' : 'disabled'}>+</button></div>
-  <div class="nu-glasses" aria-hidden="true">${Array.from({ length: GLASSES }, (_, i) => `<i class="${i < d.water ? 'on' : ''}"></i>`).join('')}</div></section>`;
+const waterHTML = (d) => `<section class="card nu-water"><div><h2>Water</h2><p>${num(d.water)} of ${waterGoal()} glasses</p></div><div class="pl-step"><button aria-label="One glass less" onclick="waterBy(-1)" ${d.water > 0 ? '' : 'disabled'}>−</button><button aria-label="Add a glass" onclick="waterBy(1)" ${d.water < 30 ? '' : 'disabled'}>+</button></div>
+  <div class="nu-glasses" aria-hidden="true">${Array.from({ length: waterGoal() }, (_, i) => `<i class="${i < d.water ? 'on' : ''}"></i>`).join('')}</div>
+  <div class="nu-wacts"><button class="btn btn-secondary" onclick="waterBy(2)" ${d.water < 29 ? '' : 'disabled'}>Add a bottle, ${metric() ? '500 ml' : '16 oz'}</button><button class="sec-link" onclick="waterGoalOpen()">Change the goal</button></div></section>`;
+const glassSay = (n) => (metric() ? `${num(n * 0.25, 2)} liters` : `${num(n * 8)} oz`);
+window.waterGoalOpen = () => { sheet({ id: 'water-goal', title: 'Water a day', width: 420, body: `<div class="dy-goal"><div class="pl-step" role="group" aria-label="Glasses a day"><button aria-label="One glass less" onclick="waterGoalBy(-1)">−</button><b id="wg-n" aria-live="polite"></b><button aria-label="One glass more" onclick="waterGoalBy(1)">+</button></div></div><p class="dim fs14 wg-say" id="wg-say"></p>`, foot: '<button class="btn btn-fire btn-lg w100" onclick="closeSheet(\'water-goal\')">Done</button>' }); drawWg(); };
+const drawWg = () => { const n = waterGoal(); el('wg-n').textContent = `${n} ${n === 1 ? 'glass' : 'glasses'}`; el('wg-say').textContent = `About ${glassSay(n)}, with ${metric() ? '250 ml' : '8 oz'} to a glass. If a doctor told you how much to drink, go by that.`; const [less, more] = el('water-goal').querySelectorAll('.pl-step button'); less.disabled = n <= 1; more.disabled = n >= 20; };
+window.waterGoalBy = (by) => { setWaterGoal(waterGoal() + by); cue('select'); drawWg(); refresh(); };
 const macroText = (e) => [['protein', 'protein'], ['carbs', 'carbs'], ['fat', 'fat']].filter(([k]) => Number(e[k]) > 0).map(([k, l]) => `${num(e[k])} g ${l}`).join(' · ');
 const said = (a) => (a ? (a.u === 'usual portion' && a.g && a.n === 1 ? `${num(a.g)} g` : amountText(a.n, a.u)) : '');
 const rowSub = (e) => [esc(said(e.amt)), macroText(e)].filter(Boolean).join(' · ');
@@ -121,7 +156,7 @@ function mealsHTML(d) {
 
 // Two weeks up to today, one thing at a time.
 const TREND = { calories: ['Calories', 'kcal', 'fire'], protein: ['Protein', 'g', 'fire'], carbs: ['Carbs', 'g', 'steel'], fat: ['Fat', 'g', 'ember'] };
-function trend() { const by = new Map(state.nutritionLog.map((d) => [d.date, d])); return Array.from({ length: 14 }, (_, i) => { const date = shift(today(), i - 13), d = by.get(date), v = d?.[_show]; return { date, v: v > 0 ? v : null, goal: state.profile?.tdee ? Number((date === today() ? nutritionDay() : d)?.target?.[_show]) || null : null }; }); }
+function trend() { const by = new Map(state.nutritionLog.map((d) => [d.date, d])); return Array.from({ length: 14 }, (_, i) => { const date = shift(today(), i - 13), d = by.get(date), v = d?.[_show]; return { date, v: v > 0 ? v : null, goal: hasFoodGoal() ? Number((date === today() ? nutritionDay() : d)?.target?.[_show]) || null : null }; }); }
 function chartHTML() {
   const from = shift(today(), -13);
   if (state.nutritionLog.filter((d) => d.date >= from && d.date <= today() && d.calories > 0).length < 3) return '';
@@ -139,7 +174,7 @@ window.nuDay = (d) => { if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || d < '1990-01-01') 
 window.waterBy = (n) => {
   const d = day(), was = nutritionDay(d).water; logWater(was + n, d); cue('select'); refresh();
   document.querySelectorAll('.nu-water button')[n < 0 ? 0 : 1]?.focus({ preventScroll: true });
-  if (n > 0) toast('A glass of water added', { action: { label: 'Undo', fn: () => { logWater(Math.max(0, nutritionDay(d).water - n), d); refresh(); } } });
+  if (n > 0) toast(n > 1 ? 'Two glasses of water added' : 'A glass of water added', { action: { label: 'Undo', fn: () => { logWater(Math.max(0, nutritionDay(d).water - n), d); refresh(); } } });
 };
 
 // ── LOGGING FOOD ────────────────────────────────────────────────────────────
@@ -250,7 +285,7 @@ function matches(text, max = 30) {
 let _parts = [];
 function drawList() {
   if (!F || F.view !== 'list') return; const box = el('fd-list'); if (!box) return;
-  const q = plain(F.q), have = nutritionDay(day()), now = have.entries.filter((e) => (e.meal || 'Snack') === F.meal), goal = state.profile?.tdee ? have.target?.calories : 0;
+  const q = plain(F.q), have = nutritionDay(day()), now = have.entries.filter((e) => (e.meal || 'Snack') === F.meal), goal = hasFoodGoal() ? have.target?.calories : 0;
   _rows = []; _parts = []; el('food').classList.toggle('is-finding', !!q);
   el('fd-sum').textContent = F.cook ? (K.items.length ? `${K.items.length} ${K.items.length === 1 ? 'food' : 'foods'} in it, ${num(sum(K.items, 'calories'))} kcal` : '') : have.entries.length ? `${mealWord(F.meal)} ${num(sum(now, 'calories'))} kcal${goal ? ` · ${left(have.calories, goal, '').toLowerCase()} ${day() === today() ? 'today' : 'that day'}` : ` · ${num(have.calories)} ${day() === today() ? 'today' : 'that day'}`}` : '';
   if (q) {

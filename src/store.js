@@ -10,7 +10,7 @@ import { babyAt, babyWhy, cleanBaby, keyPlus } from './engine/baby.js';
 import { cleanHealth, bonesWhy, waitsFast } from './engine/health.js';
 import { cleanHeart, cleanBins } from './engine/heart.js';
 import { cleanSeated, seatedWhy, setSeat } from './engine/seated.js';
-import { calcMacros, calcBMR, calcTDEE, whyNoDeficit, leastGoal, proteinFor } from './engine/bmr.js';
+import { calcMacros, calcBMR, calcTDEE, whyNoDeficit, leastGoal, proteinFor, cleanOwn, leastKcal, withOwn } from './engine/bmr.js';
 import { learnBurn, stepBurn, useBurn, cleanBurn, BURN } from './engine/energy.js';
 import { sanitizeP500, syncLog } from './engine/project500.js';
 import { setOwnPlans } from './data/programs.js';
@@ -568,7 +568,7 @@ export const fastWaits = () => waitsFast(state.profile?.health) && !state.profil
 /** On weight loss medicine, where food is about eating enough. A pregnancy goes first. */
 export const onGlp = () => !!state.profile?.health?.glp && !state.profile.baby;
 /** What they would do well to eat of protein on it, in grams a day. */
-export const glpProtein = () => proteinFor(Number(_foodProfile().weight));
+export const glpProtein = () => cleanOwn(state.settings.foodOwn)?.protein || proteinFor(Number(_foodProfile().weight));
 /**
  * { on, due } while expecting, { born, ok } after, or null to end it. Until their
  * check after the birth nothing is planned, in the way of time away. Returns the undo.
@@ -1466,7 +1466,7 @@ const _emptyFoodDay = (date) => ({ date, calories: 0, protein: 0, carbs: 0, fat:
 export function nutritionDay(date = localDateStr()) {
   const day = state.nutritionLog.find((d) => d?.date === date) || _emptyFoodDay(date);
   // Today's goal follows the profile, which may have been filled in since breakfast.
-  return date === localDateStr() && state.profile?.tdee ? { ...day, target: _goalOn(date) } : day;
+  return date === localDateStr() && hasFoodGoal() ? { ...day, target: _goalOn(date) } : day;
 }
 
 // The same day, to write to: made, in its place by date, when there is none.
@@ -1489,7 +1489,7 @@ function _foodDay(date = localDateStr()) {
     if (state.nutritionLog.length > NUTRITION_MAX) state.nutritionLog.length = NUTRITION_MAX;
     if (state.nutritionLog.length > FOOD_DAYS) foldFood();
   }
-  if (date === localDateStr() && state.profile?.tdee) day.target = _goalOn(date);
+  if (date === localDateStr() && hasFoodGoal()) day.target = _goalOn(date);
   return day;
 }
 export function getTodayNutrition() { return _foodDay(); }
@@ -1504,10 +1504,23 @@ const _goalOn = (date) => (isLowDay(date) ? { calories: LOW_KCAL, low: true } : 
 /** The usual goal, whatever kind of day it is. */
 export const foodGoal = () => _calcNutritionTarget();
 function _calcNutritionTarget() {
+  if (!state.profile?.tdee && ownFood()) return withOwn(null, ownFood(), leastFood().kcal);
   if (!state.profile?.tdee) return { calories: 2000, protein: 150, carbs: 200, fat: 67 };
   return _goalAt(burnNow());
 }
-const _goalAt = (kcal) => { const p = _foodProfile(); return calcMacros(kcal, goalsOf(p), p.weight, p); };
+const _goalAt = (kcal) => { const p = _foodProfile(); return withOwn(calcMacros(kcal, goalsOf(p), p.weight, p), ownFood(), leastFood().kcal); };
+// Numbers of their own (engine/bmr.js), never held under what is safe for them: that is asked each time, since it can change.
+export const ownFood = () => cleanOwn(state.settings?.foodOwn), hasFoodGoal = () => !!(state.profile?.tdee || ownFood());
+export const leastFood = () => leastKcal(_foodProfile(), state.profile?.tdee ? burnNow() : 0);
+/** What the app itself would say, without them; null when it does not know enough. */
+export const appFoodGoal = () => { const p = _foodProfile(); return state.profile?.tdee ? calcMacros(burnNow(), goalsOf(p), p.weight, p) : null; };
+/** → undo */
+export function setOwnFood(v) {
+  const was = state.settings.foodOwn, put = (x) => { if (x) state.settings.foodOwn = x; else delete state.settings.foodOwn; const d = state.nutritionLog.find((y) => y?.date === localDateStr()); if (d) d.target = _goalOn(d.date); save(); };
+  put(cleanOwn(v)); return () => put(was);
+}
+export const waterGoal = () => { const n = Number(state.settings?.waterGoal); return Number.isInteger(n) && n >= 1 && n <= 20 ? n : 8; };
+export function setWaterGoal(n) { const was = state.settings.waterGoal; state.settings.waterGoal = Math.min(20, Math.max(1, Math.round(Number(n)) || 8)); save(); return () => { if (was === undefined) delete state.settings.waterGoal; else state.settings.waterGoal = was; save(); }; }
 
 // ── WHAT SOMEONE BURNS IN A DAY ─────────────────────────────────────────────
 // The formula, from their latest weight, until food and weigh-ins say better.
@@ -1526,7 +1539,7 @@ export function burnRead() {
 }
 /** A new goal worth offering today, or null: { read, from, to, now, next }. `ask` ignores a recent no. */
 export function burnOffer({ ask = false } = {}) {
-  if (state.profile?.baby) return null;
+  if (state.profile?.baby || ownFood()?.calories) return null;     // a number they were given is not argued with
   const read = burnRead(), from = burnNow(); if (read?.status !== 'ready') return null;
   // A step is given a week before the next one, however it is asked for.
   if (Date.now() - (state.burn?.at || 0) < BURN.wait * 864e5 || (!ask && (state.settings.foodGoal === false || Date.now() - (state.burn?.no || 0) < BURN.no * 864e5))) return null;

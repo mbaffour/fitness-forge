@@ -1,6 +1,6 @@
 // node tools/test-energy.mjs
 import { learnBurn, stepBurn, cleanBurn, useBurn, BURN } from '../src/engine/energy.js';
-import { calcMacros, leastGoal, whyNoDeficit } from '../src/engine/bmr.js';
+import { calcMacros, cleanOwn, leastGoal, leastKcal, whyNoDeficit, withOwn } from '../src/engine/bmr.js';
 let n = 0, bad = 0; const ok = (c, m) => { n++; if (!c) { bad++; console.log('FAIL', m); } };
 const today = '2026-12-24', key = (i) => new Date(Date.parse(today) - i * 864e5).toISOString().slice(0, 10);
 let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647, gauss = () => Math.sqrt(-2 * Math.log(rnd())) * Math.cos(2 * Math.PI * rnd());
@@ -44,4 +44,10 @@ for (let f = 1500; f < 3600; f += 100) for (const sex of ['male', 'female']) { c
 // The least a goal weight can be.
 { const a = leastGoal({ age: 28, height: 170, weight: 122 }); ok(a.why === 'light' && Math.abs(a.lbs - 117.87) < 0.05, `170 cm: ${a.lbs}`); const y = leastGoal({ age: 15, height: 165, weight: 125 }); ok(y.why === 'young' && y.lbs === 122.5, 'fifteen'); for (const p of [null, {}, { age: 30 }, { height: 'x' }, { age: 15 }, { height: 1700 }]) ok(leastGoal(p) === null, `nothing to go by: ${JSON.stringify(p)}`);
   for (let h = 140; h <= 210; h += 5) { const g = leastGoal({ age: 40, height: h, weight: 400 }); ok(whyNoDeficit({ age: 40, height: h, weight: g.lbs }) === 'light' && g.lbs > 75 && g.lbs < 185, `${h} cm: ${g.lbs}`); } }
+// Numbers of their own: what is kept, what is worked out, and never under what is safe.
+{ const app = { calories: 2400, protein: 160, carbs: 280, fat: 72 }, x = { sex: 'male', age: 35, height: 180, weight: 190 }, same = (a, b, w) => ok(JSON.stringify(a) === JSON.stringify(b), `${w}: ${JSON.stringify(a)}`);
+  for (const v of [null, 7, 'x', [], {}, { calories: 0 }, { calories: -5, protein: 'x', fat: true }, { carbs: 1e9 }, { calories: Infinity }, { protein: null }, { fat: '' }]) same(cleanOwn(v), null, 'junk'); same(cleanOwn({ calories: '2200', protein: 160.4, other: 3 }), { calories: 2200, protein: 160 }, 'kept'); same(cleanOwn({ protein: 160, carbs: 200, fat: 70 }), { protein: 160, carbs: 200, fat: 70, calories: 2070 }, 'added up');
+  ok(withOwn(app, null) === app, 'none'); same(withOwn(app, { calories: 2200, protein: 150, carbs: 200, fat: 80 }, 1500), { calories: 2200, protein: 150, fat: 80, carbs: 200 }, 'all four'); same(withOwn(null, { protein: 150 }), { calories: 0, protein: 150, fat: 0, carbs: 0 }, 'protein only'); same(withOwn(null, { calories: 2000 }, 1200), { calories: 2000, protein: 0, fat: 60, carbs: 0 }, 'calories only');
+  for (let kcal = 1500; kcal <= 5000; kcal += 250) for (const protein of [undefined, 100, 220]) { const g = withOwn(app, { calories: kcal, ...(protein ? { protein } : {}) }, 1500); ok(g.calories === kcal && g.carbs >= 0 && Object.values(g).every(Number.isFinite) && (g.carbs === 0 || Math.abs(g.protein * 4 + g.carbs * 4 + g.fat * 9 - kcal) < 8), `${kcal} ${protein}: ${JSON.stringify(g)}`); }
+  same(leastKcal(x, 2850), { kcal: 1500, why: null }, 'a man'); same(leastKcal({ ...x, sex: 'female' }, 1900), { kcal: 1200, why: null }, 'a woman'); ok(leastKcal({ sex: 'male' }, 1400).kcal === 1400, 'who burns less'); ok(leastKcal(null, 0).kcal === 1200, 'nobody known'); same(leastKcal({ ...x, age: 15 }, 2780), { kcal: 2750, why: 'young' }, 'fifteen'); ok(leastKcal({ ...x, baby: {} }, 2400).kcal === 2400 && leastKcal({ ...x, weight: 130 }, 2000).why === 'light', 'who should not eat less'); ok(withOwn(app, { calories: 1400 }, 2400).calories === 2400, 'held up'); }
 console.log(`${n - bad}/${n} passed`); process.exit(bad ? 1 : 0);
