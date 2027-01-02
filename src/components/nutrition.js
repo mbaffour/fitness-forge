@@ -10,6 +10,7 @@ import { state, nutritionDay, addFoodEntry, addFoodEntries, removeFoodEntry, sav
 import { initDailyChart } from './charts.js';
 import { pageHeader, sheet, toast, icon, dayWord, clockWord, spanWord } from './ui.js';
 import { fastAte } from './fasting.js';
+import { dawnMeal } from './dawn.js';
 import { cue } from './feedback.js';
 import { plain, readFoods, readQuery, findFoods, partsOf, commonFor, unitsOf, usualAmount, amountFor, amountText, isWeight, stepOf, startIn, inGrams, timesFood } from '../engine/foods.js';
 
@@ -143,7 +144,8 @@ export function foodsFrom(log, meal, now = Date.now()) {
   }
   return [...by.values()];
 }
-const mealNow = () => { const d = new Date(), h = d.getHours() + d.getMinutes() / 60; return h >= 4 && h < 10.5 ? 'Breakfast' : h >= 11 && h < 15 ? 'Lunch' : h >= 17.5 && h < 22 ? 'Dinner' : 'Snack'; };
+const mealNow = () => dawnMeal() || _mealNow();
+const _mealNow = () => { const d = new Date(), h = d.getHours() + d.getMinutes() / 60; return h >= 4 && h < 10.5 ? 'Breakfast' : h >= 11 && h < 15 ? 'Lunch' : h >= 17.5 && h < 22 ? 'Dinner' : 'Snack'; };
 let F = null, _list = [], _rows = [];   // the sheet: { meal, q, view: 'list' | 'amount' | 'form', did: {key: n}, pick, turn }; what was logged before; the rows on screen
 const el = (id) => document.getElementById(id);
 const metric = () => weightUnitLabel() === 'kg';

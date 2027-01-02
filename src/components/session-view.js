@@ -7,7 +7,7 @@
 // ═══════════════════════════════════════════
 
 import { coachGoal } from '../data/coach-goals.js';
-import { state, babyNow, everySession, save, todayMods, setTodayMods, easyNow, setEasyWeek, setWeek, getOwnedItems, localDateStr, setExPref, setExNote, saveWorkoutAs, formatWeight, weightUnitLabel, toDisplayWeight, toDisplayDist, distUnitLabel } from '../store.js';
+import { state, babyNow, dawnHolds, everySession, save, todayMods, setTodayMods, easyNow, setEasyWeek, setWeek, getOwnedItems, localDateStr, setExPref, setExNote, saveWorkoutAs, formatWeight, weightUnitLabel, toDisplayWeight, toDisplayDist, distUnitLabel } from '../store.js';
 import { forWhat } from '../engine/hurts.js';
 import { waterFar } from '../engine/past.js';
 import { EXERCISES, EQUIP_ITEMS, LOCATION_PRESETS, ownPrefOf, equipTags, needsGym, regionOf, subOf, targetsOf, cardioOf, helpedMove, bandSay, BANDS, minSay } from '../data/exercises.js';
@@ -216,7 +216,8 @@ export const feelChanges = () => {
   const e = state.easyWeek, ch = setChanges(state.sessions, { since: e && e.until <= Date.now() ? e.until : 0 }), c = state.coach;
   if (c && state.goalProgram?.id === c.planId) for (const g of coachGoal(c.goal)?.focus || []) delete ch[g];
   // Pregnant, or just after: a set fewer is heard, a set more waits.
-  if (babyNow()) for (const g of Object.keys(ch)) if (ch[g] > 0) delete ch[g];
+  // So it does while fasting from dawn to sunset.
+  if (babyNow() || dawnHolds()) for (const g of Object.keys(ch)) if (ch[g] > 0) delete ch[g];
   return ch;
 };
 // How many more sets each muscle can take, after these, before the top of its
@@ -246,7 +247,7 @@ export function fitNoteHTML(fit) {
     .concat(fit.eased ? ['<li>Eight reps or more and a lighter weight where it was heavy, for your blood pressure</li>'] : [])
     .concat(fit.added.length ? [`<li>Added: ${fit.added.map(nameOf).join(', ')}</li>`] : []);
   const br = fit.easy && breakNow(state.sessions), back = br && (br.away || Date.now() - br.since < 8 * 864e5);
-  const easy = fit.easy ? `<p class="easy-note">${back ? `<b>Easing back in.</b> Fewer sets this week${br.days >= 21 ? ', and lighter weights' : ''}.` : '<b>Easier week.</b> Fewer sets, the same weights.'} Stop with 3 or 4 reps left. <button class="sec-link" onclick="easyWeek(false)">End it</button></p>` : '';
+  const easy = fit.easy && easyNow()?.dawn ? '<p class="easy-note"><b>Less while you fast.</b> Fewer sets, the same weights. Stop with 3 or 4 reps left. <button class="sec-link" onclick="dawnOpen()">Change</button></p>' : fit.easy ? `<p class="easy-note">${back ? `<b>Easing back in.</b> Fewer sets this week${br.days >= 21 ? ', and lighter weights' : ''}.` : '<b>Easier week.</b> Fewer sets, the same weights.'} Stop with 3 or 4 reps left. <button class="sec-link" onclick="easyWeek(false)">End it</button></p>` : '';
   if (!s.length && !head) return easy;
   const words = [fit.swapped.length ? `${fit.swapped.length} swapped to suit you` : '', fit.sets?.length ? 'Sets changed by your check-ins' : ''].filter(Boolean).join('. ');
   return `${easy}<details class="fit-note"><summary>${head ? `Changed for today: ${head}` : words || `${s.length} changed to suit you`}</summary>${s.length ? `<ul>${s.join('')}</ul>` : '<p>It already fits, so nothing was changed.</p>'}${head ? '<button class="sec-link" onclick="adjustToday({})">Back to the plan</button>' : ''}</details>`;

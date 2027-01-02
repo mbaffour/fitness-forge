@@ -7,6 +7,7 @@
 import { state, save, startFast, endFast, cancelFast, moveFastStart, updateFast, removeFast, addFast, keepFast, noLowDays, fastWaits, healthNow, setHealth, LOW_KCAL, nutritionDay, localDateStr } from '../store.js';
 import { initDailyChart } from './charts.js';
 import { pageHeader, sheet, toast, sure, tickMask, dayWord, clockWord, spanWord } from './ui.js';
+import { dawnPageHTML, dawnRing, dawnLine, dawnLinkHTML } from './dawn.js';
 import { cue } from './feedback.js';
 
 const PROTOCOLS = [
@@ -34,7 +35,7 @@ const hours = (f) => (Number(f.actualHours) || 0) * 60;
 
 // ── THE PAGE ────────────────────────────────────────────────────────────────
 export function renderFasting() {
-  return `${pageHeader('Fasting')}<div class="dy-cols"><div class="dy-col">${state.activeFast ? ateHTML() + runningHTML() : young() ? youngHTML() : fastWaits() ? waitsHTML() : idleHTML()}${factsHTML()}</div><div class="dy-col">${chartHTML()}${historyHTML()}</div></div>
+  return `${pageHeader('Fasting')}<div class="dy-cols"><div class="dy-col">${state.activeFast ? ateHTML() + runningHTML() : young() ? youngHTML() : fastWaits() ? waitsHTML() : dawnPageHTML() || idleHTML()}${factsHTML()}</div><div class="dy-col">${chartHTML()}${historyHTML()}</div></div>
 <p class="dim fs13 fa-care">Fasting is not for everyone. Under 18, pregnant, on medicine for diabetes, or if eating has ever been a struggle: ask a doctor first.</p>`;
 }
 // ── A FAST AND THE FOOD LOG ─────────────────────────────────────────────────
@@ -60,6 +61,7 @@ function eatUntil() { const l = state.fastingLog[0], p = l && byId(l.protocol); 
 export function fastLine(d) {
   const f = state.activeFast, open = "navigate('fasting')";
   if (d === localDateStr() && f) { const x = now(); return { name: 'Fasting', sub: fastAte() ? `You logged food at ${clockWord(fastAte().t)}` : x.done ? `Reached ${at(x.end)}` : `Ends ${at(x.end)}`, val: x.done ? x.big : `${x.big} left`, call: open }; }
+  const dw = dawnLine(d); if (dw) return dw;
   const l = state.fastingLog.find((x) => x.endTime && localDateStr(new Date(x.endTime)) === d);
   if (l) { const t = d === localDateStr() && eatUntil(); return { name: 'Fast', sub: t ? `Eat until ${clockWord(t)}` : `${clockWord(l.startTime)} to ${clockWord(l.endTime)}`, val: spanWord(hours(l)), call: t ? open : `fastEdit(${Number(l.id)})` }; }
   return state.fastingLog.some((x) => Date.parse(x.startTime) > Date.now() - 14 * 864e5) ? (d === localDateStr() ? { name: 'Fast', sub: 'Not started', val: '', call: open } : { name: 'Fast', sub: 'Nothing logged', val: '', call: `fastPast('${d}')` }) : null;
@@ -77,12 +79,12 @@ function factsHTML() {
 const chartHTML = () => (fortnight().filter((d) => d.v).length < 3 ? '' : '<section class="card dy-chart"><div class="card-head"><h2>Fourteen days</h2></div><div class="chart-wrap"><canvas id="fast-chart" role="img" aria-label="Hours fasted, last fourteen days"></canvas></div></section>');
 const waitsHTML = () => '<section class="card fa-idle"><h2 class="ex-row-name">Ask your doctor first</h2><p class="fa-last">Insulin, and tablets that can make your blood sugar drop, usually need changing before a fast. Agree a plan with your doctor, and do not do it on your own.</p><button class="btn btn-secondary btn-lg w100" onclick="fastAgreed()">We have a plan</button><button class="sec-link dy-other" onclick="healthOpen()">Health conditions</button></section>';
 window.fastAgreed = () => { const h = healthNow(); if (!h) return; const undo = setHealth({ ...h, fast: true }); cue('select'); refresh(); toast('Fasting is open. Check your blood sugar often, and stop if it is low', { action: { label: 'Undo', fn: () => { undo(); refresh(); } } }); };
-const youngHTML = () => noLowDays() === 'baby' ? '<section class="card fa-idle"><h2 class="ex-row-name">Not for now</h2><p class="fa-last">While you are pregnant, or soon after a birth, the app starts no fasts.</p><button class="btn btn-secondary btn-lg w100" onclick="foodOpen()">Log food</button></section>' : '<section class="card fa-idle"><h2 class="ex-row-name">Not before 18</h2><p class="fa-last">Growing and training both take food through the whole day, so the app starts no fasts for you.</p><button class="btn btn-secondary btn-lg w100" onclick="foodOpen()">Log food</button></section>';
+const youngHTML = () => noLowDays() === 'baby' ? '<section class="card fa-idle"><h2 class="ex-row-name">Not for now</h2><p class="fa-last">While you are pregnant, or soon after a birth, the app starts no fasts.</p><button class="btn btn-secondary btn-lg w100" onclick="foodOpen()">Log food</button></section>' : '<section class="card fa-idle"><h2 class="ex-row-name">Not before 18</h2><p class="fa-last">Growing and training both take food through the whole day, so the app starts no fasts for you. If you fast for your faith, train in the evening once you have eaten, drink plenty until dawn, and stop if you feel dizzy or weak.</p><button class="btn btn-secondary btn-lg w100" onclick="foodOpen()">Log food</button></section>';
 function idleHTML() {
   const p = picked(), last = state.fastingLog[0];
   return `<section class="card fa-idle">${last ? `<p class="fa-last">Your last fast was <b>${spanWord(hours(last))}</b>${last.endTime ? `, ending ${at(last.endTime)}` : ''}.${eatUntil() ? ` Eat until ${clockWord(eatUntil())}.` : ''}</p>` : '<p class="fa-last">Start a fast and this counts down to its end, then keeps how long each one was.</p>'}
   <div class="snd-chips" role="group" aria-label="Protocol">${mine().map((x) => `<button class="seg-btn${x === p ? ' active' : ''}" aria-pressed="${x === p}" onclick="setFastProtocol('${x.id}')">${nameOf(x.id)}</button>`).join('')}</div>
-  ${noLowDays() ? '<p class="fa-about">You are light for your height, so only the shorter fasts are here.</p>' : ''}${p.weekly ? weekHTML() : `<p class="fa-about">Fast for ${p.fastHours} hours, eat within ${24 - p.fastHours === 1 ? 'one' : 24 - p.fastHours}. Started now, it ends ${at(Date.now() + p.fastHours * H)}.</p><button class="btn btn-fire btn-lg w100" onclick="toggleFast()">Start fast</button><button class="sec-link dy-other" onclick="fastPast()">Log one you already did</button>`}</section>`;
+  ${noLowDays() ? '<p class="fa-about">You are light for your height, so only the shorter fasts are here.</p>' : ''}${p.weekly ? weekHTML() : `<p class="fa-about">Fast for ${p.fastHours} hours, eat within ${24 - p.fastHours === 1 ? 'one' : 24 - p.fastHours}. Started now, it ends ${at(Date.now() + p.fastHours * H)}.</p><button class="btn btn-fire btn-lg w100" onclick="toggleFast()">Start fast</button><button class="sec-link dy-other" onclick="fastPast()">Log one you already did</button>`}${dawnLinkHTML()}</section>`;
 }
 // 5:2 is a week, not a clock: two days with little food, the rest as usual.
 function weekHTML() {
@@ -120,7 +122,14 @@ export function scheduleFastingTimer() {
     if (last) initDailyChart('fast-chart', days, { goal: byId(state.fastingLog[0]?.protocol)?.fastHours || null, fmt: (v) => spanWord(v * 60), tick: (v) => `${v}h`, note: dayWord(last.date) });
   }, 0);
   clearInterval(window._fastTimerInterval);
-  if (!state.activeFast) return;
+  if (!state.activeFast) {
+    const r = dawnRing(); if (r) window._fastTimerInterval = setInterval(() => {
+      const el = document.querySelector('#page-fasting.active #dawn'), x = dawnRing(), b = document.getElementById('fa-n'); if (!el || !b || state.activeFast) return clearInterval(window._fastTimerInterval);
+      if ((x?.key || '') !== el.dataset.dawn) return refresh();
+      if (b.textContent !== x.big) b.textContent = x.big; el.querySelector('.fa-arc').style.strokeDashoffset = (C * (1 - x.part)).toFixed(1);
+    }, 1000);
+    return;
+  }
   window._fastTimerInterval = setInterval(() => {
     const el = document.querySelector('#page-fasting.active .fa-run');
     if (!el || !state.activeFast) return clearInterval(window._fastTimerInterval);

@@ -100,5 +100,6 @@ export function together(base, more) {
   if (base.habits || more.habits) out.habits = joinHabits(base.habits, more.habits, '9999-12-31');
   const made = [...arr(base.play?.own), ...arr(more.play?.own)], seen = new Set(); if (made.length) out.play = { ...map(out.play), own: made.filter((x) => !seen.has(str(x.id)) && seen.add(str(x.id))), feats: { ...map(more.play?.feats), ...map(base.play?.feats) } };
   if (!out.activeFast) out.activeFast = more.activeFast || null;
+  if (!out.dawn) out.dawn = more.dawn || null;
   return out;
 }
