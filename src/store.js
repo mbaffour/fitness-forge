@@ -1478,7 +1478,9 @@ const _emptyFoodDay = (date) => ({ date, calories: 0, protein: 0, carbs: 0, fat:
 export function nutritionDay(date = localDateStr()) {
   const day = state.nutritionLog.find((d) => d?.date === date) || _emptyFoodDay(date);
   // Today's goal follows the profile, which may have been filled in since breakfast.
-  return date === localDateStr() && hasFoodGoal() ? { ...day, target: _goalOn(date) } : day;
+  // A day that is over keeps its own, unless it turned out a training day after the last meal.
+  const late = day.target?.kind === 'rest' && !day.as && ownFood()?.rest && date < localDateStr() && dayKind(date) === 'train';
+  return (date === localDateStr() || late) && hasFoodGoal() ? { ...day, target: _goalOn(date) } : day;
 }
 
 // The same day, to write to: made, in its place by date, when there is none.
