@@ -135,7 +135,7 @@ export function muscleTileHTML(m, r, { tap = '', on = false, note = '' } = {}) {
     : `<div class="mt" title="${title}"><span class="sr-only">${m.label}${note ? `, ${note}` : ''}${known ? `, ${pct}% recovered` : ''}</span><div class="mt-in" aria-hidden="true">${inner}</div></div>`;
 }
 
-export const recLegendHTML = () => `<div class="rec-legend"><span class="is-fresh">Fresh</span><span class="is-nearly">Nearly there</span><span class="is-tired">Recovering</span></div>`;
+export const recLegendHTML = () => `<div class="rec-legend"><span class="is-fresh">Fresh</span><span class="is-nearly">Nearly there</span><span class="is-tired">Recovering</span>${state.settings?.colors === 'apart' ? '' : '<button class="sec-link rec-cvd" onclick="setColors(true)">Hard to tell apart?</button>'}</div>`;
 
 const equipChips = (list) => {
   const seen = new Map();

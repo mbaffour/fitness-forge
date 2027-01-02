@@ -24,6 +24,16 @@ for (const [id, t] of Object.entries(themes)) {
   ok(main.includes(`'${id}'`), `${id}: can be applied`);
   if (t['--scene']) ok(fs.existsSync(new URL(`src/scenes/${id}.svg`, R)) && sw.includes(`./src/scenes/${id}.svg`) && t['--scene'].includes(`scenes/${id}.svg`), `${id}: scene is drawn and precached`);
 }
+// With "Colors easier to tell apart": the three colors of recovery, done and the button, as someone with each kind of color blindness sees them
+// (the matrices of Machado, Oliveira and Fernandes, 2009, for the strongest kind), on every theme's cards.
+const KINDS = { usual: [1, 0, 0, 0, 1, 0, 0, 0, 1], protan: [0.152286, 1.052583, -0.204868, 0.114503, 0.786281, 0.099216, -0.003882, -0.048116, 1.051998], deutan: [0.367322, 0.860646, -0.227968, 0.280085, 0.672501, 0.047413, -0.01182, 0.04294, 0.968881], tritan: [1.255528, -0.076749, -0.178779, -0.078411, 0.930809, 0.147602, 0.004733, 0.691367, 0.3039] };
+const lab = (c, m) => { const l = c.map((v) => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }), [r, g, b] = [0, 3, 6].map((i) => Math.min(1, Math.max(0, m[i] * l[0] + m[i + 1] * l[1] + m[i + 2] * l[2]))), q = [0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b, 0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b, 0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b].map(Math.cbrt); return [0.2104542553 * q[0] + 0.793617785 * q[1] - 0.0040720468 * q[2], 1.9779984951 * q[0] - 2.428592205 * q[1] + 0.4505937099 * q[2], 0.0259040371 * q[0] + 0.7827717662 * q[1] - 0.808675766 * q[2]]; };
+const cvd = [...css.matchAll(/^html\.cvd[^{]*\{([^}]*)\}/gm)].map((m) => vars(m[1] + ';')); ok(cvd.length === 2, 'two sets of them');
+for (const [id, t] of Object.entries(themes)) {
+  const c = { ...t, ...cvd[['day', 'vivid', 'sherbet', 'varsity'].includes(id) ? 1 : 0] };
+  for (const s of ['--bg-2', '--bg-3']) for (const k of ['--forge-green', '--steel', '--ember', '--rec-fresh', '--rec-nearly', '--rec-tired']) { const v = con(rgb(c[k]), rgb(c[s])); ok(v >= 4.5, `${id}: apart, ${k} on ${s} is ${v.toFixed(2)}`); }
+  for (const [kind, m] of Object.entries(KINDS)) for (const [a, b] of [['--rec-fresh', '--rec-nearly'], ['--rec-nearly', '--rec-tired'], ['--rec-fresh', '--rec-tired'], ['--rec-nearly', '--text'], ['--forge-green', '--steel'], ['--forge-green', '--ember']]) { const x = lab(rgb(c[a]), m), y = lab(rgb(c[b]), m), d = Math.hypot(...x.map((v, i) => v - y[i])); ok(d >= 0.1, `${id}, ${kind}: ${a} and ${b} are ${d.toFixed(3)} apart`); }
+}
 ok(Object.keys(themes).length === 16, `16 themes, found ${Object.keys(themes).length}`);
 let pw = null; try { pw = createRequire(import.meta.url)('playwright'); } catch { console.log('Playwright is not here: scenes not measured'); }
 if (pw) {
