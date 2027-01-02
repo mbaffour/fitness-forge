@@ -178,7 +178,7 @@ export function exRowHTML(ex, { extra = '', right = askText(ex), below = '', loa
   return `
   <button class="ex-row" onclick="openExDetail('${ex.id}')">
     ${exThumbHTML({ ...(EXERCISES[ex.id] || {}), id: ex.id })}
-    <span class="ex-row-main"><span class="ex-row-name">${ex.name || EXERCISES[ex.id]?.name || ''}</span><span class="ex-row-sub">${facts}</span>${howOf(ex.id, ex.how) ? `<span class="ex-row-sub">${SET_HOW[ex.how]}</span>` : ''}${extra ? `<span class="ex-row-sub">${extra}</span>` : ''}</span>
+    <span class="ex-row-main"><span class="ex-row-name">${ex.name || EXERCISES[ex.id]?.name || ''}</span><span class="ex-row-sub">${facts}</span>${howOf(ex.id, ex.how) ? `<span class="ex-row-sub">${SET_HOW[ex.how]}</span>` : ''}${ex.say ? `<span class="ex-row-sub ex-say">${attr(ex.say)}</span>` : ''}${extra ? `<span class="ex-row-sub">${extra}</span>` : ''}</span>
     <span class="ex-row-n">${right}${kg ? `<br><b class="ex-load">${up ? '<i class="ex-up" aria-hidden="true">↑</i><span class="sr-only">up to </span>' : ''}${kg}</b>` : ''}${below ? `<br><span class="muted">${below}</span>` : ''}</span>
   </button>`;
 }
@@ -224,7 +224,7 @@ export const feelChanges = () => {
 // weekly range.
 const roomNow = (list) => Object.fromEntries(weekNow().map((x) => [x.id, x.hi - x.done - (list || []).reduce((a, e) => a + (EXERCISES[e.id]?.groups?.[0] === x.id ? setsOf(e) : 0), 0)]));
 // What the logger needs from it.
-export const forLogger = (list) => list.map((e) => ({ id: e.id, name: e.name || EXERCISES[e.id]?.name, sets: e.sets, reps: e.reps, muscle: e.muscle || EXERCISES[e.id]?.muscle || '', ...(e.pair ? { pair: e.pair } : {}), ...(e.how ? { how: e.how } : {}), ...(e.rest ? { rest: e.rest } : {}) }));
+export const forLogger = (list) => list.map((e) => ({ id: e.id, name: e.name || EXERCISES[e.id]?.name, sets: e.sets, reps: e.reps, muscle: e.muscle || EXERCISES[e.id]?.muscle || '', ...(e.pair ? { pair: e.pair } : {}), ...(e.how ? { how: e.how } : {}), ...(e.say ? { say: e.say } : {}), ...(e.rest ? { rest: e.rest } : {}) }));
 
 // Exercises, sets, minutes, and the way to change them for today.
 export function sessionStatsHTML(list, { adjust = true } = {}) {

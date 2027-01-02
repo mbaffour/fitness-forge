@@ -11,6 +11,7 @@ import { moveUnit } from '../engine/feats.js';
 import { takeOwn } from './feat-own.js';
 import { dareOwn } from './feats.js';
 import { saySets } from './mate.js';
+import { peopleHTML, theirsHTML, asSets, isKept } from './people.js';
 import { EXERCISES, isTimedMove, cardioOf, secsOf, isStretch, MUSCLE_GROUPS, PHASE_NAMES, goalsOf } from '../data/exercises.js';
 import { getProgram } from '../data/programs.js';
 import { estMinutes, swapReps, asCardio, settlePairs, pairsIn, blocksOf, turnWord } from '../engine/session-fit.js';
@@ -108,7 +109,7 @@ function listHTML() {
       ${on ? '<button class="btn btn-secondary" onclick="navigate(\'programs\')">Open</button>' : `<button class="btn btn-secondary" onclick="planStart('${p.id}')" ${all.length ? '' : 'disabled'}>Start</button>`}</div>
       ${on ? '<div class="pl-on">✓ You are on this plan</div>' : ''}${all.length ? sessionFactsHTML(all) : '<p class="dim fs14">No exercises yet.</p>'}
       <div class="saved-acts"><button class="sec-link" onclick="planEdit('${p.id}')">Edit</button>${all.length ? `<button class="sec-link" onclick="planSend('${p.id}')">Send link</button><button class="sec-link" onclick="paperOpen('${p.id}')">Print</button>` : ''}<button class="sec-link" onclick="planCopy('${p.id}')">Copy</button><button class="sec-link" onclick="planDelete('${p.id}')">Delete</button></div></section>`;
-  }).join('')}</div>` : `<section class="card"><h2 class="ex-row-name" style="font-size:1rem">How it works</h2><ul class="pl-how"><li>Name your days and pick the exercises, sets and reps.</li><li>The app works out the weights, tells you when to add more, and shows the next session on Today.</li><li>Or open any plan under Programs and make it yours.</li></ul></section>`}`;
+  }).join('')}</div>` : `<section class="card"><h2 class="ex-row-name" style="font-size:1rem">How it works</h2><ul class="pl-how"><li>Name your days and pick the exercises, sets and reps.</li><li>The app works out the weights, tells you when to add more, and shows the next session on Today.</li><li>Or open any plan under Programs and make it yours.</li></ul></section>`}${peopleHTML()}`;
 }
 
 // What a week of so many days can be split into; the first is what most people do.
@@ -142,7 +143,7 @@ window.planNewDay = (name) => { const d = WEEKDAYS.indexOf(name); if (!_new || d
 window.planNewShape = (i) => { if (_new && shapesOf(_new.on.length)[i]) { _new.shape = i; newDraw('.snd-chips .active'); } };
 window.planNewFill = () => { if (_new) { _new.fill = !_new.fill; newDraw('.switch'); } };
 const filled = (labels) => buildDays(labels, getOwnedItems(), state.profile?.level || 'beginner', goalsOf(state.profile || {}), state.profile?.minutes, state.profile?.age).map(strip);
-const strip = (list) => list.filter((e) => has(e.id)).map((e) => ({ id: e.id, sets: parseInt(e.sets) || 3, reps: cleanText(e.reps, 20), ...(e.pair ? { pair: e.pair } : {}), ...(howOf(e.id, e.how) ? { how: e.how } : {}) }));
+const strip = (list) => list.filter((e) => has(e.id)).map((e) => ({ id: e.id, sets: parseInt(e.sets) || 3, reps: cleanText(e.reps, 20), ...(e.pair ? { pair: e.pair } : {}), ...(howOf(e.id, e.how) ? { how: e.how } : {}), ...(e.say ? { say: e.say } : {}) }));
 window.planFrom = (what) => {
   let p = { name: 'My plan', weeks: 8, easyEvery: 0, progress: 'double', rest: 90, days: ['Day 1', 'Day 2', 'Day 3'].map((label) => ({ label, exercises: [] })) };
   if (what === 'new') {
@@ -173,7 +174,7 @@ window.planEdit = (id, at = null) => {
   if (k >= 0) window.planExOpen(i, k);
 };
 window.planDone = () => { const to = _back; _edit = null; _open = null; _back = null; rerender(); if (to) window.navigate(to); window.scrollTo(0, 0); };
-window.planCopy = (id) => { const p = planOf(id); if (!p) return; const c = savePlan({ ...copy(p), id: null, name: `${p.name} copy` }); if (!c) return toast('There is room for 20 plans.', { type: 'danger' }); rerender(); };
+window.planCopy = (id) => { const p = planOf(id); if (!p) return; const c = savePlan({ ...copy(p), id: null, src: null, name: `${p.name} copy` }); if (!c) return toast('There is room for 20 plans.', { type: 'danger' }); rerender(); };
 window.planDelete = (id) => { const undo = deletePlan(id); if (!undo) return; _edit = null; rerender(); toast('Plan deleted', { action: { label: 'Undo', fn: () => { undo(); rerender(); } } }); };
 window.planStart = (id) => {
   const on = state.goalProgram, p = planOf(id); if (!p) return;
@@ -241,7 +242,7 @@ function dayHTML(p, d, i, wd) {
   return `<div class="pl-day is-open" id="pl-day-${i}">${head}
     ${d.key ? '' : `<div class="pl-day-head"><input class="input" value="${attr(d.label)}" maxlength="40" aria-label="Name of ${WEEKDAYS[wd]}" oninput="planDay('name', ${i}, this.value)"><button class="sx-more" aria-label="More for ${attr(d.label)}" aria-expanded="${_more}" onclick="planMore()">${icon('ellipsis')}</button></div>
     ${_more ? `<div class="sx-menu">${i ? `<button onclick="planDay('up', ${i})">Do it earlier in the week</button>` : ''}${i < p.days.length - 1 ? `<button onclick="planDay('down', ${i})">Do it later in the week</button>` : ''}${p.days.length < 7 ? `<button onclick="planDay('copy', ${i})">Copy this day</button>` : ''}${p.days.length > 1 ? `<button class="is-danger" onclick="planDay('drop', ${i})">${icon('trash-2')} Remove this day</button>` : ''}</div>` : ''}`}
-    <div class="pl-exs">${l.map((e, k) => { const pn = pairNote(l, k); return `${pn === 'first' ? `<p class="pl-pair-say">${turnWord(inTurn(l, k).length)}: one set of each, then rest</p>` : ''}<div class="pl-ex${pn ? ` is-pair is-${pn}` : ''}" data-k="${k}"><button class="pl-ex-open" onclick="planExOpen(${i},${k})" aria-haspopup="dialog">${exThumbHTML({ ...(EXERCISES[e.id] || {}), id: e.id })}<span class="ex-row-main"><span class="ex-row-name">${exName(e)}</span><span class="ex-row-sub">${exFacts(e.id)}</span>${howOf(e.id, e.how) ? `<span class="ex-row-sub pl-how">${SET_HOW[e.how]}</span>` : ''}</span><span class="ex-row-n">${attr(askText(e))}</span></button>${n > 1 ? `<span class="pl-grab" data-day="${i}" aria-hidden="true"><i></i></span>` : ''}</div>`; }).join('')}</div>
+    <div class="pl-exs">${l.map((e, k) => { const pn = pairNote(l, k); return `${pn === 'first' ? `<p class="pl-pair-say">${turnWord(inTurn(l, k).length)}: one set of each, then rest</p>` : ''}<div class="pl-ex${pn ? ` is-pair is-${pn}` : ''}" data-k="${k}"><button class="pl-ex-open" onclick="planExOpen(${i},${k})" aria-haspopup="dialog">${exThumbHTML({ ...(EXERCISES[e.id] || {}), id: e.id })}<span class="ex-row-main"><span class="ex-row-name">${exName(e)}</span><span class="ex-row-sub">${exFacts(e.id)}</span>${howOf(e.id, e.how) ? `<span class="ex-row-sub pl-how">${SET_HOW[e.how]}</span>` : ''}${e.say ? `<span class="ex-row-sub ex-say">${attr(e.say)}</span>` : ''}</span><span class="ex-row-n">${attr(askText(e))}</span></button>${n > 1 ? `<span class="pl-grab" data-day="${i}" aria-hidden="true"><i></i></span>` : ''}</div>`; }).join('')}</div>
     <div class="pl-acts"><button class="btn btn-secondary pl-add" onclick="planPick(${i})">${icon('plus')} Add exercises</button><button class="btn btn-secondary" onclick="planFill(${i})">Copy in</button></div></div>`;
 }
 window.planOpen = (i) => { _open = _open === i ? null : i; _more = false; const el = () => document.querySelector(`#pl-day-${i} .pl-day-open`), y = el().getBoundingClientRect().top; rerender(); window.scrollBy(0, el().getBoundingClientRect().top - y); el().focus({ preventScroll: true }); };
@@ -256,6 +257,7 @@ function exBody() {
   <h3 class="brief-h">${cardio ? 'For' : timed ? 'Hold for' : 'Reps'}</h3><div class="snd-chips" role="group" aria-label="${cardio ? 'Minutes' : timed ? 'Seconds' : 'Reps'}">${opts.map((r) => `<button class="seg-btn${same(r, e.reps) ? ' active' : ''}" aria-pressed="${same(r, e.reps)}" onclick="planEx(${i},${k},'reps','${r}')">${timed && !cardio ? `${parseInt(r)} sec` : r}</button>`).join('')}</div>
   <label class="pl-own"><span>${cardio ? 'Other, in minutes' : timed ? 'Other, in seconds' : 'Other, like 4 or 12–20'}</span><input class="input" maxlength="9" value="${own ? attr(e.reps.replace(/s$| min$/, '')) : ''}" aria-label="${cardio ? 'Minutes of your own' : timed ? 'Seconds of your own' : 'Reps of your own'}" onchange="planOwn(this)"></label>
   ${howHTML(e, i, k)}
+  ${p.id === 'main' ? '' : `<h3 class="brief-h"><label for="pl-say">A word about it</label></h3><input class="input" id="pl-say" aria-label="A word about it" maxlength="140" autocomplete="off" enterkeyhint="done" value="${attr(l[k].say)}" placeholder="Three seconds down. Stop if the knee hurts." onchange="planSay(this)"><p class="dim fs13" style="margin-top:8px">It stands beside the exercise in the workout, and goes along when you send the plan.</p>`}
   <div class="sx-menu pl-ex-acts">${b('How to do it', `openExDetail('${e.id}')`, 'circle-play')}${b('Swap it', `planPick(${i},${k})`, 'repeat-2')}
   ${turnBtns(l, i, k, b)}
   ${k ? b('Move up', `planMove(${i},${k},-1)`) : ''}${next ? b('Move down', `planMove(${i},${k},1)`) : ''}</div>
@@ -277,6 +279,7 @@ function exDraw() {
   const at = document.activeElement?.getAttribute?.('aria-label') || document.activeElement?.textContent; el.innerHTML = exBody();
   ([...el.querySelectorAll('button, input')].find((x) => !x.disabled && at && (x.getAttribute('aria-label') || x.textContent) === at) || s.querySelector('.sheet-foot .btn')).focus({ preventScroll: true });
 }
+window.planSay = (el) => { if (_ex) window.planEx(..._ex, 'say', cleanText(el.value, 140).trim()); };
 window.planOwn = (el) => {
   const e = _ex && planOf(_edit)?.days[_ex[0]]?.exercises[_ex[1]]; if (!e || !el.value.trim()) return;
   if (cardioOf(e.id)) { const n = Math.round(parseFloat(String(el.value).replace(',', '.'))); if (!(n >= 1 && n <= 240)) { el.value = ''; return toast('A number of minutes, up to 240', { type: 'danger' }); } return window.planEx(..._ex, 'reps', `${n} min`); }
@@ -348,7 +351,7 @@ window.planPick = (i, k = null, kind = 'all') => {
     on: () => new Set(day().map((e) => e.id)), done: () => (day().length ? `Done, ${plural(day().length, 'exercise')}` : 'Done'),
     pick: (id) => {
       const next = tagged(planOf(_edit)), l = next.days[i].exercises, at = l.findIndex((e) => e.id === id), ex = EXERCISES[id], timed = isTimedMove(id, ex);
-      if (old) { const to = cardioOf(id) || cardioOf(old.id) ? swapReps(l[k], id) : { reps: timed ? '30s' : /s$/.test(l[k].reps) ? '8–12' : l[k].reps }; l[k] = { ...l[k], id, ...to, sets: parseInt(to.sets) || l[k].sets }; put(next); cue('select'); return closePicker(); }
+      if (old) { const to = cardioOf(id) || cardioOf(old.id) ? swapReps(l[k], id) : { reps: timed ? '30s' : /s$/.test(l[k].reps) ? '8–12' : l[k].reps }; l[k] = { ...l[k], say: '', id, ...to, sets: parseInt(to.sets) || l[k].sets }; put(next); cue('select'); return closePicker(); }
       if (at >= 0) { l.splice(at, 1); settle(l); } else if (l.length >= 20) return toast('Twenty exercises is as many as a day can hold.'); else l.push(cardioOf(id) ? { id, sets: 1, reps: '10 min' } : { id, sets: 3, reps: timed ? '30s' : ex.type === 'isolation' ? '10–15' : '8–12' });
       if (next.id !== 'main') next.on = onOf(planOf(_edit)); put(next);
     },
@@ -496,20 +499,20 @@ export async function openShared(code) {
   for (const d of lists) d.exercises = d.exercises.filter((e) => { const c = !has(e.id) && x.custom[e.id] && cleanCustomExercise(x.custom[e.id]); if (has(e.id) || (c && c.groups.every((g) => MUSCLE_GROUPS.some((m) => m.id === g)))) return true; lost.add(e.id); return false; });
   if (x.kind === 'plan') x.days = x.days.filter((d) => d.exercises.length);
   if (!lists.some((d) => d.exercises.length)) return false;
-  if (x.kind === 'done') return doneShow(x, lost.size);
+  if (x.kind === 'done') return x.mine ? theirsShow(x) : doneShow(x, lost.size);
   // One against the clock opens where it is done. Short of an exercise it is another workout.
   if (x.kind === 'feat') return featShow(x, lost.size);
-  _got = x;
+  _got = x; const was = x.src && (state.myPlans || []).find((p) => p.src === x.src);   // an older one from the same sender
   const nameOf = (e) => (has(e.id) ? null : cleanText(x.custom[e.id].name, 80));
   const show = (l) => { const known = l.filter((e) => has(e.id)), own = l.filter((e) => !has(e.id)); return exRowsHTML(known.map((e) => ({ ...e, name: EXERCISES[e.id].name }))) + own.map((e) => `<div class="ex-row"><span class="ex-row-main"><span class="ex-row-name">${nameOf(e)}</span><span class="ex-row-sub">Made by the sender</span></span><span class="ex-row-n">${e.sets} × ${attr(e.reps)}</span></div>`).join(''); };
   const tab = window.isIOS?.() && !window.isStandalone?.();
   window.closeSheet('link-paste');
   sheet({ id: 'shared', title: x.name, width: 560, onClose: () => { _got = null; }, body: `
-    <p class="dim">${x.kind === 'plan' ? `A plan someone shared: ${plural(x.weeks, 'week')}, ${plural(x.days.length, 'day')} a week.` : `A workout someone shared: ${plural(x.exercises.length, 'exercise')}, about ${estMinutes(x.exercises)} min.`} Weights are worked out for you, not copied.</p>
+    <p class="dim">${was ? `A newer version of ${attr(was.name)}, which you have:` : x.kind === 'plan' ? `A plan someone shared: ${plural(x.weeks, 'week')}, ${plural(x.days.length, 'day')} a week.` : `A workout someone shared: ${plural(x.exercises.length, 'exercise')}, about ${estMinutes(x.exercises)} min.`} Weights are worked out for you, not copied.</p>
     ${x.kind === 'plan' ? x.days.map((d) => `<h3 class="brief-h">${d.label}</h3><div class="ex-list">${show(d.exercises)}</div>`).join('') : `<div class="ex-list">${show(x.exercises)}</div>`}
     ${lost.size ? `<p class="dim fs13">${plural(lost.size, 'exercise')} left out: this version of the app does not have ${lost.size === 1 ? 'it' : 'them'}.</p>` : ''}
-    ${tab ? '<p class="keep-note">Do you open Fitness Forge from your Home Screen? This is a separate copy in Safari. Copy the link you were sent, and in that one choose Paste one under Train, My plans.</p>' : ''}`,
-    foot: x.kind === 'plan' ? '<button class="btn btn-fire btn-lg w100" onclick="sharedKeep()">Add to my plans</button>' : '<div class="ph-foot"><button class="btn btn-secondary btn-lg" onclick="sharedStart()">Start now</button><button class="btn btn-fire btn-lg" onclick="sharedKeep()">Save workout</button></div>' });
+    ${tab ? TAB : ''}`,
+    foot: was ? '<div class="ph-foot"><button class="btn btn-secondary btn-lg" onclick="sharedKeep()">Add as another</button><button class="btn btn-fire btn-lg" onclick="sharedNewer()">Update mine</button></div>' : x.kind === 'plan' ? '<button class="btn btn-fire btn-lg w100" onclick="sharedKeep()">Add to my plans</button>' : '<div class="ph-foot"><button class="btn btn-secondary btn-lg" onclick="sharedStart()">Start now</button><button class="btn btn-fire btn-lg" onclick="sharedKeep()">Save workout</button></div>' });
   return true;
 }
 function featShow(x, lost) {
@@ -521,6 +524,26 @@ function featShow(x, lost) {
   return true;
 }
 window.featTake = () => { const x = _got; if (!x?.feat) return; const mine = adopt(x), id = takeOwn({ ...x.feat, moves: x.feat.moves.map(([m, ...r]) => [mine([{ id: m }])[0].id, ...r]) }); if (!id) return; window.closeSheet('shared'); cue('setDone'); dareOwn(id, x.v); };
+const TAB = '<p class="keep-note">Do you open Fitness Forge from your Home Screen? This is a separate copy in Safari. Copy the link you were sent, and in that one choose Paste one under Train, My plans.</p>';
+// Their own sets, from somebody you train.
+function theirsShow(x) {
+  const had = isKept(x), t = theirsHTML(x); window.closeSheet('link-paste'); if (had) { window.closeSheet('person'); window.navigate('myplans'); window.personOpen(had.id); toast(`${had.name} sent you that one before`); return true; }
+  window.closeSheet('person'); sheet({ id: 'shared', title: x.name, width: 560, body: t.body + (window.isIOS?.() && !window.isStandalone?.() ? TAB : ''), foot: t.foot });
+  return true;
+}
+// A newer version of a plan from the same sender takes the place of the one
+// there is. Whoever follows it stays in the week they are in.
+window.sharedNewer = () => {
+  const x = _got, old = x && (state.myPlans || []).find((p) => p.src === x.src); if (!old) return;
+  const before = copy(old), run = running(old.id) ? copy(state.goalProgram) : null, mine = adopt(x), had = tagged(old).days.filter((d) => d.was != null), by = had.map((d) => d.label), used = new Set();
+  const days = x.days.map((d) => ({ label: d.label, exercises: mine(d.exercises), was: null }));
+  days.forEach((d) => { const i = by.findIndex((l, j) => l === d.label && !used.has(j)); if (i >= 0) { used.add(i); d.was = i; } });
+  if (days.length === by.length) days.forEach((d, i) => { if (d.was == null && !used.has(i)) { used.add(i); d.was = i; } });   // the same days under other names
+  const on = days.length === old.days.length ? onOf(old) : null;
+  if (!put({ name: x.name, weeks: Math.max(x.weeks, run ? programProgress(run, getProgram(old.id)).week : 1), easyEvery: x.easyEvery, progress: x.progress, rest: x.rest, src: x.src, id: old.id, on, days })) return toast('Not saved: storage is full', { type: 'danger' });
+  window.closeSheet('shared'); cue('setDone'); _edit = null; window.navigate('myplans'); rerender();
+  toast(`${x.name} is up to date`, { action: { label: 'Undo', fn: () => { savePlan(before); if (run) { state.goalProgram = run; save(); } rerender(); } } });
+};
 // Sets someone wrote down for you while you trained together.
 function doneShow(x, lost) {
   const here = everySession().some((s) => Math.abs(Date.parse(s.date) - x.at) < 6e4), d = new Date(x.at).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' }), n = x.exercises.reduce((a, e) => a + e.sets.length, 0);
@@ -532,15 +555,17 @@ function doneShow(x, lost) {
   return true;
 }
 window.doneKeep = async () => {
-  const x = _got; if (!x) return; const r = addLifts({ sessions: [{ start: x.at, label: x.name, min: x.min, from: 'Link', with: x.by, notes: '', exercises: adopt(x)(x.exercises).map((e) => ({ exId: e.id, sets: e.sets.map((s) => (s.s ? { weight: s.w || 0, reps: null, seconds: s.s, timed: true, completed: true } : { weight: s.w || 0, reps: s.r, ...(s.b ? { band: s.b } : s.h != null ? { help: s.h } : {}), completed: true })) })) }] });
+  const x = _got; if (!x) return; const r = addLifts({ sessions: [{ start: x.at, label: x.name, min: x.min, from: 'Link', with: x.by, notes: '', exercises: adopt(x)(x.exercises).map((e) => ({ exId: e.id, sets: asSets(e.sets) })) }] });
   if (!r.ok) return toast('Not saved: storage is full', { type: 'danger' });
   window.closeSheet('shared'); cue('setDone'); window.navigate('history'); window.refreshCurrentPage?.();
   toast(r.added ? 'In your workouts now' : 'That one was here already', r.added ? { action: { label: 'Undo', fn: () => { r.undo(); window.refreshCurrentPage?.(); } } } : {});
 };
+// The one that came with an earlier link is the same exercise.
+const sameOwnEx = (c) => { const n = cleanCustomExercise(c); return Object.entries(state.customExercises || {}).find(([, y]) => y.name.toLowerCase() === n.name.toLowerCase() && y.muscle === n.muscle)?.[0]; };
 // Exercises the sender made come along under an id of this app's own making.
 function adopt(x) {
   const ids = {};
-  return (list) => list.map((e) => { if (!has(e.id)) ids[e.id] ||= addCustomExercise(cleanCustomExercise(x.custom[e.id])); return { ...e, id: ids[e.id] || e.id }; });
+  return (list) => list.map((e) => { if (!has(e.id)) ids[e.id] ||= sameOwnEx(x.custom[e.id]) || addCustomExercise(cleanCustomExercise(x.custom[e.id])); return { ...e, id: ids[e.id] || e.id }; });
 }
 window.sharedKeep = () => {
   const x = _got; if (!x) return;

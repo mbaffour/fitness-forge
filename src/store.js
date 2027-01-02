@@ -116,6 +116,7 @@ const defaultState = {
   coach:       null,  // what the person is working towards: see engine/coach.js
   coachPast:   [],    // goals put aside or finished, 12 at most
   gear:        [],    // shoes and bikes: see cleanGear() in engine/past.js
+  people:      [],   // [{ id, name, note, plan, log: [{ at, name, min, note?, feel?, ex: [{ id, name?, sets }] }] }], people they train (people.js)
   myPlans:     [],    // [{ id:'my_…', name, weeks, easyEvery, progress, rest, days:[{ label, exercises:[{ id, sets, reps, pair? }] }] }]
   play:        null,  // games, bingo and the long walk: cleanPlay() in engine/games.js
   dawn:        null,  // fasting from dawn to sunset: { from, to, t: { day: [dawn, sunset] }, skip, how } (engine/dawn.js)
@@ -143,7 +144,7 @@ export const state = (() => {
       const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
       for (const k of ['workoutLog', 'sessions', 'cardioLog', 'nutritionLog', 'bodyLog',
                        'achievements', 'fastingLog', 'sleepLog', 'activityLog',
-                       'gymProfiles', 'bodyMapTray', 'bodyMapSel', 'metricLog', 'savedWorkouts', 'mates', 'myPlans', 'gear', 'meals', 'challengesPast', 'coachPast']) {
+                       'gymProfiles', 'bodyMapTray', 'bodyMapSel', 'metricLog', 'savedWorkouts', 'mates', 'people', 'myPlans', 'gear', 'meals', 'challengesPast', 'coachPast']) {
         parsed[k] = arr(parsed[k]);
       }
       for (const k of ['prs', 'customExercises', 'metricDefs', 'gamify', 'exPrefs', 'exNotes', 'exRest', 'recoveryAdj', 'eased', 'hurts']) parsed[k] = obj(parsed[k]);
@@ -259,7 +260,7 @@ export function putOwn(list) { const l = cleanOwnFeats(list); setOwn(l); if (l.l
 export function cleanMateSet(x) {
   const n = (v, hi) => { const k = Math.round(Number(v)); return k >= 1 && k <= hi ? k : 0; }; if (!x || typeof x !== 'object') return null;
   const lb = (v) => { const w = Number(v); return w > 0 && w <= 1500 ? Math.round(w * 1e4) / 1e4 : 0; };
-  if (x.s != null) { const s = n(x.s, 3600), w = lb(x.w); return s ? { s, ...(w ? { w } : {}) } : null; }
+  if (x.s != null) { const s = n(x.s, 14400), w = lb(x.w); return s ? { s, ...(w ? { w } : {}) } : null; }
   const r = n(x.r, 100); return !r ? null : x.b != null ? (n(x.b, 5) ? { b: n(x.b, 5), r } : { w: 0, r }) : x.h != null ? { h: lb(x.h), r } : { w: lb(x.w), r };
 }
 /** Workouts from a file or the second store, put right the way the boot scrub does. */
@@ -430,6 +431,7 @@ export function cleanSessions(list) {
     state.savedWorkouts = state.savedWorkouts.map(_cleanSaved).filter(Boolean).slice(0, 50);
     // v3.59: plan ids and exercise ids reach inline handlers.
     state.myPlans = state.myPlans.map(_cleanPlan).filter(Boolean).slice(0, PLANS_MAX);
+    state.people = cleanPeople(state.people);
     state.gear = cleanGear(state.gear);
     state.meals = state.meals.map(_cleanMeal).filter(Boolean).slice(0, 60);
     state.burn = cleanBurn(state.burn);
@@ -582,10 +584,11 @@ export function setMuscleFeel(id, to) {
 
 // ── SAVED WORKOUTS ──
 function _how(e) { return ['up', 'top', 'max'].includes(e.how) ? { how: e.how } : {}; }   // how the sets differ (SET_HOW in engine/overload.js)
+function _say(e) { const t = typeof e.say === 'string' ? cleanText(e.say, 140).trim() : ''; return t ? { say: t } : {}; }   // a word from whoever wrote it
 function _cleanSaved(w) {
   if (!w || typeof w !== 'object' || !Array.isArray(w.exercises)) return null;
   const exercises = _pairsOf(w.exercises.filter((e) => isValidId(e?.id)).slice(0, 30).map((e) => ({
-    id: e.id, sets: Math.min(10, Math.max(1, parseInt(e.sets) || 3)), reps: cleanText(e.reps, 20) || '8–12', ..._pair(e), ..._how(e) })));
+    id: e.id, sets: Math.min(10, Math.max(1, parseInt(e.sets) || 3)), reps: cleanText(e.reps, 20) || '8–12', ..._pair(e), ..._how(e), ..._say(e) })));
   if (!exercises.length) return null;
   return { id: Number.isFinite(w.id) ? w.id : _uid(), name: cleanText(w.name, 60) || 'My workout', exercises };
 }
@@ -611,11 +614,11 @@ function _cleanPlan(p) {
   const whole = (v, lo, hi, d) => { const n = Math.round(Number(v)); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d; };
   const days = p.days.filter((d) => d && typeof d === 'object').slice(0, 7).map((d, i) => ({ label: cleanText(d.label, 40) || `Day ${i + 1}`,
     exercises: _pairsOf((Array.isArray(d.exercises) ? d.exercises : []).filter((e) => isValidId(e?.id)).slice(0, 20).map((e) => ({
-      id: e.id, sets: whole(e.sets, 1, 10, 3), reps: cleanText(e.reps, 20) || '8–12', ..._pair(e), ..._how(e) }))) }));
+      id: e.id, sets: whole(e.sets, 1, 10, 3), reps: cleanText(e.reps, 20) || '8–12', ..._pair(e), ..._how(e), ..._say(e) }))) }));
   if (!days.length) return null;
   // Its weekdays, Monday 0: one for each day, in order.
   const on = Array.isArray(p.on) && p.on.length === days.length && new Set(p.on).size === days.length && p.on.every((d) => Number.isInteger(d) && d >= 0 && d < 7) ? [...p.on].sort((a, b) => a - b) : null;
-  return { ...(on ? { on } : {}), id: /^my_\d{1,20}$/.test(p.id) ? p.id : `my_${_uid()}`, name: cleanText(p.name, 60) || 'My plan', weeks: whole(p.weeks, 1, 52, 8), easyEvery: whole(p.easyEvery, 0, 12, 0),
+  return { ...(on ? { on } : {}), ...(/^my_\d{1,20}$/.test(p.src) ? { src: p.src } : {}), id: /^my_\d{1,20}$/.test(p.id) ? p.id : `my_${_uid()}`, name: cleanText(p.name, 60) || 'My plan', weeks: whole(p.weeks, 1, 52, 8), easyEvery: whole(p.easyEvery, 0, 12, 0),
            progress: p.progress === 'linear' ? 'linear' : 'double', rest: whole(p.rest, 30, 300, 90), days };
 }
 // Add or replace one. Returns the plan as stored, or null when there is no room.
@@ -634,6 +637,30 @@ export function deletePlan(id) {
   if (run) state.goalProgram = null;
   setOwnPlans(state.myPlans); save();
   return () => { state.myPlans.splice(Math.min(i, state.myPlans.length), 0, p); if (run && !state.goalProgram) state.goalProgram = run; setOwnPlans(state.myPlans); save(); };
+}
+
+// ── PEOPLE THEY TRAIN ──
+/** Everybody they train, rebuilt field by field: 20 of them, the 40 newest workouts of each.
+ *  The boot scrub runs before this line does, so nothing here may be a const outside. */
+export function cleanPeople(list) {
+  const ids = new Set(), names = new Set();
+  return (Array.isArray(list) ? list : []).map((p) => {
+    const name = typeof p?.name === 'string' ? cleanText(p.name, 24).trim() : ''; if (!name || names.has(name.toLowerCase())) return null; names.add(name.toLowerCase());
+    let id = /^p_\d{1,20}$/.test(p.id) ? p.id : `p_${_uid()}`; while (ids.has(id)) id = `p_${_uid()}`; ids.add(id);
+    const seen = new Set(), log = (Array.isArray(p.log) ? p.log : []).map((w) => {
+      const at = Math.round(Number(w?.at)), feel = Number(w?.feel), note = typeof w?.note === 'string' ? cleanText(w.note, 400).trim() : '';
+      const ex = (Array.isArray(w?.ex) ? w.ex : []).filter((e) => isValidId(e?.id)).slice(0, 30).map((e) => ({ id: e.id, ...(typeof e.name === 'string' && e.name ? { name: cleanText(e.name, 80) } : {}), sets: (Array.isArray(e.sets) ? e.sets : []).slice(0, 20).map(cleanMateSet).filter(Boolean) })).filter((e) => e.sets.length);
+      if (!(at > 1.4e12 && at < Date.now() + 864e5) || !ex.length || seen.has(at)) return null; seen.add(at);
+      return { at, name: cleanText(w.name, 60) || 'Workout', min: Math.min(600, Math.max(0, Math.round(Number(w.min)) || 0)), ...(note ? { note } : {}), ...(feel === 1 || feel === -1 ? { feel } : {}), ex };
+    }).filter(Boolean).sort((a, b) => b.at - a.at).slice(0, 40);
+    return { id, name, note: typeof p.note === 'string' ? cleanText(p.note, 600) : '', plan: /^my_\d{1,20}$/.test(p.plan) ? p.plan : null, log };
+  }).filter(Boolean).slice(0, 20);
+}
+/** The one place they are written. Returns the way back, or null when it did not fit. */
+export function putPeople(list) {
+  const was = state.people; state.people = cleanPeople(list);
+  if (!save()) { state.people = was; save(); return null; }
+  return () => { state.people = was; save(); };
 }
 
 // ── AN EASIER WEEK ──

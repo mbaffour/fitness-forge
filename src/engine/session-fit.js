@@ -272,7 +272,7 @@ export function fitSession(list, { owned = null, have = ALL_KIT, minutes = null,
   for (const e of (list || []).map(asCardio)) {
     const to0 = swap && Object.hasOwn(swap, e.id) ? exOf(swap[e.id]) : null;
     // One they chose for today, unless the session has it already.
-    if (to0 && !used.has(to0.id)) { used.add(to0.id); swapped.push({ from: e.id, to: to0.id, why: 'own' }); out.push({ ...e, id: to0.id, name: to0.name, muscle: to0.muscle, note: '', ...swapReps(e, to0.id) }); continue; }
+    if (to0 && !used.has(to0.id)) { used.add(to0.id); swapped.push({ from: e.id, to: to0.id, why: 'own' }); out.push({ ...e, id: to0.id, name: to0.name, muscle: to0.muscle, note: '', say: undefined, ...swapReps(e, to0.id) }); continue; }
     const ex = EXERCISES[e.id];
     const area = ex ? hurtOf(e.id) : null, why = !ex ? null : area ? 'hurt' : prefOf(e.id) === 'never' ? 'never' : kit && !exerciseAvailable(ex, kit, e.id) ? 'kit' : null;
     if (!why) { out.push({ ...e }); continue; }
@@ -280,7 +280,7 @@ export function fitSession(list, { owned = null, have = ALL_KIT, minutes = null,
     if (!to) { dropped.push({ id: e.id, why, ...(area ? { area } : {}) }); continue; }
     used.add(to.id);
     swapped.push({ from: e.id, to: to.id, why, ...(area ? { area } : {}) });
-    out.push({ ...e, id: to.id, name: to.name, muscle: to.muscle, note: '', ...(area ? { reps: repsFor(to.id, e.id, e.reps) } : {}) });
+    out.push({ ...e, id: to.id, name: to.name, muscle: to.muscle, note: '', say: undefined, ...(area ? { reps: repsFor(to.id, e.id, e.reps) } : {}) });
   }
   // High blood pressure: no very heavy sets (engine/health.js).
   let eased = 0; if (gentle) out.forEach((e, i) => { const x = lighter(e); if (x !== e) { out[i] = x; eased++; } });
