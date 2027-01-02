@@ -348,8 +348,8 @@ window.exportCSV = (type) => {
       return rows;
     },
     runs: () => {
-      const rows = [['Date','Type','Minutes','Distance(mi)','HeartRate','Notes']];
-      [...state.cardioLog].reverse().forEach((e) => rows.push([localDay(e.date), e.activity || e.type || '', e.durationMinutes ?? '', e.distanceMiles ?? '', e.avgHR ?? e.heartRate ?? '', e.notes || '']));
+      const rows = [['Date','Type','Minutes','Distance(mi)','HeartRate','Pack(lbs)','Notes']];
+      [...state.cardioLog].reverse().forEach((e) => rows.push([localDay(e.date), e.activity || e.type || '', e.durationMinutes ?? '', e.distanceMiles ?? '', e.avgHR ?? e.heartRate ?? '', e.pack || '', e.notes || '']));
       return rows;
     },
     food: () => {

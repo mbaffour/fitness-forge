@@ -5,6 +5,7 @@
 //   map, splits and export. The tracker itself, the map and the numbers are
 //   run-tracker.js; routes past the newest twenty come from vault.js.
 // ═══════════════════════════════════════════
+import { packSay } from './ruck.js';
 import { state, everyMove, save, distUnitLabel, swimUnit, waterSay, waterRate, climbSay, cleanText, localDateStr, _calcActivityCalories } from '../store.js';
 import { pastList, byMonth, byWeek, mostDone, bestsOf, areasOf, KINDS, HARD, hardWord, cleanGear, gearDist, isWater, waterUnit, cleanPool, scaleRoute, isClimb, isPedal } from '../engine/past.js';
 import { splitsOf } from '../engine/health-import.js';
@@ -26,7 +27,7 @@ const on = () => !!document.getElementById('page-past')?.classList.contains('act
 const dist = (m, dp = 2) => `${(m / (distUnitLabel() === 'km' ? 1000 : M_PER_MI)).toFixed(dp)} ${distUnitLabel()}`;
 const farX = (x) => (isWater(x.key) ? waterSay(x.key, x.distM, x.entry) : dist(x.distM));
 const whole = (m) => dist(m, m / M_PER_MI >= 100 ? 0 : 1);
-const ICON = { run: '🏃', walk: '🚶', hike: '🥾', ride: '🚴', push: '🦽', hand: '🚴', swim: '🏊', row: '🚣', Soccer: '⚽', Basketball: '🏀', Tennis: '🎾', Boxing: '🥊', Dancing: '💃', Yoga: '🧘', HIIT: '⚡', Weightlifting: '🏋️', '~climbing': '🧗', '~bouldering': '🧗', '~pilates': '🧘', '~skiing': '🎿' };
+const ICON = { run: '🏃', walk: '🚶', ruck: '🎒', hike: '🥾', ride: '🚴', push: '🦽', hand: '🚴', swim: '🏊', row: '🚣', Soccer: '⚽', Basketball: '🏀', Tennis: '🎾', Boxing: '🥊', Dancing: '💃', Yoga: '🧘', HIIT: '⚡', Weightlifting: '🏋️', '~climbing': '🧗', '~bouldering': '🧗', '~pilates': '🧘', '~skiing': '🎿' };
 const iconOf = (x) => (Object.hasOwn(ICON, x.key) ? ICON[x.key] : '⚡');
 
 // A route a few pixels wide needs few points, and is asked for on every draw.
@@ -40,7 +41,7 @@ export const activityRowHTML = (x) => rowHTML(x);
 // One done in a workout opens that workout, which is where it is changed.
 const openOf = (x) => (x.log === 'w' ? `workoutOpen(${x.within.t})` : `pastOpen('${x.log}', ${x.id})`);
 const rowHTML = (x) => `<button class="ex-row" onclick="${openOf(x)}">${thumb(x)}<span class="ex-row-main"><span class="ex-row-name">${esc(x.name)}</span><span class="ex-row-sub">${dayWord(x.t)}${x.log === 'a' && hardWord(x.entry.intensity) ? ` · ${hardWord(x.entry.intensity)}` : ''}${x.log === 'w' ? ' · in a workout' : ''}</span></span>
-  <span class="ex-row-n">${x.distM ? `<b>${farX(x)}</b><br>` : ''}${x.sec ? (x.exact ? fmtTime(x.sec) : spanWord(x.sec / 60)) : ''}${x.grade ? ` · ${x.grade.g}` : ''}${x.distM && x.sec && isWater(x.key) ? ` · ${waterRate(x.key, x.sec / x.distM, x.entry).replace(/ .*/, '')}` : !x.distM && x.watts ? ` · ${x.watts} W` : x.distM && x.sec && x.kind !== 'other' ? ` · ${rateText(x.kind, x.sec / x.distM)}` : ''}</span></button>`;
+  <span class="ex-row-n">${x.distM ? `<b>${farX(x)}</b><br>` : ''}${x.sec ? (x.exact ? fmtTime(x.sec) : spanWord(x.sec / 60)) : ''}${x.grade ? ` · ${x.grade.g}` : ''}${x.pack ? ` · ${packSay(x.pack)}` : ''}${x.distM && x.sec && isWater(x.key) ? ` · ${waterRate(x.key, x.sec / x.distM, x.entry).replace(/ .*/, '')}` : !x.distM && x.watts ? ` · ${x.watts} W` : x.distM && x.sec && x.kind !== 'other' ? ` · ${rateText(x.kind, x.sec / x.distM)}` : ''}</span></button>`;
 
 export function renderPast() {
   // Opening the page from elsewhere starts at the list, unless one was asked for.
@@ -85,7 +86,7 @@ function distHTML(list) {
 function mount() { mountMaps(); if (_weeks && document.getElementById('past-weeks')) initDistanceChart('past-weeks', _weeks, isWater(_kind) ? { toUnit: (m) => m / waterUnit(_kind, swimUnit()), unit: _kind === 'swim' ? swimUnit() : 'm', dec: 0 } : { toUnit: (m) => m / U(), unit: distUnitLabel() }); }
 function bestHTML(list) {
   const fast = Object.entries(bests(list.filter((x) => x.log === 'c').map((x) => x.entry))).map(([k, b]) => { const [id, src, act] = k.split(':'), x = list.find((o) => o.log === 'c' && o.id === Number(b.id)); return x && { x, l: `Fastest ${ALL_DISTANCES.find((d) => d.id === id)?.label || id}${act ? `, ${activityOf(act).label.toLowerCase()}` : ''}`, by: { track: 'On a track', treadmill: 'On a treadmill' }[src] || 'By GPS', v: fmtTime(b.sec) }; }).filter(Boolean);
-  const top = bestsOf(list).slice(0, 8).flatMap((g) => [g.far && { x: g.far, l: `${g.what}, farthest`, v: farX(g.far) }, g.grade && { x: g.grade, l: `${g.what}, hardest`, v: g.grade.grade.g }, g.fast && { x: g.fast, l: `${g.what}, fastest`, by: farX(g.fast), v: (isPedal(g.key) ? rateText : waterRate)(g.key, g.fast.sec / g.fast.distM, g.fast.entry) }, g.climb && { x: g.climb, l: `${g.what}, most climb`, v: climbSay(g.climb.climbM) }, g.watts && { x: g.watts, l: `${g.what}, most power`, by: `On average over ${spanWord(g.watts.sec / 60)}`, v: `${g.watts.watts} W` }, g.long && { x: g.long, l: `${g.what}, longest`, v: g.long.exact ? fmtTime(g.long.sec) : spanWord(g.long.sec / 60) }]).filter(Boolean);
+  const top = bestsOf(list).slice(0, 8).flatMap((g) => [g.far && { x: g.far, l: `${g.what}, farthest`, v: farX(g.far) }, g.grade && { x: g.grade, l: `${g.what}, hardest`, v: g.grade.grade.g }, g.fast && { x: g.fast, l: `${g.what}, fastest`, by: farX(g.fast), v: (isPedal(g.key) ? rateText : waterRate)(g.key, g.fast.sec / g.fast.distM, g.fast.entry) }, g.climb && { x: g.climb, l: `${g.what}, most climb`, v: climbSay(g.climb.climbM) }, g.watts && { x: g.watts, l: `${g.what}, most power`, by: `On average over ${spanWord(g.watts.sec / 60)}`, v: `${g.watts.watts} W` }, g.pack && { x: g.pack, l: `${g.what}, heaviest pack`, by: g.pack.distM ? farX(g.pack) : '', v: packSay(g.pack.pack) }, g.long && { x: g.long, l: `${g.what}, longest`, v: g.long.exact ? fmtTime(g.long.sec) : spanWord(g.long.sec / 60) }]).filter(Boolean);
   const rows = [...fast, ...top]; if (!rows.length) return '';
   return `<details class="card list-card hist-m pa-best" ${_best ? 'open' : ''} ontoggle="pastBests(this.open)"><summary><h2>Your bests</h2></summary><div>${rows.map((r) => `<button class="ex-row" onclick="${openOf(r.x)}"><span class="ex-row-main"><span class="ex-row-name">${esc(r.l)}</span><span class="ex-row-sub">${dayWord(r.x.t)}${r.by ? ` · ${r.by}` : ''}</span></span><span class="ex-row-n"><b>${r.v}</b></span></button>`).join('')}</div></details>`;
 }
@@ -146,7 +147,7 @@ window.pastEdit = () => {
   const e = x.entry, d = new Date(x.t), foot = x.log === 'c' && x.kind !== 'other', pad = (n) => String(n).padStart(2, '0');
   sheet({ id: 'pa-edit', title: 'Edit activity', body: `<div class="pa-form" oninput="document.getElementById('pe-bad').textContent = ''">
     ${field('Name', `<input class="input" id="pe-title" maxlength="40" value="${esc(e.title || '')}" placeholder="${esc(x.name)}">`)}
-    ${foot ? field('This was a', `<select class="input" id="pe-kind">${opt(KINDS.slice(0, 4), x.kind)}</select>`) : ''}
+    ${foot ? field('This was a', `<select class="input" id="pe-kind">${opt([...KINDS.slice(0, 4), ['ruck', 'Ruck']], x.key === 'ruck' ? 'ruck' : x.kind)}</select>`) : ''}
     ${field('Day', `<input class="input" id="pe-day" type="date" max="${localDateStr()}" value="${localDateStr(d)}">`)}${field('Started', `<input class="input" id="pe-at" type="time" value="${x.timed ? `${pad(d.getHours())}:${pad(d.getMinutes())}` : ''}">`)}
     ${field(`Distance (${inUnit(x)[1]})`, `<input class="input" id="pe-dist" type="number" inputmode="decimal" min="0" step="${isWater(x.key) ? 1 : 0.01}" value="${asked(x)}">`)}
     ${field(x.exact ? 'Time (h:mm:ss)' : 'Time (minutes, or h:mm:ss)', `<input class="input" id="pe-time" ${x.exact ? 'inputmode="numeric" data-mss' : 'inputmode="text"'} value="${x.sec ? (x.exact ? fmtTime(x.sec) : Math.round(x.sec / 60)) : ''}">`)}
@@ -185,7 +186,7 @@ window.pastEditSave = async () => {
   } else {
     const at = new Date(`${day}T${/^\d{2}:\d{2}$/.test(val('pe-at')) ? val('pe-at') : '12:00'}`), kind = val('pe-kind');
     if (localDateStr(new Date(x.t)) !== day || Math.abs(at - x.t) >= 6e4) e.date = new Date(Math.min(at, Date.now())).toISOString();
-    if (kind && kind !== x.kind) { e.type = kind === 'ride' ? 'bike' : kind; e.activity = kind; }
+    if (kind && kind !== (x.key === 'ruck' ? 'ruck' : x.kind)) { e.type = kind === 'ride' ? 'bike' : kind === 'ruck' ? 'walk' : kind; e.activity = kind; if (kind !== 'ruck' && kind !== 'hike') delete e.pack; }
     if (setD || setT) {
       const route = routeOf(was);
       if (setD) { e.distM = distM; e.distanceMiles = distM ? Math.round((distM / M_PER_MI) * 1000) / 1000 : null; }

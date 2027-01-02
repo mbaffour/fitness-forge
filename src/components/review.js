@@ -60,7 +60,7 @@ const countHTML = (r) => { const h = countRowsHTML(r.period.from, r.end, r.perio
 function movesHTML(r) {
   const at = (k) => Date.parse(`${k}T00:00`), l = everyMove().filter((x) => x.t >= at(r.period.from) && x.t < at(r.end) && (x.kind !== 'other' || isWater(x.key)) && x.distM > 0 && x.sec > 0), by = {}; for (const x of l) (by[x.key] ||= []).push(x);
   const g = Object.values(by).sort((a, b) => b.length - a.length)[0]; if (!g || g.length < 2) return '';
-  const long = g.reduce((a, x) => (x.distM > a.distM ? x : a)), fast = g.filter((x) => x.distM >= (x.key === 'swim' ? 380 : 1500) && !(isPedal(x.key) && x.inside)).reduce((a, x) => (!a || x.sec / x.distM < a.sec / a.distM ? x : a), null), one = !fast || fast === long, name = { run: 'run', ride: 'ride', walk: 'walk', hike: 'hike', push: 'push', hand: 'hand cycle ride', swim: 'swim', row: 'row' }[g[0].key];
+  const long = g.reduce((a, x) => (x.distM > a.distM ? x : a)), fast = g.filter((x) => x.distM >= (x.key === 'swim' ? 380 : 1500) && !(isPedal(x.key) && x.inside)).reduce((a, x) => (!a || x.sec / x.distM < a.sec / a.distM ? x : a), null), one = !fast || fast === long, name = { run: 'run', ride: 'ride', walk: 'walk', hike: 'hike', ruck: 'ruck', push: 'push', hand: 'hand cycle ride', swim: 'swim', row: 'row' }[g[0].key];
   return `<section class="card list-card" id="rv-moves"><div class="card-head rv-h"><h2>${one && fast ? `Longest and fastest ${name}` : `Longest ${name}`}</h2><span>${g.length} ${name}${name === 'push' ? 'es' : 's'}</span></div>${activityRowHTML(long)}${one ? '' : `</section><section class="card list-card"><div class="card-head rv-h"><h2>Fastest ${name}</h2></div>${activityRowHTML(fast)}`}</section>`;
 }
 

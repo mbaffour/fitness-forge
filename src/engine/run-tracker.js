@@ -45,6 +45,8 @@ export const ACTIVITIES = [
   { id: 'run',  label: 'Run',  icon: '🏃', type: 'run',  maxMps: 11, accel: 0.8, sources: ['gps', 'track', 'treadmill'], show: 'pace',  gpx: 'running', tcx: 'Running' },
   { id: 'walk', label: 'Walk', icon: '🚶', type: 'walk', maxMps: 11, accel: 0.8, sources: ['gps', 'track', 'treadmill'], show: 'pace',  gpx: 'walking', tcx: 'Other' },
   { id: 'hike', label: 'Hike', icon: '🥾', type: 'hike', maxMps: 11, accel: 0.8, sources: ['gps'],                       show: 'pace',  gpx: 'hiking',  tcx: 'Other' },
+  // A walk with a weighted pack. It is kept apart: slower is not worse there.
+  { id: 'ruck', label: 'Ruck', icon: '🎒', type: 'walk', maxMps: 11, accel: 0.8, sources: ['gps', 'track', 'treadmill'], show: 'pace', gpx: 'walking', tcx: 'Other' },
   { id: 'ride', label: 'Ride', icon: '🚴', type: 'bike', maxMps: 25, accel: 1.5, sources: ['gps', 'indoor'],                     show: 'speed', gpx: 'cycling', tcx: 'Biking' },
   // By the arms. `wheels`: shown to whoever said they use a wheelchair, or has done one.
   { id: 'push', label: 'Wheelchair push', short: 'Push', icon: '🦽', type: 'push', maxMps: 16, accel: 0.8, sources: ['gps', 'track', 'indoor'], show: 'pace', gpx: 'wheelchair', tcx: 'Other', wheels: true },

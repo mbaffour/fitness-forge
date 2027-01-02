@@ -6,13 +6,14 @@
 //   log; swims, rowing, sports and anything named by hand to the activity log.
 // ═══════════════════════════════════════════
 
-import { state, save, addActivityEntry, addCardioEntry, localDateStr, distUnitLabel, swimUnit, waterSay, waterRate, cleanText } from '../store.js';
+import { state, save, addActivityEntry, addCardioEntry, localDateStr, distUnitLabel, weightUnitLabel, swimUnit, waterSay, waterRate, cleanText } from '../store.js';
 import { pastList, mostDone, gearFor, HARD, isInside, wattsOf, isClimb, GRADES, cleanGrade, cleanPool, lengthsOf, isWater, waterUnit, isPedal } from '../engine/past.js';
 import { M_PER_MI } from '../engine/run-tracker.js';
 import { parseTime, fmtTime } from '../engine/project500.js';
 import { rateText } from './run-tracker.js';
 import { sheet, toast, dayWord, clockWord } from './ui.js';
 import { cue } from './feedback.js';
+import { ruckNoteHTML, packIn, packShown, packMost, lastPack } from './ruck.js';
 
 const esc = (v) => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 export const unitM = () => (distUnitLabel() === 'km' ? 1000 : M_PER_MI);
@@ -20,7 +21,7 @@ export const opt = (l, now) => l.map(([v, t]) => `<option value="${esc(v)}"${v =
 export const field = (label, inner, cls = '') => `<label class="pa-f${cls}"><span>${label}</span>${inner}</label>`;
 
 // key → which log, the type kept there, what it is called, whether distance is asked for
-const T = [['run', 'c', 'run', 'Run', 1], ['walk', 'c', 'walk', 'Walk', 1], ['ride', 'c', 'bike', 'Ride', 1], ['hike', 'c', 'hike', 'Hike', 1], ['swim', 'a', 'Swimming', 'Swim', 1],
+const T = [['run', 'c', 'run', 'Run', 1], ['walk', 'c', 'walk', 'Walk', 1], ['ride', 'c', 'bike', 'Ride', 1], ['hike', 'c', 'hike', 'Hike', 1], ['swim', 'a', 'Swimming', 'Swim', 1], ['ruck', 'c', 'walk', 'Ruck', 1],
   ['Soccer', 'a', 'Soccer', 'Soccer'], ['Yoga', 'a', 'Yoga', 'Yoga'], ['Tennis', 'a', 'Tennis', 'Tennis'], ['Basketball', 'a', 'Basketball', 'Basketball'], ['Boxing', 'a', 'Boxing', 'Boxing'], ['Dancing', 'a', 'Dancing', 'Dancing'],
   ['row', 'a', 'Rowing', 'Row', 1], ['elliptical', 'c', 'elliptical', 'Elliptical', 1], ['jumprope', 'c', 'jumprope', 'Jump rope'], ['HIIT', 'a', 'HIIT', 'HIIT'], ['Weightlifting', 'a', 'Weightlifting', 'Weightlifting'], ['cardio', 'c', 'other', 'Other cardio', 1], ['push', 'c', 'push', 'Wheelchair push', 1], ['hand', 'c', 'hand', 'Hand cycle ride', 1]]
   .map(([key, log, type, label, dist]) => ({ key, log, type, label, dist: !!dist }));
@@ -32,7 +33,10 @@ const poolKey = (p) => (p ? POOLS.find(([, , q]) => q && q.len === p.len && q.un
 const poolOf = (v) => (v.pool === 'own' ? cleanPool({ len: v.plen, unit: v.punit }) : POOLS.find(([k]) => k === v.pool)?.[2] || null);
 // Metres in one of what the distance is asked in, and what that is called.
 const unitOf = (t, v) => { const u = t.key === 'swim' ? (v.pool === 'own' ? v.punit : poolOf(v)?.unit) || swimUnit() : 'm'; return isWater(t.key) ? [waterUnit(t.key, u), u] : [unitM(), distUnitLabel()]; };
-const FOOT = ['run', 'walk', 'hike', 'ride', 'push', 'hand'];
+const FOOT = ['run', 'walk', 'hike', 'ride', 'ruck', 'push', 'hand'];
+// What someone may carry, and the walk that is about carrying it.
+const isRuck = (w) => w.kind === 'ruck' || w.key === 'ruck', packs = (w) => isRuck(w) || (w.kind === 'hike' && w.log === 'c');
+const packField = (p, v, big = '') => field(`Weight of the pack (${weightUnitLabel()})`, `<input class="input${big ? ' la-big' : ''}" id="${p}-pack" type="number" inputmode="decimal" min="0" step="0.5" placeholder="${big ? 'Not needed' : ''}" value="${esc(v)}">`, big);
 
 // What this person does most comes first, their own named ones among them.
 function choices(list) {
@@ -53,11 +57,11 @@ const shows = ({ log, kind }) => (log === 'c' ? ['hr', 'mhr', ...(FOOT.includes(
 export function moreHTML(p, w, e = {}) {
   const put = (id) => { if (id === 'watts') return wattsOf(e) || ''; const v = Number(e[keyFor(id, w.log)]); return v > 0 ? Math.round(id === 'elev' ? v / feet() : v) : ''; };
   const name = (id) => (id === 'elev' ? `Climb (${distUnitLabel() === 'km' ? 'm' : 'ft'})` : id === 'cad' && isPedal(w.kind) ? 'Turns a minute' : id === 'cad' && w.kind === 'push' ? 'Pushes a minute' : NUMS[id][0]);
-  const gear = FOOT.slice(0, 4).includes(w.kind) && w.log === 'c' ? (state.gear || []).filter((g) => (!g.done || g.id === e.gear) && (g.kind === 'bike') === (w.kind === 'ride')) : [];
+  const gear = FOOT.slice(0, 5).includes(w.kind) && w.log === 'c' ? (state.gear || []).filter((g) => (!g.done || g.id === e.gear) && (g.kind === 'bike') === (w.kind === 'ride')) : [];
   const places = [['Outdoor', 'Outside'], ...(isPedal(w.kind) ? [] : w.kind === 'push' ? [['Track', 'Track']] : [['Treadmill', 'Treadmill'], ['Track', 'Track']]), ['Indoor', 'Indoors']];
   const gr = cleanGrade(e.grade), sc = gr?.s || gradeScale();
-  return `${w.climb && !w.main ? gradeHTML(p, sc, gr?.g || '') : ''}${w.log === 'c' && FOOT.includes(w.kind) && !w.tracked && !w.main ? field('Where', `<select class="input" id="${p}-where">${opt([['', 'Not said'], ...places], places.some(([k]) => k === e.surface) ? e.surface : '')}</select>`) : ''}
-    ${shows(w).filter((id) => !w.main?.includes(id)).map((id) => field(name(id), `<input class="input" id="${p}-${id}" type="number" inputmode="numeric" min="0" value="${put(id)}"${id === 'cal' && !put(id) ? ' placeholder="Worked out"' : ''}>`)).join('')}
+  return `${w.climb && !w.main ? gradeHTML(p, sc, gr?.g || '') : ''}${w.log === 'c' && FOOT.includes(w.kind) && !w.tracked && !w.main?.includes('where') ? field('Where', `<select class="input" id="${p}-where">${opt([['', 'Not said'], ...places], places.some(([k]) => k === e.surface) ? e.surface : '')}</select>`) : ''}
+    ${packs(w) && !w.main?.includes('pack') ? packField(p, packShown(Number(e.pack) || 0)) : ''}${shows(w).filter((id) => !w.main?.includes(id)).map((id) => field(name(id), `<input class="input" id="${p}-${id}" type="number" inputmode="numeric" min="0" value="${put(id)}"${id === 'cal' && !put(id) ? ' placeholder="Worked out"' : ''}>`)).join('')}
     ${gear.length ? field(w.kind === 'ride' ? 'Bike' : 'Shoes', `<select class="input" id="${p}-gear">${opt([['', 'None'], ...gear.map((g) => [g.id, g.name])], e.gear || '')}</select>`) : ''}
     ${w.log === 'c' && !w.tracked ? field('Splits, with a space between', `<input class="input" id="${p}-splits" inputmode="text" autocomplete="off" placeholder="8:10 8:05 7:58" value="${(Array.isArray(e.splits) ? e.splits : []).map(Number).filter((v) => v > 0).map((v) => fmtTime(v)).join(' ')}">`, ' is-wide') : ''}
     ${field('Notes', `<textarea class="input" id="${p}-notes" rows="2" maxlength="500">${esc(e.notes || '')}</textarea>`, ' is-wide')}`;
@@ -76,6 +80,7 @@ export function readMore(p, w) {
     if (raw !== '' && !(v * k >= lo && v * k <= hi)) return { bad: id === 'elev' ? 'That is more climb than one activity can have.' : `${name.replace(/, 1 to 10| \(watts\)/, '')} goes from ${lo.toLocaleString()} to ${hi.toLocaleString()}.`, id: `${p}-${id}` };
     out[keyFor(id, w.log)] = raw === '' ? null : Math.round(v * k);
   }
+  if (el('pack')) { const n = packIn(el('pack').value); if (Number.isNaN(n)) return { bad: packMost(), id: `${p}-pack` }; out.pack = n || null; }
   if (el('grade')) out.grade = cleanGrade({ s: el('scale').value, g: el('grade').value });
   if (el('where')) out.surface = el('where').value || null;
   if (el('gear')) out.gear = el('gear').value || null;
@@ -109,7 +114,7 @@ function fill() {
   const t = cur(), x = lastOf(t), e = x?.entry || {}, wet = isWater(t.key);
   if (t.key === 'swim' && !L.own.has('pool')) { const p = x ? cleanPool(e.pool) : cleanPool({ len: 25, unit: swimUnit() }), known = !x || e.pool !== undefined; L.v.pool = known ? poolKey(p) : `${swimUnit()}25`; L.v.plen = p?.len || ''; L.v.punit = p?.unit || swimUnit(); }
   const d = x?.distM && t.dist ? x.distM / unitOf(t, L.v)[0] : 0, near = wet && !(Number(e.distM) > 0) ? 25 : 1;
-  const was = { min: x?.sec ? (wet ? Math.floor(x.sec / 60) : Math.round(x.sec / 60)) : '', dist: !d ? '' : wet ? Math.round(d / near) * near : +d.toFixed(2), ...(wet ? { sec: x?.sec % 60 || '' } : {}), hard: HARD.some(([k]) => k === e.intensity) ? e.intensity : 'Moderate' };
+  const was = { min: x?.sec ? (wet ? Math.floor(x.sec / 60) : Math.round(x.sec / 60)) : '', dist: !d ? '' : wet ? Math.round(d / near) * near : +d.toFixed(2), ...(wet ? { sec: x?.sec % 60 || '' } : {}), hard: HARD.some(([k]) => k === e.intensity) ? e.intensity : 'Moderate', pack: t.key === 'ruck' ? packShown(lastPack()) : '' };
   for (const [k, v] of Object.entries(was)) if (!L.own.has(k)) L.v[k] = v;
   laps();
 }
@@ -121,7 +126,7 @@ function laps(from = 'dist') {
 }
 function draw() {
   const t = cur(), v = L.v, today = localDateStr(), n = L.all ? L.list.length : Math.min(L.list.length, Math.max(FEW, L.i + 1));
-  const ride = t.key === 'ride' && t.log === 'c', inn = ride && v.where === 'Indoor', w = { log: t.log, kind: t.key, ...(ride ? { main: ['where', ...(inn ? ['watts'] : [])] } : {}) }, climb = !t.ask && isClimb(t.label), x = lastOf(t), swim = t.key === 'swim', wet = isWater(t.key), pool = swim && poolOf(v), far = unitOf(t, v)[1];
+  const ride = t.key === 'ride' && t.log === 'c', inn = ride && v.where === 'Indoor', w = { log: t.log, kind: t.key, ...(ride ? { main: ['where', ...(inn ? ['watts'] : [])] } : t.key === 'ruck' ? { main: ['pack'] } : {}) }, climb = !t.ask && isClimb(t.label), x = lastOf(t), swim = t.key === 'swim', wet = isWater(t.key), pool = swim && poolOf(v), far = unitOf(t, v)[1];
   const secs = `<input class="input${t.key === 'row' ? ' la-big' : ''}" id="la-sec" type="number" inputmode="numeric" min="0" max="59" placeholder="0" value="${esc(v.sec || '')}">`;
   document.getElementById('la-root').innerHTML = `<div class="la-form" oninput="logTouch(event)" onchange="logTouch(event)">
     <div class="snd-chips" role="group" aria-label="What it was">${L.list.slice(0, n).map((c, i) => `<button class="seg-btn${i === L.i ? ' active' : ''}" aria-pressed="${i === L.i}" onclick="logType(${i})">${esc(c.label)}</button>`).join('')}${n < L.list.length ? '<button class="sec-link la-all" onclick="logTypes()">More kinds</button>' : ''}</div>
@@ -132,15 +137,15 @@ function draw() {
     ${swim && v.pool === 'own' ? field('Length of the pool', `<input class="input" id="la-plen" type="number" inputmode="decimal" min="5" max="200" placeholder="20" value="${esc(v.plen || '')}">`) + field('In', `<select class="input" id="la-punit">${opt([['m', 'Metres'], ['yd', 'Yards']], v.punit)}</select>`) : ''}
     ${field('Minutes', `<input class="input la-big" id="la-min" type="number" inputmode="decimal" min="1" placeholder="30" value="${esc(v.min)}">`, swim ? ' is-wide' : '')}${t.key === 'row' ? field('Seconds', secs) : ''}
     ${swim && v.pool !== 'open' ? field('Lengths', `<input class="input la-big" id="la-laps" type="number" inputmode="decimal" min="0" placeholder="40" value="${esc(v.laps || '')}">`) : ''}
-    ${t.dist ? field(`Distance (${far})`, `<input class="input la-big" id="la-dist" type="number" inputmode="decimal" min="0" step="${wet ? 1 : 0.01}" placeholder="Not needed" value="${esc(v.dist)}">`, t.key === 'row' ? ' is-wide' : '') : ''}${inn ? wattsField('la', v.watts) : ''}${climb ? gradeHTML('la', GRADES[v.scale] ? v.scale : gradeScale(), v.grade || '') : ''}</div>
-    <p class="dim fs13 la-pace" id="la-pace"></p>
+    ${t.dist ? field(`Distance (${far})`, `<input class="input la-big" id="la-dist" type="number" inputmode="decimal" min="0" step="${wet ? 1 : 0.01}" placeholder="Not needed" value="${esc(v.dist)}">`, t.key === 'row' ? ' is-wide' : '') : ''}${inn ? wattsField('la', v.watts) : ''}${t.key === 'ruck' ? packField('la', v.pack ?? '', ' is-wide') : ''}${climb ? gradeHTML('la', GRADES[v.scale] ? v.scale : gradeScale(), v.grade || '') : ''}</div>
+    <p class="dim fs13 la-pace" id="la-pace"></p>${t.key === 'ruck' ? ruckNoteHTML() : ''}
     <h3 class="brief-h">How hard it was</h3>
     <div class="snd-chips la-hard" role="group" aria-label="How hard it was">${HARD.map(([k, l], i) => `<button class="seg-btn${k === v.hard ? ' active' : ''}" aria-pressed="${k === v.hard}" onclick="logHard(${i})">${l}</button>`).join('')}</div>
     <details class="la-more" ${L.more ? 'open' : ''} ontoggle="logMore(this.open)"><summary><span>More</span><small id="la-when"></small></summary><div class="pa-form">
       ${field('Day', `<input class="input" id="la-day" type="date" max="${today}" value="${esc(v.day || today)}">`)}${field('Started', `<input class="input" id="la-at" type="time" value="${esc(v.at || '')}">`)}
       ${swim || FOOT.includes(t.key) ? field('And seconds', secs) : ''}
       ${t.dist ? '' : field(`Distance (${distUnitLabel()})`, `<input class="input" id="la-dist" type="number" inputmode="decimal" min="0" step="0.01" value="${esc(v.dist || '')}">`)}
-      ${moreHTML('la', w, { surface: v.where, gear: gearFor(state.gear, t.key)?.id })}</div></details>
+      ${moreHTML('la', w, { surface: v.where, gear: gearFor(state.gear, t.key === 'ruck' ? 'walk' : t.key)?.id })}</div></details>
     <p class="pa-bad" id="la-bad" role="alert"></p></div>`;
   // What was typed under More stays when the kind is changed.
   for (const k of L.own) { const el = document.getElementById(`la-${k}`); if (el && v[k] !== undefined) el.value = v[k]; }
