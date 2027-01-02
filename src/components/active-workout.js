@@ -100,7 +100,7 @@ function startRestTimer(seconds, ex) {
       <button class="rest-btn" onclick="adjustRest(30)" aria-label="30 seconds more">+30s</button>
       <button class="rest-btn" id="rest-keep" onclick="restKeep()" hidden>Always this</button>
       <button class="rest-btn" id="rest-pause" onclick="toggleRestPause()">Pause</button>
-      ${state.play?.quick?.rest ? '<button class="rest-btn" onclick="arcMenu()">Play</button>' : ''}
+      ${state.play?.quick?.between !== false ? '<button class="rest-btn" onclick="arcDeal()">Play</button>' : ''}
       <button class="rest-btn" onclick="skipRest()">Skip</button>
     </div>`;
   document.body.appendChild(bar);

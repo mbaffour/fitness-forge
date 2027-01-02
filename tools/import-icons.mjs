@@ -82,6 +82,21 @@ const OWN = {
   'ff-machine': '<rect x="4" y="3" width="16" height="18" rx="1.5" /><path d="M12 3v7" /><path d="M8 10h8" /><path d="M8 14h8" /><path d="M8 18h8" />',
   'ff-ab-wheel': '<circle cx="12" cy="12" r="7" /><circle cx="12" cy="12" r="1.5" /><path d="M2 12h8.5" /><path d="M13.5 12H22" />',
   'ff-med-ball': '<circle cx="12" cy="12" r="9" /><path d="M5.6 5.6c3.5 3.5 3.5 9.300 0 12.800" /><path d="M18.400 5.600c-3.500 3.500-3.500 9.300 0 12.800" />',
+  'gm-bricks': '<rect x="3" y="4" width="8" height="4" rx="1" /><rect x="13" y="4" width="8" height="4" rx="1" /><circle cx="13" cy="13.5" r="1.6" /><path d="M7 20h10" />',
+  'gm-stack': '<rect x="7" y="4" width="10" height="4" rx="1" /><rect x="5" y="10" width="14" height="4" rx="1" /><rect x="3" y="16" width="18" height="4" rx="1" />',
+  'gm-lanes': '<path d="M8 3v18" /><path d="M16 3v18" /><circle cx="12" cy="17" r="1.8" /><rect x="2.5" y="5" width="3" height="4" rx="0.8" /><rect x="18.5" y="10" width="3" height="4" rx="0.8" />',
+  'gm-ttt': '<path d="M9 3v18" /><path d="M15 3v18" /><path d="M3 9h18" /><path d="M3 15h18" />',
+  'gm-four': '<circle cx="5" cy="19" r="2.2" /><circle cx="9.7" cy="14.3" r="2.2" /><circle cx="14.4" cy="9.6" r="2.2" /><circle cx="19" cy="5" r="2.2" />',
+  'gm-reversi': '<circle cx="12" cy="12" r="9" /><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor" />',
+  'gm-sudoku': '<rect x="3" y="3" width="18" height="18" rx="2" /><path d="M12 3v18" /><path d="M3 9h18" /><path d="M3 15h18" /><path d="M6.800 6h1.200" /><path d="M16 12h1.200" /><path d="M6.800 18h1.200" />',
+  'gm-mines': '<path d="M12 3.500 21.500 20h-19z" /><path d="M12 10v4" /><path d="M12 17v.100" />',
+  'gm-tiles': '<rect x="3" y="3" width="7" height="7" rx="1.5" /><rect x="14" y="3" width="7" height="7" rx="1.5" /><rect x="3" y="14" width="7" height="7" rx="1.5" />',
+  'gm-flood': '<path d="M12 3c3.500 4.200 6 7.200 6 10.500a6 6 0 0 1-12 0C6 10.200 8.500 7.200 12 3z" /><path d="M9 14a3 3 0 0 0 3 3" />',
+  'gm-cards': '<rect x="3" y="6" width="11" height="15" rx="2" /><path d="M9 3h9a2.500 2.500 0 0 1 2.500 2.500V16" /><path d="M8.500 11v5" />',
+  'gm-letters': '<path d="M3 19h4" /><path d="M10 19h4" /><path d="M17 19h4" /><path d="M10.200 14 12 8l1.800 6" /><path d="M10.800 12h2.400" />',
+  'gm-ladder': '<path d="M7 3v18" /><path d="M17 3v18" /><path d="M7 7h10" /><path d="M7 12h10" /><path d="M7 17h10" />',
+  'gm-mixed': '<path d="M3 7h4l9 10h5" /><path d="M3 17h4l2.500-2.800" /><path d="M13 10l3-3h5" /><path d="M18.500 4.500 21 7l-2.500 2.500" /><path d="M18.500 14.500 21 17l-2.500 2.500" />',
+  'gm-ink': '<circle cx="12" cy="12" r="9" /><circle cx="8.5" cy="10" r="1" /><circle cx="12" cy="7.5" r="1" /><circle cx="15.5" cy="10" r="1" /><path d="M8 15.500c2.500 1.800 5.500 1.800 8 0" />',
 };
 
 const icons = {};
