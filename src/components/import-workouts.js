@@ -32,7 +32,7 @@ const HOW = [
   ['Strong, Hevy, FitNotes or Fitbod', 'Look for <b>Export</b> in that app’s settings. It makes a CSV file: save it, then choose it here. Brings every workout with its sets, warm-ups and notes, your records, and the weights to carry on from.'],
   ['Apple Health', 'On your iPhone, open <b>Health</b>, tap your picture, then <b>Export All Health Data</b>. Save the file, then choose it here. Brings workouts, weight, body fat, sleep and resting heart rate.'],
   ['Strava', 'On strava.com: <b>Settings</b>, <b>My Account</b>, <b>Download or Delete Your Account</b>, then <b>Request Your Archive</b>. Choose the zip that is emailed to you. Stop there; you do not need to delete anything. For one activity, use <b>Export GPX</b> from its menu.'],
-  ['Garmin and others', 'Export one activity as <b>GPX</b> or <b>TCX</b>. Coros, Komoot, Polar and most others can do the same.'],
+  ['Garmin and others', 'Export one activity as <b>FIT</b> (Garmin calls it the original), <b>TCX</b> or <b>GPX</b>. Coros, Wahoo, Suunto, Polar, Komoot and most others can do the same. Brings the map and the heart rate, also for an activity you recorded here.'],
 ];
 window.openImportDialog = () => {
   window.closeImportDialog();
@@ -79,13 +79,16 @@ const ERR = {
   'not-health': 'No Apple Health data was found in that file.',
   'nothing-inside': 'That zip has no Apple Health or Strava data in it.',
   'not-a-track': 'That file is not a GPX or TCX activity.',
+  'not-fit': 'That FIT file could not be read. Try TCX or GPX instead.',
+  'fit-cut': 'That FIT file is not whole. Save it again, or try TCX or GPX instead.',
+  'fit-odd': 'What is in that FIT file does not add up, so nothing was read from it. Try TCX or GPX instead.',
+  'fit-other': 'That FIT file is not an activity. Watches use the same kind of file for settings and daily steps too.',
   'no-times': 'That activity has no start time or duration, so it cannot be logged. A planned route looks like this.',
   'strava-columns': 'The activity list in that Strava file could not be read. Strava writes it in your account language; set Strava to English and request the archive again.',
   'too-big': 'A file in there is too big to read safely.',
-  fit: 'FIT files cannot be read yet. In Strava or Garmin, use Export GPX or Export TCX instead.',
   csv: 'That CSV was not recognized. It should come from Strong, Hevy, FitNotes, Fitbod or Strava.',
   old: 'This browser is too old to open zip files. Unzip it in the Files app first, then choose <b>export.xml</b>.',
-  other: 'That file was not recognized. Choose an Apple Health or Strava zip, a GPX or TCX activity, or a CSV.',
+  other: 'That file was not recognized. Choose an Apple Health or Strava zip, a FIT, TCX or GPX activity, or a CSV.',
 };
 
 window.importFile = async (file) => {
@@ -108,7 +111,7 @@ window.importFile = async (file) => {
     if ((zip || gz) && !_canInflate()) throw new Error('old');
     let r;
     if (zip) r = await _readZip(file, progress, gone);
-    else if (/\.fit(\.gz)?$/.test(name)) throw new Error('fit');
+    else if (/\.fit(\.gz)?$/.test(name) || H.isFit(new Uint8Array(await file.slice(0, 14).arrayBuffer()))) r = _fit(await H.bytesOf(gz ? H.gunzip(file, progress(file.size)) : file.stream()));
     else {
       const start = await H.textOf(file.slice(0, 4096).stream()).catch(() => '');
       if (!gz && /<HealthData|<!DOCTYPE HealthData/.test(start)) r = await _apple(H.scanApple(_counted(file, progress(file.size)), gone));
@@ -139,25 +142,33 @@ async function _readZip(file, progress, gone) {
   const strava = find(/(^|\/)activities\.csv$/i);
   if (strava) {
     const rows = C.parseCSV(await H.textOf(await z.stream(strava, progress(strava.csize))));
-    const text = async (name) => { const e = z.entries.find((x) => x.name === name || x.name.endsWith(`/${name}`)); if (!e) return null; const s = await z.stream(e); return H.textOf(/\.gz$/i.test(name) ? s.pipeThrough(new DecompressionStream('gzip')) : s); };
-    const workouts = await H.parseStrava(rows, async (n) => { const x = await text(n); const m = x && /<(?:\w+:)?(?:trkpt|Trackpoint)\b[\s\S]*?<(?:\w+:)?[tT]ime>([^<]+)</.exec(x); return m ? Date.parse(m[1]) : null; });
-    return { from: 'Strava', workouts, body: [], sleep: [], rhr: [], text };
+    const open = async (name) => { const e = z.entries.find((x) => x.name === name || x.name.endsWith(`/${name}`)); if (!e) return null; const s = await z.stream(e); return /\.gz$/i.test(name) ? s.pipeThrough(new DecompressionStream('gzip')) : s; }, text = async (n) => { const s = await open(n); return s && H.textOf(s); };
+    const track = async (w) => (isFitName(w.file) ? H.parseFit(await H.bytesOf(await open(w.file)))[0] : H.parseTrack(await text(w.file)));
+    const workouts = await H.parseStrava(rows, async (n) => { if (isFitName(n)) { const s = await open(n); return s ? H.parseFit(await H.bytesOf(s))[0].workout.start : null; } const x = await text(n); const m = x && /<(?:\w+:)?(?:trkpt|Trackpoint)\b[\s\S]*?<(?:\w+:)?[tT]ime>([^<]+)</.exec(x); return m ? Date.parse(m[1]) : null; });
+    return { from: 'Strava', workouts, body: [], sleep: [], rhr: [], track };
   }
   // The main file is named in the phone's language. It is the biggest XML that
   // is not the clinical copy beside it.
   const xml = z.entries.filter((e) => /\.xml$/i.test(e.name) && !/cda\.xml$/i.test(e.name)).sort((a, b) => b.size - a.size)[0];
   if (xml) {
     const text = async (p) => { const n = String(p).split('/').pop(); const e = z.entries.find((x) => x.name.endsWith(`/${n}`)); return e ? H.textOf(await z.stream(e)) : null; };
-    return { ...(await _apple(H.scanApple(await z.stream(xml, progress(xml.csize)), gone))), text };
+    return { ...(await _apple(H.scanApple(await z.stream(xml, progress(xml.csize)), gone))), track: async (w) => H.parseTrack(await text(w.file)) };
   }
-  const one = z.entries.filter((e) => /\.(gpx|tcx)$/i.test(e.name));
+  const one = z.entries.filter((e) => /\.(gpx|tcx|fit)$/i.test(e.name));
+  // Garmin packs the original of one activity in a zip.
+  if (one.length === 1 && isFitName(one[0].name)) return _fit(await H.bytesOf(await z.stream(one[0])));
   if (one.length === 1) return _track(await H.textOf(await z.stream(one[0])));
   throw new Error('nothing-inside');
 }
 const _apple = async (scan) => ({ from: 'Apple Health', ...(await scan) });
-function _track(text) {
-  const t = H.parseTrack(text);
-  return { from: 'File', workouts: [t.workout], one: t, body: [], sleep: [], rhr: [], text: async () => text };
+const isFitName = (n) => /\.fit(\.gz)?$/i.test(n || ''), hasFile = (w) => /\.(gpx|tcx|fit)(\.gz)?$/i.test(w.file || '');
+const _one = (t) => ({ from: 'File', workouts: [t.workout], one: t, body: [], sleep: [], rhr: [], track: async () => t });
+const _track = (text) => _one(H.parseTrack(text));
+// Most hold one activity; a triathlon holds three.
+function _fit(u8) {
+  const l = H.parseFit(u8); if (l.length === 1) return _one(l[0]);
+  l.forEach((t, i) => { t.workout.file = `${i}.fit`; });
+  return { from: 'File', workouts: l.map((t) => t.workout), body: [], sleep: [], rhr: [], track: async (w) => l[parseInt(w.file, 10)] };
 }
 async function _csv(text) {
   const rows = C.parseCSV(text), head = (rows[0] || []).map((h) => h.trim().toLowerCase());
@@ -170,6 +181,8 @@ async function _csv(text) {
 // ── What was found, and what to add ──
 const _span = (ms) => { if (!ms.length) return ''; const f = (t) => new Date(t).toLocaleDateString([], { month: 'short', year: 'numeric' }); const a = f(Math.min(...ms)), b = f(Math.max(...ms)); return a === b ? a : `${a} to ${b}`; };
 const range = (l, k) => { let a = Infinity, b = -Infinity; for (const x of l) { if (x[k] < a) a = x[k]; if (x[k] > b) b = x[k]; } return l.length ? _span([a, b]) : ''; };
+const lacks = (w) => (w.needs.map && _found.one?.route.length > 1 ? (w.needs.heart ? 'map and heart rate' : 'map') : 'heart rate');
+const ONES = { swim: 'Swim', row: 'Row', elliptical: 'Elliptical', other: 'Cardio', hand: 'Hand cycling', push: 'Wheelchair push' };
 const KINDS = [['run', 'Run'], ['walk', 'Walk'], ['hike', 'Hike'], ['ride', 'Ride']];
 
 function _foundView() {
@@ -182,9 +195,9 @@ function _foundView() {
   const rhr = H.newDays(F.rhr, days(state.metricLog.filter((e) => e.metric === rid)));
   const cardio = fresh.filter((w) => w.log === 'cardio'), walks = cardio.filter((w) => w.type === 'walk'), moves = cardio.filter((w) => w.type !== 'walk'), other = fresh.filter((w) => w.log !== 'cardio');
   Object.assign(F, { groups: { moves, walks, other, body, sleep, rhr }, dupes: dupes.length });
-  const mapped = (w) => w.activity && (F.one ? F.one.route.length > 1 : /\.(gpx|tcx)(\.gz)?$/i.test(w.file || ''));
-  const lost = F.groups.maps = F.text ? dupes.filter((w) => w.hit && mapped(w)) : [];
-  if (F.one) return fresh[0] || !lost.length ? _oneView(fresh[0]) : _body(`<div class="imp-from">Already in your log</div><p>You have this activity, but without its map. This file has it.</p><button class="btn btn-fire btn-lg w100" id="imp-go" onclick="importAdd()">Add the map</button><button class="btn btn-ghost w100" onclick="importCancel()">Choose another file</button>`);
+  const mapped = (w) => w.activity && (F.one ? F.one.route.length > 1 : hasFile(w));
+  const lost = F.groups.maps = dupes.filter((w) => w.hit && ((w.needs.map && F.track && mapped(w)) || w.needs.heart));
+  if (F.one) return fresh[0] || !lost.length ? _oneView(fresh[0]) : _body(`<div class="imp-from">Already in your log</div><p>You have this activity, but without its ${lacks(lost[0])}. This file has it.</p><button class="btn btn-fire btn-lg w100" id="imp-go" onclick="importAdd()">Add the ${lacks(lost[0])}</button><button class="btn btn-ghost w100" onclick="importCancel()">Choose another file</button>`);
   const row = (id, label, list, all, when) => (all ? `<label class="imp-row ${list.length ? '' : 'is-off'}"><input type="checkbox" data-g="${id}" ${list.length ? 'checked' : 'disabled'} onchange="importCount()"><span><b>${label}</b><small>${list.length ? when : 'All already here'}</small></span><em>${list.length.toLocaleString()}</em></label>` : '');
   const kinds = (l) => { const c = {}; for (const w of l) { const k = w.label || w.type; c[k] = (c[k] || 0) + 1; } const N = { run: 'run', bike: 'ride', push: 'wheelchair push', hand: 'hand cycle ride', swim: 'swim', hike: 'hike', row: 'row' }, M = { jumprope: 'jump rope', other: 'stairs and mixed', Weightlifting: 'lifting', Custom: 'other' }; return Object.entries(c).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, n]) => (N[k] ? plural(n, N[k]) : `${n.toLocaleString()} ${M[k] || k.toLowerCase()}`)).join(', '); };
   const any = (f) => F.workouts.some(f);
@@ -192,7 +205,7 @@ function _foundView() {
     row('moves', 'Runs, rides and cardio', moves, any((w) => w.log === 'cardio' && w.type !== 'walk'), kinds(moves)),
     row('walks', 'Walks', walks, any((w) => w.type === 'walk'), range(walks, 'start')),
     row('other', 'Other workouts', other, any((w) => w.log !== 'cardio'), kinds(other)),
-    row('maps', 'Maps for activities already here', lost, lost.length, range(lost, 'start')),
+    row('maps', 'Maps and heart rate for activities already here', lost, lost.length, range(lost, 'start')),
     row('body', 'Weight and body fat', body, F.body.length, range(body, 'ms')),
     row('sleep', 'Nights of sleep', sleep, F.sleep.length, sleep.length ? _span([Date.parse(`${sleep[0].day}T12:00`), Date.parse(`${sleep[sleep.length - 1].day}T12:00`)]) : ''),
     row('rhr', 'Resting heart rate', rhr, F.rhr.length, range(rhr, 'ms')),
@@ -214,8 +227,9 @@ function _oneView(w) {
   <div class="imp-from">${new Date(w.start).toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' })}</div>
   ${w.name ? `<div class="imp-name">${esc(w.name)}</div>` : ''}
   <div class="sum-stats"><div><b>${w.distM ? (w.distM / (km ? 1000 : 1609.344)).toFixed(2) : '–'}</b><span>${km ? 'km' : 'mi'}</span></div><div><b>${Math.floor(w.sec / 60)}:${String(w.sec % 60).padStart(2, '0')}</b><span>time</span></div></div>
-  <div class="label" id="imp-k">This was a ${F.one.sure ? '' : '(check this, the file does not say)'}</div>
-  <div class="seg imp-kind" role="group" aria-labelledby="imp-k">${KINDS.map(([id, l]) => `<button class="seg-btn ${w.activity === id ? 'active' : ''}" aria-pressed="${w.activity === id}" onclick="importKind('${id}')">${l}</button>`).join('')}</div>
+  ${w.hr ? `<p class="imp-note">Average heart rate ${w.hr} bpm${w.maxHR ? `, highest ${w.maxHR}` : ''}</p>` : ''}
+  ${F.one.sure && !KINDS.some(([id]) => id === w.activity) ? `<p class="imp-note">${esc(w.label || ONES[w.type] || w.type)}</p>` : `<div class="label" id="imp-k">This was a ${F.one.sure ? '' : '(check this, the file does not say)'}</div>
+  <div class="seg imp-kind" role="group" aria-labelledby="imp-k">${KINDS.map(([id, l]) => `<button class="seg-btn ${w.activity === id ? 'active' : ''}" aria-pressed="${w.activity === id}" onclick="importKind('${id}')">${l}</button>`).join('')}</div>`}
   <button class="btn btn-fire btn-lg w100" id="imp-go" onclick="importAdd()">Add to my log</button>
   <button class="btn btn-ghost w100" onclick="importCancel()">Choose another file</button>`);
 }
@@ -234,18 +248,20 @@ window.importAdd = async () => {
   // says how far it is, and closing the dialog stops it with nothing added.
   const read = async (w) => {
     try {
-      const t = H.parseTrack(await F.text(w.file)), all = H.buildRoute(t.pts, w.distM);
-      if (t.route.length > 1) return { route: all.route, splitM: distUnitLabel() === 'km' ? 1000 : 1609.344, splits: H.splitsOf(all.raw, distUnitLabel() === 'km' ? 1000 : 1609.344) };
+      const t = await F.track(w), beat = { ...(t.workout.hr ? { hr: t.workout.hr } : {}), ...(t.workout.maxHR ? { maxHR: t.workout.maxHR } : {}), ...(t.workout.hrBins ? { hrBins: t.workout.hrBins } : {}) }, all = H.buildRoute(t.pts, w.distM);
+      if (t.route.length > 1) return { ...beat, route: all.route, splitM: distUnitLabel() === 'km' ? 1000 : 1609.344, splits: H.splitsOf(all.raw, distUnitLabel() === 'km' ? 1000 : 1609.344) };
+      return beat;
     } catch { /* the workout is still worth adding without its map */ }
     return null;
   };
-  const maps = [], todo = F.text ? [...workouts.filter((x) => x.activity && (F.one || /\.(gpx|tcx)(\.gz)?$/i.test(x.file || ''))), ...g.maps] : [];
+  const maps = [], todo = F.track ? [...workouts.filter((x) => x.activity && (F.one || hasFile(x))), ...g.maps.filter((x) => F.one || hasFile(x))] : [];
+  for (const w of g.maps) if (!todo.includes(w)) maps.push({ id: w.hit, hr: w.hr, maxHR: w.maxHR });
   for (const [i, w] of todo.entries()) {
     if (b?.isConnected && todo.length > 5) b.textContent = `Reading map ${i + 1} of ${todo.length}`;
     const t = await read(w);
     if (run !== _run) return;
     if (i % 10 === 9) await new Promise((ok) => setTimeout(ok));
-    if (t && w.hit) maps.push({ id: w.hit, ...t }); else if (t) Object.assign(w, t);
+    if (w.hit) maps.push({ id: w.hit, hr: w.hr, maxHR: w.maxHR, ...t, ...(w.needs.map ? {} : { route: undefined }) }); else if (t) Object.assign(w, t);
   }
   if (run !== _run) return;
   const r = addImported({ workouts, body: g.body, sleep: g.sleep, rhr: g.rhr, maps });
@@ -253,7 +269,7 @@ window.importAdd = async () => {
   const shelved = await putRoutes(r.spare);
   if (!shelved) { const ids = new Set(r.spare.map((x) => x.id)); for (const e of state.cardioLog) if (ids.has(e.id)) delete e.routeKept; save(); }
   _undo = () => { r.undo(); if (r.spare.length) dropRoute(...r.spare.map((x) => x.id).filter((id) => !state.cardioLog.some((e) => e?.id === id && e.routeKept))); }; cue('achievement');
-  const said = [[g.moves.length + g.walks.length + g.other.length, 'workout'], [g.body.length, 'weigh-in'], [g.sleep.length, 'night'], [g.rhr.length, 'heart rate reading'], [maps.length, 'map']].filter(([n]) => n).map(([n, w]) => plural(n, w)).join(', ');
+  const beats = maps.filter((m) => m.hr && !m.route).length, said = [[g.moves.length + g.walks.length + g.other.length, 'workout'], [g.body.length, 'weigh-in'], [g.sleep.length, 'night'], [g.rhr.length, 'heart rate reading'], [maps.filter((m) => m.route).length, 'map']].filter(([n]) => n).map(([n, w]) => plural(n, w)).concat(beats ? `heart rate for ${beats} you had` : []).join(', ');
   _body(`
   <div class="sum-ok">✓ Added</div><div class="imp-name">${said}</div>
   ${shelved ? '' : '<p class="imp-note">This browser has no room for older maps, so only the 20 newest were kept.</p>'}
