@@ -120,3 +120,27 @@ export function partsOf(text, foods) {
 }
 /** What many people have at a meal, for a list with nothing in it yet. */
 export const commonFor = (foods, meal, max = 12) => { const k = { Breakfast: 'b', Lunch: 'l', Dinner: 'd' }[meal] || 's'; return foods.filter((f) => f.common && f.meals.includes(k)).slice(0, max); };
+
+// ── A LOT OF PROTEIN ────────────────────────────────────────────────────────
+// Foods worth knowing for it, by hand, and how much of one is a helping: 'm' has
+// meat or fish in it, 'v' has milk or egg, 'p' is all plants. The numbers are the list's.
+export const RICH = [
+  ['24120120', 120, 'm'], ['r171496', 100, 'm'], ['26155110', 75, 'm'], ['26319110', 85, 'm'], ['26137120', 140, 'm'], ['26109120', 140, 'm'], ['26139180', 75, 'm'], ['21101000', 160, 'm'], ['21500100', 85, 'm'], ['22210300', 120, 'm'], ['21602100', 30, 'm'],
+  ['11411420', 150, 'v'], ['14200100', 105, 'v'], ['95230030', 31, 'v'], ['31103010', 100, 'v'], ['31108110', 99, 'v'], ['11113000', 244, 'v'], ['11115400', 244, 'v'], ['14107030', 42, 'v'], ['14110050', 60, 'v'], ['41811890', 100, 'v'], ['41810600', 84, 'v'],
+  ['r172475', 150, 'p'], ['r174272', 100, 'p'], ['95230010', 36, 'p'], ['41440000', 30, 'p'], ['41420020', 120, 'p'], ['r172424', 100, 'p'], ['41107010', 92, 'p'], ['11320100', 244, 'p'], ['41420380', 170, 'p'], ['41305000', 180, 'p'], ['41101180', 135, 'p'], ['41102080', 135, 'p'], ['41302080', 135, 'p'], ['41303000', 180, 'p'], ['43101050', 30, 'p'], ['r170148', 30, 'p'], ['42202000', 32, 'p'], ['42100100', 30, 'p'],
+];
+export const DIETS = ['all', 'veg', 'vegan'];
+export const cleanDiet = (v) => (v === 'veg' || v === 'vegan' ? v : 'all');
+/** → [{ food, grams, n, u, g }], the most protein for its calories first. */
+export function richFoods(foods, diet, metric) {
+  const by = new Map(foods.map((f) => [f.id, f])), no = { all: '', veg: 'm', vegan: 'mv' }[cleanDiet(diet)];
+  return RICH.filter(([id, , k]) => by.has(id) && !no.includes(k)).map(([id, grams]) => {
+    const food = by.get(id), own = food.units.find(([w, g]) => !isWeight(w) && w !== 'usual portion' && g > 0 && grams / g < 4.5 && Math.abs(grams / g - Math.round(grams / g)) < 0.02);
+    const oz = Math.max(1, Math.round(grams / OZ));
+    return { food, ...(own ? { n: Math.round(grams / own[1]), u: own[0], g: own[1] } : metric ? { n: grams, u: 'g', g: 1 } : { n: oz, u: 'oz', g: OZ }) };
+  }).sort((a, b) => b.food.per.protein / b.food.per.calories - a.food.per.protein / a.food.per.calories);
+}
+// What is never offered unasked to somebody who does not eat it. By its name, so a guess; a search still finds everything.
+const MEAT = /chicken|beef|steak|turkey|\bham|bacon|sausage|hot dog|pepperoni|\bmeat|tuna|shrimp|salmon|fish|pork|burger|big mac|whopper|burrito|taco|chili|gyro|cold cut|salami|kebab|wing|nugget|sushi|gumbo|jerky|caesar|bolognese|lasagna/i;
+const DAIRY = /milk|cheese|yogurt|butter(?!nut)|cream|egg|omelet|pizza|pancake|waffle|croissant|muffin|doughnut|donut|cake|cookie|brownie|latte|cappuccino|chocolate|mayonnaise|honey|whey|protein powder|quesadilla|ranch|pudding|granola|mashed potato|fried rice|bagel with|nutrition bar|granola bar|french toast|alfredo|biscuit|smoothie/i, PLANT = /(almond|oat|soy|soya|coconut|rice) milk|peanut butter|almond butter|cashew butter|vegan/i;
+export const eats = (diet, name) => { const d = cleanDiet(diet); return d === 'all' || ((!MEAT.test(name) || /meatless|veggie|vegetarian/i.test(name)) && (d !== 'vegan' || !DAIRY.test(name) || PLANT.test(name))); };

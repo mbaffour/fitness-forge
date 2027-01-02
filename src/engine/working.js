@@ -74,13 +74,16 @@ const liftAnswer = (l) => (l.up / l.n >= 0.5 ? 'yes' : l.up / l.n >= 0.25 ? 'par
  * 'gain' is not one of the goals in a profile: it is asked for somebody whose
  * goal weight is above what they weigh. Faster than 0.7% a week is called fast,
  * though never to someone young or light.
- * s: { goals, weeks (since the first thing logged), lifts, weight, weighed (how many times), waist (inches), run, days, care: 'young'|'light'|null }
+ * s: { goals, weeks (since the first thing logged), lifts, weight, weighed (how many times), waist (inches), run, days, care: 'young'|'light'|null,
+ * med: on weight loss medicine }
  * → [{ goal, answer: 'yes'|'partly'|'no'|'early'|'ask', why }]
  */
 export function answers(s) {
   return s.goals.map((goal) => ({ goal, ...one(goal, s) }));
 }
-function one(goal, { goals, weeks, lifts, weight: w, weighed = 0, waist, run, sport = false, days, care }) {
+function one(goal, { goals, weeks, lifts, weight: w, weighed = 0, waist, run, sport = false, days, care, med = false }) {
+  // On weight loss medicine the weight comes off on purpose, whatever goals were picked.
+  const cutting = goals.includes('lose_fat') || med;
   const down = w && w.pct <= -1, up = w && w.pct >= 1, thin = ok(waist) && waist <= -0.5;
   if (goal === 'lose_fat' && !care) {
     if (weeks < 3 && (w || weighed > 1)) return { answer: 'early', why: 'weeks' };   // the first weeks are mostly water
@@ -104,9 +107,9 @@ function one(goal, { goals, weeks, lifts, weight: w, weighed = 0, waist, run, sp
     if (!lifts) return weeks < 3 ? { answer: 'early', why: 'weeks' } : { answer: 'ask', why: 'lifts' };
     if (weeks < 3) return { answer: 'early', why: 'weeks' };
     const a = liftAnswer(lifts);
-    if (a === 'yes') return goal === 'build_muscle' && down && !goals.includes('lose_fat') ? { answer: 'partly', why: 'losing' } : { answer: 'yes', why: 'lifts' };
+    if (a === 'yes') return goal === 'build_muscle' && down && !cutting ? { answer: 'partly', why: 'losing' } : { answer: 'yes', why: 'lifts' };
     // Holding what you lift while the weight comes off on purpose is the job done.
-    if (goals.includes('lose_fat') && !care && down && lifts.down / lifts.n <= 0.5) return { answer: 'partly', why: 'holding' };
+    if (cutting && !care && down && lifts.down / lifts.n <= 0.5) return { answer: 'partly', why: 'holding' };
     return { answer: a, why: 'lifts' };
   }
   if (weeks < 3) return { answer: 'early', why: 'weeks' };

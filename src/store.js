@@ -7,10 +7,10 @@
 import { EXERCISES, upsertExercise, removeExercise, EQUIP_ITEMS, goalsOf, setExercisePrefs, setHurtTest, setSoft, regionOf, helpedMove, bandMove } from './data/exercises.js';
 import { cleanHurts, hurtTest } from './engine/hurts.js';
 import { babyAt, babyWhy, cleanBaby, keyPlus } from './engine/baby.js';
-import { cleanHealth, bonesWhy } from './engine/health.js';
+import { cleanHealth, bonesWhy, waitsFast } from './engine/health.js';
 import { cleanHeart, cleanBins } from './engine/heart.js';
 import { cleanSeated, seatedWhy, setSeat } from './engine/seated.js';
-import { calcMacros, calcBMR, calcTDEE, whyNoDeficit, leastGoal } from './engine/bmr.js';
+import { calcMacros, calcBMR, calcTDEE, whyNoDeficit, leastGoal, proteinFor } from './engine/bmr.js';
 import { learnBurn, stepBurn, useBurn, cleanBurn, BURN } from './engine/energy.js';
 import { sanitizeP500, syncLog } from './engine/project500.js';
 import { setOwnPlans } from './data/programs.js';
@@ -521,7 +521,6 @@ export function putHabits(v) { state.habits = cleanHabits(v, localDateStr()); re
 export function putCycle(v) { const was = state.cycle || null; state.cycle = cleanCycle(v, localDateStr()); save(); return () => { state.cycle = was; save(); }; }
 // ── HEALTH CONDITIONS ── kept in the profile (engine/health.js).
 export function healthNow() { return state.profile?.health || null; }
-/** { pressure, sugar, asthma, bones } or null. Returns the undo. */
 /** Their highest heart rate and medicine that slows it, and an age that was not known. Returns the undo. */
 export function setHeart(v, age = 0) {
   if (!state.profile) return () => {};
@@ -529,6 +528,7 @@ export function setHeart(v, age = 0) {
   put({ heart: cleanHeart(v), age: age || had.age });
   return () => put(had);
 }
+/** { pressure, sugar, asthma, bones, glp } or null. Returns the undo. */
 export function setHealth(v) {
   if (!state.profile) return () => {};
   const had = state.profile.health, h = v ? cleanHealth({ keep: had?.keep, ...v }) : null;
@@ -538,8 +538,12 @@ export function setHealth(v) {
 }
 /** One exercise that is fine after all, or not any more. */
 export function keepHealth(id) { const h = state.profile?.health; if (!h || !EXERCISES[id]) return; state.profile.health = { ...h, keep: h.keep.includes(id) ? h.keep.filter((x) => x !== id) : [...h.keep, id] }; return save(); }
-/** On medicine that can make blood sugar drop, and no word yet that a doctor agrees: no fasts, no low days. */
-export const fastWaits = () => state.profile?.health?.sugar === 2 && !state.profile.health.fast;
+/** On insulin or the like, or weight loss medicine, and no word yet that a doctor agrees: no fasts, no low days. */
+export const fastWaits = () => waitsFast(state.profile?.health) && !state.profile.health.fast;
+/** On weight loss medicine, where food is about eating enough. A pregnancy goes first. */
+export const onGlp = () => !!state.profile?.health?.glp && !state.profile.baby;
+/** What they would do well to eat of protein on it, in grams a day. */
+export const glpProtein = () => proteinFor(Number(_foodProfile().weight));
 /**
  * { on, due } while expecting, { born, ok } after, or null to end it. Until their
  * check after the birth nothing is planned, in the way of time away. Returns the undo.
@@ -1478,7 +1482,7 @@ export function burnOffer({ ask = false } = {}) {
   if (Date.now() - (state.burn?.at || 0) < BURN.wait * 864e5 || (!ask && (state.settings.foodGoal === false || Date.now() - (state.burn?.no || 0) < BURN.no * 864e5))) return null;
   const to = stepBurn(from, read.burn);
   // Someone young, or light already, is never moved to less food by a log that may be missing some.
-  if (to < from && whyNoDeficit(_foodProfile())) return null;
+  if (to < from && (whyNoDeficit(_foodProfile()) || onGlp())) return null;
   const now = _goalAt(from), next = _goalAt(to);
   return Math.abs(next.calories - now.calories) < BURN.worth ? null : { read, from, to, now, next };
 }

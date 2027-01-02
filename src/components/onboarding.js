@@ -68,7 +68,7 @@ function planReady(profile, onComplete) {
     <li>Tap any exercise to see how it is done.</li>
     <li>Everything stays on this device. There is no account.</li>
   </ul>
-  <button class="rdy-bring" onclick="readyGo('health')"><span><b>Anything your workouts should know?</b><small>A health condition such as high blood pressure or diabetes, or that you train sitting down</small></span>${icon('chevron-right')}</button>
+  <button class="rdy-bring" onclick="readyGo('health')"><span><b>Anything your workouts should know?</b><small>A health condition such as high blood pressure or diabetes, weight loss medicine, or that you train sitting down</small></span>${icon('chevron-right')}</button>
   <button class="rdy-bring" onclick="readyGo('bring')"><span><b>Used another app before?</b><small>Bring your workouts from Strong, Hevy, FitNotes or Fitbod</small></span>${icon('chevron-right')}</button>
   <div class="quiz-nav rdy-nav">
     <button class="btn btn-ghost" onclick="readyGo()">${on ? 'Look around' : 'Not now'}</button>

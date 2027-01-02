@@ -66,6 +66,10 @@ export function whyNoDeficit(p) {
   return m > 1 && kg > 20 && kg / (m * m) < 20 ? 'light' : null;
 }
 
+// On weight loss medicine: 1.2 g of protein a day for each kilo, kept between the
+// 80 and 120 g the joint advisory in engine/health.js calls a goal people can keep to.
+export const proteinFor = (lbs) => (lbs > 0 ? Math.max(80, Math.min(120, Math.round((lbs * 0.453592 * 1.2) / 5) * 5)) : 100);
+
 /**
  * Calculate macro targets from TDEE and one or several goals
  * Returns { calories, protein, carbs, fat }
@@ -81,7 +85,8 @@ export function calcMacros(tdee, goals, weightLbs, profile = null) {
 
   // Protein: 0.85g per lb bodyweight, 1g when holding on to muscle in a deficit
   const keep = g.includes('lose_fat') && (g.includes('build_muscle') || g.includes('get_stronger'));
-  const protein = Math.round((weightLbs || 160) * (keep ? 1 : 0.85));
+  // On weight loss medicine: as much as somebody with little appetite can eat.
+  const protein = profile?.health?.glp && !profile.baby ? proteinFor(weightLbs) : Math.round((weightLbs || 160) * (keep ? 1 : 0.85));
   // Fat: 25-30% of calories
   const fat = Math.round(calories * 0.27 / 9);
   // Carbs: remainder

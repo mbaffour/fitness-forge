@@ -17,20 +17,32 @@ export const CONDITIONS = [
   { id: 'sugar', name: 'Diabetes', ask: 'Do you take insulin, or tablets that can make your sugar drop too low?', opts: ['No', 'Yes'] },
   { id: 'asthma', name: 'Asthma' },
   { id: 'bones', name: 'Osteoporosis', ask: 'Have you broken a bone in your spine, or several bones?', opts: ['No', 'Yes'] },
+  { id: 'glp', name: 'Weight loss medicine' },
 ];
 export const SOURCES = {
   pressure: [['Harvard Health: strength training and blood pressure', 'https://www.harvardhealth.org/heart-health/strength-training-and-blood-pressure'], ['Mass General Brigham: strength training and blood pressure', 'https://www.massgeneralbrigham.org/en/health-wellness/strength-training-and-blood-pressure'], ['NHS: high blood pressure', 'https://www.nhs.uk/conditions/high-blood-pressure/']],
   sugar: [['American Diabetes Association: blood glucose and exercise', 'https://diabetes.org/health-wellness/fitness/blood-glucose-and-exercise'], ['NIDDK: healthy living with diabetes', 'https://www.niddk.nih.gov/health-information/diabetes/overview/healthy-living-with-diabetes'], ['NIDDK: fasting safely with diabetes', 'https://www.niddk.nih.gov/health-information/professionals/diabetes-discoveries-practice/fasting-safely-with-diabetes']],
   asthma: [['Better Health Channel: asthma and exercise', 'https://www.betterhealth.vic.gov.au/health/conditionsandtreatments/asthma-and-exercise'], ['MedlinePlus: exercising and asthma', 'https://medlineplus.gov/ency/patientinstructions/000036.htm'], ['NHS: asthma', 'https://www.nhs.uk/conditions/asthma/']],
   bones: [['Royal Osteoporosis Society: how to exercise safely', 'https://theros.org.uk/information-and-support/exercise/how-to-exercise-safely-for-bones/'], ['Royal Osteoporosis Society: exercise for bones', 'https://theros.org.uk/information-and-support/bone-health/exercise-for-bones/'], ['NHS: osteoporosis', 'https://www.nhs.uk/conditions/osteoporosis/']],
+  glp: [['Joint advisory of four American societies: food on GLP-1 medicine', 'https://pmc.ncbi.nlm.nih.gov/articles/PMC12125019/'], ['Guy’s and St Thomas’ NHS: staying active on weight loss medicine', 'https://www.guysandstthomas.nhs.uk/health-information/lifestyle-advice-people-taking-weight-loss-medicines/staying-active-when-taking'], ['British Nutrition Foundation: weight loss medications', 'https://www.nutrition.org.uk/health-conditions/weight-loss-medications/'], ['NHS: semaglutide', 'https://www.nhs.uk/medicines/semaglutide/']],
 };
 
-/** From a save: { pressure: 1, sugar: 1|2, asthma: 1, bones: 1|2, fast: true, keep: [ids] }, or null. 2 is a yes to its question. */
+/** Whose fasts wait for a word from whoever prescribes. */
+export const waitsFast = (h) => h?.sugar === 2 || !!h?.glp;
+// Under this much a day vitamins run short (the advisory, and the British Nutrition
+// Foundation). At least four days logged of the last seven; today is not over.
+export const LITTLE = 1200;
+export function littleFood(log, today) {
+  const from = new Date(Date.parse(today) - 7 * 864e5).toISOString().slice(0, 10), l = (log || []).filter((d) => d?.date >= from && d.date < today && Number(d.calories) > 0), avg = l.reduce((a, d) => a + Number(d.calories), 0) / l.length;
+  return l.length >= 4 && avg < LITTLE ? { days: l.length, kcal: Math.round(avg / 10) * 10 } : null;
+}
+
+/** From a save: { pressure: 1, sugar: 1|2, asthma: 1, bones: 1|2, glp: 1, fast: true, keep: [ids] }, or null. 2 is a yes to its question. */
 export function cleanHealth(v) {
   if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
   const out = {}; for (const c of CONDITIONS) { const n = Object.hasOwn(v, c.id) ? v[c.id] : 0; if (n === 1 || n === 2) out[c.id] = c.ask ? n : 1; }
   if (!Object.keys(out).length) return null;
-  if (out.sugar === 2 && v.fast === true) out.fast = true;
+  if (waitsFast(out) && v.fast === true) out.fast = true;
   out.keep = [...new Set((Array.isArray(v.keep) ? v.keep : []).filter((x) => typeof x === 'string' && Object.hasOwn(EXERCISES, x)))].slice(0, 200);
   return out;
 }
@@ -70,5 +82,6 @@ export function before(h, { hard = false, out = false } = {}) {
   if (h.asthma) l.push(['wind', `Have your reliever with you, warm up for longer${hard ? ' before this' : ''}, and stop and take it if your symptoms come.${out ? ' In cold or dry air, breathe through your nose or wear a scarf.' : ''}`]);
   if (h.pressure) l.push(['heart-pulse', hard ? 'All-out work raises blood pressure the most. If yours has been 180 or higher, or you have had a heart attack, ask your doctor before doing this.' : out ? '' : 'Breathe out as you lift and in as you lower. Do not hold your breath.']);
   if (h.bones) l.push(['bone', hard && h.bones === 2 ? 'Keep to what has no jumps in it.' : out ? '' : 'Bend from your hips with your back straight, and put a weight down if you feel it in your back.']);
+  if (h.glp) l.push(['droplet', `Drink before and during this.${hard ? ' On a day you feel sick, leave it for another one.' : ' If you feel sick or have eaten very little, do less today.'}`]);
   return l.filter(([, t]) => t);
 }
