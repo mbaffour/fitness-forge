@@ -15,10 +15,6 @@ import { fmtTime } from '../engine/project500.js';
 import { recoveryNow, freshNow, noLegs, sessionStatsHTML, sessionBriefHTML, exListHTML, load, fitToday, fitNoteHTML, forLogger } from './session-view.js';
 import { exThumbHTML, exPhotoURL } from './modal.js';
 import { quickHTML } from './arcade.js';
-import './arcade-action.js';
-import './arcade-boards.js';
-import './arcade-puzzles.js';
-import './arcade-words.js';
 import { pageHeader, sectionHead, sheet, sure, toast, icon } from './ui.js';
 import { cue, speak, setting, ring, acquireWakeLock, releaseWakeLock, reducedMotion } from './feedback.js';
 

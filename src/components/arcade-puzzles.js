@@ -85,7 +85,7 @@ const named = (c) => `${SAID[P.rankOf(c)]} of ${SUIT[P.suitOf(c)]}`, face = (c) 
 const store = (g) => { try { localStorage.setItem(KEY, JSON.stringify({ seed: g.seed, moves: g.moves })); } catch { /* played on without */ } }, drop = () => localStorage.removeItem(KEY);
 const deal = () => { const seed = Math.floor(r() * 2 ** 32); return { seed, moves: [], s: P.dealCards(seed), sel: null }; };
 addGame('cards', {
-  start: deal, forget: drop,
+  start: deal,
   load() { try { const g = JSON.parse(localStorage.getItem(KEY) || 'null'), s = P.readCards(g); if (s && !P.cardsDone(s)) return { seed: g.seed, moves: g.moves, s, sel: null }; } catch { /* a new deal */ } return null; },
   view(g) {
     const s = g.s, sel = g.sel, to = sel ? P.placesFor(s, sel.from, sel.n) : [], can = (x) => (to.includes(String(x)) ? ' is-can' : ''), w = s.waste.at(-1); kit.top(g.moves.length ? String(g.moves.length) : '');
