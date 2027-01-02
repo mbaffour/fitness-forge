@@ -1,5 +1,6 @@
 // One in-app tutorial player shared by every exercise detail modal.
 import { EXERCISE_VIDEOS } from '../data/exercise-videos.js';
+import { setting } from './feedback.js';
 
 const escapeHTML = value => String(value).replace(/[&<>"']/g, ch => ({
   '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;',
@@ -98,7 +99,7 @@ export function mountExerciseVideo(container, ex) {
       player = new YT.Player(stage.querySelector('#exercise-youtube-player'), {
         host: 'https://www.youtube-nocookie.com',
         videoId: id,
-        playerVars: { playsinline:1, rel:0, origin:window.location.origin, autoplay:0 },
+        playerVars: { playsinline:1, rel:0, origin:window.location.origin, autoplay:0, ...(setting('see') ? { cc_load_policy:1 } : {}) },
         events: {
           onReady: () => { if (disposed || turn !== generation) return; clearTimeout(readyTimer); status.textContent = ''; },
           onError: event => { if (disposed || turn !== generation) return; clearTimeout(readyTimer); fail(playbackError(event.data)); },

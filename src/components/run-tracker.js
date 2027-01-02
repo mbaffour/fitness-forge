@@ -29,7 +29,7 @@ import { openPicture, deliver, shade, heading, numbers } from './photo-share.js'
 import { initRouteChart } from './charts.js';
 import { heartSay, heartTimeHTML } from './heart.js';
 import { healthOutHTML } from './health.js';
-import { cue, acquireWakeLock, releaseWakeLock, reducedMotion } from './feedback.js';
+import { cue, showCue, acquireWakeLock, releaseWakeLock, reducedMotion } from './feedback.js';
 
 const esc = (v) => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const KM = 1000, MI = T.M_PER_MI;
@@ -170,6 +170,7 @@ function onFix(pos) {
   paint();
 }
 function say(text) {
+  showCue('', text);
   if (!META?.voice || !('speechSynthesis' in window)) return;
   try { speechSynthesis.cancel(); const s = new SpeechSynthesisUtterance(text); s.rate = 1.05; speechSynthesis.speak(s); } catch { /* no voice */ }
 }

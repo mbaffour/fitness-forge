@@ -177,7 +177,7 @@ function _restDone(overMs) {
   const say = () => { if (!said) { said = true; if (nextUp) speak(nextUp.replace(/ · /g, ', ')); } };
   // Picked the phone up long after: the bar says so, an alarm would be late news.
   if (overMs > 120000) return;
-  ring(say);
+  ring(say, nextUp ? nextUp.replace(/ · /g, ', ') : 'Rest over');
 }
 window.stopRestAlarm = () => { hush(); document.querySelector('#rest-timer-bar .rest-controls')?.remove(); _restSpace(); };
 

@@ -17,7 +17,7 @@ import { recoveryNow, freshNow, noLegs, sessionStatsHTML, sessionBriefHTML, exLi
 import { exThumbHTML, exPhotoURL } from './modal.js';
 import { quickHTML } from './arcade.js';
 import { pageHeader, sectionHead, sheet, sure, toast, icon } from './ui.js';
-import { cue, speak, setting, ring, acquireWakeLock, releaseWakeLock, reducedMotion } from './feedback.js';
+import { cue, speak, ring, acquireWakeLock, releaseWakeLock, reducedMotion } from './feedback.js';
 
 const KEY = 'fitness_forge_active_game', { collectDays, isActive, addDays } = _internals;
 const nameOf = (id) => EXERCISES[id]?.name || id, plural = (n, w) => `${n.toLocaleString()} ${w}${n === 1 ? '' : 's'}`;
@@ -147,7 +147,7 @@ function draw(fresh = true) {
     : `<div class="gp-dice${fresh ? ' is-in' : ''}">${dieSVG(t.move + 1, 'is-move')}${dieSVG(t.a)}${dieSVG(t.b)}</div><div class="gcard gp-card is-roll"><div class="gp-pic">${loopHTML(t.id)}</div><div class="gp-do" aria-live="polite"><b>${t.reps}</b><span>${nameOf(t.id)}</span>${t.double ? '<small>A double, so it counts twice</small>' : ''}</div></div>`;
   el.innerHTML = `${top}<div class="gp-main">${middle}<p class="dim">${note}</p></div><footer class="gp-foot"><button class="btn btn-secondary btn-lg" onclick="openExDetail('${t.id}')">How to</button><button class="btn btn-fire btn-lg" id="gp-next" onclick="playNext()">${last || up ? 'Done' : deck ? 'Done, next card' : 'Done, roll again'}</button></footer>`;
   el.querySelector('#gp-next').focus({ preventScroll: true });
-  if (fresh) { cue(deck ? 'deal' : 'roll'); if (setting('voice')) speak(`${t.reps} ${nameOf(t.id)}`); }
+  if (fresh) { cue(deck ? 'deal' : 'roll'); speak(`${t.reps} ${nameOf(t.id)}`); }
 }
 let _tap = 0;
 window.playNext = () => {

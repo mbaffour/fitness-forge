@@ -113,7 +113,7 @@ const PLACES = [
   ['Exercise choices', 'More, less, never', 'hate ban exclude avoid favourite favorite', set('picks'), 'sliders-horizontal'],
   ['Warm-up sets', '', 'warmup on off', sett('Warm-up sets'), 'flame'],
   ['Check-ins change my sets', '', 'feedback on off', sett('Check-ins change my sets'), 'sliders-horizontal'],
-  ['Sound and alarms', 'Volume, voice, vibration, flash', 'mute silent haptics loud beep noise', set('sound'), 'bell'],
+  ['Sound and alarms', 'Volume, voice, vibration, flash', 'mute silent haptics loud beep noise deaf hard of hearing hearing loss captions subtitles visual alerts see signals', set('sound'), 'bell'],
   ['Theme', 'Colours, light and dark', 'dark mode light color appearance look background', set('theme'), 'image'],
   ['Text, contrast and colors', 'Bigger letters, stronger lines', 'color blind colorblind colour blindness deuteranopia red green font size large small accessibility read zoom', set('text'), 'sliders-horizontal'],
   ['Pounds or kilos', 'The unit for weights', 'lbs kg units metric imperial', sett('Weight'), 'scale'],
