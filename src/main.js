@@ -3,7 +3,7 @@ import { renderOnboarding, renderBuilder } from './components/onboarding.js';
 import { startIconizer, startHolds, startSliders, icon, toast } from './components/ui.js';
 import {
   renderDashboard, renderWorkout, renderSchedule,
-  weekIds,
+  weekIds, trainsOn
 } from './components/pages.js';
 import { renderHistory } from './components/history.js';
 import { renderProgress } from './components/progress.js';
@@ -42,7 +42,7 @@ import {
   addSleepEntry, removeSleepEntry,
   addActivityEntry, removeActivityEntry,
   formatWeight, weightUnitLabel, localDateStr, currentStreak,
-  rollWeek, noteWhere,
+  rollWeek, noteWhere, setTrainDays
 } from './store.js';
 import { generateProgram } from './engine/generator.js';
 import { EXERCISES, loadCues, cuesMissing } from './data/exercises.js';
@@ -164,6 +164,7 @@ window.installApp = async () => {
   refreshInstallUI();
 };
 
+setTrainDays(trainsOn);
 setExtraLoads(() => [...hiitLoads(), ...challengeLoads()]);
 
 // ── PAGES ──

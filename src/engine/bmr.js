@@ -103,14 +103,19 @@ export function cleanOwn(v) {
   const o = {}; if (!v || typeof v !== 'object') return null;
   for (const [k, max] of Object.entries(OWN_MAX)) { const n = Math.round(Number(v[k])); if (v[k] !== null && v[k] !== '' && typeof v[k] !== 'boolean' && n > 0 && n <= max) o[k] = n; }
   if (!o.calories && o.protein && o.carbs && o.fat) o.calories = Math.min(OWN_MAX.calories, macroKcal(o));
+  const r = v.rest && !Array.isArray(v.rest) ? cleanOwn({ ...v.rest, rest: null }) : null; if (r) o.rest = r;
   return Object.keys(o).length ? o : null;
 }
+/** What holds on a day without training: the numbers for it, the protein of the others when none is given for it. */
+export const ownOn = (own, kind) => { if (!own?.rest) return own; const { rest, ...day } = own; return kind === 'rest' ? { ...(day.protein ? { protein: day.protein } : {}), ...rest } : Object.keys(day).length ? day : null; };
 export const macroKcal = (o) => Math.round((o.protein || 0) * 4 + (o.carbs || 0) * 4 + (o.fat || 0) * 9);
 /** The least calories the app holds anyone to → { kcal, why }: what they burn for whoever should not be in a deficit. */
 export function leastKcal(p, burn) {
   const why = whyNoDeficit(p), low = p?.sex === 'male' ? 1500 : 1200;
   return why && burn > 0 ? { kcal: Math.floor(burn / 50) * 50, why } : { kcal: burn > 0 ? Math.min(low, burn) : low, why };
 }
+/** A day somewhere between two kinds: what someone is held to on average, `n` of seven days training. */
+export const meanGoal = (a, b, n) => Object.fromEntries(Object.keys(OWN_MAX).map((k) => [k, Math.round(((a?.[k] || 0) * n + (b?.[k] || 0) * (7 - n)) / 7)]));
 /** The app's goal with their own numbers in it. `goal` may be null: then only theirs count. */
 export function withOwn(goal, own, least = 0) {
   if (!own) return goal;

@@ -54,7 +54,7 @@ const PLACES = [
   ['Past workouts', 'Every session, to edit or repeat', 'history log sessions', () => nav('history'), 'clipboard-list', 'history'],
   ['Activities', 'Runs, rides, sports and their maps', 'past cardio history heatmap routes', () => nav('past'), 'map-pin', 'past'],
   ['Foods with a lot of protein', 'For everyone, vegetarian or vegan', 'high protein sources vegan vegetarian plant based diet what to eat tofu tempeh lentils meatless', w('foodRich'), 'salad'],
-  ['Your own food goal', 'Calories and macros you were given', 'set calories macros target protein goal dietitian nutritionist custom kcal limit own', () => window.ownGoalOpen(), 'target'],
+  ['Your own food goal', 'Calories and macros you were given', 'set calories macros target protein goal dietitian nutritionist custom kcal limit own training day rest day carb cycling', () => window.ownGoalOpen(), 'target'],
   ['How much water a day', 'Your goal in glasses', 'water goal hydration glasses liters ounces drink target', () => window.waterGoalOpen(), 'droplet'],
   ['Cook something', 'A recipe: what goes in, and your portion', 'recipe recipes cooking cooked homemade home made batch meal prep family pot portion portions servings serving stew soup', () => window.recipeNew(), 'salad'],
   ['Nutrition', 'Food, calories and protein', 'eat meals macros diet water', () => nav('nutrition'), 'salad', 'nutrition'],

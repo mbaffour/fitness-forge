@@ -2,7 +2,7 @@ import { wasAt, nowAt, here } from '../engine/zones.js';
 import { state, everySession, save, logWorkout, updateStreak, deleteWorkout, setWhen, setPlanDays, setProgram, formatWeight, weightUnitLabel, distUnitLabel, waterSay, localDateStr, renameSavedWorkout, deleteSavedWorkout, todayMods, setTodayMods } from '../store.js';
 import { rankWidgetHTML } from './achievements.js';
 import { p5Today, p5DayHTML, p5FeelHTML, p5RowHTML, p5Week, leads as p5Leads } from './project500.js';
-import { trainingWeek } from '../engine/gamify.js';
+import { trainingWeek, trainedOnDay } from '../engine/gamify.js';
 import { lightKit, generateProgram, buildPhaseWorkouts, fewReps, planGaps, plainNote, isGentle, askedTooMuch } from '../engine/generator.js';
 import { PHASE_NAMES, PHASE_DESCS, EXERCISES, goalsOf, toItemSet } from '../data/exercises.js';
 import { logRowHTML } from './history.js';
@@ -225,6 +225,12 @@ function _day() {
   const main = lifts.find((l) => !side(l)) || null;
   const did = main ? { log: main } : planned ? null : acts[0] ? { act: acts[0] } : hiit[0] ? { hiit: hiit[0] } : lifts[0] ? { log: lifts[0] } : null;
   return { next, none: !next && !!state.when?.none, t, away: !up && t.away && !t.picked, planned, rest: !!next && !up && !did, open: planned && !did, did, lifts: lifts.filter((l) => l !== did?.log), acts: acts.filter((x) => x !== did?.act), hiit: hiit.filter((h) => h !== did?.hiit) };
+}
+// Is it a training day, for food: something done that counts as one, or today's
+// plan. Without fixed days nobody knows until it is done.
+export function trainsOn(date) {
+  if (trainedOnDay(date)) return true; if (date !== localDateStr() || !state.program || state.when?.loose) return false;
+  const d = _day(); return d.planned || !d.p5 && !d.next && !d.none && !d.away && d.t.slot?.type === 'cardio' && !d.t.slot.skipped;
 }
 // What someone does beside their plan: today's part of a challenge, and HIIT.
 function _smallHTML() { const l = p5RowHTML() + challengeRowHTML() + hiitRowHTML(); return l ? `<section class="card list-card" id="today-small"><h2>On the side</h2>${l}</section>` : ''; }

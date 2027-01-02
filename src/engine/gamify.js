@@ -394,6 +394,7 @@ function weeklyStreak(days, today, goal) {
 // The week containing `k` (a local day), as every page reports it: which days
 // were trained, the person's goal, and minutes moved. Today, Analytics and the
 // training-week streak each used to count this their own way and disagreed.
+export const trainedOnDay = (k) => { const f = collectDays().get(k); return !!f && isTraining(f); };
 export function trainingWeek(k = localDateStr()) {
   const days = collectDays(), start = weekOf(k);
   const trained = new Set(); let moveMin = 0;
