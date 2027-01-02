@@ -6,13 +6,14 @@
 //   (data/foods.js, USDA), found and measured in engine/foods.js. All on the device.
 // ═══════════════════════════════════════════
 
-import { state, nutritionDay, addFoodEntry, addFoodEntries, removeFoodEntry, saveMeal, deleteMeal, updateFoodEntry, logWater, localDateStr, save, burnNow, burnFormula, burnRead, burnOffer, setBurn, burnLater, foodGoal, toDisplayWeight, weightUnitLabel } from '../store.js';
+import { state, nutritionDay, addFoodEntry, addFoodEntries, removeFoodEntry, saveMeal, deleteMeal, updateFoodEntry, logWater, localDateStr, save, burnNow, burnFormula, burnRead, burnOffer, setBurn, burnLater, foodGoal, toDisplayWeight, weightUnitLabel, onGlp, glpProtein } from '../store.js';
 import { initDailyChart } from './charts.js';
 import { pageHeader, sheet, toast, icon, dayWord, clockWord, spanWord } from './ui.js';
 import { fastAte } from './fasting.js';
 import { dawnMeal } from './dawn.js';
+import { littleFood } from '../engine/health.js';
 import { cue } from './feedback.js';
-import { plain, readFoods, readQuery, findFoods, partsOf, commonFor, unitsOf, usualAmount, amountFor, amountText, isWeight, stepOf, startIn, inGrams, timesFood } from '../engine/foods.js';
+import { plain, readFoods, readQuery, findFoods, partsOf, commonFor, unitsOf, usualAmount, amountFor, amountText, isWeight, stepOf, startIn, inGrams, timesFood, richFoods, cleanDiet, eats } from '../engine/foods.js';
 
 const esc = (v) => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const MEALS = ['Breakfast', 'Lunch', 'Dinner', 'Snack', 'Pre-Workout', 'Post-Workout'];
@@ -33,7 +34,7 @@ export function renderNutrition() {
   const d = nutritionDay(day());
   return `${pageHeader('Nutrition')}
 ${dayBar()}
-${day() === today() ? fastHTML() || offerHTML() : ''}<div class="dy-cols"><div class="dy-col">${sumHTML(d)}${waterHTML(d)}</div>
+${day() === today() ? fastHTML() || littleHTML() || offerHTML() : ''}<div class="dy-cols"><div class="dy-col">${sumHTML(d)}${waterHTML(d)}</div>
 <div class="dy-col">${mealsHTML(d)}${chartHTML()}</div></div>`;
 }
 const dayBar = () => `<div class="nu-day"><button class="nu-step" aria-label="The day before" onclick="nuDay('${shift(day(), -1)}')">${icon('chevron-left')}</button>
@@ -41,14 +42,24 @@ const dayBar = () => `<div class="nu-day"><button class="nu-step" aria-label="Th
   <button class="nu-step" aria-label="The day after" onclick="nuDay('${shift(day(), 1)}')" ${day() >= today() ? 'disabled' : ''}>${icon('chevron-right')}</button></div>`;
 const left = (have, goal, unit) => { const n = Math.round(goal) - Math.round(have); return n > 0 ? `${num(n)}${unit} left` : n < 0 ? `${num(-n)}${unit} over` : 'Reached'; };
 const bar = (have, goal, cls = '') => `<i class="nu-bar ${cls}" aria-hidden="true"><i style="width:${Math.min(100, (have / goal) * 100 || 0).toFixed(1)}%"></i></i>`;
+// On weight loss medicine: a week with very little in it is said, never praised.
+function littleHTML() {
+  const l = onGlp() && littleFood(state.nutritionLog, today()); if (!l) return '';
+  return `<section class="card nudge" id="nu-little"><div><h2>That is very little food</h2><p>About ${num(l.kcal)} kcal a day on the ${l.days} days you logged this week. Under 1,200 it is hard to get the vitamins, minerals and protein you need. If nothing is missing from your log, tell whoever prescribes your medicine.</p></div></section>`;
+}
+// Protein first, for somebody who cannot eat much: it is what keeps muscle.
+function proteinHTML(d) {
+  if (!onGlp()) return ''; const g = glpProtein();
+  return `<div class="nu-cal"><span class="big-n">${num(d.protein)}<small>of ${num(g)} g protein</small></span><span>${left(d.protein, g, ' g').replace(/.* over$/, 'Reached')}</span></div>${bar(d.protein, g, 'is-protein')}`;
+}
 function sumHTML(d) {
   // Without a profile there is no goal to hold anyone to, only what was eaten.
   const goal = state.profile?.tdee ? d.target || {} : {}, has = (k) => Number(goal[k]) > 0;
-  return `<section class="card nu-sum"><div class="nu-cal"><span class="big-n">${num(d.calories)}<small>${has('calories') ? `of ${num(goal.calories)} kcal` : 'kcal'}</small></span>${has('calories') ? `<span>${left(d.calories, goal.calories, '')}</span>` : ''}</div>${has('calories') ? bar(d.calories, goal.calories, 'is-cal') : ''}
-  ${goal.low ? '<p class="dim fs14 nu-low">A low day in your week.</p>' : ''}<div class="nu-macros">${[['Protein', 'protein'], ['Carbs', 'carbs'], ['Fat', 'fat']].map(([l, k]) => `<div><span>${l}</span><b>${num(d[k])} g</b>${has(k) ? `${bar(d[k], goal[k], `is-${k}`)}<span>${left(d[k], goal[k], ' g')}</span>` : ''}</div>`).join('')}</div>
+  return `<section class="card nu-sum">${proteinHTML(d)}<div class="nu-cal"><span class="big-n">${num(d.calories)}<small>${has('calories') ? `of ${num(goal.calories)} kcal` : 'kcal'}</small></span>${has('calories') ? `<span>${left(d.calories, goal.calories, '')}</span>` : ''}</div>${has('calories') ? bar(d.calories, goal.calories, 'is-cal') : ''}
+  ${goal.low ? '<p class="dim fs14 nu-low">A low day in your week.</p>' : ''}<div class="nu-macros${onGlp() ? ' is-two' : ''}">${[['Protein', 'protein'], ['Carbs', 'carbs'], ['Fat', 'fat']].filter(([, k]) => k !== 'protein' || !onGlp()).map(([l, k]) => `<div><span>${l}</span><b>${num(d[k])} g</b>${has(k) ? `${bar(d[k], goal[k], `is-${k}`)}<span>${left(d[k], goal[k], ' g')}</span>` : ''}</div>`).join('')}</div>
   <button class="btn btn-fire btn-lg w100" id="nu-log" onclick="foodOpen()">Log food</button>
   ${state.profile?.tdee ? '' : '<p class="dim fs14 nu-goal">Your height, age and how active you are give you a daily goal. <button class="sec-link" onclick="setOpen(\'about\')">Add them</button></p>'}
-  ${has('calories') && day() === today() ? '<button class="sec-link nu-how" onclick="goalHow()">Where this goal comes from</button>' : ''}</section>`;
+  ${has('calories') && day() === today() ? '<button class="sec-link nu-how" onclick="goalHow()">Where this goal comes from</button>' : ''}<button class="sec-link nu-rich" onclick="foodOpen(null, true)">Foods with a lot of protein</button></section>`;
 }
 
 // Food logged while a fast is running: one of the two is out of date.
@@ -157,9 +168,9 @@ function loadFoods() {
 }
 
 // From another page it opens on the day given, today if none is.
-window.foodOpen = (d = null) => {
+window.foodOpen = (d = null, rich = false) => {
   if (d || !el('page-nutrition')?.classList.contains('active')) _day = d && d < today() ? d : null;
-  F = { meal: mealNow(), q: '', did: {}, view: 'list', pick: null, turn: {} }; loadFoods();
+  F = { meal: mealNow(), q: '', did: {}, view: 'list', pick: null, turn: {}, rich }; loadFoods();
   _list = foodsFrom(state.nutritionLog, F.meal);
   sheet({ id: 'food', title: 'Log food', width: 520, body: '<div id="fd-body"></div>', foot: '<div id="fd-foot"></div>', onClose: () => { F = null; setTimeout(() => el('nu-log')?.focus({ preventScroll: true }), 0); } });
   drawSheet();
@@ -249,13 +260,26 @@ function drawList() {
     const l = matches(F.q);
     box.innerHTML = `${kept.map((m) => rowHTML(m)).join('')}${l.map((r) => rowHTML(r)).join('')}${lineHTML('foodNew()', `New food: ${esc(F.q.trim())}`, l.length ? 'Not one of these? Write it in yourself' : _foods ? 'Not found. Write it in yourself' : 'Write it in yourself')}`; return;
   }
+  if (F.rich) { box.innerHTML = richHTML(); return; }
   const usual = _list.filter((f) => f.usual > 0).sort((a, b) => b.usual - a.usual).slice(0, 8), rest = _list.filter((f) => !usual.includes(f)), copy = before(), here = F.meal === 'Snack' ? 'as a snack' : ['Breakfast', 'Lunch', 'Dinner'].includes(F.meal) ? `at ${F.meal.toLowerCase()}` : small(mealWord(F.meal)).toLowerCase();
   const same = copy.length && !now.length && !mealLike(copy) ? lineHTML('foodSame()', `Same as ${day() === today() ? 'yesterday' : 'the day before'}`, `${num(sum(copy, 'calories'))} kcal · ${esc([...copy].reverse().map((e) => e.name).join(', '))}`) : '';
-  const more = rest.slice(0, 40), kept = byMeal(), few = kept.slice(0, 4), had = new Set(_list.map((f) => f.key)), common = usual.length < 5 && _foods ? commonFor(_foods, F.meal, 40).map((f) => dbRow(f)).filter((r) => !had.has(r.key)).slice(0, 12) : [];
-  box.innerHTML = `${same}${few.length ? `<div class="fd-h"><h3 class="brief-h">Your meals</h3><button class="sec-link" onclick="mealList()">${kept.length > few.length ? `All ${kept.length}` : 'Edit'}</button></div>${few.map((m) => rowHTML(m)).join('')}` : ''}${usual.length ? `<h3 class="brief-h">${F.meal === 'Snack' ? 'Usual snacks' : ['Breakfast', 'Lunch', 'Dinner'].includes(F.meal) ? `Usual for ${F.meal.toLowerCase()}` : `Usual ${small(mealWord(F.meal)).toLowerCase()}`}</h3>${usual.map((r) => rowHTML(r)).join('')}` : ''}
+  const more = rest.slice(0, 40), kept = byMeal(), few = kept.slice(0, 4), had = new Set(_list.map((f) => f.key)), common = usual.length < 5 && _foods ? commonFor(_foods, F.meal, 90).filter((f) => eats(state.settings.diet, f.name)).map((f) => dbRow(f)).filter((r) => !had.has(r.key)).slice(0, 12) : [];
+  box.innerHTML = `${same}${lineHTML('foodRich()', 'A lot of protein', cleanDiet(state.settings.diet) === 'all' ? 'What to pick when you need more of it' : `${DIET[state.settings.diet]} foods that have it`, '›')}${few.length ? `<div class="fd-h"><h3 class="brief-h">Your meals</h3><button class="sec-link" onclick="mealList()">${kept.length > few.length ? `All ${kept.length}` : 'Edit'}</button></div>${few.map((m) => rowHTML(m)).join('')}` : ''}${usual.length ? `<h3 class="brief-h">${F.meal === 'Snack' ? 'Usual snacks' : ['Breakfast', 'Lunch', 'Dinner'].includes(F.meal) ? `Usual for ${F.meal.toLowerCase()}` : `Usual ${small(mealWord(F.meal)).toLowerCase()}`}</h3>${usual.map((r) => rowHTML(r)).join('')}` : ''}
     ${common.length ? `<h3 class="brief-h">Common ${here}</h3>${common.map((r) => rowHTML(r)).join('')}` : ''}${more.length ? `<h3 class="brief-h">${usual.length ? 'Everything else, newest first' : 'Logged before'}</h3>${more.map((r) => rowHTML(r)).join('')}` : ''}${rest.length > more.length ? `<p class="dim fs13">Search for the other ${rest.length - more.length}.</p>` : ''}
     <p class="dim fs13 fd-src">${_foods ? 'Foods you have not logged before are averages from USDA FoodData Central. When there is a label, the label is right.' : ''}</p>`;
 }
+// Foods with a lot of protein, for what somebody eats.
+const DIET = { all: 'Everything', veg: 'Vegetarian', vegan: 'Vegan' };
+function richHTML() {
+  const diet = cleanDiet(state.settings.diet), l = _foods ? richFoods(_foods, diet, metric()) : [];
+  return `<div class="fd-h"><h3 class="brief-h">A lot of protein</h3><button class="sec-link" onclick="foodRich(false)">Back to all foods</button></div>
+  <div class="snd-chips" role="group" aria-label="What you eat">${Object.entries(DIET).map(([k, w]) => `<button class="seg-btn${k === diet ? ' active' : ''}" aria-pressed="${k === diet}" onclick="foodDiet('${k}')">${w}</button>`).join('')}</div>
+  ${l.length ? `<p class="dim fs14 fd-rich">The most protein for the calories first.</p>${l.map(({ food, n, u, g }) => rowHTML({ key: plain(food.name), name: food.name, amt: { n, u, g, id: food.id }, ...inGrams(food.per, n * g) })).join('')}` : '<p class="dim fs14 fd-rich">The list has not loaded yet. It needs a connection the first time.</p>'}
+  ${diet === 'vegan' ? '<p class="dim fs14 fd-rich">Few plant foods have vitamin B12. Fortified foods or a supplement cover it: <a href="https://www.nhs.uk/live-well/eat-well/how-to-eat-a-balanced-diet/the-vegan-diet/" target="_blank" rel="noopener noreferrer">NHS, the vegan diet ↗</a></p>' : ''}
+  <p class="dim fs13 fd-src">Averages from USDA FoodData Central. When there is a label, the label is right.</p>`;
+}
+window.foodRich = (on = true) => { if (!F) return window.foodOpen(null, true); F.rich = !!on; F.q = ''; if (el('fd-q')) el('fd-q').value = ''; cue('select'); drawList(); el('food').querySelector('.modal-body').scrollTop = 0; el('fd-list').querySelector('button')?.focus({ preventScroll: true }); };
+window.foodDiet = (k) => { if (!Object.hasOwn(DIET, k)) return; if (k === 'all') delete state.settings.diet; else state.settings.diet = k; save(); cue('select'); drawList(); el('fd-list')?.querySelector('[aria-label="What you eat"] .active')?.focus({ preventScroll: true }); };
 // Meals that were saved, the ones for this time of day first.
 const byMeal = () => [...state.meals].sort((a, b) => (b.meal === F.meal) - (a.meal === F.meal));
 const foodsOf = (l) => l.map((e) => e.name).join(', ');

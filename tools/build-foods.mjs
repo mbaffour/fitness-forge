@@ -56,7 +56,7 @@ for (const f of [...L].sort((a, b) => vague(a) - vague(b) || a.foodCode.localeCo
 const csv = (file) => fs.readFileSync(path.join(sr, file), 'utf8').split('\n').slice(1).filter(Boolean).map((l) => [...l.matchAll(/"((?:[^"]|"")*)"(?:,|\r?$)/g)].map((m) => m[1]));
 const raw = new Map(Object.entries(hand.raw).map(([id, name]) => [id, { name, n: [], ps: [] }])), at = { 1008: 0, 1003: 1, 1005: 2, 1004: 3 };
 for (const [, food, nutrient, amount] of csv('food_nutrient.csv')) if (raw.has(food) && nutrient in at) raw.get(food).n[at[nutrient]] = Number(amount);
-for (const [, food, , amount, , desc, mod, grams] of csv('food_portion.csv')) { const f = raw.get(food); if (!f || !/^1(\.0)?$/.test(amount)) continue; const w = portion(`1 ${mod || desc}`); if (w && !/NLEA|yield|serving|lb\b|package|^oz/i.test(w) && f.ps.length < 4) f.ps.push([w, r1(Number(grams))]); }
+for (const [, food, , amount, , desc, mod, grams] of csv('food_portion.csv')) { const f = raw.get(food); if (!f || !/^1(\.0)?$/.test(amount)) continue; const w = portion(`1 ${mod || desc}`); if (w && !/NLEA|yield|serving|lb\b|package|^oz/i.test(w) && Number(grams) <= 600 && f.ps.length < 4) f.ps.push([w, r1(Number(grams))]); }
 for (const [id, f] of raw) { if (f.n.filter(Number.isFinite).length !== 4) throw new Error(`${id} ${f.name}: a number is missing`); add(`r${id}`, f.name, f.n, f.ps); }
 
 // ── COMMON ── in the order they are offered, with other names and the meals they belong to.

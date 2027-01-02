@@ -2413,6 +2413,7 @@ r168894|Flour, white|364 10.3 76.3 1|0:125\n\
 42107000|Hazelnuts|628 15 16.7 60.8|1:28 24:1.5 0:135 14:50\n\
 25220910|Head cheese|157 13.8 0 10.9|1:56 4:28 b:140\n\
 25120000|Heart|164 28.2 0.2 4.7|1:85 9n:3 0:145\n\
+r170148|Hemp seeds|553 31.6 8.7 48.8|\n\
 26119110|Herring|245 20.1 7.8 14.3|49:90 w:270 0:135\n\
 25170310|Hog maws|250 26.5 0 16|1:85 0:140\n\
 41420250|Hoisin sauce|220 3.3 44.1 3.4|8:16\n\
@@ -2695,6 +2696,7 @@ r172420|Lentils, uncooked|352 24.6 63.4 1.1|0:192 8:12\n\
 25230110|Luncheon meat|101 16.7 0.3 3.7|1:56 4:28 1s:140\n\
 25230610|Luncheon meat, loaf type|225 11.2 8.5 16|1:56 4:28 1s:140\n\
 41811600|Luncheon slice, meatless-beef, chicken, salami or turkey|189 17.8 4.4 11.1|1:56 5w:14 ja:28\n\
+r172424|Lupini beans, cooked|119 15.6 9.9 2.9|0:166\n\
 63126510|Lychee|66 0.8 16.5 0.4|1:95 jb:10 0:190\n\
 42109100|Macadamia nuts|716 7.8 12.8 76.1|a:28.4 24:2.5 0:132 14:50\n\
 58145190|Macaroni or noodles with cheese and chicken or turkey|178 12.5 14.8 7.6|0:230\n\
@@ -2993,7 +2995,6 @@ r172420|Lentils, uncooked|352 24.6 63.4 1.1|0:192 8:12\n\
 95210020|Nutritional powder mix, high protein (Slim Fast)|433 27.9 50 13.5|25:26\n\
 95202010|Nutritional powder mix, light (Muscle Milk)|396 50 22 12|1:50 25:25\n\
 95230020|Nutritional powder mix, protein, light|396 50 22 12|25:8 kj:9.1 kk:7 8:4\n\
-95230010|Nutritional powder mix, protein, soy based|388 55.6 28.9 5.6|25:36 cq:30 cr:45 8:18\n\
 95201010|Nutritional powder mix, sugar free (Carnation Instant Breakfast)|358 35.8 41 5.1|co:20 8:5.6\n\
 95210010|Nutritional powder mix, sugar free (Slim Fast)|448 8.1 73.9 13.3|25:14\n\
 95230000|Nutritional powder mix, whey based|352 78.1 6.3 1.6|25:26 cq:20.5 cr:32 8:13\n\
@@ -4288,6 +4289,7 @@ r175167|Salmon, farmed, raw|208 20.4 0 13.4|\n\
 11320000|Soy milk, sweetened|53 3.4 5.2 2.1|0:244 2:30.5\n\
 42203200|Soy nut butter|613 23 23 50|1:32 8:16\n\
 41410010|Soy nuts|469 38.6 30.2 25.4|o:28 0:95 p:57 j:85\n\
+95230010|Soy protein powder|388 55.6 28.9 5.6|25:36 cq:30 cr:45 8:18\n\
 41420300|Soy sauce|53 8.1 4.9 0.6|8:16 u:9\n\
 41420350|Soy sauce, reduced sodium|57 9.1 5.6 0.3|8:16 u:9\n\
 41420050|Soybean curd cheese|151 12.5 6.9 8.1|1:56 4:18 0:225\n\
@@ -4604,6 +4606,7 @@ r168482|Sweet potato, raw|86 1.6 20.1 0.1|ck:133 mu:130\n\
 92305900|Tea, iced, instant, green, unsweetened|0 0 0 0|1:360 2:30\n\
 92306920|Tea, kombucha|16 0.1 4 0|1k:372 2:31\n\
 92306800|Tea, with milk, sweetened|51 1.6 9 1.1|7:360 0:240 6:480 3:600 2:30\n\
+r174272|Tempeh|192 20.3 7.6 10.8|0:166\n\
 93505100|Tequila|231 0 0 0|4n:42 50:42 x:63 2:28\n\
 93301320|Tequila Sunrise|111 0.5 12.6 0.2|x:225 2:30\n\
 28141201|Teriyaki chicken with rice and vegetable, diet frozen meal|126 5.7 22.5 1.6|n4:312 n5:297 n6:340\n\
@@ -4625,6 +4628,8 @@ r168482|Sweet potato, raw|86 1.6 20.1 0.1|ck:133 mu:130\n\
 41812500|Tofu and vegetables, with soy-based sauce|92 4.1 4.7 6.7|1:163 0:217\n\
 27450150|Tofu, and vegetables, tempura|177 4 4.5 16|1:134 0:63\n\
 41421010|Tofu, deep fried|270 18.8 8.9 20.2|1:39 a:28.4\n\
+r174290|Tofu, extra firm|83 10 1.2 5.3|\n\
+r172475|Tofu, firm|144 17.3 2.8 8.7|\n\
 93301150|Tom Collins|123 0.1 16.1 0.1|x:225 2:30\n\
 74506000|Tomato and cucumber salad made with tomato, cucumber, oil, and vinegar|122 0.5 6.4 10.2|1:80 0:159\n\
 74303000|Tomato and vegetable juice, 100%|22 0.9 3.9 0.3|1:248 2:31\n\
@@ -4724,6 +4729,7 @@ r168482|Sweet potato, raw|86 1.6 20.1 0.1|ck:133 mu:130\n\
 27580160|Turkey and ham sandwich or sub, with cheese, restaurant|191 14.5 16.6 7.3|9:195 3:295 10:295 k:100\n\
 24208500|Turkey bacon, cooked|368 29.5 4.2 25.9|a:28.4 5w:8 d:11 4f:14 4:11 1s:82\n\
 24208510|Turkey bacon, reduced sodium, cooked|253 13.3 4.8 20|a:28.4 5w:8 d:11 4f:14 4:11 1s:82\n\
+r171496|Turkey breast, roasted, no skin|147 30.1 0 2.1|\n\
 25230800|Turkey ham, prepackaged or deli, luncheon meat|106 14.8 2.2 3.8|1:56 4:28 0:140\n\
 24201420|Turkey light or dark meat, stewed, with skin|204 30.2 0.1 8.5|c:85 e:28 d:57 b:135 a:28.4\n\
 25221870|Turkey or chicken and pork sausage|307 22.7 0.7 23|3m:75 a:28.4 1c:35 4m:20 4l:10 4:15 5:75 0:138\n\
@@ -4903,6 +4909,7 @@ r172850|Turkey, ground, 93% lean, raw|150 18.7 0 8.3|\n\
 56207370|Wheat cereal, chocolate flavored, cooked|49 1.8 11 0.5|0:240\n\
 57418000|Wheat flakes (cereal)|359 10.1 76.3 1.5|0:40 1f:30\n\
 82109000|Wheat germ oil|884 0 0 100|8:14 0:224\n\
+r168147|Wheat gluten powder, dry|370 75.2 13.8 1.9|\n\
 57411000|Wheat squares (cereal)|356 10.5 75 1.5|0:60 1f:30\n\
 12220200|Whipped topping|318 1.3 23 25.3|1:19 0:75\n\
 12220270|Whipped topping, fat free|224 3 23.6 13.1|1:19 0:75\n\

@@ -4,7 +4,7 @@
 //   trained, each written down from here. Below it, a row for every log there is.
 // ═══════════════════════════════════════════
 
-import { state, nutritionDay, logWater, isLowDay, noLowDays, localDateStr, toDisplayWeight, weightUnitLabel, distUnitLabel } from '../store.js';
+import { state, nutritionDay, logWater, isLowDay, noLowDays, localDateStr, toDisplayWeight, weightUnitLabel, distUnitLabel, onGlp, glpProtein } from '../store.js';
 import { pastList } from '../engine/past.js';
 import { M_PER_MI } from '../engine/run-tracker.js';
 import { weightSummary, seriesFor } from './body-stats.js';
@@ -47,7 +47,7 @@ function dayHTML() {
   const night = nightOf(d), nap = napsOf(d), w = weighOf(d), last = !w && weighBefore(d), did = trainedOn(d), fast = fastLine(d);
   const cy = cycleLine(d), left = goal ? Math.round(goal) - Math.round(f.calories) : 0;
   const rows = [
-    row('food', 'salad', 'Food', f.calories > 0 ? [foods && many(foods, 'food'), goal && (left >= 0 ? `${n0(left)} left` : `${n0(-left)} over`)].filter(Boolean).join(' · ') : goal ? `${now && isLowDay(d) ? 'A low day, ' : 'Goal '}${n0(goal)} kcal` : '', f.calories > 0 ? `${n0(f.calories)} kcal` : '', `logFood('${d}')`),
+    row('food', 'salad', 'Food', f.calories > 0 ? [foods && many(foods, 'food'), onGlp() ? `${n0(f.protein)} of ${glpProtein()} g protein` : goal && (left >= 0 ? `${n0(left)} left` : `${n0(-left)} over`)].filter(Boolean).join(' · ') : goal ? `${now && isLowDay(d) ? 'A low day, ' : 'Goal '}${n0(goal)} kcal` : '', f.calories > 0 ? `${n0(f.calories)} kcal` : '', `logFood('${d}')`),
     `<div class="ex-row lg-water" id="lg-water">${mark('droplet')}<span class="ex-row-main"><span class="ex-row-name">Water</span><span class="ex-row-sub">${n0(f.water)} of 8 glasses</span></span><div class="pl-step"><button aria-label="One glass less" onclick="logGlass(-1)" ${f.water > 0 ? '' : 'disabled'}>−</button><button aria-label="Add a glass" onclick="logGlass(1)" ${f.water < 30 ? '' : 'disabled'}>+</button></div></div>`,
     row('sleep', 'moon', 'Sleep', night ? [night.bedtime && night.wakeTime ? `${clockWord(night.bedtime)} to ${clockWord(night.wakeTime)}` : '', nap ? `${spanWord(nap)} nap` : ''].filter(Boolean).join(' · ') : nap ? `A nap of ${spanWord(nap)}` : now ? 'Last night' : 'The night before', night ? spanWord(night.durationHours * 60) : '', night ? `sleepEdit(${Number(night.id)})` : `sleepEdit(null, { day: '${d}' })`),
     row('weight', 'scale', 'Weight', w ? '' : last ? `${n1(toDisplayWeight(last.weight))} ${weightUnitLabel()}, ${dayWord(keyOf(last.date)).replace(/^(Today|Yesterday)$/, (x) => x.toLowerCase())}` : '', w ? `${n1(toDisplayWeight(w.weight))} ${weightUnitLabel()}` : '', w ? `checkIn(${Number(w.id)})` : `checkIn(null, false, '${d}')`),

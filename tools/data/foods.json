@@ -1,6 +1,6 @@
 {
  "drop": [],
- "say": {
+ "say": {"95230010": "Soy protein powder", 
   "31103010": "Egg, boiled or poached",
   "31105005": "Egg, fried",
   "32129990": "Scrambled egg or omelette",
@@ -69,7 +69,7 @@
   "168482": "Sweet potato, raw",
   "168894": "Flour, white",
   "170688": "Bulgur, uncooked",
-  "169731": "Egg noodles, uncooked"
+  "169731": "Egg noodles, uncooked", "174272": "Tempeh", "172475": "Tofu, firm", "174290": "Tofu, extra firm", "168147": "Wheat gluten powder, dry", "170148": "Hemp seeds", "172424": "Lupini beans, cooked", "171496": "Turkey breast, roasted, no skin"
  },
  "common": [
   "63107010|bs",

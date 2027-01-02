@@ -41,4 +41,11 @@ const parts = (t) => E.partsOf(t, L);
 for (const [t, want] of [['2 eggs, toast and a coffee', ['2 eggs', 'toast', 'a coffee']], ['burger and fries', ['burger', 'fries']], ['beans on toast', ['beans', 'toast']], ['40g oats, 200ml milk, banana', ['40g oats', '200ml milk', 'banana']], ['1.5 cups rice, 0.5 avocado', ['1.5 cups rice', '0.5 avocado']], ['gin and tonic', null], ['mac and cheese', null], ['ham and cheese sandwich', null], ['banana', null], ['', null], [',,,', null], ['3 pancakes with syrup', ['3 pancakes', 'syrup']]]) eq(parts(t), want, t);
 ok(parts(Array(50).fill('egg').join(',')).length === 8, 'eight at most');
 for (const m of ['Breakfast', 'Lunch', 'Dinner', 'Snack', 'Pre-Workout', 'x']) ok(E.commonFor(L, m).length === 12, m);
+// ── a lot of protein ──
+for (const [id] of E.RICH) ok(by.has(id), `rich ${id}`);
+for (const m of [true, false]) { const all = E.richFoods(L, 'all', m), veg = E.richFoods(L, 'veg', m), vegan = E.richFoods(L, 'vegan', m);
+  ok(all.length === E.RICH.length && veg.length < all.length && vegan.length < veg.length && vegan.length >= 15, 'each diet'); ok(!veg.some((r) => /chicken breast|turkey|tuna|shrimp|cod|salmon|beef|steak|pork|sardine/i.test(r.food.name)) && !vegan.some((r) => /^egg|skim|greek|cottage|kefir|paneer|mozz/i.test(r.food.name)), 'what is in them');
+  for (const r of all) { const g = r.n * r.g, x = E.inGrams(r.food.per, g); ok(x.protein >= 6 && g >= 25 && g <= 260 && r.n > 0, `${r.food.name} ${g} ${x.protein}`); ok((m ? r.u !== 'oz' : r.u !== 'g'), r.u); } ok(all.every((r, i) => !i || all[i - 1].food.per.protein / all[i - 1].food.per.calories >= r.food.per.protein / r.food.per.calories), 'in order'); }
+for (const [d, no, yes] of [['veg', ['Bacon', 'Tuna salad sandwich on white', 'Ham sandwich on wheat', 'Hot dog'], ['Cheddar cheese', 'Egg, fried']], ['vegan', ['Latte', 'Honey', 'Cheese', 'Milk, whole', 'Butter', 'Egg, fried', 'Fried rice'], ['Peanut butter', 'Oat milk', 'Tofu', 'Soy milk, unsweetened', 'Lentils']], ['x', [], ['Bacon']]]) { for (const f of no) ok(!E.eats(d, f), `${d} ${f}`); for (const f of yes) ok(E.eats(d, f), `${d} ${f}`); }
+for (const q of ['tempeh', 'turkey breast', 'hemp seeds', 'firm tofu']) ok(E.findFoods(L, q, 1)[0]?.name.toLowerCase().includes(q.split(' ')[0]), q);
 console.log(`foods: ${n - bad}/${n}`); process.exit(bad ? 1 : 0);
