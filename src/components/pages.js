@@ -7,6 +7,7 @@ import { PHASE_NAMES, PHASE_DESCS, EXERCISES, goalsOf, toItemSet } from '../data
 import { logRowHTML } from './history.js';
 import { exPhotoURL, exThumbHTML } from './modal.js';
 import { LEG_GROUPS } from '../engine/seated.js';
+import { cardioWhat, cardioFactsHTML } from './heart.js';
 import { freshNow, noLegs, load, exHeadHTML, exRowsHTML, exListHTML, sessionBriefHTML, tiredHTML, sessionFactsHTML, sessionStatsHTML, fitNoteHTML, fitToday, forLogger, saveSession, easyOfferHTML, backHTML, backNow, muscleTileHTML, recoveryNow, weekNow } from './session-view.js';
 import { restAfter, restSay } from './active-workout.js';
 import { estMinutes, setsOf, pairsIn, cleanMinutes, fitPhases } from '../engine/session-fit.js';
@@ -543,8 +544,8 @@ function _otherDayHTML(sched, dayName, done, { next, loose, away, off }) {
   if (done) return `<section class="card wo-other"><p class="today-done">✓ Completed today</p><button class="btn btn-secondary btn-lg w100" onclick="workoutOpen(${at})">See what you did</button>${coming}</section>`;
   const rest = away && babyRest(); if (rest) return `<section class="card wo-other"><p class="pg-lead">${rest.note}</p><button class="btn btn-secondary btn-lg w100" onclick="babyOpen()">What changes</button></section>`;
   if (away) return `<section class="card wo-other"><p class="pg-lead">You are away until ${untilText(off.to)}. Nothing is planned and nothing counts as missed.</p><button class="btn btn-secondary btn-lg w100" onclick="offBack()">I am back</button></section>`;
-  const c = sched?.type === 'cardio' ? _dayInfo(dayName, 0).cardio : null, li = (k, v) => (v ? `<li><span>${k}</span>${v}</li>` : '');
-  if (sched?.type === 'cardio') return `<section class="card wo-other">${c ? `<p class="pg-lead">${_dashes(c.desc)}</p><ul class="pg-miles">${li('What', c.type === 'Zone 2 Easy Run' ? 'Easy run' : c.type)}${li('How long', c.duration)}${li('Heart rate', c.hrRange)}${li('Effort', c.zone)}</ul>` : '<p class="pg-lead">Easy to moderate effort, or a day off.</p>'}
+  const c = sched?.type === 'cardio' ? _dayInfo(dayName, 0).cardio : null;
+  if (sched?.type === 'cardio') return `<section class="card wo-other">${c ? `<p class="pg-lead">${cardioWhat(c)}</p>${cardioFactsHTML(c)}` : '<p class="pg-lead">Easy to moderate effort, or a day off.</p>'}
     <button class="btn btn-fire btn-lg w100" onclick="navigate('run')">Start activity</button><button class="btn btn-secondary btn-lg w100" onclick="logActivity()">Log one you did</button></section>`;
   return `<section class="card wo-other"><p class="pg-lead">Nothing to lift today. A walk or some stretching is fine if you feel like it.</p><button class="btn btn-secondary btn-lg w100" onclick="stretchFor([])">Stretch</button><button class="btn btn-secondary btn-lg w100" onclick="logActivity()">Log an activity</button></section>`;
 }
@@ -561,7 +562,6 @@ function _cardioFor(slot, cardio) {
   const by = (re) => l.find((c) => re.test(`${c.type} ${c.label}`));
   return /long/i.test(slot.label) ? by(/steady|long/i) || l.at(-1) : /zone 2/i.test(slot.label) ? by(/zone 2|easy/i) || l[0] : l[cardio.indexOf(slot) % l.length];
 }
-const _dashes = (t) => String(t ?? '').replace(/\s*→\s*/g, ', then ');
 // `day` is where it falls in the week; `slot.day` is the plan's own name for it.
 function _dayInfo(day, week) {
   const next = week === 1, i = WEEK.indexOf(day), t = planNow(), slots = next ? _slots(1) : t.slots, slot = slots[i], id = slot.day, date = _weekKey(week); date.setDate(date.getDate() + i);
@@ -650,8 +650,8 @@ window.scheduleOpen = (day, week = 0) => {
   if (!WEEK.includes(day)) return;
   const d = _dayInfo(day, week ? 1 : 0), when = d.date.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
   if (d.cardio) {
-    const c = d.cardio, li = (k, v) => (v ? `<li><span>${k}</span>${v}</li>` : '');
-    return sheet({ id: 'sched', title: d.slot.label, width: 480, body: `<p class="wk-when">${when}</p><p class="pg-lead">${_dashes(c.desc)}</p><ul class="pg-miles">${li('How long', c.duration)}${li('Heart rate', c.hrRange)}${li('Effort', c.zone)}${li('How often', String(c.frequency || '').replace('×/week', ' times a week'))}</ul>${c.type === 'Zone 2 Easy Run' ? '<p class="dim fs14">A bike, a row or a brisk walk does the same job.</p>' : ''}`,
+    const c = d.cardio;
+    return sheet({ id: 'sched', title: d.slot.label, width: 480, body: `<p class="wk-when">${when}</p><p class="pg-lead">${cardioWhat(c)}</p>${cardioFactsHTML(c, { what: false })}${c.type === 'Zone 2 Easy Run' ? '<p class="dim fs14">A bike, a row or a brisk walk does the same job.</p>' : ''}`,
       foot: d.next ? '' : d.done ? `<button class="btn btn-secondary btn-lg w100" onclick="closeSheet('sched');navigate('past')">See what you did</button>` : d.now ? `<button class="btn btn-fire btn-lg w100" onclick="closeSheet('sched');navigate('run')">Start activity</button>` : '' });
   }
   if (!d.fit) return;

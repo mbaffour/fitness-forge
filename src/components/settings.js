@@ -18,6 +18,7 @@ import { calcBMR, calcTDEE, calcMacros, ACTIVITY_MULTIPLIERS } from '../engine/b
 import { setsText, helpSay } from './session-view.js';
 import { hurtWords } from './hurts.js';
 import { babyWords } from './baby.js';
+import { heartWords } from './heart.js';
 import { healthWords } from './health.js';
 import { cycleWords } from './cycle.js';
 import { seatedWords } from './seated.js';
@@ -62,7 +63,9 @@ const equipLabel = (v) => { const t = String(v || '').replace(/_/g, ' ').trim();
 const TEXT_SIZES = [[100, 'Normal'], [112, 'Large'], [125, 'Larger'], [137, 'Largest'], [160, 'Huge']];
 const textNow = () => state.settings?.textSize || (window.phoneText?.() ? 0 : 100);
 const textHTML = () => `${choice([...(window.phoneText?.() ? [['0', 'As on this phone', 'Follows the text size in the phone’s own settings']] : []), ...TEXT_SIZES.map(([v, l]) => [String(v), `<b style="font-size:${v}%;font-weight:600">${l}</b>`])], String(textNow()), 'setText')}
-  <div style="margin-top:14px">${flip('Stronger contrast', 'Brighter small text and lines around things', window.moreContrast(), `setContrast(${!window.moreContrast()})`)}</div>`;
+  <div style="margin-top:14px">${flip('Stronger contrast', 'Brighter small text and lines around things', window.moreContrast(), `setContrast(${!window.moreContrast()})`)}${flip('Colors easier to tell apart', 'Blue in place of green, for anyone who mixes up red and green', state.settings.colors === 'apart', `setColors(${state.settings.colors !== 'apart'})`)}</div>`;
+/** For someone who mixes up colors; also from the legend of the body map, where it is noticed. */
+window.setColors = (on) => { const was = state.settings.colors, put = (v) => { if (v) state.settings.colors = v; else delete state.settings.colors; save(); window.applyText(); window.refreshCurrentPage?.(); }; put(on ? 'apart' : ''); cue('select'); const b = document.querySelector('#set-text .modal-body'); if (b) { b.innerHTML = textHTML(); b.querySelectorAll('.switch, [role="switch"]')[1]?.focus({ preventScroll: true }); } else toast('Blue is fresh now, orange is recovering', { action: { label: 'Undo', fn: () => put(was) } }); };
 window.setContrast = (on) => { state.settings.contrast = !!on; save(); window.applyText(); cue('select'); const b = document.querySelector('#set-text .modal-body'); if (b) { b.innerHTML = textHTML(); b.querySelector('.switch, [role="switch"]')?.focus({ preventScroll: true }); } };
 window.setText = (v) => { state.settings.textSize = TEXT_SIZES.some(([n]) => n === Number(v)) ? Number(v) : undefined; save(); window.applyText(); cue('select'); const b = document.querySelector('#set-text .modal-body'); if (b) { b.innerHTML = textHTML(); b.querySelector('[aria-checked="true"]')?.focus({ preventScroll: true }); } };
 
@@ -99,6 +102,7 @@ ${group('Workouts', [
     p?.sex === 'male' && !p.baby ? '' : row('baby', 'Pregnant, or a new baby', babyWords(), 'babyOpen()'),
     p?.sex === 'male' && !state.cycle ? '' : row('cycle', 'Period', cycleWords(), 'cycleOpen()'),
     row('health', 'Health conditions', healthWords(), 'healthOpen()'),
+    row('heart', 'Heart rate', heartWords(), 'heartOpen()'),
     row('seated', 'Training sitting down', seatedWords(), 'seatedOpen()'),
     row('picks', 'Exercise choices', picks ? String(picks) : 'None'),
     flip('Warm-up sets', 'Lighter sets before your first heavy lift for each muscle', S.autoWarmup !== false, `setAutoWarmup(${S.autoWarmup === false})`),
@@ -107,7 +111,7 @@ ${group('Workouts', [
 ${group('App', [
     row('sound', 'Sound and alarms', S.sound === false ? 'Off' : ALARMS[setting('alarm')]?.name || ''),
     row('theme', 'Theme', themeName()),
-    row('text', 'Text and contrast', (textNow() ? (TEXT_SIZES.find(([v]) => v === textNow()) || TEXT_SIZES[0])[1] : 'As on this phone')),
+    row('text', 'Text, contrast and colors', (textNow() ? (TEXT_SIZES.find(([v]) => v === textNow()) || TEXT_SIZES[0])[1] : 'As on this phone')),
     two('Weight', [['lbs', 'lbs'], ['kg', 'kg']], S.weightUnit === 'kg' ? 'kg' : 'lbs', 'setWeightUnit'),
     two('Distance', [['miles', 'mi'], ['km', 'km']], S.distanceUnit === 'km' ? 'km' : 'miles', 'setDistanceUnit'),
     (state.activityLog || []).some((x) => x?.type === 'Swimming') || (state.cardioLog || []).some((x) => x?.type === 'swim') || S.swimUnit ? two('Swimming', [['yd', 'yd'], ['m', 'm']], swimUnit(), 'setSwimUnit') : '',
@@ -130,7 +134,7 @@ const open = (o) => sheet({ ...o, onClose: () => { o.onClose?.(); again(); setTi
 const choice = (list, cur, fn) => `<div class="set-pick" role="radiogroup">${list.map(([v, l, note]) => `<button role="radio" aria-checked="${v === cur}" onclick="${fn}('${v}')"><span>${l}${note ? `<small>${note}</small>` : ''}</span>${v === cur ? '<b aria-hidden="true">✓</b>' : ''}</button>`).join('')}</div>`;
 
 const SHEETS = {
-  text: () => open({ row: 'text', id: 'set-text', title: 'Text and contrast', body: textHTML() }),
+  text: () => open({ row: 'text', id: 'set-text', title: 'Text, contrast and colors', body: textHTML() }),
   about: () => open({ row: 'about', id: 'set-about', title: 'About you', body: aboutHTML(), foot: '<button class="btn btn-fire btn-lg w100" onclick="saveBMR()">Save</button>' }),
   goals: () => state.profile && open({ row: 'goals', id: 'set-goals', title: 'Goals', body: `<p class="dim fs14" style="margin-bottom:14px">Pick as many as you like.</p>${_goalsHTML(state.profile)}` }),
   time: () => open({ row: 'time', id: 'set-time', title: 'Time for a workout', body: `<p class="dim fs14" style="margin-bottom:8px">The workouts the app writes for you are made to fit, over the whole week. Programs, goals of the coach and plans you built keep their own length.</p>${choice(TIME_OPTIONS.map((o) => [String(o.id), o.label, o.desc]), String(cleanMinutes(state.profile?.minutes) || 'any'), 'planTime')}` }),

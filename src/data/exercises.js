@@ -239,11 +239,11 @@ export const EXERCISES = {
 };
 
 export const CARDIO_STRUCTURES = {
-  zone2:      { name:'Zone 2 Easy Run',     desc:'Easy conversational pace. Heart rate 120–145 bpm.',                          begDuration:'20–25 min', intDuration:'30–35 min', advDuration:'40–45 min', zone:'Zone 2', hrRange:'120–145 bpm' },
-  tempo:      { name:'Tempo Run',           desc:'Comfortably hard effort. 5 min easy → tempo → 5 min easy.',                  begDuration:'20 min',    intDuration:'25 min',    advDuration:'30 min',    zone:'Zone 3', hrRange:'146–165 bpm' },
-  intervals:  { name:'VO2 Max Intervals',   desc:'5 min easy → 4–6 × 3 min hard (2 min jog recovery) → 5 min easy.',          begDuration:'25 min',    intDuration:'30 min',    advDuration:'35 min',    zone:'Zone 4', hrRange:'165–180 bpm' },
-  hiit:       { name:'HIIT',                desc:'5 min warm-up → 8–10 × 30s sprint / 90s walk → 5 min cool-down.',           begDuration:'20 min',    intDuration:'25 min',    advDuration:'30 min',    zone:'Zone 4–5', hrRange:'165–195 bpm' },
-  steadystate:{ name:'Steady-State Cardio', desc:'Sustained moderate effort. Bike, row, elliptical, or run.',                  begDuration:'20 min',    intDuration:'30 min',    advDuration:'45 min',    zone:'Zone 2–3', hrRange:'120–160 bpm' },
+  zone2:      { name:'Zone 2 Easy Run',     desc:'Easy, at a pace where you can talk.',                          begDuration:'20–25 min', intDuration:'30–35 min', advDuration:'40–45 min', zone:'Zone 2' },
+  tempo:      { name:'Tempo Run',           desc:'Comfortably hard effort. 5 min easy → tempo → 5 min easy.',                  begDuration:'20 min',    intDuration:'25 min',    advDuration:'30 min',    zone:'Zone 3' },
+  intervals:  { name:'VO2 Max Intervals',   desc:'5 min easy → 4–6 × 3 min hard (2 min jog recovery) → 5 min easy.',          begDuration:'25 min',    intDuration:'30 min',    advDuration:'35 min',    zone:'Zone 4' },
+  hiit:       { name:'HIIT',                desc:'5 min warm-up → 8–10 × 30s sprint / 90s walk → 5 min cool-down.',           begDuration:'20 min',    intDuration:'25 min',    advDuration:'30 min',    zone:'Zone 4–5' },
+  steadystate:{ name:'Steady-State Cardio', desc:'Sustained moderate effort. Bike, row, elliptical, or run.',                  begDuration:'20 min',    intDuration:'30 min',    advDuration:'45 min',    zone:'Zone 2–3' },
 };
 
 export const PHASE_NAMES = ['Foundation','Muscle','Strength','Peak & Power'];

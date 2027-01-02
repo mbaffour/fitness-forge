@@ -8,6 +8,7 @@ import { EXERCISES, upsertExercise, removeExercise, EQUIP_ITEMS, goalsOf, setExe
 import { cleanHurts, hurtTest } from './engine/hurts.js';
 import { babyAt, babyWhy, cleanBaby, keyPlus } from './engine/baby.js';
 import { cleanHealth, bonesWhy } from './engine/health.js';
+import { cleanHeart } from './engine/heart.js';
 import { cleanSeated, seatedWhy, setSeat } from './engine/seated.js';
 import { calcMacros, calcBMR, calcTDEE, whyNoDeficit, leastGoal } from './engine/bmr.js';
 import { learnBurn, stepBurn, useBurn, cleanBurn, BURN } from './engine/energy.js';
@@ -461,6 +462,7 @@ state.hurts = cleanHurts(state.hurts);
 if (state.profile && 'baby' in state.profile) { const b = cleanBaby(state.profile.baby); if (b) state.profile.baby = b; else delete state.profile.baby; }
 if (state.profile && 'health' in state.profile) { const h = cleanHealth(state.profile.health); if (h) state.profile.health = h; else delete state.profile.health; }
 if (state.profile && 'seated' in state.profile) { const s = cleanSeated(state.profile.seated); if (s) state.profile.seated = s; else delete state.profile.seated; }
+if (state.profile && 'heart' in state.profile) { const h = cleanHeart(state.profile.heart); if (h) state.profile.heart = h; else delete state.profile.heart; }
 setSeat(state.profile?.seated);
 _leaveOut();
 setOwnPlans(state.myPlans);
@@ -510,6 +512,13 @@ export function putCycle(v) { const was = state.cycle || null; state.cycle = cle
 // ── HEALTH CONDITIONS ── kept in the profile (engine/health.js).
 export function healthNow() { return state.profile?.health || null; }
 /** { pressure, sugar, asthma, bones } or null. Returns the undo. */
+/** Their highest heart rate and medicine that slows it, and an age that was not known. Returns the undo. */
+export function setHeart(v, age = 0) {
+  if (!state.profile) return () => {};
+  const put = (o) => { for (const k of ['heart', 'age']) if (o[k]) state.profile[k] = o[k]; else delete state.profile[k]; save(); }, had = { heart: state.profile.heart, age: state.profile.age };
+  put({ heart: cleanHeart(v), age: age || had.age });
+  return () => put(had);
+}
 export function setHealth(v) {
   if (!state.profile) return () => {};
   const had = state.profile.health, h = v ? cleanHealth({ keep: had?.keep, ...v }) : null;
@@ -886,7 +895,7 @@ export function weightInputStep() {
 // ── EXISTING FUNCTIONS ──
 
 export function setProfile(profile) {
-  if (profile && typeof profile === 'object') { profile.name = cleanText(profile.name, 60); profile.goals = goalsOf(profile); profile.goal = profile.goals[0]; if (state.profile?.baby && !('baby' in profile)) profile.baby = state.profile.baby; if (state.profile?.health && !('health' in profile)) profile.health = state.profile.health; if (state.profile?.seated && !('seated' in profile)) profile.seated = state.profile.seated; }
+  if (profile && typeof profile === 'object') { profile.name = cleanText(profile.name, 60); profile.goals = goalsOf(profile); profile.goal = profile.goals[0]; if (state.profile?.baby && !('baby' in profile)) profile.baby = state.profile.baby; if (state.profile?.health && !('health' in profile)) profile.health = state.profile.health; if (state.profile?.seated && !('seated' in profile)) profile.seated = state.profile.seated; if (state.profile?.heart && !('heart' in profile)) profile.heart = state.profile.heart; }
   state.profile = profile;
   save();
 }

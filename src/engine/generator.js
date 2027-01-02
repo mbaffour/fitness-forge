@@ -403,7 +403,7 @@ function buildCardioSession(type, level) {
   const c = CARDIO_STRUCTURES[type];
   if (!c) return null;
   const dur = { beginner: c.begDuration, intermediate: c.intDuration, advanced: c.advDuration }[level] || c.intDuration;
-  return { type: c.name, desc: c.desc, duration: dur, zone: c.zone, hrRange: c.hrRange };
+  return { type: c.name, desc: c.desc, duration: dur, zone: c.zone };
 }
 
 // ── SPLIT BUILDERS ──

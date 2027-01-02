@@ -76,6 +76,7 @@ const PLACES = [
   ['One arm or leg out of action', 'Workouts around a cast, a sling or an operation', 'broken arm leg wrist fracture surgery crutches injured immobilised', w('hurtOpen'), 'bandage'],
   ['Habits', 'Things to tick off each day', 'habit tracker daily checklist creatine vitamins supplements routine tick', w('habitsGo'), 'list-checks'],
   ['Period', 'When it starts and ends, beside your training', 'menstrual cycle menstruation tracker pms cramps ovulation hormones missed late', w('cycleOpen'), 'calendar'],
+  ['Heart rate', 'What easy and hard come to for you', 'zones zone 2 bpm pulse max maximum beta blocker cardio target heartbeat', w('heartOpen'), 'heart'],
   ['Health conditions', 'High blood pressure, diabetes, asthma or osteoporosis', 'hypertension bp insulin type 1 type 2 blood sugar glucose hypo inhaler wheeze brittle weak bones osteopenia illness medical heart disease doctor', w('healthOpen'), 'heart-pulse'],
   ['Training sitting down', 'A plan for a wheelchair or a chair', 'seated disabled disability paraplegic spinal cord injury amputee chair workout cannot stand', w('seatedOpen'), 'sliders-horizontal'],
   ['Something hurts', 'Work around a sore place', 'pain injury knee shoulder back wrist elbow hip ankle neck injured ache', w('hurtOpen'), 'bandage'],
@@ -107,7 +108,7 @@ const PLACES = [
   ['Check-ins change my sets', '', 'feedback on off', sett('Check-ins change my sets'), 'sliders-horizontal'],
   ['Sound and alarms', 'Volume, voice, vibration, flash', 'mute silent haptics loud beep noise', set('sound'), 'bell'],
   ['Theme', 'Colours, light and dark', 'dark mode light color appearance look background', set('theme'), 'image'],
-  ['Text and contrast', 'Bigger letters, stronger lines', 'font size large small accessibility read zoom', set('text'), 'sliders-horizontal'],
+  ['Text, contrast and colors', 'Bigger letters, stronger lines', 'color blind colorblind colour blindness deuteranopia red green font size large small accessibility read zoom', set('text'), 'sliders-horizontal'],
   ['Pounds or kilos', 'The unit for weights', 'lbs kg units metric imperial', sett('Weight'), 'scale'],
   ['Miles or kilometres', 'The unit for distance', 'km kilometers units metric imperial', sett('Distance'), 'ruler'],
   ['Weekly goal', 'Days that keep your streak', 'target streak', set('week'), 'target'],
@@ -168,7 +169,7 @@ function find(q) {
 }
 const rowHTML = (r) => { R.push(r); const i = R.length - 1; return r.more ? `<button class="sec-link se-more" onclick="searchGo(${i})">${r.title}</button>` : `<button class="se-row" onclick="searchGo(${i})">${r.kind === 'ex' ? exThumbHTML({ id: r.id, ...EXERCISES[r.id] }) : `<i class="se-ic">${icon(r.ic)}</i>`}<span><b>${attr(r.title)}</b>${r.sub ? `<small>${attr(r.sub)}</small>` : ''}</span></button>`; };
 // What people look for and do not find by themselves.
-const FIRST = ['Something hurts', 'Time away', 'Training days', 'Import from other apps', 'Move to a new phone', 'Text and contrast', 'Theme'];
+const FIRST = ['Something hurts', 'Time away', 'Training days', 'Import from other apps', 'Move to a new phone', 'Text, contrast and colors', 'Theme'];
 function listHTML() {
   R = [];
   if (!askWords(_q).length) return `<h3>Often looked for</h3>${FIRST.map((t) => rowHTML(fixed().find((x) => x.title === t))).join('')}`;

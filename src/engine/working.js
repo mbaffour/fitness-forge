@@ -6,6 +6,8 @@
 //   one good or bad day. Pure: tools/test-working.mjs.
 // ═══════════════════════════════════════════
 
+import { beatsPerM } from './heart.js';
+
 const D = 864e5, WK = 7 * D, mid = (l) => { const s = [...l].sort((a, b) => a - b), k = s.length >> 1; return s.length % 2 ? s[k] : (s[k - 1] + s[k]) / 2; };
 const ok = (v) => typeof v === 'number' && Number.isFinite(v);
 
@@ -38,9 +40,11 @@ export function runSignal(list, { from = 0, now = Date.now(), least = 400 } = {}
   // Power is held against rides of about the same time.
   let hard = []; const strong = l.filter((x) => x.watts > 0 && x.sec >= 600); for (const x of strong) { const s = strong.filter((y) => Math.abs(y.sec / x.sec - 1) <= 0.2); if (s.length > hard.length) hard = s; }
   const h = Math.min(3, hard.length >> 1), watts = (a) => mid(a.map((x) => x.watts)), power = h >= 2 ? { sec: mid(hard.map((x) => x.sec)), was: watts(hard.slice(0, h)), now: watts(hard.slice(-h)), points: hard.map((x) => ({ t: x.t, v: x.watts })) } : null;
+  // Beats for each metre, on the same lot as the pace.
+  const beats = set.map((x) => ({ t: x.t, v: beatsPerM(x) })).filter((x) => x.v > 0), b = Math.min(3, beats.length >> 1), per = (a) => mid(a.map((x) => x.v)), beat = pace && b >= 2 ? { distM: pace.distM, was: per(beats.slice(0, b)), now: per(beats.slice(-b)), points: beats.map((x) => ({ t: x.t, v: x.v })) } : null;
   const week = { was: sum(first), now: sum(last) }, long = { was: far(first), now: far(last) }, time = { was: add(first, 'sec'), now: add(last, 'sec') }, times = { was: first.length / half, now: last.length / half }, climb = { was: add(first, 'climbM'), now: add(last, 'climbM') };
-  const better = [power && power.now >= power.was * 1.02 && 'power', !measured.length && time.now > time.was * 1.1 && 'time', pace && pace.now < pace.was * 0.985 && 'pace', week.now > week.was * 1.1 && 'week', long.now > long.was * 1.1 && 'long'].filter(Boolean);
-  return { n: l.length, far: measured.length, pace, power, week, long, time, times, climb, better };
+  const better = [power && power.now >= power.was * 1.02 && 'power', !measured.length && time.now > time.was * 1.1 && 'time', pace && pace.now < pace.was * 0.985 && 'pace', beat && beat.now <= beat.was * 0.97 && 'beat', week.now > week.was * 1.1 && 'week', long.now > long.was * 1.1 && 'long'].filter(Boolean);
+  return { n: l.length, far: measured.length, pace, beat, power, week, long, time, times, climb, better };
 }
 
 /**
