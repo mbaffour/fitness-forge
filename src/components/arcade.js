@@ -19,7 +19,7 @@ import { loopHTML } from './games.js';
 import { exPhotoURL } from './modal.js';
 
 const KEY = 'fitness_forge_active_arcade', r = Math.random;
-const ART = { bricks: 'gm-bricks', stack: 'gm-stack', ball: 'ff-med-ball', gym: 'gm-lanes', ttt: 'gm-ttt', four: 'gm-four', reversi: 'gm-reversi', sudoku: 'gm-sudoku', mines: 'gm-mines', tiles: 'gm-tiles', flood: 'gm-flood', cards: 'gm-cards', letters: 'gm-letters', ladder: 'gm-ladder', mixed: 'gm-mixed', ink: 'gm-ink', word: 'book-open', pairs: 'ff-kettlebell', echo: 'bell', hands: 'zap', double: 'ff-barbell', rope: 'activity', protein: 'drumstick', muscle: 'biceps-flexed' };
+const ART = { bricks: 'gm-bricks', stack: 'gm-stack', ball: 'ff-med-ball', gym: 'gm-lanes', hurdles: 'gm-hurdles', cross: 'gm-cross', dust: 'gm-dust', whack: 'gm-whack', catch: 'gm-catch', hop: 'gm-hop', ttt: 'gm-ttt', four: 'gm-four', reversi: 'gm-reversi', sudoku: 'gm-sudoku', mines: 'gm-mines', tiles: 'gm-tiles', flood: 'gm-flood', cards: 'gm-cards', letters: 'gm-letters', ladder: 'gm-ladder', mixed: 'gm-mixed', ink: 'gm-ink', word: 'book-open', pairs: 'ff-kettlebell', echo: 'bell', hands: 'zap', double: 'ff-barbell', rope: 'activity', protein: 'drumstick', muscle: 'biceps-flexed' };
 const Q = () => { state.play ||= cleanPlay(null, TRAILS, state.profile?.level); return (state.play.quick ||= A.cleanQuick(null)); };
 const inWorkout = () => document.body.classList.contains('session-on');
 const box = () => document.getElementById('arc-on');
@@ -31,7 +31,7 @@ const hold = () => { _late.forEach(clearTimeout); _late = []; clearInterval(_ste
 /** What another file adds: { start(), view(g), after?(el, g), key?(e, g), pause?(g) } */
 const MORE = {};
 const LATER = [
-  [['bricks', 'stack', 'ball', 'gym'], () => import('./arcade-action.js')],
+  [['bricks', 'stack', 'ball', 'gym', 'hurdles', 'cross', 'dust', 'whack', 'catch', 'hop'], () => import('./arcade-action.js')],
   [['ttt', 'four', 'reversi'], () => import('./arcade-boards.js')],
   [['sudoku', 'mines', 'tiles', 'flood', 'cards'], () => import('./arcade-puzzles.js')],
   [['letters', 'ladder', 'mixed', 'ink'], () => import('./arcade-words.js')],

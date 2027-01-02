@@ -15,6 +15,12 @@ export const QUICK = {
   ball:   { set: 'fast', also: 'bounce tap', rest: 1, name: 'Keep it up', say: 'Tap to lift the ball through the racks', better: 'hi', unit: 'rack' },
   gym:    { set: 'fast', also: 'dodge lanes runner', rest: 1, name: 'Busy gym', say: 'Three lanes, and something in the way', better: 'hi', unit: 'row' },
   rope:   { set: 'fast', rest: 1, also: 'snake', name: 'Long rope', say: 'Like snake: pick up plates, do not trip', better: 'hi', unit: 'plate' },
+  hurdles:{ set: 'fast', also: 'jump runner endless dino', rest: 1, name: 'Over the bench', say: 'Keep running, jump what comes', better: 'hi', unit: 'jump' },
+  hop:    { set: 'fast', also: 'jump platform doodle', rest: 1, name: 'Box jumps', say: 'Up and up, from box to box', better: 'hi', unit: 'box' },
+  cross:  { set: 'fast', also: 'frog road crossy traffic', name: 'Mind the carts', say: 'Get across, row after row', better: 'hi', unit: 'row' },
+  dust:   { set: 'fast', also: 'space invaders shooter aliens', name: 'Dust bunnies', say: 'They march down. Spray them off', better: 'hi', unit: 'bunny' },
+  whack:  { set: 'fast', also: 'whack a mole', rest: 1, name: 'Pop up', say: 'Tap the bells, never the feet', better: 'hi', unit: 'bell' },
+  catch:  { set: 'fast', also: 'falling basket', rest: 1, name: 'Spotter', say: 'Catch the plates, not the shoes', better: 'hi', unit: 'plate' },
   hands:  { set: 'fast', also: 'reaction', rest: 1, name: 'Quick hands', say: 'Tap when it says go', better: 'lo', unit: 'ms' },
   sudoku: { set: 'think', also: 'numbers', name: 'Small sudoku', say: 'Six by six, always one answer', better: 'lo', unit: 'time' },
   mines:  { set: 'think', also: 'minesweeper bombs', name: 'Wet floor', say: 'Like minesweeper: find the puddles', better: 'lo', unit: 'time' },
@@ -39,7 +45,7 @@ export const QUICK = {
 export const dealRest = (r, was = '') => { const l = Object.keys(QUICK).filter((k) => QUICK[k].rest && k !== was); return l[Math.floor(r() * l.length)]; };
 export const isQuick = (k) => Object.hasOwn(QUICK, k);
 export const beats = (k, v, best) => !!QUICK[k].better && (best == null || (QUICK[k].better === 'lo' ? v < best : v > best));
-export function sayScore(k, v) { const u = QUICK[k].unit; return u === 'time' ? `${Math.floor(v / 60)}:${String(v % 60).padStart(2, '0')}` : QUICK[k].plain ? `${v} ${u}` : u === 'ms' ? `${v} ms` : /^(in a row|of 10)$/.test(u) ? `${v} ${u}` : `${v.toLocaleString('en')} ${u}${v === 1 ? '' : 's'}`; }
+export function sayScore(k, v) { const u = QUICK[k].unit; return u === 'time' ? `${Math.floor(v / 60)}:${String(v % 60).padStart(2, '0')}` : QUICK[k].plain ? `${v} ${u}` : u === 'ms' ? `${v} ms` : /^(in a row|of 10)$/.test(u) ? `${v} ${u}` : `${v.toLocaleString('en')} ${v === 1 ? u : u.endsWith('y') ? `${u.slice(0, -1)}ies` : `${u}${u.endsWith('x') ? 'es' : 's'}`}`; }
 /** What is stored: { best: { id: number }, word: { day, tries } }, whatever was there. */
 export function cleanQuick(q) {
   const o = q && typeof q === 'object' && !Array.isArray(q) ? q : {}, best = {};

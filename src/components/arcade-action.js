@@ -1,10 +1,11 @@
 // ═══════════════════════════════════════════
-//   FITNESS FORGE — Quick games: the four that move
+//   FITNESS FORGE — Quick games: the ones that move
 //   One stage for all of them, a canvas in a button: tap it, drag on it, or use
-//   the arrow keys and Space. The rules are engine/arcade-action.js, the screen
-//   around it arcade.js.
+//   the arrow keys and Space. The rules are engine/arcade-action.js and
+//   engine/arcade-run.js, the screen around it arcade.js.
 // ═══════════════════════════════════════════
 import * as G from '../engine/arcade-action.js';
+import * as R from '../engine/arcade-run.js';
 import { addGame, kit } from './arcade.js';
 import { cue } from './feedback.js';
 
@@ -32,6 +33,25 @@ const GAMES = {
     paint(x, g) { const L = W / 3; for (const a of [L, 2 * L]) for (let y = -6; y < H; y += 12) box(x, a - 0.4, y + 3, 0.8, 6, 0.4, C['bg-4']);
       for (const q of g.rows) for (let l = 0; l < 3; l++) if (!q.free.includes(l)) { const a = l * L + 4, w = L - 8, y = q.y - G.DEEP / 2; if (q.k === 0) { box(x, a + 3, y - 1.5, 2, G.DEEP + 3, 0.6, C['text-3']); box(x, a + w - 5, y - 1.5, 2, G.DEEP + 3, 0.6, C['text-3']); box(x, a, y + 1, w, G.DEEP - 2, 2, C.steel); } else if (q.k === 1) { for (const k of [0.2, 0.5, 0.8]) { disc(x, a + w * k, q.y, 4.2, C.ember); disc(x, a + w * k, q.y, 1.2, C['bg-2']); } } else { box(x, a + 1, y, w - 2, G.DEEP, 1.2, C.green); box(x, a + 4, y + 2.4, w - 8, G.DEEP - 4.8, 0.8, C['bg-2']); } }
       const px = g.px ?? (g.at + 0.5) * L; x.fillStyle = C.fire; x.beginPath(); x.ellipse(px, G.YOU, 7.5, 3.6, 0, 0, 7); x.fill(); disc(x, px, G.YOU, 3.3, C.text); } },
+  hurdles: { start: () => R.newRun(r), n: (g) => g.n, label: 'Jump', hint: 'Tap to jump.', begun: (g) => g.t > 0, step: (g, dt) => R.stepRun(g, dt, r), tap: (g) => { if (R.jump(g)) cue('select'); }, cues: { past: 'tick', jump: 'select' },
+    paint(x, g) { box(x, 0, R.FLOOR, W, 2, 0, C['bg-4']); const go = (g.t * R.runPace(g.n)) % 20; for (let i = 0; i < 7; i++) box(x, i * 20 - go, R.FLOOR + 7 + (i % 2) * 5, 8, 1.4, 0.7, C['bg-4']);
+      for (const q of g.things) { const y = R.FLOOR - q.h; if (q.k) { box(x, q.x, y, q.w, 2.4, 0.8, C.ember); box(x, q.x + q.w / 2 - 0.9, y + 2, 1.8, q.h - 2, 0.4, C['text-3']); } else { box(x, q.x, y, q.w, 2.8, 1.2, C.steel); box(x, q.x + 1, y + 2.6, 1.6, q.h - 2.6, 0.4, C['text-3']); box(x, q.x + q.w - 2.6, y + 2.6, 1.6, q.h - 2.6, 0.4, C['text-3']); } }
+      const y = R.FLOOR - g.y, a = R.MAN.x, k = g.y ? 0.9 : Math.sin(g.t * 16); x.strokeStyle = C.fire; x.lineWidth = 2.6; x.lineCap = 'round'; x.beginPath(); x.moveTo(a, y - 6.5); x.lineTo(a + k * 3.4, y - 1.2); x.moveTo(a, y - 6.5); x.lineTo(a - k * 3.4, y - (g.y ? 3 : 1.2)); x.moveTo(a, y - 6.5); x.lineTo(a + 0.9, y - 11.5); x.moveTo(a + 0.7, y - 10.4); x.lineTo(a - k * 3, y - 7.6); x.moveTo(a + 0.7, y - 10.4); x.lineTo(a + 1 + k * 3, y - 8); x.stroke(); disc(x, a + 1.5, y - 14.4, 2.3, C.text); } },
+  cross: { start: () => R.newCross(r), n: (g) => g.n, pads: 3, label: 'The gym floor. Tap to step forward', hint: 'Tap to step forward, swipe to step aside.', swipe: true, begun: (g) => g.t > 0, step: (g, dt) => { const k = Math.min(1, dt * 20), to = g.row * R.ROW; g.py = (g.py ?? to) + (to - (g.py ?? to)) * k; g.px = (g.px ?? g.x) + (g.x - (g.px ?? g.x)) * k; return R.stepCross(g, dt); }, tap: (g) => { R.forward(g, r); cue('tick'); }, dir: (g, d) => { R.sideways(g, d); cue('select'); },
+    paint(x, g) { const cam = g.cam, y = (i) => R.STAND - (i * R.ROW - cam); for (let i = Math.max(0, g.row - 8); i < g.lanes.length; i++) { const q = g.lanes[i], a = y(i); if (a < -R.ROW || a > H + R.ROW) continue; if (q.safe) box(x, 0, a - R.ROW / 2, W, R.ROW, 0, C['bg-3']); else { box(x, 0, a + R.ROW / 2 - 0.3, W, 0.6, 0, C['bg-4']); for (const c of R.cartsOf(q, g.t)) { box(x, c - q.w / 2, a - 4, q.w, 7, 1.6, C.plates[q.c]); disc(x, c - q.w / 2 + 2.6, a + 3.6, 1.5, C['text-2']); disc(x, c + q.w / 2 - 2.6, a + 3.6, 1.5, C['text-2']); } } }
+      const a = R.STAND - ((g.py ?? g.row * R.ROW) - cam), b = g.px ?? g.x; x.fillStyle = C.fire; x.beginPath(); x.ellipse(b, a, 4.6, 2.8, 0, 0, 7); x.fill(); disc(x, b, a, 2.4, C.text); } },
+  dust: { start: R.newDust, n: (g) => g.n, pads: true, label: 'The floor. Drag to move the spray', hint: 'Drag to aim. It sprays by itself.', begun: (g) => g.n || g.load, step: (g, dt) => R.stepDust(g, dt, r), dir: (g, d) => R.steer(g, g.to + d * 11), drag: (g, x) => R.steer(g, x), info: (g) => `${g.lives === 1 ? 'Last try' : `${g.lives} tries`} · wave ${g.wave}`, cues: { hit: 'tick', lost: 'error', clear: 'xp' },
+    paint(x, g) { for (const b of g.buns) { for (const [a, c, s] of [[-2.6, 0.6, 2.4], [2.6, 0.6, 2.4], [0, -0.6, 3], [0, 1.4, 2.6]]) disc(x, b.x + a, b.y + c, s, C[['text-3', 'steel', 'ember'][b.k]]); disc(x, b.x - 1.2, b.y - 0.4, 0.7, C['bg-2']); disc(x, b.x + 1.2, b.y - 0.4, 0.7, C['bg-2']); }
+      for (const s of g.shots) box(x, s.x - 0.6, s.y - 2, 1.2, 4, 0.6, C.fire); for (const f of g.fluff) disc(x, f.x, f.y, 1.7, C['text-2']); x.globalAlpha = g.safe && Math.floor(g.safe * 10) % 2 ? 0.35 : 1; box(x, g.at - 4, R.GUN - 2, 8, 9, 2, C.fire); box(x, g.at - 1.4, R.GUN - 5, 2.8, 4, 0.8, C.text); x.globalAlpha = 1; } },
+  whack: { start: R.newPop, done: 'xp', n: (g) => g.n, label: 'Nine places. Keys 1 to 9 tap them', hint: 'Tap the bells. Leave the feet alone.', begun: (g) => g.left < R.LAST, step: (g, dt) => { if (g.ring) { g.ring.t += dt; if (g.ring.t > 0.3) g.ring = null; } return R.stepPop(g, dt, r); }, poke: (g, a, b) => { const i = R.placeAt(a, b), w = R.bonk(g, i); if (w) { g.ring = { i, t: 0, foot: w === 'foot' }; cue(w === 'foot' ? 'error' : 'tick'); } }, info: (g) => `${Math.ceil(g.left)} seconds left`,
+    paint(x, g) { for (let i = 0; i < 9; i++) { const q = R.spot(i); x.fillStyle = C['bg-4']; x.beginPath(); x.ellipse(q.x, q.y + 12, 13, 4, 0, 0, 7); x.fill(); }
+      for (const u of g.up) { const q = R.spot(u.i), up = Math.min(1, u.t / 0.09, (u.stay - u.t) / 0.09), y = q.y + 12 - 11 * up; x.save(); x.beginPath(); x.rect(q.x - 15, q.y - 20, 30, 32); x.clip(); if (u.foot) { box(x, q.x - 5, y - 13, 7.5, 22, 3, C.text); box(x, q.x - 5, y + 3, 14, 7, 3.2, C.text); box(x, q.x - 5, y - 9, 7.5, 2, 0, C.steel); } else { x.strokeStyle = C.fire; x.lineWidth = 3; x.beginPath(); x.arc(q.x, y - 7, 4.6, 0, 7); x.stroke(); disc(x, q.x, y + 3, 8.4, C.fire); box(x, q.x - 2.6, y + 2, 5.2, 2, 0.8, C['bg-2']); } x.restore(); }
+      if (g.ring) { const q = R.spot(g.ring.i); x.globalAlpha = 1 - g.ring.t / 0.3; x.strokeStyle = g.ring.foot ? C['text-2'] : C.green; x.lineWidth = 2; x.beginPath(); x.arc(q.x, q.y + 4, 8 + g.ring.t * 30, 0, 7); x.stroke(); x.globalAlpha = 1; } } },
+  catch: { start: R.newCatch, n: (g) => g.n, pads: true, label: 'Drag to move the crate', hint: 'Catch the plates, not the shoes.', begun: (g) => g.n || g.all.length, step: (g, dt) => R.stepCatch(g, dt, r), dir: (g, d) => R.steer(g, g.to + d * 15), drag: (g, x) => R.steer(g, x), info: (g) => (g.lives === 1 ? 'One more mistake' : `${g.lives} mistakes left`), cues: { hit: 'tick', lost: 'error' },
+    paint(x, g) { for (const q of g.all) { if (q.shoe) { box(x, q.x - 5.5, q.y - 3, 6, 6, 1.6, C['text-2']); box(x, q.x - 5.5, q.y, 11, 4, 1.8, C['text-2']); box(x, q.x - 5.5, q.y + 3.2, 11, 1.2, 0.5, C.text); } else { disc(x, q.x, q.y, 5, C.plates[q.k]); disc(x, q.x, q.y, 1.5, C['bg-2']); } }
+      const a = g.at - R.BOX.w / 2; box(x, a, R.BOX.y, R.BOX.w, 9, 1.6, C.text); box(x, a + 2, R.BOX.y + 2.6, R.BOX.w - 4, 1.3, 0.6, C['bg-2']); box(x, a + 2, R.BOX.y + 5.4, R.BOX.w - 4, 1.3, 0.6, C['bg-2']); } },
+  hop: { start: () => R.newHop(r), n: (g) => g.n, pads: true, label: 'Drag to steer', hint: 'It jumps by itself. Drag to steer.', begun: (g) => g.y > 0, step: (g, dt) => R.stepHop(g, dt, r), dir: (g, d) => R.steer(g, g.to + d * 20), drag: (g, x) => R.steer(g, x), cues: { hop: 'select', up: 'tick' },
+    paint(x, g) { const y = (v) => 112 - (v - g.cam); for (const b of g.boxes) { box(x, b.x - b.w / 2, y(b.y), b.w, 5, 1.4, b.v ? C.steel : C.ember); if (b.i && b.i % 10 === 0) box(x, b.x - b.w / 2 + 2, y(b.y) + 1.8, b.w - 4, 1.4, 0.6, C['bg-2']); } const a = y(g.y), up = g.v > 0; x.strokeStyle = C.fire; x.lineWidth = 2.6; x.lineCap = 'round'; x.beginPath(); x.moveTo(g.x, a - 10.5); x.lineTo(g.x, a - 5.5); x.moveTo(g.x, a - 5.5); x.lineTo(g.x - 2.6, a - (up ? 0.8 : 2.6)); x.moveTo(g.x, a - 5.5); x.lineTo(g.x + 2.6, a - (up ? 0.8 : 2.6)); x.moveTo(g.x, a - 9.6); x.lineTo(g.x - 3.4, a - (up ? 12.5 : 8)); x.moveTo(g.x, a - 9.6); x.lineTo(g.x + 3.4, a - (up ? 12.5 : 8)); x.stroke(); disc(x, g.x, a - 13.4, 2.3, C.text); } },
 };
 
 let _x = null, _el = null, _said = -1, _key = 0;
@@ -40,7 +60,7 @@ const say = (o, g) => { const n = o.n(g); if (n !== _said) { _said = n; kit.top(
 /** Under way, or carried on after a pause. */
 function run(k, o) {
   if (kit.live()) return false; const g = kit.KEEP[k]; if (!g || g.over) return false; _el?.querySelector('.ar-say')?.remove(); g.seen = true;
-  kit.frames((dt) => { const ev = g.over ? [] : o.step(g, dt); for (const e of ev) if (o.cues?.[e]) cue(o.cues[e]); paint(o, g); say(o, g); if (g.over && !g.end) { g.end = true; cue('error'); kit.soon(() => { if (kit.KEEP[k] === g) kit.finish(o.n(g)); }, 550); } });
+  kit.frames((dt) => { const ev = g.over ? [] : o.step(g, dt); for (const e of ev) if (o.cues?.[e]) cue(o.cues[e]); paint(o, g); say(o, g); if (g.over && !g.end) { g.end = true; cue(o.done || 'error'); kit.soon(() => { if (kit.KEEP[k] === g) kit.finish(o.n(g)); }, 550); } });
   return true;
 }
 // The first tap only starts it, except where the tap is the move.
@@ -48,16 +68,17 @@ function act(k, o, d) { const g = kit.KEEP[k]; if (!g || g.over || kit.ended()) 
 
 for (const [k, o] of Object.entries(GAMES)) addGame(k, {
   start: o.start, dead: (g) => g.over,
-  view: (g) => `<button class="ar-stage" data-at="s" aria-label="${o.label}"><canvas></canvas>${kit.live() || g.over ? '' : `<span class="ar-say"><b>${o.begun(g) ? 'Waiting' : 'Tap to begin'}</b><small>${o.begun(g) ? 'Tap to go on' : o.hint}</small></span>`}</button>${o.info ? '<p class="dim ar-info" id="ar-info"></p>' : ''}${o.pads ? '<div class="ar-pad is-lr" role="group" aria-label="Direction"><button class="btn btn-secondary" data-at="l" aria-label="Left" data-go="-1">←</button><button class="btn btn-secondary" data-at="r" aria-label="Right" data-go="1">→</button></div>' : ''}`,
+  view: (g) => `<button class="ar-stage" data-at="s" aria-label="${o.label}"><canvas></canvas>${kit.live() || g.over ? '' : `<span class="ar-say"><b>${o.begun(g) ? 'Waiting' : 'Tap to begin'}</b><small>${o.begun(g) ? 'Tap to go on' : o.hint}</small></span>`}</button>${o.info ? '<p class="dim ar-info" id="ar-info"></p>' : ''}${o.pads ? `<div class="ar-pad is-lr${o.pads === 3 ? ' is-three' : ''}" role="group" aria-label="Direction"><button class="btn btn-secondary" data-at="l" aria-label="Left" data-go="-1">←</button>${o.pads === 3 ? '<button class="btn btn-secondary" data-at="u" aria-label="Forward" data-go="0">↑</button>' : ''}<button class="btn btn-secondary" data-at="r" aria-label="Right" data-go="1">→</button></div>` : ''}`,
   after(el, g) {
     _el = el.querySelector('.ar-stage'); _said = -1; if (!_el) return; const c = _el.querySelector('canvas'), b = _el.getBoundingClientRect(), dpr = Math.min(3, devicePixelRatio || 1); c.width = Math.round(b.width * dpr); c.height = Math.round(c.width * H / W); _x = c.getContext('2d'); colours(); paint(o, g); say(o, g);
-    const at = (e) => { const q = _el.getBoundingClientRect(); return (e.clientX - q.left) / q.width * W; }; let held = false;
-    _el.addEventListener('pointerdown', (e) => { e.preventDefault(); held = true; try { _el.setPointerCapture(e.pointerId); } catch { /* still works under the finger */ } if (o.drag) o.drag(g, at(e)); act(k, o, o.side && kit.live() ? (at(e) < W / 2 ? -1 : 1) : 0); });
-    _el.addEventListener('pointermove', (e) => { if (o.drag && (held || e.pointerType === 'mouse') && !g.over) { o.drag(g, at(e)); if (!kit.live()) paint(o, g); } }); for (const t of ['pointerup', 'pointercancel']) _el.addEventListener(t, () => { held = false; });
+    const at = (e) => { const q = _el.getBoundingClientRect(); return (e.clientX - q.left) / q.width * W; }, down = (e) => { const q = _el.getBoundingClientRect(); return (e.clientY - q.top) / q.height * H; }; let held = false, from = null;
+    _el.addEventListener('pointerdown', (e) => { e.preventDefault(); held = true; try { _el.setPointerCapture(e.pointerId); } catch { /* still works under the finger */ } if (o.drag) o.drag(g, at(e)); if (kit.live() && o.poke) { o.poke(g, at(e), down(e)); return; } if (kit.live() && o.swipe) { from = at(e); return; } act(k, o, o.side && kit.live() ? (at(e) < W / 2 ? -1 : 1) : 0); });
+    _el.addEventListener('pointermove', (e) => { if (o.drag && (held || e.pointerType === 'mouse') && !g.over) { o.drag(g, at(e)); if (!kit.live()) paint(o, g); } }); for (const t of ['pointerup', 'pointercancel']) _el.addEventListener(t, (e) => { held = false; if (from != null && t === 'pointerup') { const d = at(e) - from; act(k, o, Math.abs(d) > 9 ? Math.sign(d) : 0); } from = null; });
     _el.addEventListener('click', (e) => { if (!e.detail && Date.now() - _key > 400) act(k, o, 0); });
     el.querySelectorAll('[data-go]').forEach((q) => { q.addEventListener('pointerdown', (e) => { e.preventDefault(); act(k, o, +q.dataset.go); }); q.addEventListener('click', (e) => { if (!e.detail && Date.now() - _key > 400) act(k, o, +q.dataset.go); }); });
   },
   key(e) {
+    if (o.poke && /^[1-9]$/.test(e.key)) { const g = kit.KEEP[k], q = R.spot(+e.key - 1); if (kit.live()) o.poke(g, q.x, q.y); else act(k, o, 0); return true; }
     const d = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (d && o.dir) { act(k, o, d); return true; }
     if (![' ', 'Enter', 'ArrowUp'].includes(e.key) || (e.key !== 'ArrowUp' && e.target.closest?.('button:not(.ar-stage)'))) return false; if (!e.repeat) { _key = Date.now(); act(k, o, 0); } return true;
   },
