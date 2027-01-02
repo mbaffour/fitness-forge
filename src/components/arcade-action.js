@@ -7,7 +7,7 @@
 import * as G from '../engine/arcade-action.js';
 import * as R from '../engine/arcade-run.js';
 import { addGame, kit } from './arcade.js';
-import { cue } from './feedback.js';
+import { cue, tickText } from './feedback.js';
 
 const r = Math.random, { W, H } = G;
 let C = {};
@@ -56,7 +56,7 @@ const GAMES = {
 
 let _x = null, _el = null, _said = -1, _key = 0;
 const paint = (o, g) => { if (!_x) return; _x.setTransform(1, 0, 0, 1, 0, 0); _x.clearRect(0, 0, _x.canvas.width, _x.canvas.height); const s = _x.canvas.width / W; _x.setTransform(s, 0, 0, s, 0, 0); o.paint(_x, g); };
-const say = (o, g) => { const n = o.n(g); if (n !== _said) { _said = n; kit.top(String(n)); } const el = document.getElementById('ar-info'); if (el && o.info) { const t = o.info(g); if (el.textContent !== t) el.textContent = t; } };
+const say = (o, g) => { const n = o.n(g); if (n !== _said) { _said = n; kit.top(String(n)); } const el = document.getElementById('ar-info'); if (el && o.info) { const t = o.info(g); tickText(el, t); } };
 /** Under way, or carried on after a pause. */
 function run(k, o) {
   if (kit.live()) return false; const g = kit.KEEP[k]; if (!g || g.over) return false; _el?.querySelector('.ar-say')?.remove(); g.seen = true;

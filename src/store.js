@@ -225,7 +225,19 @@ function _weekGoals() {
   if (l.at(-1)?.g !== g) l.push({ from: l.length ? monday : '2000-01-03', g });
   if (l.length !== was.length || l.some((x, i) => x.g !== was[i].g || x.from !== was[i].from)) state.gamify = { ...(state.gamify || {}), goals: l.slice(-100) };
 }
+// Goes up with every change, so what was worked out from the log is worked out
+// once until then: `memo(fn)` keeps an answer until the next save or another `key`.
+let _rev = 0, _held = 0, _owed = false;
+if (typeof window !== 'undefined') window.addEventListener?.('forge:saved', () => { _rev++; });
+export function memo(fn, key = () => '') {
+  let rev = -1, at, v; return () => { const k = key(); if (rev !== _rev || at !== k) { const r = _rev; v = fn(); rev = r; at = k; } return v; };
+}
+/** Several changes that are one thing to the person, written once at the end. */
+export function together(fn) {
+  _held++; try { return fn(); } finally { if (!--_held && _owed) save(); }
+}
 export function save() {
+  _rev++; if (_held) { _owed = true; return _lastSaveOk; } _owed = false;
   try { _weekGoals(); } catch (e) { console.error('Weekly goal:', e); }
   try { _p500(); } catch (e) { console.error('Project 500:', e); }   // it must never stop a save
   setLoadUnit(state.settings?.weightUnit); setSoft(!!state.profile?.baby || (state.profile?.level === 'beginner' && Number(state.profile?.age) >= 60));

@@ -10,7 +10,7 @@ import { state, save, saveOk, logSession, updateStreak, deleteWorkout, cleanText
 import { EXERCISES, MUSCLE_GROUPS, parentOf, prefOf, isTimedMove } from '../data/exercises.js';
 import * as R from '../engine/stretch.js';
 import { muscleFigure } from './analytics.js';
-import { cue, ring, hush, queueCues, clearQueue, speak, setting, acquireWakeLock, releaseWakeLock } from './feedback.js';
+import { cue, ring, hush, queueCues, clearQueue, speak, setting, acquireWakeLock, releaseWakeLock, tickText } from './feedback.js';
 import { exThumbHTML } from './modal.js';
 import { loopHTML } from './games.js';
 import { toast, sure, sheet, tickMask, pageHeader } from './ui.js';
@@ -140,7 +140,7 @@ const sideOf = (m, p) => (m.sides < 2 ? 'Both sides at once' : p.kind === 'switc
 function tick() {
   if (!NOW || OVER) return; const el = $('stretch-on'), t = spent(), i = R.phaseAt(NOW.P, t); if (!el) return;
   if (i >= NOW.P.length) { finish(true); return; }
-  const p = NOW.P[i], m = NOW.l[p.move], held = NOW.pausedAt != null, left = p.start + p.dur - t, set = (sel, v) => { const x = el.querySelector(sel); if (x.textContent !== v) x.textContent = v; };
+  const p = NOW.P[i], m = NOW.l[p.move], held = NOW.pausedAt != null, left = p.start + p.dur - t, set = (sel, v) => { const x = el.querySelector(sel); tickText(x, v); };
   if (i !== NOW.idx) {
     const late = NOW.idx < 0 && i > 0; NOW.idx = i; const at = R.atOf(m.id), was = p.move ? R.atOf(NOW.l[p.move - 1].id) : '';
     if (!held && !late) { cue(p.kind === 'prep' ? 'rest' : p.kind === 'switch' ? 'transition' : 'go'); if (p.kind === 'prep') speak(`${p.move ? 'Next' : 'First'}, ${nameOf(m.id)}.${at && at !== was ? ` ${R.AT[at]}.` : ''}`); else if (p.kind === 'switch') speak('Change sides'); else speak(p.kind === 'hold' ? 'Hold' : 'Go'); }

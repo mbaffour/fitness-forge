@@ -7,7 +7,7 @@
 // midnight and reads as the day before anywhere west of London.
 const dayLabel = (v) => (v instanceof Date ? v : new Date(/^\d{4}-\d\d-\d\d$/.test(v) ? v + 'T12:00' : v))
   .toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-const still = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches || false;
+const _less = window.matchMedia?.('(prefers-reduced-motion: reduce)'), still = () => _less?.matches || false;
 
 // Read live, so every chart follows the theme (these were fixed hex values).
 const tok = (name, fallback) => ({ enumerable: true, get: () => cssVar(name) || fallback });
@@ -45,8 +45,15 @@ function destroyIfExists(canvasId) {
   }
 }
 
+// A theme's colors are read once, until the theme, the contrast or the text size
+// is another one. Asking the page each time makes it work out every style again,
+// and one chart asks for twenty.
+let _look = '', _vars = new Map(), _set = '';
+const lookNow = () => { const r = document.documentElement; return `${r.dataset.theme || ''}|${r.className}|${r.style.fontSize}|${still()}`; };
 function cssVar(name) {
-  return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  const now = lookNow(); if (now !== _look) { _look = now; _vars = new Map(); }
+  if (!_vars.has(name)) { const v = getComputedStyle(document.documentElement).getPropertyValue(name).trim(); if (!v) return v; _vars.set(name, v); }
+  return _vars.get(name);
 }
 
 function applyGlobalDefaults() {
@@ -227,8 +234,8 @@ const nowBars = (color, n) => Array.from({ length: n }, (_, i) => (i === n - 1 ?
 const read = (o) => ({ readout: { on: true, ...o }, tooltip: { enabled: false }, legend: { display: false } });
 
 function ensureDefaults() {
-  // Always re-apply so theme changes are reflected in new charts
-  if (window.Chart) applyGlobalDefaults();
+  // Again only when the theme or the text size has changed
+  const now = lookNow(); if (window.Chart && _set !== now) { applyGlobalDefaults(); _set = now; }
 }
 
 // A token can resolve to #rgb, #rrggbb or rgb(); appending hex alpha to the

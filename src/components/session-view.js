@@ -8,7 +8,7 @@
 
 import { wasAt, nowAt } from '../engine/zones.js';
 import { coachGoal } from '../data/coach-goals.js';
-import { state, babyNow, dawnHolds, everySession, save, todayMods, setTodayMods, easyNow, setEasyWeek, setWeek, getOwnedItems, localDateStr, setExPref, setExNote, saveWorkoutAs, formatWeight, weightUnitLabel, toDisplayWeight, toDisplayDist, distUnitLabel } from '../store.js';
+import { state, memo, babyNow, dawnHolds, everySession, save, todayMods, setTodayMods, easyNow, setEasyWeek, setWeek, getOwnedItems, localDateStr, setExPref, setExNote, saveWorkoutAs, formatWeight, weightUnitLabel, toDisplayWeight, toDisplayDist, distUnitLabel } from '../store.js';
 import { forWhat } from '../engine/hurts.js';
 import { waterFar } from '../engine/past.js';
 import { EXERCISES, EQUIP_ITEMS, LOCATION_PRESETS, ownPrefOf, equipTags, needsGym, regionOf, subOf, targetsOf, cardioOf, helpedMove, bandSay, BANDS, minSay } from '../data/exercises.js';
@@ -97,13 +97,14 @@ export const exFacts = (id) => [muscleNames(id), equipText(id)].filter(Boolean).
 // loads both, so nothing here depends on their pages.
 let extraLoads = () => [];
 export const setExtraLoads = (fn) => { extraLoads = fn; };
-export const recoveryNow = () => recovery({ sessions: state.sessions, cardioLog: state.cardioLog, activityLog: state.activityLog, extra: extraLoads(), exercises: EXERCISES, adjust: state.recoveryAdj });
+const minute = () => Math.floor(Date.now() / 6e4);   // worked out once a minute, or after a change
+export const recoveryNow = memo(() => recovery({ sessions: state.sessions, cardioLog: state.cardioLog, activityLog: state.activityLog, extra: extraLoads(), exercises: EXERCISES, adjust: state.recoveryAdj }), minute);
 
 // This week's sets against a sensible range, furthest behind first.
-export function weekNow() {
+export const weekNow = memo(() => {
   const m = new Date(nowAt()); m.setHours(0, 0, 0, 0); m.setDate(m.getDate() - ((m.getDay() + 6) % 7));
   return weekProgress({ sessions: state.sessions, profile: state.profile || {}, days: weeklyGoal(), from: m.getTime() }).filter((w) => !noLegs() || !LEG_GROUPS.includes(w.id));
-}
+}, minute);
 /** The muscles that are fresh together; no leg day for someone who does not train them. */
 export const freshNow = (rec, need = needNow()) => freshSplit(noLegs() ? rec.map((r) => (LEG_GROUPS.includes(r.id) ? { ...r, pct: 0 } : r)) : rec, Date.now(), need);
 export const noLegs = () => !!state.profile?.seated && !state.profile.seated.legs;

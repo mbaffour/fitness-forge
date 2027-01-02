@@ -386,6 +386,13 @@ export function reducedMotion() {
   catch { return false; }
 }
 
+// Words that change while someone looks on: a clock, a count. The text that is
+// there is changed, not replaced: a new one makes the browser go through the
+// styles of the whole page again, and a clock does that every second.
+export function tickText(el, v) {
+  if (!el) return; v = String(v); const n = el.firstChild;
+  if (v && n && n === el.lastChild && n.nodeType === 3) { if (n.nodeValue !== v) n.nodeValue = v; } else if (el.textContent !== v) el.textContent = v;
+}
 // Animate a number counting up to its new value. Used for session volume and
 // the summary stats, where watching the tonnage climb is half the reward.
 export function countUp(el, to, { ms = 650, format = (n) => Math.round(n).toLocaleString() } = {}) {
@@ -397,7 +404,7 @@ export function countUp(el, to, { ms = 650, format = (n) => Math.round(n).toLoca
   const step = (now) => {
     const p = Math.min(1, (now - t0) / ms);
     const eased = 1 - Math.pow(1 - p, 3);           // ease-out cubic
-    el.textContent = format(from + (to - from) * eased);
+    tickText(el, format(from + (to - from) * eased));
     if (p < 1) requestAnimationFrame(step);
   };
   requestAnimationFrame(step);

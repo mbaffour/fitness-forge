@@ -14,7 +14,7 @@ import * as X from '../engine/challenge.js';
 import { hurtLabel, notSore } from '../engine/hurts.js';
 import { _internals } from '../engine/gamify.js';
 import { pageHeader, toast, sheet, icon, sure, dayWord } from './ui.js';
-import { cue, speak, acquireWakeLock, releaseWakeLock } from './feedback.js';
+import { cue, speak, acquireWakeLock, releaseWakeLock, tickText } from './feedback.js';
 import { exThumbHTML } from './modal.js';
 import { exRowHTML } from './session-view.js';
 
@@ -188,7 +188,7 @@ window.challengeSet = () => {
   // Three seconds to get into it, and the end of the day's amount rings once.
   T = { t0: Date.now() + 3000, left: x.want - x.part, rang: false, n: 9 }; acquireWakeLock(); clearInterval(_iv); drawDay();
   const tick = () => { const el = document.getElementById('ch-clock'); if (!T || !el) return; const w = T.t0 - Date.now(); if (w > 0) { const k = Math.ceil(w / 1000); if (k !== T.n) { T.n = k; cue('tick'); el.textContent = `Ready ${k}`; } return; }
-    if (T.n !== 0) { T.n = 0; cue('go'); } const t = mm(secs()); if (el.textContent !== t) el.textContent = t; if (!T.rang && secs() >= T.left) { T.rang = true; cue('finish'); speak('That is today done. Go on if you can.'); el.classList.add('is-full'); } };
+    if (T.n !== 0) { T.n = 0; cue('go'); } const t = mm(secs()); tickText(el, t); if (!T.rang && secs() >= T.left) { T.rang = true; cue('finish'); speak('That is today done. Go on if you can.'); el.classList.add('is-full'); } };
   _iv = setInterval(tick, 200); tick();
 };
 window.challengeBy = (by) => { const x = now(); if (!x) return; const s = X.isHold(x.c) ? 5 : 1; _v = Math.min(2000, Math.max(1, by > 0 && s === 5 && _v < 5 ? 5 : _v + by * s)); cue('select'); drawDay(`.ch-step button:${by < 0 ? 'first' : 'last'}-child:not(:disabled)`); };

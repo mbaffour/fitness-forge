@@ -14,7 +14,7 @@ import { hurtLabel, notSore } from '../engine/hurts.js';
 import { babyHardHTML } from './baby.js';
 import { healthHardHTML } from './health.js';
 import { dayChipsHTML } from './pages.js';
-import { cue, ring, hush, queueCues, clearQueue, speak, acquireWakeLock, releaseWakeLock } from './feedback.js';
+import { cue, ring, hush, queueCues, clearQueue, speak, acquireWakeLock, releaseWakeLock, tickText } from './feedback.js';
 import { exThumbHTML, exPhotoURL } from './modal.js';
 import { exRowHTML } from './session-view.js';
 import { openPicker } from './picker.js';
@@ -387,7 +387,7 @@ function tick() {
   if (!NOW || OVER) return;
   const el = document.getElementById('hiit-on'), t = spent(), i = phaseAt(NOW, t); if (!el) return;
   if (i >= NOW.P.length) { finish(true); return; }
-  const p = NOW.P[i], m = NOW.s.moves[p.move], held = NOW.pausedAt != null, left = p.start + p.dur - t, sec = Math.ceil(left), set = (sel, v) => { const x = el.querySelector(sel); if (x.textContent !== v) x.textContent = v; };
+  const p = NOW.P[i], m = NOW.s.moves[p.move], held = NOW.pausedAt != null, left = p.start + p.dur - t, sec = Math.ceil(left), set = (sel, v) => { const x = el.querySelector(sel); tickText(x, v); };
   if (i !== NOW.idx) {                 // if several went by while the phone was locked, only this one is announced
     const first = NOW.idx < 0 && i > 0; NOW.idx = i;
     if (!held && !first) { if (p.kind === 'work') { cue('go'); speak(m.name); } else if (p.kind === 'prep') speak(`Get ready. First, ${m.name}`); else { cue('rest'); speak(`Rest. Next, ${m.name}`); } }

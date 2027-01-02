@@ -94,9 +94,9 @@ export function review(data, id, today = dayKey(new Date(nowAt()))) {
 // Every month and year with something in it, newest first.
 export function periodsWith(data) {
   const months = new Set();
-  for (const l of [...(data.workoutLog || []), ...(data.cardioLog || []), ...(data.activityLog || []), ...(data.hiit || [])]) { const k = dayKey(l?.date); if (k && periodOf(k.slice(0, 7))) months.add(k.slice(0, 7)); }
-  for (const k of data.alsoDays || []) if (periodOf(String(k).slice(0, 7))) months.add(k.slice(0, 7));
-  const m = [...months].sort().reverse();
+  for (const l of [...(data.workoutLog || []), ...(data.cardioLog || []), ...(data.activityLog || []), ...(data.hiit || [])]) months.add(dayKey(l?.date).slice(0, 7));
+  for (const k of data.alsoDays || []) months.add(String(k).slice(0, 7));
+  const m = [...months].filter((k) => k && periodOf(k)).sort().reverse();
   return { months: m, years: [...new Set(m.map((x) => x.slice(0, 4)))] };
 }
 

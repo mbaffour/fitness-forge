@@ -9,7 +9,7 @@ import { state, save, startFast, endFast, cancelFast, moveFastStart, updateFast,
 import { initDailyChart } from './charts.js';
 import { pageHeader, sheet, toast, sure, tickMask, dayWord, clockWord, spanWord } from './ui.js';
 import { dawnPageHTML, dawnRing, dawnLine, dawnLinkHTML } from './dawn.js';
-import { cue } from './feedback.js';
+import { cue, tickText } from './feedback.js';
 
 const PROTOCOLS = [
   { id: '12:12', fastHours: 12 },
@@ -128,7 +128,7 @@ export function scheduleFastingTimer() {
     const r = dawnRing(); if (r) window._fastTimerInterval = setInterval(() => {
       const el = document.querySelector('#page-fasting.active #dawn'), x = dawnRing(), b = document.getElementById('fa-n'); if (!el || !b || state.activeFast) return clearInterval(window._fastTimerInterval);
       if ((x?.key || '') !== el.dataset.dawn) return refresh();
-      if (b.textContent !== x.big) b.textContent = x.big; el.querySelector('.fa-arc').style.strokeDashoffset = (C * (1 - x.part)).toFixed(1);
+      tickText(b, x.big); el.querySelector('.fa-arc').style.strokeDashoffset = (C * (1 - x.part)).toFixed(1);
     }, 1000);
     return;
   }
@@ -137,7 +137,7 @@ export function scheduleFastingTimer() {
     if (!el || !state.activeFast) return clearInterval(window._fastTimerInterval);
     const x = now(), n = document.getElementById('fa-n');
     if (String(x.done) !== el.dataset.done) return refresh();
-    if (n.textContent !== x.big) n.textContent = x.big;
+    tickText(n, x.big);
     el.querySelector('.fa-arc').style.strokeDashoffset = (C * (1 - x.part)).toFixed(1);
   }, 1000);
 }
