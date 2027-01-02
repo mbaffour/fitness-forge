@@ -8,7 +8,7 @@ import { EXERCISES, upsertExercise, removeExercise, EQUIP_ITEMS, goalsOf, setExe
 import { cleanHurts, hurtTest } from './engine/hurts.js';
 import { babyAt, babyWhy, cleanBaby, keyPlus } from './engine/baby.js';
 import { cleanHealth, bonesWhy } from './engine/health.js';
-import { cleanHeart } from './engine/heart.js';
+import { cleanHeart, cleanBins } from './engine/heart.js';
 import { cleanSeated, seatedWhy, setSeat } from './engine/seated.js';
 import { calcMacros, calcBMR, calcTDEE, whyNoDeficit, leastGoal } from './engine/bmr.js';
 import { learnBurn, stepBurn, useBurn, cleanBurn, BURN } from './engine/energy.js';
@@ -1254,7 +1254,7 @@ export function addImported({ workouts = [], body = [], sleep = [], rhr = [], ma
       const route = Array.isArray(w.route) && w.route.length > 1 ? w.route : null;
       cardio.push({ id: _uid(), date: new Date(w.start).toISOString(), type: w.type, ...(w.activity ? { activity: w.activity } : {}),
         distanceMiles: w.distM ? Math.round((w.distM / 1609.344) * 1000) / 1000 : null, distM: w.distM || 0,
-        durationMinutes: Math.round(w.sec / 6) / 10, durationSeconds: w.sec, timeSec: w.sec, avgHR: w.hr || null, from: w.from,
+        durationMinutes: Math.round(w.sec / 6) / 10, durationSeconds: w.sec, timeSec: w.sec, avgHR: w.hr || null, ...(w.maxHR ? { maxHR: w.maxHR } : {}), ...(cleanBins(w.hrBins) ? { hrBins: cleanBins(w.hrBins) } : {}), from: w.from,
         ...(w.indoor && w.activity ? { surface: 'Indoor' } : {}), ...(w.climbM ? { elevGainFt: Math.round(w.climbM * 3.28084) } : {}), ...(w.watts && w.activity === 'ride' ? { watts: w.watts } : {}),
         ...(route ? { source: 'gps', surface: 'Outdoor', route, splits: w.splits || [], splitM: w.splitM || 0 } : {}), notes: name });
     } else {
@@ -1268,7 +1268,9 @@ export function addImported({ workouts = [], body = [], sleep = [], rhr = [], ma
   const lost = new Map(maps.map((m) => [m.id, m]));
   if (lost.size) state.cardioLog = state.cardioLog.map((e) => {
     const m = lost.get(e?.id);
-    return m && !e.route && !e.routeKept ? { ...e, source: 'gps', surface: 'Outdoor', route: m.route, timeSec: e.timeSec || Math.round((e.durationMinutes || 0) * 60), ...(e.splits?.length ? {} : { splits: m.splits, splitM: m.splitM }) } : e;
+    if (!m) return e;
+    if (m.hr && !(Number(e.avgHR) > 0)) e = { ...e, avgHR: m.hr, ...(m.maxHR ? { maxHR: m.maxHR } : {}), ...(cleanBins(m.hrBins) ? { hrBins: cleanBins(m.hrBins) } : {}) };
+    return m.route && !e.route && !e.routeKept ? { ...e, source: 'gps', surface: 'Outdoor', route: m.route, timeSec: e.timeSec || Math.round((e.durationMinutes || 0) * 60), ...(e.splits?.length ? {} : { splits: m.splits, splitM: m.splitM }) } : e;
   });
   // Routes are the heavy part: the 20 newest stay here, the rest go beside.
   let kept = 0; const spare = [];

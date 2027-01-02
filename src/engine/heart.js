@@ -37,4 +37,24 @@ export function wordOf(bpm, top) {
 }
 /** Which of the two a day of cardio in the plan is. */
 export const kindOfDay = (type) => (/zone 2|easy|steady/i.test(String(type || '')) ? 'easy' : 'hard');
+// How long the heart was how fast, from a watch's file: seconds in steps of five beats, from `at`.
+export const STEP = 5;
+/** pts: [{ t (ms), hr }] in order. A gap of more than 30 seconds counts for nothing. */
+export function binsOf(pts) {
+  const s = new Map(); let most = 0;
+  for (let i = 1; i < pts.length; i++) { const a = pts[i - 1], dt = (pts[i].t - a.t) / 1000; if (!(a.hr >= 30 && a.hr <= 250) || !(dt > 0 && dt <= 30)) continue; const k = Math.floor(a.hr / STEP); s.set(k, (s.get(k) || 0) + dt); most = Math.max(most, a.hr); }
+  if (!s.size) return null; const keys = [...s.keys()], lo = Math.min(...keys), hi = Math.max(...keys);
+  return { at: lo * STEP, s: Array.from({ length: hi - lo + 1 }, (_, i) => Math.round(s.get(lo + i) || 0)), max: Math.round(most) };
+}
+export function cleanBins(v) {
+  const at = Number(v?.at); if (!v || typeof v !== 'object' || !Array.isArray(v.s) || !(at >= 30 && at <= 250) || at % STEP || v.s.length > 50) return null;
+  const s = v.s.map((x) => (typeof x === 'number' && x >= 0 && x <= 864000 ? Math.round(x) : 0)); return s.some((x) => x) ? { at, s } : null;
+}
+/** Seconds below easy, easy, hard and above it. A step that two share is split between them. */
+export function timeIn(bins, top) {
+  const b = cleanBins(bins); if (!b || !top) return null;
+  const cut = [0, 0.64 * top.bpm, 0.765 * top.bpm, 0.93 * top.bpm, 999], out = [0, 0, 0, 0];
+  b.s.forEach((sec, i) => { const lo = b.at + i * STEP, hi = lo + STEP; for (let k = 0; k < 4; k++) out[k] += sec * Math.max(0, Math.min(hi, cut[k + 1]) - Math.max(lo, cut[k])) / STEP; });
+  return out.map(Math.round);
+}
 export const beatsPerM = (x) => (x.hr >= 30 && x.hr <= 250 && x.sec > 0 && x.distM > 0 ? (x.hr / 60) * x.sec / x.distM : 0);

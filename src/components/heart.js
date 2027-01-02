@@ -5,8 +5,8 @@
 // ═══════════════════════════════════════════
 
 import { state, babyNow, setHeart } from '../store.js';
-import { SOURCES, LEAST, MOST, cleanHeart, topOf, rangeOf, wordOf, kindOfDay } from '../engine/heart.js';
-import { icon, sheet, toast } from './ui.js';
+import { SOURCES, LEAST, MOST, cleanHeart, topOf, rangeOf, wordOf, kindOfDay, timeIn } from '../engine/heart.js';
+import { icon, sheet, toast, spanWord } from './ui.js';
 import { cue } from './feedback.js';
 
 const topNow = () => (babyNow() ? null : topOf(state.profile?.heart, state.profile?.age));
@@ -16,6 +16,14 @@ export const heartWords = () => { const t = topNow(); return t ? `${t.guess ? 'A
 /** ", easy" beside an average, when it can be said. */
 export const heartSay = (bpm) => { const w = wordOf(bpm, topNow()); return w ? `, ${w}` : ''; };
 
+/** How long it was easy and hard, for what came with every beat in it. */
+export function heartTimeHTML(bins) {
+  const t = timeIn(bins, topNow()), all = t?.reduce((a, b) => a + b, 0); if (!(all >= 60)) return '';
+  const rows = ['Very easy', 'Easy', 'Hard', 'Very hard'].map((l, i) => [l, t[i]]).filter(([, s]) => s >= 30);
+  return `<h3 class="brief-h">How long it was easy and hard</h3><ul class="hr-bars">${rows.map(([l, s]) => `<li><span>${l}</span><i aria-hidden="true"><b style="width:${Math.round(s / all * 100)}%"></b></i><em>${spanWord(Math.max(1, Math.round(s / 60)))}</em></li>`).join('')}</ul><button class="sec-link" onclick="heartOpen()">What easy and hard are for you</button>`;
+}
+// The highest anything here came with, for somebody who never looked.
+function seen() { let x = null; for (const e of state.cardioLog || []) { const m = Number(e?.maxHR), t = Date.parse(e?.date); if (m >= LEAST && m <= MOST && t > Date.now() - 730 * 864e5 && (!x || m > x.m)) x = { m: Math.round(m), t }; } return x; }
 /** What a cardio day of the plan asks for; older plans have one heart rate for everybody in them. */
 export const cardioWhat = (c) => String(c?.desc || '').replace(/\s*Heart rate [\d–-]+ bpm\.?/, '').replace(/\s*→\s*/g, ', then ');
 export function cardioFactsHTML(c, { what = true } = {}) {
@@ -33,12 +41,14 @@ function outHTML() {
 }
 const draw = () => { const o = document.getElementById('hr-out'); if (o) o.innerHTML = outHTML(); };
 window.heartDraw = draw;
+window.heartUse = (n) => { const i = document.getElementById('hr-max'); if (i) { i.value = n; cue('select'); draw(); } };
 window.heartSlow = (on) => { slow = on; cue('select'); document.querySelectorAll('#heart .snd-chips .seg-btn').forEach((b, i) => { b.classList.toggle('active', !!i === on); b.setAttribute('aria-pressed', String(!!i === on)); }); draw(); };
 window.heartOpen = () => {
-  const h = cleanHeart(state.profile?.heart); slow = !!h?.slow;
+  const h = cleanHeart(state.profile?.heart); slow = !!h?.slow; const s = seen(), known = h?.max || topOf(null, state.profile?.age)?.bpm || 0;
   sheet({ id: 'heart', title: 'Heart rate', width: 480, body: `<div id="hr-out" aria-live="polite"></div>
   ${state.profile?.age ? '' : '<label class="pa-f"><span>Your age</span><input type="number" inputmode="numeric" id="hr-age" class="input" min="13" max="100" oninput="heartDraw()"></label>'}
   <label class="pa-f"><span>Your highest heart rate, if you have seen it</span><input type="number" inputmode="numeric" id="hr-max" class="input" min="${LEAST}" max="${MOST}" value="${h?.max || ''}" oninput="heartDraw()"></label>
+  ${s && s.m > known ? `<div class="hr-seen"><p>On ${new Date(s.t).toLocaleDateString('en-US', { month: 'long', day: 'numeric' })} you reached ${s.m}. A strap or a watch can show too much, so use it only if that felt like all you had.</p><button class="btn btn-secondary btn-sm" onclick="heartUse(${s.m})">Use ${s.m}</button></div>` : ''}
   <p class="dim fs14">From a race or a hard session with a chest strap, or a test with a doctor. Do not go all out only to find it.</p>
   <p class="hr-ask" id="hr-q">Do you take medicine that slows your heart, such as a beta blocker?</p><div class="snd-chips" role="group" aria-labelledby="hr-q">${['No', 'Yes'].map((l, i) => `<button class="seg-btn${!!i === slow ? ' active' : ''}" aria-pressed="${!!i === slow}" onclick="heartSlow(${!!i})">${l}</button>`).join('')}</div>
   <p class="bb-stop"><b>Stop if</b> you get chest tightness, feel dizzy or faint, or are badly short of breath. <b>Call for an ambulance</b> for chest pain that does not go away.</p>

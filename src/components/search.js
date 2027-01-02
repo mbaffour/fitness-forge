@@ -119,7 +119,7 @@ const PLACES = [
   ['Back up', 'A file with everything in it', 'backup save copy icloud data', () => window.exportData(), 'save'],
   ['Restore a backup', '', 'recover lost load file', w('openRestore'), 'refresh-cw'],
   ['Move to a new phone', '', 'transfer switch device sync', w('newPhone'), 'smartphone'],
-  ['Import from other apps', 'Strong, Hevy, Strava, Apple Health…', 'fitbod fitnotes garmin gpx csv sync connect google', w('openImportDialog'), 'download'],
+  ['Import from other apps', 'Strong, Hevy, Strava, Apple Health…', 'fitbod fitnotes garmin coros wahoo suunto polar watch fit gpx tcx csv sync connect google', w('openImportDialog'), 'download'],
   ['Export', 'Spreadsheets, or text for a coach', 'csv excel download data', set('export'), 'upload'],
   ['Delete everything', '', 'reset erase clear account remove', w('resetAsk'), 'trash'],
 ];

@@ -13,6 +13,9 @@
 // store on the way in.
 
 import { haversine, simplify, chartEvery } from './run-tracker.js';
+import { binsOf } from './heart.js';
+import { readFit, isFit } from './fit.js';
+export { isFit };
 
 const MI = 1609.344;
 const LB_PER_KG = 2.2046226;
@@ -80,6 +83,15 @@ export async function textOf(stream, max = 60e6) {
     if (out.length > max) { await r.cancel(); throw new Error('too-big'); }
   }
 }
+export async function bytesOf(stream, max = 40e6) {
+  const r = stream.getReader(), l = []; let n = 0;
+  for (;;) {
+    const { done, value } = await r.read();
+    if (done) { const out = new Uint8Array(n); let at = 0; for (const c of l) { out.set(c, at); at += c.length; } return out; }
+    l.push(value); n += value.length;
+    if (n > max) { await r.cancel(); throw new Error('too-big'); }
+  }
+}
 export const gunzip = (blob, onBytes) => counted(blob.stream(), onBytes).pipeThrough(new DecompressionStream('gzip'));
 
 // ── XML, WITHOUT A PARSER ────────────────────────────────────────────────────
@@ -129,11 +141,11 @@ const appleKind = (t) => { const k = String(t || '').replace('HKWorkoutActivityT
 const stravaKind = (t) => own(STRAVA, String(t || '').toLowerCase().replace(/[^a-z]/g, '')) || A('Custom', words(String(t || 'Workout')));
 
 // One shape for every source. Null when it could not have happened.
-function workout({ kind, start, sec, distM, hr, kcal, climbM, watts, name, indoor, from, file }) {
+function workout({ kind, start, sec, distM, hr, maxHR, kcal, climbM, watts, name, indoor, from, file }) {
   if (!(within(start, Date.UTC(1990, 0, 1), Date.now() + 864e5))) return null;
   if (!(sec >= 60 && sec <= 5 * 86400)) return null;
   const d = within(distM, 1, 2e6);
-  return { ...kind, start, sec: Math.round(sec), distM: d ? Math.round(d) : null, hr: within(Math.round(hr), 30, 250), kcal: within(Math.round(kcal), 1, 20000),
+  return { ...kind, start, sec: Math.round(sec), distM: d ? Math.round(d) : null, hr: within(Math.round(hr), 30, 250), ...(within(Math.round(maxHR), 30, 250) ? { maxHR: Math.round(maxHR) } : {}), kcal: within(Math.round(kcal), 1, 20000),
            climbM: within(Math.round(climbM), 1, 20000), ...(within(Math.round(watts), 1, 2000) ? { watts: Math.round(watts) } : {}), name: String(name || '').trim().slice(0, 120), indoor: !!indoor, from, file: file || null };
 }
 
@@ -159,7 +171,7 @@ export function appleScanner() {
     if (!a) return;
     let sec = conv(attr(w.tag, 'duration'), attr(w.tag, 'durationUnit') || 'min', TO_SEC);
     if (!(sec > 0) && b) sec = (b.ms - a.ms) / 1000;
-    const made = workout({ kind: appleKind(attr(w.tag, 'workoutActivityType')), start: a.ms, sec, from: 'apple', indoor: w.indoor, file: w.file, hr: w.hr,
+    const made = workout({ kind: appleKind(attr(w.tag, 'workoutActivityType')), start: a.ms, sec, from: 'apple', indoor: w.indoor, file: w.file, hr: w.hr, maxHR: w.maxHR,
       distM: w.distM ?? conv(attr(w.tag, 'totalDistance'), attr(w.tag, 'totalDistanceUnit'), TO_M),
       kcal: w.kcal ?? conv(attr(w.tag, 'totalEnergyBurned'), attr(w.tag, 'totalEnergyBurnedUnit'), TO_KCAL) });
     if (made) out.workouts.push(made);
@@ -188,7 +200,7 @@ export function appleScanner() {
       const t = attr(tag, 'type') || '', unit = attr(tag, 'unit');
       if (t.startsWith(`${Q}Distance`)) { const m = conv(attr(tag, 'sum'), unit, TO_M); if (m > (cur.distM || 0)) cur.distM = m; }
       else if (t === `${Q}ActiveEnergyBurned`) { const k = conv(attr(tag, 'sum'), unit, TO_KCAL); if (k > 0) cur.kcal = k; }
-      else if (t === `${Q}HeartRate`) { const h = num(attr(tag, 'average')); if (h > 0) cur.hr = h; }
+      else if (t === `${Q}HeartRate`) { const h = num(attr(tag, 'average')); if (h > 0) cur.hr = h; const m = num(attr(tag, 'maximum')); if (m > 0) cur.maxHR = m; }
     } else if (tag.startsWith('<MetadataEntry')) { if (/key="HKIndoorWorkout"/.test(tag) && attr(tag, 'value') === '1') cur.indoor = true; }
     else if (tag.startsWith('<FileReference')) cur.file = attr(tag, 'path');
   };
@@ -283,7 +295,7 @@ export async function parseStrava(rows, fileStart = async () => null) {
   const head = rows[0].map((h) => h.trim().toLowerCase());
   const all = (n) => head.reduce((l, h, i) => (h === n ? [...l, i] : l), []);
   const col = (n) => all(n)[0] ?? -1;
-  const at = { date: col('activity date'), name: col('activity name'), type: col('activity type'), file: col('filename'), hr: col('average heart rate'), kcal: col('calories'), climb: col('elevation gain'), watts: col('average watts') };
+  const at = { date: col('activity date'), name: col('activity name'), type: col('activity type'), file: col('filename'), hr: col('average heart rate'), maxHR: col('max heart rate'), kcal: col('calories'), climb: col('elevation gain'), watts: col('average watts') };
   const move = all('moving time'), took = all('elapsed time'), dist = all('distance');
   if (at.date < 0 || at.type < 0 || !took.length) throw new Error('strava-columns');
   const val = (r, i) => (i < 0 ? NaN : num(String(r[i] ?? '').replace(/,(?=\d{3}\b)/g, '').replace(',', '.')));
@@ -303,7 +315,7 @@ export async function parseStrava(rows, fileStart = async () => null) {
     let tries = 0;
     for (const x of items) {
       const name = String(x.r[at.file] || '').trim();
-      if (!/\.(gpx|tcx)(\.gz)?$/i.test(name) || tries++ >= 5) continue;
+      if (!/\.(gpx|tcx|fit)(\.gz)?$/i.test(name) || tries++ >= 5) continue;
       const t = await fileStart(name).catch(() => null);
       if (!t) continue;
       if (Math.abs(asUTC(x.f) - t) < 9e5) break;
@@ -312,7 +324,7 @@ export async function parseStrava(rows, fileStart = async () => null) {
   }
   return items.map((x) => {
     const kind = stravaKind(x.r[at.type]);
-    return workout({ kind, start: clock(x.f), sec: x.sec, distM: x.d.length ? Math.max(...x.d) * scale : NaN, hr: val(x.r, at.hr), kcal: val(x.r, at.kcal), climbM: val(x.r, at.climb), watts: val(x.r, at.watts),
+    return workout({ kind, start: clock(x.f), sec: x.sec, distM: x.d.length ? Math.max(...x.d) * scale : NaN, hr: val(x.r, at.hr), maxHR: val(x.r, at.maxHR), kcal: val(x.r, at.kcal), climbM: val(x.r, at.climb), watts: val(x.r, at.watts),
       name: at.name >= 0 ? x.r[at.name] : '', indoor: /virtual/i.test(x.r[at.type]), from: 'strava', file: at.file >= 0 ? String(x.r[at.file] || '').trim() : null });
   }).filter(Boolean);
 }
@@ -341,7 +353,7 @@ export function parseTrack(xml, from = 'file') {
     pts = points(xml, 'Trackpoint', (_, b) => {
       const t = Date.parse(inner(b, 'Time')), la = num(inner(b, 'LatitudeDegrees') ?? 'x'), lo = num(inner(b, 'LongitudeDegrees') ?? 'x');
       const h = num(/<(?:\w+:)?HeartRateBpm[^>]*>\s*<(?:\w+:)?Value>\s*(\d+)/.exec(b)?.[1] ?? 'x'); if (h > 0) hrs.push(h);
-      return Number.isFinite(t) ? { t, la, lo, alt: num(inner(b, 'AltitudeMeters') ?? 'x') } : null;
+      return Number.isFinite(t) ? { t, la, lo, hr: h > 0 ? h : 0, alt: num(inner(b, 'AltitudeMeters') ?? 'x') } : null;
     });
     const laps = points(xml, 'Lap', (a, b) => ({ s: num(inner(b, 'TotalTimeSeconds')), d: num(inner(b.replace(/<(?:\w+:)?Track>[\s\S]*?<\/(?:\w+:)?Track>/g, ''), 'DistanceMeters') ?? 'x'), k: num(inner(b, 'Calories') ?? 'x'), t: Date.parse(attr(` ${a}`, 'StartTime')) }));
     const sum = (k) => laps.reduce((n, l) => n + (l[k] > 0 ? l[k] : 0), 0) || NaN;
@@ -353,7 +365,7 @@ export function parseTrack(xml, from = 'file') {
     pts = points(trk, 'trkpt', (a, b) => {
       const h = num(inner(b, 'hr') ?? 'x'); if (h > 0) hrs.push(h);
       const t = Date.parse(inner(b, 'time'));
-      return Number.isFinite(t) ? { t, la: num(attr(` ${a}`, 'lat')), lo: num(attr(` ${a}`, 'lon')), alt: num(inner(b, 'ele') ?? 'x') } : null;
+      return Number.isFinite(t) ? { t, hr: h > 0 ? h : 0, la: num(attr(` ${a}`, 'lat')), lo: num(attr(` ${a}`, 'lon')), alt: num(inner(b, 'ele') ?? 'x') } : null;
     });
   }
   if (!pts.length) throw new Error('no-times');
@@ -361,9 +373,37 @@ export function parseTrack(xml, from = 'file') {
   if (!(sec > 0)) sec = (end - t0) / 1000;
   const r = buildRoute(pts, distM > 0 ? distM : null);
   const guess = r.distM / sec > 4.5 ? C('bike', 'ride') : r.distM / sec > 2 ? C('run', 'run') : C('walk', 'walk');
-  const w = workout({ kind: kindOf(type) || guess, start: t0, sec, distM: distM > 0 ? distM : r.distM, hr: hrs.length ? hrs.reduce((a, b) => a + b, 0) / hrs.length : NaN, kcal, name, from });
+  const bins = binsOf(pts), w = workout({ kind: kindOf(type) || guess, start: t0, sec, maxHR: bins?.max, distM: distM > 0 ? distM : r.distM, hr: hrs.length ? hrs.reduce((a, b) => a + b, 0) / hrs.length : NaN, kcal, name, from });
   if (!w) throw new Error('no-times');
-  return { workout: w, route: r.route, pts, sure: !!kindOf(type) };
+  return { workout: heartIn(w, bins), route: r.route, pts, sure: !!kindOf(type) };
+}
+const heartIn = (w, b) => { if (b) w.hrBins = { at: b.at, s: b.s }; return w; };
+
+// The numbers of the sports a watch can be set to, and within one of them.
+const FIT_SPORT = { 1: C('run', 'run'), 2: C('bike', 'ride'), 5: C('swim'), 6: A('Basketball'), 7: A('Soccer'), 8: A('Tennis'), 11: C('walk', 'walk'), 13: A('Custom', 'Skiing'), 14: A('Custom', 'Skiing'), 15: C('row'), 17: C('hike', 'hike'), 21: C('bike', 'ride'), 25: A('Custom', 'Golf'), 31: A('Custom', 'Climbing'), 33: A('Custom', 'Skating'), 47: A('Boxing') };
+const FIT_SUB = { 12: C('hand', 'hand'), 14: C('row'), 15: C('elliptical'), 16: C('other'), 20: A('Weightlifting'), 26: C('other'), 43: A('Yoga'), 44: A('Custom', 'Pilates'), 70: A('HIIT') };
+const INSIDE = new Set([1, 5, 6, 14, 27, 45, 58]);
+
+/** The activities in a FIT file, each as parseTrack() gives one. */
+export function parseFit(u8) {
+  const f = readFit(u8); if (f.type !== null && f.type !== 4) throw new Error('fit-other');   // settings, a course, a day of steps
+  const rec = f.records.filter((r) => r.t > Date.UTC(1990, 0, 2)).sort((a, b) => a.t - b.t);
+  // Between two sports of a triathlon a watch writes the change as one too (3).
+  const said = f.sessions.filter((s) => s.sport !== 3 && (s.start > 0 || s.t > 0)), list = said.length ? said : rec.length > 1 ? [{ start: rec[0].t }] : [];
+  const out = [];
+  for (const s of list) {
+    const start = s.start > 0 ? s.start : s.t - (s.took || s.timer || 0) * 1000, until = s.start > 0 && s.took > 0 ? start + s.took * 1000 : s.t > start ? s.t : Infinity;
+    const pts = rec.filter((r) => r.t >= start - 2000 && r.t <= until + 2000), last = pts.at(-1), far = pts.map((r) => r.d).filter((d) => d >= 0);
+    const sec = s.timer > 0 ? s.timer : last ? (last.t - pts[0].t) / 1000 : s.took, distM = s.distM > 0 ? s.distM : far.length > 1 ? far.at(-1) - far[0] : NaN;
+    const beats = pts.filter((r) => r.hr >= 30 && r.hr <= 250), bins = binsOf(pts), r = buildRoute(pts, distM > 0 ? distM : null), line = buildRoute(pts).distM;
+    // A line on the map four times as long as the distance, or a fourth of it, is not the same walk.
+    if (distM > 500 && line > 500 && (line > distM * 4 || line < distM / 4)) throw new Error('fit-odd');
+    const sub = own(FIT_SUB, s.sub), kind = sub || own(FIT_SPORT, s.sport), rate = (distM > 0 ? distM : r.distM) / sec, guess = !(rate > 0) ? A('Custom', 'Workout') : rate > 4.5 ? C('bike', 'ride') : rate > 2 ? C('run', 'run') : C('walk', 'walk');
+    const w = workout({ kind: kind || (s.sport > 0 ? A('Custom', 'Workout') : guess), start, sec, distM: distM > 0 ? distM : r.distM, hr: s.hr || (beats.length ? beats.reduce((a, b) => a + b.hr, 0) / beats.length : NaN), maxHR: s.maxHR || bins?.max, kcal: s.kcal, climbM: s.climbM, watts: s.watts, indoor: INSIDE.has(s.sub), from: 'file' });
+    if (w) out.push({ workout: heartIn(w, bins), route: r.route, pts, sure: !!kind || s.sport > 0 });
+  }
+  if (!out.length) throw new Error('no-times');
+  return out;
 }
 
 // Points → the app's route shape [lat, lon, seconds, metres, altitude?]. The
@@ -399,7 +439,7 @@ const near = (a, b, tol) => a > 0 && b > 0 && Math.abs(a - b) <= tol * Math.max(
 
 /** Split workouts into new ones and ones the log already has. */
 export function newWorkouts(list, state) {
-  const taken = (state.cardioLog || []).map((e) => ({ log: 'cardio', id: e?.id, mapless: !e?.route && !e?.routeKept, type: e?.type, start: startOf(e), sec: Number(e?.timeSec) || Number(e?.durationMinutes) * 60, distM: Number(e?.distM) || Number(e?.distanceMiles) * MI || 0, exact: exact(e) })).filter((e) => Number.isFinite(e.start));
+  const taken = (state.cardioLog || []).map((e) => ({ log: 'cardio', id: e?.id, mapless: !e?.route && !e?.routeKept, beatless: !(Number(e?.avgHR) > 0), type: e?.type, start: startOf(e), sec: Number(e?.timeSec) || Number(e?.durationMinutes) * 60, distM: Number(e?.distM) || Number(e?.distanceMiles) * MI || 0, exact: exact(e) })).filter((e) => Number.isFinite(e.start));
   for (const e of state.activityLog || []) taken.push({ log: 'activity', type: e?.type, day: e?.date, start: Number(e?.start) || NaN, sec: Number(e?.durationMin) * 60, exact: Number(e?.start) > 0 });
   const lifts = [...(state.workoutLog || []), ...(state.sessions || [])].filter((w) => w && w.type !== 'mobility' && w.workoutType !== 'mobility').map(startOf).filter(Number.isFinite);
   const lifted = (w, day) => lifts.some((t) => dayKey(t) === day || Math.abs(t - w.start) < 108e5);   // or within three hours, across midnight
@@ -416,7 +456,7 @@ export function newWorkouts(list, state) {
       return t.distM && w.distM ? near(t.distM, w.distM, 0.05) : near(t.sec, w.sec, 0.15);   // typed in by hand
     };
     const hit = taken.find(same);
-    if (hit?.mapless) w.hit = hit.id;                                  // ours, without its map: this file may have it
+    if (hit?.id && (hit.mapless || (hit.beatless && w.hr))) Object.assign(w, { hit: hit.id, needs: { map: hit.mapless, heart: hit.beatless && !!w.hr } });                                  // ours, without its map: this file may have it
     const dup = !!hit || (w.type === 'Weightlifting' && lifted(w, day)) || (w.type === 'HIIT' && hiit.has(day));
     (dup ? dupes : fresh).push(w);
     if (!dup) taken.push({ ...w, id: null, mapless: false, day, exact: true });
