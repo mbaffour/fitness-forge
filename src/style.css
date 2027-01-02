@@ -3374,7 +3374,7 @@ button.wk-day { border: 0; background: none; padding: 2px 0; min-height: 60px; f
 .lg-day .ex-row { min-height: 64px; } .lg-day .ex-row-n b { font-size: .9375rem; font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; } .lg-water { cursor: default; } .lg-day .ex-row-sub { font-variant-numeric: tabular-nums; }
 .lg-add { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 10px; background: var(--bg-3); font-size: 1.125rem; }
 .lg-miss, .lg-offer { margin: 0; font-size: .875rem; color: var(--text-2); } .lg-miss .sec-link, .lg-offer .sec-link { min-height: 44px; margin: 0; }
-.lg-no { margin-left: 18px; }
+.lg-miss .lg-no { margin-left: 18px; }
 .sl-more { display: flex; justify-content: center; gap: 24px; margin-top: 6px; } .sl-more .sec-link, .sl-nap { min-height: 44px; margin: 0; color: var(--text-2); } .fa-when { margin-top: 14px; } .fa-care { margin: 16px 0 0; max-width: 60ch; } .nu-low { margin: -8px 0 14px; }
 
 /* ── The Library and the exercise page (v3.84) ── */
