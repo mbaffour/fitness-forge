@@ -44,7 +44,7 @@ function rowsOf({ list, ctx }) {
   return blocksOf(list).flatMap((g) => { const k = g.length > 1 ? 'ABCDEFGHIJ'[t++] : ''; return g.map((e, i) => {
     const w = say(e).load, rest = cardioOf(e.id) ? 0 : restAfter(e, ctx), sit = state.profile?.seated ? sitSay(e.id) : '';
     return { mark: k ? `${k}${i + 1}` : '', name: EXERCISES[e.id]?.name || e.name, sets: setsOf(e), steps: [...(sit ? [sit] : []), ...(EXERCISES[e.id]?.cues || [])],
-      lines: [`${askText(e)}${w ? `, ${w}` : ''}`, howOf(e.id, e.how) ? SET_HOW[e.how] : '', i < g.length - 1 ? `Then ${k}${i + 2}, no rest` : rest ? `Rest ${restSay(rest)}` : ''] }; }); });
+      lines: [`${askText(e)}${w ? `, ${w}` : ''}`, howOf(e.id, e.how) ? SET_HOW[e.how] : '', e.say || '', i < g.length - 1 ? `Then ${k}${i + 2}, no rest` : rest ? `Rest ${restSay(rest)}` : ''] }; }); });
 }
 const spec = () => ({ name: nameOf(P.from), sub: new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }), size: P.size, steps: P.steps,
   foot: `Write down weight × reps.${['double', 'linear', 'greyskull'].includes(schemeNow()) ? ' When every set reaches the most reps, take a little more next time.' : ''} Fitness Forge`,

@@ -26,6 +26,7 @@ import { cue, ring, hush, queueCues, clearQueue, speak, setting, acquireWakeLock
 import { toast, hideToast, icon, leave, sheet, sure, announce } from './ui.js';
 import { wordHTML } from './words.js';
 import { mateHTML, mateOwes, mateLink, mateEnd, mateSumHTML, cleanMates, setMateHooks } from './mate.js';
+import { sentPlanHTML } from './people.js';
 
 let sessionState = null;  // current in-progress session
 let timerInterval = null;
@@ -336,6 +337,7 @@ export async function startActiveWorkout(workoutId, workoutLabel, exercises, wor
         targetSets: parseInt(ex.sets) || 3,
         targetReps: ex.reps || '8–10',
         ...(howOf(ex.id, ex.how) ? { how: ex.how } : {}),
+        ...(typeof ex.say === 'string' && ex.say ? { say: cleanText(ex.say, 140) } : {}),   // from whoever wrote the plan
         ...(plannedRest(ex) ? { rest: `${plannedRest(ex)}s` } : {}),
         timed:      isTimed(ex.id, exData),
         unilateral: isUnilateral(ex.id, exData),
@@ -804,6 +806,7 @@ function renderExerciseBlock(ex, exIdx) {
     </button></h2>
     <button class="sx-more" aria-label="More for ${ex.exName}" aria-haspopup="dialog" onclick="toggleExMenu(${exIdx})">${icon('ellipsis')}</button>
   </header>
+  ${ex.say ? `<p class="sx-note sx-say">${_plain(ex.say)}</p>` : ''}
   <div id="sx-own-${exIdx}">${_noteHTML(ex, exIdx)}</div>
   ${target ? `<p class="sx-note"><b>Prescribed</b> ${target}</p>` : ''}
   ${rung ? `<p class="sx-note sx-rung">${rung.say} <button class="set-link" onclick="swapInWorkout('${ex.exId}','${rung.to}')">Do ${EXERCISES[rung.to].name}${doneSets ? ' for the rest' : ' instead'}</button></p>` : advice && !(howSaid && suggestion.isColdStart && !suggestion.own) ? `<p class="sx-note">${advice}${_fewSizes(ex, impl, suggestion, lastSet) ? ` <button class="set-link" onclick="weightsOpen('${impl}s')">Only have some sizes?</button>` : ''}</p>` : ''}
@@ -1567,7 +1570,7 @@ function _swapTo(i, exId) {
         exId,
         exName: exData.name || exId,
         targetReps: _repsOn(exId, cur.targetReps), ..._swapAsk(cur, exId),
-        how: howOf(exId, cur.how) || undefined,
+        how: howOf(exId, cur.how) || undefined, say: undefined,
         timed: isTimed(exId, exData),
         unilateral: isUnilateral(exId, exData),
         loaded: undefined,
@@ -1963,7 +1966,7 @@ function keepChangeHTML(session) {
 }
 const _otherId = (e, b, named) => {
   const ex = EXERCISES[b], reps = _repsOn(b, null); if (named) for (const k of Object.keys(e)) if (!['sets', 'reps', 'rest'].includes(k)) delete e[k];
-  e.id = b; if (named) Object.assign(e, { name: ex.name, muscle: ex.muscle });
+  e.id = b; delete e.say; if (named) Object.assign(e, { name: ex.name, muscle: ex.muscle });
   if (cardioOf(b)) { e.reps = '10 min'; e.sets = typeof e.sets === 'string' ? '1' : 1; } else if (/min$/.test(String(e.reps))) { e.reps = isTimed(b, ex) ? '30s' : '8–12'; e.sets = typeof e.sets === 'string' ? '3' : 3; } else if (reps) e.reps = reps; else if (isTimed(b, ex) !== /s$/.test(String(e.reps))) e.reps = isTimed(b, ex) ? '30s' : '8–12';
 };
 function _putKept(el, session, plan, lists, change) {
@@ -2074,6 +2077,7 @@ ${persisted && xpBefore != null ? (() => {
 })() : ''}
 ${persisted ? mateSumHTML(session) + keepChangeHTML(session) + stepUpHTML(session) : ''}
 ${persisted && sets && state.settings?.autoSets !== false && session.workoutType !== 'mobility' && !/^p500-/.test(session.workoutId || '') && !session.programDeload && !session.easy && trainedIn(session).length ? `<div class="feel" id="feel">${_feelHTML(session.id)}</div>` : ''}
+${persisted ? sentPlanHTML(session) : ''}
 <div class="sum-acts">
   ${persisted && Number.isFinite(session.id) && sets ? `<button class="btn btn-secondary" onclick="sessionPicture(${session.id})">Share a picture</button>` : ''}
   ${persisted && Number.isFinite(session.id) && !/^(saved|program|p500)-/.test(session.workoutId || '') && session.workoutType !== 'mobility' ? `<button class="btn btn-secondary" onclick="sessionSave(${session.id}, this)">Save this workout</button>` : ''}

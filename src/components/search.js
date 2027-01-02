@@ -97,6 +97,7 @@ const PLACES = [
   ['Shoes and bikes', 'And the distance on them', 'gear mileage trainers', () => { nav('past'); window.gearOpen(); }, 'footprints'],
   ['Progress photos', 'Kept on this device only', 'before after picture body', at('body', 'ph-card'), 'camera'],
   ['Saved workouts', '', 'templates routines', at('train', 'saved-workouts'), 'save'],
+  ['People you train', 'Their plans, and what they send back', 'client clients trainer coach athlete personal training students', () => { nav('myplans'); setTimeout(() => { const el = document.getElementById('people'); if (el) el.scrollIntoView({ block: 'start' }); else window.personNew(); }, 60); }, 'clipboard-list'],
   ['Paste a workout', 'A link, or text from anywhere', 'import coach message share receive', () => { nav('myplans'); window.linkPaste(); }, 'link'],
   // ── Settings ──
   ['About you', 'Name, age, height, weight', 'profile sex birthday calories bmr', set('about'), 'settings'],
