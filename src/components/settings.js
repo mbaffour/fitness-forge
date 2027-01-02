@@ -18,6 +18,7 @@ import { calcBMR, calcTDEE, calcMacros, ACTIVITY_MULTIPLIERS } from '../engine/b
 import { setsText, helpSay } from './session-view.js';
 import { hurtWords } from './hurts.js';
 import { babyWords } from './baby.js';
+import { heartWords } from './heart.js';
 import { healthWords } from './health.js';
 import { cycleWords } from './cycle.js';
 import { seatedWords } from './seated.js';
@@ -101,6 +102,7 @@ ${group('Workouts', [
     p?.sex === 'male' && !p.baby ? '' : row('baby', 'Pregnant, or a new baby', babyWords(), 'babyOpen()'),
     p?.sex === 'male' && !state.cycle ? '' : row('cycle', 'Period', cycleWords(), 'cycleOpen()'),
     row('health', 'Health conditions', healthWords(), 'healthOpen()'),
+    row('heart', 'Heart rate', heartWords(), 'heartOpen()'),
     row('seated', 'Training sitting down', seatedWords(), 'seatedOpen()'),
     row('picks', 'Exercise choices', picks ? String(picks) : 'None'),
     flip('Warm-up sets', 'Lighter sets before your first heavy lift for each muscle', S.autoWarmup !== false, `setAutoWarmup(${S.autoWarmup === false})`),

@@ -76,6 +76,7 @@ const PLACES = [
   ['One arm or leg out of action', 'Workouts around a cast, a sling or an operation', 'broken arm leg wrist fracture surgery crutches injured immobilised', w('hurtOpen'), 'bandage'],
   ['Habits', 'Things to tick off each day', 'habit tracker daily checklist creatine vitamins supplements routine tick', w('habitsGo'), 'list-checks'],
   ['Period', 'When it starts and ends, beside your training', 'menstrual cycle menstruation tracker pms cramps ovulation hormones missed late', w('cycleOpen'), 'calendar'],
+  ['Heart rate', 'What easy and hard come to for you', 'zones zone 2 bpm pulse max maximum beta blocker cardio target heartbeat', w('heartOpen'), 'heart'],
   ['Health conditions', 'High blood pressure, diabetes, asthma or osteoporosis', 'hypertension bp insulin type 1 type 2 blood sugar glucose hypo inhaler wheeze brittle weak bones osteopenia illness medical heart disease doctor', w('healthOpen'), 'heart-pulse'],
   ['Training sitting down', 'A plan for a wheelchair or a chair', 'seated disabled disability paraplegic spinal cord injury amputee chair workout cannot stand', w('seatedOpen'), 'sliders-horizontal'],
   ['Something hurts', 'Work around a sore place', 'pain injury knee shoulder back wrist elbow hip ankle neck injured ache', w('hurtOpen'), 'bandage'],
